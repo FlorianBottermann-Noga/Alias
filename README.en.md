@@ -14,13 +14,19 @@ data shown again, on your screen only.
 > by any of the services it shows. All product names are trademarks of their
 > owners.
 
-> **Important:** Alias can make mistakes in pseudonymisation: miss something,
+> **Important:** Alias can make mistakes when pseudonymising: miss something,
 > classify it wrongly or replace too much. Always check what will be sent
 > before you send it.
 
-The user interface and the recognition are **German first** (Germany,
-Austria, Switzerland). English names, phrases and addresses are recognised
-too; an English interface is planned.
+The interface is in **English or German** (Settings › General › Language:
+"Like Windows", Deutsch or English). Recognition always covers **both
+languages** at once, also in mixed texts: German (Germany, Austria,
+Switzerland) and English (United Kingdom, Ireland, United States) – phone
+numbers, postcodes, Eircodes and ZIP codes, street addresses, National
+Insurance, NHS, Social Security and PPS numbers, sort codes and account
+numbers, routing numbers, dates, salutations and sign-offs, company forms
+and place names from GeoNames. The English terms of use are a translation;
+the German text is binding.
 
 ## What it does
 
@@ -89,6 +95,7 @@ npm start                     # run the app
 npm test                      # unit tests, recognition floors, repository hygiene
 npm run eval                  # recognition report (rules and lists only)
 npm run smoke:shield          # end-to-end test against local test servers (offline)
+npm run smoke:i18n            # the interface in English and back (offline)
 npm run dist                  # Windows installer + SHA256SUMS.txt in .\dist
 ```
 

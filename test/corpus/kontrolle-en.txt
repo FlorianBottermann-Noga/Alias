@@ -1,0 +1,365 @@
+# Control corpus (English): written blind (the author did not see the code or the
+# other corpora) and never used to tune the rules. Everything here is made up.
+
+## People
+Can you help me write a birthday message for my aunt [Prudence Hatherley|PERSON]? She's turning 70 and loves gardening.
+My colleague [Declan Ó Ceallaigh|PERSON] keeps taking credit for my work in meetings. How do I bring it up with him without making it a whole thing?
+write a short thank you note to Mrs [Ingleby|PERSON] for looking after the cat while we were away
+[Marisol Kettering|PERSON] and [Tobias Vandermeer|PERSON] are getting married in June and I'm the best man. Give me three opening jokes that won't upset the grandparents.
+My son [Alfie|PERSON] is 9 and refuses to read anything that isn't about football. Any book suggestions?
+Dr [Siobhán Mac Lochlainn|PERSON] said I could get a second opinion if I wanted. Is it rude to actually ask for one?
+Who was [Ada Lovelace|PERSON~] and why is she important in computing?
+How do I tell my flatmate [Gethin|PERSON] that he needs to start paying his share of the electric?
+My grandad, [Wilfred Ashcombe|PERSON], used to tell us he fought at [Monte Cassino|LOCATION~]. How could I find his service record?
+Draft a reference for our former nanny, [Oonagh Brennigan|PERSON]. She worked for us for three years and was brilliant with the twins.
+Is it true that [Abraham Lincoln|PERSON~] was a licensed bartender?
+my boss [Trent Halvorsen|PERSON] wants the deck by tomorrow and i havent even started lol help
+Me and [Kezia|PERSON] had a falling out over the hen do. How do I apologise without admitting I was wrong about the venue?
+Can you rewrite this so it sounds less passive aggressive: "As I already told [Priyanka|PERSON] on Monday, the invoices are not my responsibility."
+My neighbour [Cormac Fitzgibbon|PERSON] parks across our driveway every Sunday. What can I legally do about it?
+Help me write a birth announcement for our daughter [Rosalind May Thackwray|PERSON], born at 6lb 4oz after a very long night.
+Write a eulogy outline for my dad, [Bernard Quilliam|PERSON]. He was a postman for 40 years and a terrible but enthusiastic golfer.
+My therapist, [Annika Llewellyn-Shaw|PERSON], says I should start journaling. What prompts would you suggest?
+What did [Martin Luther King Jr.|PERSON~] say in his speech at the [Lincoln Memorial|LOCATION~]?
+My stepdad [Lennox Abernethy-Crowe|PERSON] wants to adopt me now I'm 19. Is that even possible for an adult?
+
+## Places (personal)
+I'm moving from [Leeds|LOCATION] to [Galway|LOCATION] in the spring for work. What should I know about renting there?
+I grew up in [Ballymena|LOCATION] but have lived in [Denver|LOCATION] for twenty years, and my accent confuses everyone.
+Our kids go to school in [Clontarf|LOCATION] and we're thinking of moving out to [Malahide|LOCATION]. Is the commute on the DART manageable?
+I work nights at a warehouse in [Corby|LOCATION]; how can I sleep better during the day?
+My mum lives on her own in [Tenby|LOCATION] and is getting forgetful. What support is available for her?
+I was born in [Lowell|LOCATION] but we moved to [Tucson|LOCATION] when I was six, and I still miss the snow.
+Can you suggest a nice pub near [Hebden Bridge|LOCATION] for my dad's 60th? We live just up the hill.
+We just bought a house in [Ennis|LOCATION] and the neighbours are lovely but the broadband is dreadful. Which providers cover [County Clare|LOCATION]?
+i commute from [Hoboken|LOCATION] to midtown every day and the PATH is killing me, any tips
+My sister is relocating to [Asheville|LOCATION] after the divorce; help me write her a good-luck card.
+Looking for a dentist near [Didsbury|LOCATION] who still takes NHS patients. What should I ask when I ring round?
+Our family farm is just outside [Kilkenny|LOCATION]; I want to set up a small glamping site. What permissions do I need?
+I'm a nurse at the hospital in [Wythenshawe|LOCATION] and thinking of retraining as a midwife. Where do I start?
+Help me write a complaint about the bin collections on our road in [Swindon|LOCATION]; it's the third missed week.
+My partner commutes from [Naperville|LOCATION] to the [Loop|LOCATION] and wants to ask for two remote days. Help him make the case.
+
+## Places (general)
+What's the best time of year to visit [Edinburgh|LOCATION~]?
+How long does it take to drive from [Dublin|LOCATION~] to [Killarney|LOCATION~]?
+Why is the [River Thames|LOCATION~] tidal as far as [Teddington|LOCATION~]?
+Plan a 5-day road trip along the [Pacific Coast Highway|LOCATION~] starting in [San Francisco|LOCATION~].
+What's the population of [Cork|LOCATION~] compared to [Limerick|LOCATION~]?
+Is it worth getting the train from [London|LOCATION~] to [Paris|LOCATION~] instead of flying?
+What's the weather usually like in [Seattle|LOCATION~] in November?
+Explain why [Northern Ireland|LOCATION~] uses pounds while the [Republic of Ireland|LOCATION~] uses euros.
+Tell me three facts about the [Cliffs of Moher|LOCATION~] for a school project.
+Which national parks in [Utah|LOCATION~] can you realistically do in one week?
+What happened at [Gettysburg|LOCATION~] in 1863?
+Best fish and chips in [Whitby|LOCATION~]? We're only there for a day in August.
+Compare the cost of living in [Manchester|LOCATION~] and [Bristol|LOCATION~] for a student.
+Why are there both a state called [Washington|LOCATION~] and a city called [Washington, D.C.|LOCATION~]?
+How do you pronounce [Dún Laoghaire|LOCATION~]?
+Is the [Giant's Causeway|LOCATION~] accessible for wheelchair users?
+
+## Contact
+Please format this as an email signature: [Hamish Pengelly|PERSON], Operations Manager, [07700 900481|PHONE], [hamish.pengelly@example.com|EMAIL]
+Can you proofread this text: "Hi, this is [Aoife|PERSON], you can reach me on [087 555 3192|PHONE] after 6."
+My new number is [(503) 555-0163|PHONE], please update the contact sheet for [Lorna Vasquez-Hale|PERSON].
+Draft an out-of-office reply: I'm away until Monday, for anything urgent contact [Josiah Pembury|PERSON] at [j.pembury@example.org|EMAIL] or on [020 7946 0217|PHONE].
+why does my email [kittyfarrow92@example.net|EMAIL] keep ending up in people's spam folders?
+Call me on [+44 7700 900763|PHONE] or the landline [0113 496 0388|PHONE] if the mobile's off.
+Our office fax is still [+1 (614) 555-0128|PHONE]. Does anyone even use fax anymore?
+Reply to the parent: "Thanks [Gráinne|PERSON], I've noted your new mobile [086 555 2071|PHONE] and email [grainne.mulcahy@example.com|EMAIL] on [Ciarán|PERSON]'s file."
+How do I set up email forwarding in Outlook?
+Our bakery's contact form sends orders to [orders@crumbandcoffer.example.com|EMAIL] but half of them never arrive. What could be wrong?
+Add this to the supplier list: [Pemberton Glass & Glazing|ORG], contact [Rhys Tregarthen|PERSON], [0113 496 0914|PHONE], [rhys@pembertonglass.example.com|EMAIL]
+My personal site is [www.ellisvarga.example.com|URL]. Can you suggest a better layout for the homepage?
+Here's my LinkedIn: [linkedin.com/in/tamsin-oyelaran-example|URL] - what should I change in my headline?
+Contact: [Wendell Okafor-Brandt|PERSON], cell [404-555-0186|PHONE], work [404-555-0112|PHONE]
+what's the difference between cc and bcc
+The emergency contact for [Matilda|PERSON] is her granny, [Peggy Lanigan|PERSON], on [01 555 4827|PHONE].
+Can you check this voicemail greeting? "You've reached [Corinne|PERSON] at [Fairhaven Physio|ORG]. I'm with a patient, please leave your name and number."
+Why do films always use phone numbers that start with 555?
+
+## Money and cards
+My card [4111 1111 1111 1111|CARD] was declined at the petrol station but works fine online. Why would that happen?
+Please write a payment reminder to [Haldane Interiors|ORG]: the March invoice for £1,480 is 30 days overdue. Payment to [GB71 BARC 2005 1773 9214 56|IBAN].
+Can you check this standing order: payee [Moira Delahunt|PERSON], IBAN [IE40 AIBK 9311 5220 4819 37|IBAN], €250 monthly from the 1st.
+I need to pay rent to my landlord, sort code [20-45-77|ID], account number [43118920|ID]. Is it safe to send those details by text?
+For direct deposit HR wants my routing number [113094587|ID] and account number [000482913376|ID] on a paper form. Is that normal?
+How does compound interest work on a cash ISA?
+Someone used my Mastercard [5555 5555 5555 4444|CARD] for three transactions I didn't make. What do I say when I ring the bank?
+Split this bill: [Niamh|PERSON] €42, [Eoin|PERSON] €38, me €55. Who owes whom if [Niamh|PERSON] paid for everything?
+The refund should go to [GB61 LOYD 3096 3481 2255 70|IBAN] (account name [Ophelia Rackstraw|PERSON]), not my old [Nationwide|ORG] account.
+Is it better to pay off a credit card or a car loan first?
+AMEX [3782 822463 10005|CARD] - the hotel wants me to email the full number to confirm the booking, is that normal??
+My salary at [Brackenridge Logistics|ORG] is £34,500. How much take-home is that after tax and Plan 2 student loan?
+I bank with [Monzo|ORG] and [Starling|ORG]; which one is better for a joint account with my partner?
+Write a polite message to [Saoirse|PERSON] asking her to pay back the €300 she borrowed for the concert tickets. My IBAN is [IE41 BOFI 9000 1720 5593 84|IBAN].
+What's the difference between paying for a car with a debit card and a credit card?
+Use [4012 8888 8888 1881|CARD] as the test card in the checkout instructions for my [Shopify|ORG~] store.
+Calculate VAT at 20% on £2,350.
+Pls pay the deposit for the wedding to [Kilbride House Hotel|ORG], IBAN [IE25 IPBS 9906 3422 0188 47|IBAN], reference [WED-0611-ROURKE|ID]
+My husband transferred £2,000 to [GB15 MIDL 4005 1592 6273 40|IBAN] for a car that never arrived. How do we report it?
+
+## ID numbers and access
+What is my National Insurance number actually used for? It's [QQ 12 34 56 C|ID] and I've had a letter asking for it.
+Fill in this template: Name [Ezra Collingwood|PERSON], NI number [QQ 48 19 73 A|ID], start date [6 January 2027|DATE].
+My NHS number is [943 476 5919|ID]. Can I use it to book a GP appointment online?
+My PPS number is [8273615K|ID] and Revenue says it doesn't match my name. What do I do?
+Is it safe to give my SSN [512-84-3307|ID] to a landlord on a rental application?
+My passport number is [533180924|ID] and it expires in April. Can I still fly to [Florida|LOCATION~] in February?
+My driving licence number is [PENGE803127H99LK|ID] - where do I find the check code to hire a car?
+Our car reg is [LV19 XKT|ID] and we got a parking fine for a car park we've never been to.
+wifi password for guests is [Starling-EXAMPLE-2024|SECRET], can you make a little printable card for the fridge?
+My bank PIN is [7391|SECRET]... wait, should I even be telling you that?
+Why does this fail? const client = new Api({ key: "[sk-test-EXAMPLE-9f2c41ab7d|SECRET]" })
+The server at [192.168.1.24|IP] keeps dropping my SSH connection; my laptop is [192.168.1.57|IP].
+Our VPN gateway is [203.0.113.18|IP], login is my email [rfoley@example.org|EMAIL] and the password is [Winter-EXAMPLE-77!|SECRET]. It keeps timing out.
+How do I generate a strong password that I can still remember?
+Explain what a National Insurance number is and how a new arrival gets one.
+Policy number [HX-4471902|ID]: my claim for the burst pipe was rejected, help me write an appeal to [Aviva|ORG].
+Patient ID [RTX0039187|ID], complaint reference [CR/2026/04418|ID] - how long should the hospital take to reply?
+My Irish reg is [191-D-23456|ID], I'm selling the car privately, what paperwork do I need?
+Customer number [CN 88412907|ID] - can you write a letter cancelling my membership at [PureFlex Fitness|ORG]?
+What does a 2FA backup code look like and where should I store it?
+My UTR is [4721839056|ID] and HMRC say my self assessment is late, but I filed it in January.
+Log in admin / [hunter2-EXAMPLE|SECRET] on [10.0.4.12|IP] says access denied, why?
+My IP address shows as [2001:db8:85a3::8a2e:370:7334|IP], does that mean I'm on IPv6?
+
+## Health and other special categories
+I was diagnosed with [type 2 diabetes|OTHER] last month and my GP put me on [metformin|OTHER]. What foods should I avoid?
+What are the early symptoms of type 2 diabetes?
+My son [Fionn|PERSON] has [ADHD|OTHER] and his teacher thinks he's just being lazy. How do I explain it to her?
+Help me tell my manager I need a phased return after my [hip replacement|OTHER].
+I've been on [sertraline|OTHER] for two years for [anxiety|OTHER] and I want to come off it slowly. What should I ask my doctor?
+As a [Muslim|OTHER] I'll be fasting during Ramadan; how do I ask my team to move the lunch meetings?
+My partner [Jonah|PERSON] and I are [gay|OTHER] and want to adopt. Are agencies in [Oregon|LOCATION] generally supportive?
+What is the difference between Crohn's disease and ulcerative colitis?
+my nan has [dementia|OTHER] and keeps phoning at 3am, how do people cope with this
+I'm the [Unite|OTHER] rep at work and need to write a notice about the strike ballot. Keep it short.
+I have a [drink driving conviction|OTHER] from 2019. Do I have to tell a new employer?
+I'm [deaf|OTHER] and use BSL; how do I ask for an interpreter at my job interview?
+We're [Catholic|OTHER] and our daughter wants a humanist wedding; how do I talk to my parents about it?
+As a [Nigerian-Irish|OTHER] woman working in tech in [Dublin|LOCATION], I keep getting asked where I'm really from. How do I answer without starting a row?
+My [epilepsy|OTHER] means I can't drive. Can I claim PIP for that?
+I've been a [Green Party|OTHER] member for ten years and the local branch asked me to stand for the council. Write a short bio.
+How much ibuprofen can an adult safely take in a day?
+started [Ozempic|OTHER] two weeks ago and feel sick all the time, is this normal
+My mum was sectioned last year with [bipolar disorder|OTHER] and now she's home. How do I support her?
+What are the common side effects of statins?
+I'm [autistic|OTHER] and find open-plan offices exhausting. Help me write a reasonable adjustments request.
+
+## Dates
+My daughter's birthday is [14 February 2019|DATE]. What's a fun party theme for a 7-year-old?
+I was born on [03/11/1987|DATE]; how many days old am I?
+My appointment at the fertility clinic is on [March 3, 2027|DATE]. What should I bring?
+When is the online self assessment deadline for this tax year?
+Remind me: dentist on [Tuesday 12th January|DATE] at 9:40, car MOT on [15 January|DATE].
+DOB: [22/07/1964|DATE]. That's what's on my form but the bank has it as [07/22/1964|DATE]. Can that cause problems?
+My surgery was on [8th October 2026|DATE] and I'm still not allowed to lift anything. Is that normal?
+What day of the week was 4 July 1776?
+Our wedding anniversary is [June 21|DATE] - ideas for a 10th anniversary gift?
+Nana [Bridie|PERSON] passed away on [2 March 2025|DATE] and the first anniversary is coming up; help me write a few lines for the parish newsletter.
+I started at the company on [1st September 2021|DATE]. How much notice do I need to give?
+Is Christmas Day still a bank holiday if it falls on a Saturday?
+My court date is [January 14, 2027|DATE] for the speeding ticket. Do I need a lawyer?
+I'm due on [19 May 2027|DATE] and my maternity leave form asks for the "expected week of childbirth". Which week is that?
+
+## Organisations
+I work at [Thistlewood Joinery Ltd|ORG] and my boss won't let me take any holiday in August. Is that legal?
+What is the market cap of [Apple|ORG~] right now, roughly?
+My son goes to [St Brendan's National School|ORG] in [Tralee|LOCATION] and they want a €120 "voluntary contribution". Do we have to pay?
+I've been offered a job at [Greyfriars Analytics|ORG] but I'm happy at [Penhallow Marine Services|ORG]. Pros and cons?
+How did [Guinness|ORG~] become so popular in [Nigeria|LOCATION~]?
+Our running club, [Harrogate Harriers|ORG], needs a new logo. Give me some ideas.
+Write a complaint to [Kestrel Lane Dental Practice|ORG] about being charged for a missed appointment that they cancelled.
+Who founded [Microsoft|ORG~] and when?
+I'm a teaching assistant at [Oakridge Middle School|ORG] in [Plano|LOCATION] and want to become a teacher. What's the quickest route to certification?
+My pet insurer is [Petplan|ORG] and they're refusing to cover my dog's knee surgery.
+Is [Ryanair|ORG~] or [Aer Lingus|ORG~] better for legroom?
+The [Croghan Valley Credit Union|ORG] turned down my car loan; can I ask them why?
+I volunteer at [The Larder Community Pantry|ORG] in [Akron|LOCATION]; help me write a grant application.
+What does [Unilever|ORG~] actually make?
+My health plan through work is with [Kaiser Permanente|ORG]. Is physio usually covered?
+
+## Everyday chat requests
+Give me a recipe for shepherd's pie that serves six.
+Can you explain the offside rule like I'm five?
+Write a LinkedIn post announcing I've left [Ferncastle Software|ORG] after seven years.
+What should I pack for a week in [Lanzarote|LOCATION~] in February?
+Help me plan meals for a family of four on £80 a week.
+Rewrite this text to my landlord so it sounds firmer: "Hi [Graham|PERSON], the boiler's been broken for 9 days now, can you please send someone."
+Translate "Where is the nearest pharmacy?" into Irish.
+My son [Ollie|PERSON] needs a 300-word story about a dragon for homework. Give him some ideas, not the whole story.
+Is it rude to leave a wedding before the speeches?
+Summarise the main causes of the First World War in five bullet points.
+How do I get red wine out of a cream carpet?
+Write a cover note for my planning application for a rear extension at [9 Abbotsford Road|ADDRESS], [Lancaster LA1 4QZ|ADDRESS].
+Can you make a workout plan for a 45-year-old beginner with dodgy knees?
+What's a good time for a call between [Boston|LOCATION~] and [Belfast|LOCATION~] that suits both sides?
+Proofread: "Their going to announce the winner's at the end of the night."
+Write a funny caption for a photo of our dog Biscuit wearing a Christmas jumper.
+Make a packing list for a camping weekend in the [Lake District|LOCATION~].
+Help me write a message to the group chat cancelling Saturday's five-a-side because [Dev|PERSON] and [Callum|PERSON] are both injured.
+Explain how a heat pump works and whether it's worth it for a 1930s semi.
+What's a good name for a bakery that sells sourdough and coffee?
+
+## E-mails
+Subject: Rota for next week\nHi all,\nquick one - [Leanne|PERSON] is off on Thursday so [Marcus Delacroix-Byrne|PERSON] will cover the early shift. If anyone needs to swap, text me on [07700 900214|PHONE].\nThanks,\n[Shona|PERSON]
+Can you make this email more professional?\n\nhey [Tom|PERSON],\nsorry for the late reply, been mad busy. the files are on the drive, I'll send the invoice to [accounts@harbourlight.example.com|EMAIL] tomorrow. ring me if you need anything [0113 496 0451|PHONE]\ncheers\n[Kieran Mullally|PERSON]
+Dear Ms [Abernethy|PERSON],\n\nThank you for your application for the role of Junior Planner at [Wexcombe Homes|ORG]. We would like to invite you to an interview on [Wednesday 20 January 2027|DATE] at 10:30 at our office, [Unit 4, Kingsmead Park|ADDRESS], [Salisbury SP2 7HL|ADDRESS].\n\nPlease confirm by replying to [recruitment@wexcombe.example.com|EMAIL].\n\nKind regards,\n[Harriet Oduya|PERSON]\nHR Coordinator
+Reply to this for me and say I can't make it:\n\n"Hi [Desmond|PERSON], the residents' association AGM is on [Thursday 3rd December|DATE] at 7pm in the parish hall. Could you bring last year's minutes? Thanks a million, [Philomena|PERSON]"
+Write a follow-up email to the recruiter [Jasper Lindqvist|PERSON] ([jasper.lindqvist@talentbridge.example.com|EMAIL]). I interviewed for the data analyst job at [Corvane Health|ORG] on [November 30|DATE] and haven't heard back.
+Subject: Water leak - Flat 3\nDear Mr [Okonkwo-Reilly|PERSON],\nWater is coming through my bathroom ceiling from the flat above. I live at [Flat 3, 27 Ormeau Terrace|ADDRESS], [Belfast BT7 3GG|ADDRESS]. Please arrange a plumber urgently; I'm home all day on [Friday 11 December|DATE].\nRegards,\n[Ruairí Glendenning|PERSON]\n[07700 900335|PHONE]
+Hi team,\nPlease welcome [Anushka Rathbone|PERSON], who joins us from [Lowther & Pike Solicitors|ORG] as a paralegal. Her email is [a.rathbone@example.org|EMAIL]. Drinks on Friday after work!\n[Gavin|PERSON]\n\nCan you make this a bit warmer?
+Can you summarise this email for me?\n\nFrom: [Dolores Whitcombe|PERSON] <[dolores.whitcombe@example.net|EMAIL]>\nTo: [Brendan Achterberg|PERSON] <[b.achterberg@example.net|EMAIL]>\nSubject: Q3 numbers\n\n[Brendan|PERSON], the regional figures are still missing. Can you get them from [Yusuf|PERSON] before Friday's board call?\n\nD.
+Hi [Clíodhna|PERSON],\nJust confirming the booking for [Róisín|PERSON]'s 18th on [Saturday 16 January|DATE]. The function room at [Hartigan's|ORG] holds 80, deposit €200 to [IE19 AIBK 9320 8611 2744 02|IBAN]. Any dietaries, email me at [events.hartigans@example.com|EMAIL].\n[Maura|PERSON]
+Dear Mrs [Penrose|PERSON],\n[Lily-Mae|PERSON] will be absent on [Monday 14 December|DATE] for a hospital appointment at [Alder Hey|ORG]. She'll be back after lunch.\nMany thanks,\n[Danielle Ackerley|PERSON]
+Hi [Brandon|PERSON],\nYour 401(k) enrollment window closes [December 18|DATE]. Please log into the benefits portal with your employee ID [E-204417|ID]. Questions? Call [(312) 555-0147|PHONE].\nThanks,\n[Rhonda Pfeiffer-Lam|PERSON], Benefits Team, [Midwest Corrugated Inc.|ORG]\n\nwhat is a 401k and do I need one
+Hi [Marguerite|PERSON],\nattached is my invoice for October. Bank details: account name [Ilse Faraday-Moore|PERSON], [GB06 NWBK 6073 0228 3144 09|IBAN]. My UTR for your records is [8830417625|ID].\nBest,\n[Ilse|PERSON]
+hey coach [Ramirez|PERSON] - [Tyler|PERSON] wont be at practice wed, he has a [concussion|OTHER] from saturday's game. doctor says no contact for 2 weeks. thanks, [Jen|PERSON]
+Write an email template for chasing an unpaid invoice. Use placeholders for the client name and the amount.
+
+## Letters (landlord, council, HMRC, IRS, insurer, school)
+Help me finish this letter to my landlord:\n\n[Flat 2B, 61 Rathgar Road|ADDRESS]\n[Rathgar, Dublin 6, D06 K7W2|ADDRESS]\n\nDear Mr [Brophy|PERSON],\n\nI am writing about the damp in the back bedroom, which I first reported on [3 September|DATE]. The mould has now spread to the wardrobe and my son's clothes.\n\nYours sincerely,\n[Clodagh Ní Bhriain|PERSON]
+To: [Milton Keynes City Council|ORG]\nCouncil tax account: [60031188|ID]\nProperty: [42 Fennel Way|ADDRESS], [Milton Keynes MK10 9RT|ADDRESS]\n\nDear Sir or Madam,\nI have lived alone since my husband died on [27 June 2026|DATE] and would like to apply for the single person discount.\nYours faithfully,\n[Eunice Tolliver|PERSON]
+Can you check my letter to HMRC?\n\nUnique Taxpayer Reference: [5512830097|ID]\nNational Insurance number: [QQ 70 22 15 B|ID]\n\nDear Sir/Madam,\nI am writing to appeal the £100 late filing penalty for 2024-25. I was in hospital with [sepsis|OTHER] from [20 January|DATE] to [4 February 2026|DATE] and could not file on time.\nYours faithfully,\n[Barnaby Quennell|PERSON]\n[17 Cherry Garth|ADDRESS], [York YO31 9PL|ADDRESS]
+Please make this letter to the IRS sound more formal:\n\nRe: Notice CP2000, tax year 2024\nTaxpayer: [Lucinda Marbury|PERSON], SSN [389-21-6640|ID]\n[2210 Willow Bend Drive|ADDRESS], [Plano, TX 75093|ADDRESS]\n\nyou say I didnt report $3,140 from [Hollis Creek Consulting|ORG] but it IS on my Schedule C, line 1. please look again.\n[Lucinda Marbury|PERSON]
+[Shire Mutual Insurance|ORG] Claims Team\nPolicy number: [HHP 92047713|ID]\nClaim reference: [CLM-0558214|ID]\n\nOn [14 November 2026|DATE] a storm brought a tree down onto the garage at [5 Mill Lane|ADDRESS], [Pateley Bridge HG3 5LA|ADDRESS]. I enclose photos and a quote from [Dalesman Roofing|ORG] for £4,200.\n\nYours sincerely,\n[Gideon Ashworth-Pye|PERSON]\n\nIs this enough or should I add more detail?
+Dear Mr [Lynch|PERSON],\nI'm writing about [Caoimhe|PERSON] in 2nd year. She's been having a hard time with a group of girls in her class and has come home upset most days this term. Could we meet? I'm free most afternoons, phone [085 555 0193|PHONE].\nThanks,\n[Gráinne Ó Súilleabháin|PERSON]
+Help me write a 30-day notice to vacate.\nTo: [Pinecrest Property Management|ORG]\nTenant: [Darnell Whitfield|PERSON]\nUnit: [1840 Hawthorne Ave, Apt 3C|ADDRESS], [Portland, OR 97214|ADDRESS]\nI will move out on [January 31, 2027|DATE]. Please return my $1,650 deposit to my forwarding address: [77 Juniper Court|ADDRESS], [Bend, OR 97701|ADDRESS].
+Write a letter to the principal of [Lakeview Elementary|ORG] asking for an IEP meeting for my son [Mateo Ferreira-Quinn|PERSON], 3rd grade. He was diagnosed with [dyslexia|OTHER] over the summer.
+I want to object to planning application [24/01873/FUL|ID] for the house next door, [11 Sandpiper Rise|ADDRESS], [Whitstable CT5 1GH|ADDRESS]. It would block all the light to our kitchen. Write the objection for me, signed by [Ivor|PERSON] and [Rhiannon Talbot-Keyes|PERSON].
+Dear Ms [Kavanagh|PERSON],\nWith reference to your application to [Limerick City and County Council|ORG] for social housing (ref [HA-22-04517|ID]), please provide your last three payslips and confirmation of your PPS number [4410293W|ID] by [18 December 2026|DATE].\nHousing Section\n\nwhat counts as confirmation of a PPS number?
+Can you help me fill in the sold-vehicle notice? Registration [KM67 ZDP|ID], keeper [Lowenna Trevithick|PERSON], [3 Chapel Row|ADDRESS], [St Ives TR26 2LJ|ADDRESS]. The car was sold on [2 November 2026|DATE] to a private buyer.
+Dear [Liberty Mutual|ORG],\nRe: auto claim [7731-204-55|ID], insured [Shauna Brightwater|PERSON]\nYour adjuster says my car is a total loss, but your offer of $8,900 is well below the [Kelley Blue Book|ORG~] value. I am requesting a re-evaluation.\n\nmake this firmer please
+Dear [Bank of Ireland|ORG],\nI wish to close my current account [IE41 BOFI 9000 1720 5593 84|IBAN] and transfer the balance to my [HSBC|ORG] UK account [GB58 HBUK 4012 7659 0133 88|IBAN].\nName: [Fintan Coyle-Desmond|PERSON]\nDate of birth: [17/03/1972|DATE]\nYours faithfully
+
+## Medical letters
+Can you explain this letter in simple words?\n\nDear Dr [Fenwick|PERSON],\nRe: [Agnes Pryor-Whelan|PERSON], DOB [14/05/1951|DATE], NHS No. [401 023 2137|ID]\n[8 Hollins Lane|ADDRESS], [Bury BL9 8AE|ADDRESS]\n\nI reviewed this lady in the cardiology clinic on [24 November 2026|DATE]. She has [atrial fibrillation|OTHER] and [hypertension|OTHER]. I have started [apixaban|OTHER] 5 mg twice daily and increased her [ramipril|OTHER] to 10 mg.\n\nYours sincerely,\nDr [Hamza Lockridge|PERSON]\nConsultant Cardiologist, [Fairfield General Hospital|ORG]
+[St Vincent's University Hospital|ORG] discharge summary\nPatient: [Desmond Ó Riain|PERSON]\nMRN: [ST-0041192|ID]\nAdmitted: [02/11/2026|DATE] Discharged: [09/11/2026|DATE]\nDiagnosis: [community-acquired pneumonia|OTHER], [COPD|OTHER] exacerbation\nMeds on discharge: [amoxicillin|OTHER], [prednisolone|OTHER] 30 mg x 5 days\nFollow up with GP in 2 weeks.\n\nwhat does exacerbation mean here
+My doctor's after-visit summary says:\nPatient: [Kendra Oyelowo-Banks|PERSON] DOB [08/19/1990|DATE]\nVisit: [12/01/2026|DATE], [Riverside Family Medicine|ORG]\nAssessment: [iron deficiency anemia|OTHER], [hypothyroidism|OTHER]\nPlan: [ferrous sulfate|OTHER] 325 mg daily, recheck TSH in 6 weeks, continue [levothyroxine|OTHER] 50 mcg.\nCan you explain what TSH is?
+Write a letter to my GP surgery asking for a copy of my medical records. My details: [Petra Woolcombe|PERSON], born [30 August 1978|DATE], NHS number [485 777 3457|ID], registered at [Moorside Medical Practice|ORG].
+Dear Mr [Halloran|PERSON],\nFollowing your appointment with the [Ridgeway Community Mental Health Team|ORG] on [1 December 2026|DATE], we can confirm a diagnosis of [generalised anxiety disorder|OTHER] and [obsessive-compulsive disorder|OTHER]. Dr [Ifeoma Strand|PERSON] has recommended [fluoxetine|OTHER] 20 mg and a referral for CBT.\nYour next review is on [12 January 2027|DATE].\n\nIs CBT the same as counselling?
+Re: [Pádraig Comerford|PERSON], MRN [0829174|ID]\n[4 Bóthar na Trá|ADDRESS], [Salthill, Galway H91 E2T6|ADDRESS]\nMr [Comerford|PERSON] attended the diabetes clinic on [26/11/2026|DATE]. HbA1c 71. [Type 1 diabetes|OTHER] with suboptimal control. [Lantus|OTHER] increased to 22 units nocte. Also known [coeliac disease|OTHER].\n\nWhat does nocte mean and is 71 bad?
+can you simplify my physio notes? "[Brody Castellanos|PERSON], 34, [right ACL rupture|OTHER], [ACL reconstruction|OTHER] [July 2, 2026|DATE]. Wk 22 post-op. ROM 0-130. Continue plyometrics."
+My fit note says "[lumbar disc prolapse|OTHER]", not fit for work from [23/11/2026|DATE] to [21/12/2026|DATE]. Do I have to show it to my employer, [Hargreaves Freight|ORG]?
+
+## CVs and job applications
+Improve my CV:\n\n[Imelda Cartwright-Osei|PERSON]\n[19 Beechwood Avenue|ADDRESS], [Reading RG4 5PE|ADDRESS]\n[07700 900658|PHONE] / [imelda.co@example.com|EMAIL]\n\nPROFILE\nAccounts assistant with 6 years' experience in food manufacturing.\n\nEXPERIENCE\n2021-now  Accounts Assistant, [Kennet Valley Foods Ltd|ORG], [Theale|LOCATION]\n2018-2021  Purchase Ledger Clerk, [Wraysbury Logistics|ORG]\n\nEDUCATION\nAAT Level 4, [Reading College|ORG]\n\nReferences on request
+[Tobias Rennick|PERSON]\n[Columbus, OH|LOCATION] - [(614) 555-0134|PHONE] - [trennick@example.net|EMAIL] - [github.com/trennick-example|URL]\n\nSoftware Engineer, [Bluelattice Inc.|ORG] (2022-present)\n- Reduced API latency by 40%\nIT Services Intern, [Ohio State University|ORG] (2021)\n\nB.S. Computer Science, [Ohio State University|ORG], 2022\n\nCan you make the bullets stronger?
+Write a cover letter for the Head of Year role at [Ashgrove Academy|ORG]. I'm [Niall Brannigan|PERSON], currently teaching History at [Coláiste Pobail Setanta|ORG] in [Dublin 15|LOCATION], and I'm moving to [Bristol|LOCATION] with my wife in August.
+[Sorcha Kilbane|PERSON]\n[Apt 12, The Maltings|ADDRESS], [Kilkenny R95 Y4F7|ADDRESS]\nMob: [087 555 4410|PHONE]\nDOB: [11/04/1996|DATE]\nPPS: [6650182H|ID]\n\nWork history\nBarista / Supervisor, [The Grind House|ORG], 2019-2024\nCare Assistant, [Sacred Heart Nursing Home|ORG], 2024-present\n\nShould I take my PPS and DOB off this?
+is it ok to put "career break 2022-23, [breast cancer|OTHER] treatment" on my CV or is that oversharing
+Help me answer "Why do you want to work for [Hollowell Gardens Trust|ORG]?" - I've volunteered there since 2020 and I live in [Penarth|LOCATION], five minutes away.
+Write a LinkedIn summary for me: [Valentina Ostrowski|PERSON], product designer, 8 years, currently at [Lumen & Loom|ORG] in [Austin|LOCATION].
+Any general CV tips for a career changer moving from retail into IT support?
+References:\n[Gordon Abernathy-Lowe|PERSON], Store Manager, [Fairway Hardware|ORG], [(540) 555-0109|PHONE]\n[Carla Montrose|PERSON], Shift Lead, [c.montrose@example.com|EMAIL]\n\nShould references even go on a resume these days?
+
+## Notes, lists and tables
+Christmas card list:\n- Auntie [Bea|PERSON] & Uncle [Frank|PERSON], [3 Glebe Close|ADDRESS], [Banbury OX16 2AF|ADDRESS]\n- [Seamus|PERSON] and [Dervla Mulligan|PERSON], [22 Marino Crescent|ADDRESS], [Clontarf, Dublin 3|ADDRESS]\n- [Kwame|PERSON] (new address??)\nCan you turn this into a table?
+Rota:\nEarly: [Tamsin|PERSON], [Bilal|PERSON]\nLate: [Hywel|PERSON]\nNight: [Precious Adeyemi-Clark|PERSON]\nMake this into a weekly table and flag anyone doing more than 3 nights.
+turn this into a shopping list by aisle: eggs, oat milk, tinned toms, bin bags, cheddar, washing up liquid, bananas
+Tidy up these notes:\nmtg w/ [Ravi|PERSON] + [Elspeth Monaghan|PERSON] re Q1 budget\n- [Elspeth|PERSON] to chase [Corrigan & Sons|ORG] re quote\n- [Ravi|PERSON] on leave last week of Jan\n- next mtg tues
+Clean up this CSV:\nname,phone,email\n[Bea Kowalczyk|PERSON],[07700 900901|PHONE],[bea.k@example.org|EMAIL]\n[Liam O'Gorman|PERSON],[01 555 7731|PHONE],[liamog@example.com|EMAIL]\n[Dwayne Harrell|PERSON],[(919) 555-0155|PHONE],[dharrell@example.net|EMAIL]
+Mum's tablets, can you make a chart for the fridge:\n[levothyroxine|OTHER] 75mcg morning\n[amlodipine|OTHER] 5mg morning\n[atorvastatin|OTHER] 20mg night\n[donepezil|OTHER] 10mg night
+Prioritise my to-do list: renew car tax, book boiler service, email the accountant, return the parcel, cancel the free trial
+Seating plan, table 4: [Mairéad|PERSON], [Fergal|PERSON], Uncle [Joe|PERSON], [Hattie Lindgren|PERSON], [Osman|PERSON]. [Fergal|PERSON] and [Hattie|PERSON] can't sit next to each other. Rearrange?
+Add these up:\nTrain £89.40\nHotel £132\nDinner with client £61.50\nTaxi £18\nTotal?
+Birthdays to remember:\n[Orla|PERSON] - [12 March|DATE]\n[Tadhg|PERSON] - [30 June|DATE]\nGrandma [Inés|PERSON] - [5 October|DATE]\nWrite me a reminder text for each.
+my notes app: netflix pw [Couch-EXAMPLE-42|SECRET], gym locker code [2580|SECRET], bike lock [Pedal-EXAMPLE-9|SECRET]. how do i move these into a password manager
+Packing list for the kids for a week at their grandparents: make it a checklist with clothes, toiletries, chargers and meds.
+
+## Colloquial and typos
+hiya can u help me write a msg to [becca|PERSON] saying sorry i missed her bday drinks, was knackered after work
+my mate [jono|PERSON] reckons you cant get a mortgage if youre self employed under 2 yrs, true?
+wot time does the sun set tmrw
+ugh landlord [phil|PERSON] still hasnt fixed the shower, been 3 wks, wat are my rights
+lol [shaz|PERSON] just sent me a voice note thats 9 mins long, how do i politely say txt me instead
+pls help, [deirdre|PERSON] from work wants me to cover her shift on xmas eve and i dont want to
+is it weird to text ur ex on their birthday
+rewrite for the lads: 5 a side moved to thurs 8pm, [ciaran|PERSON] has the bibs, bring a fiver for the pitch
+how do i tell my mum im [bi|OTHER] without her freaking out
+ya think [kev|PERSON] will notice if i bring store-bought cake to his retirement thing
+teh meeting is at 3 not 4 can u fix my email
+my number changed its now [07700 900042|PHONE] can u redo my signature thx
+y does my cat keep sitting on my laptop
+[madison|PERSON] n [kayleigh|PERSON] r fighting again in the group chat how do i stay out of it
+recomend a good deep dish place in [chicago|LOCATION~]? only there 2 nights
+how do i make a 90th bday card for nana [rose|PERSON] that she can actually read, her eyesight's going
+Whats the diffrence between affect and effect, i always get it rong
+me and [aidan|PERSON] split up and hes kept the dog, can i get him back legally
+plz write a funny bio for my tinder, 29, nurse from [sligo|LOCATION], likes sea swims and bad puns
+
+## Mixed English/German
+Can you translate this into German for my landlord, Herr [Grünewald|PERSON]: the heating at [Kastanienallee 41|ADDRESS], [10435 Berlin|ADDRESS] hasn't worked since Sunday.
+Was heißt "notice period" auf Deutsch?
+Ich arbeite bei [Schreinerei Haberkorn GmbH|ORG] in [Ulm|LOCATION] and my English is a bit rusty. Can you check my email to a British supplier?
+My Steuer-ID is [57384920163|ID]. What's the UK equivalent, is it the UTR?
+"Bitte überweise die Miete auf [DE89 3704 0044 0532 0130 00|IBAN]" - how do I say that politely in English to my flatmate [Callum|PERSON]?
+What's the difference between "Sie" and "du"? I keep getting it wrong with my in-laws.
+Mein Name ist [Henrike Wollenhaupt|PERSON], ich wohne in [Freiburg|LOCATION] und suche einen Kurs für Business-Englisch. Please reply in English!
+Translate my Arztbrief: Diagnose [Morbus Crohn|OTHER], Therapie mit [Azathioprin|OTHER]. Patientin [Liesel Ambrosch|PERSON], geb. [04.09.1982|DATE].
+Is "Handy" really the German word for mobile phone? Ha.
+My German colleague [Jörg Steinbrecher|PERSON] always writes "Mit freundlichen Grüßen". Is "Kind regards" the right equivalent?
+Wir ziehen im Sommer von [Hamburg|LOCATION] nach [Cork|LOCATION]. What are the best areas for families with small kids?
+Kontoinhaberin: [Ulrike Brandstätter|PERSON], IBAN [DE44 5001 0517 5407 3249 31|IBAN], Verwendungszweck: Kaution [Lindenstraße 12|ADDRESS]. Please write an English cover note for the transfer.
+Was ist der Unterschied zwischen "Bath" und "Bad"? Ich meine das englische Wort, nicht die Stadt.
+Ich habe am [12.03.2027|DATE] einen Termin beim Bürgeramt for my Anmeldung. What documents do I need as an Irish citizen?
+Please correct my English: "I am since three years living in [Bremen|LOCATION] and work as Pflegefachkraft at the [Klinikum Links der Weser|ORG]."
+Kannst du mir den Unterschied zwischen "Gymnasium" auf Deutsch und "gym" auf Englisch erklären?
+
+## No personal data but easy to confuse
+Reading the news every morning makes me anxious. How do I cut down?
+Bath time is a nightmare with our toddler, any tips?
+Will you help me write a haiku about autumn?
+Mark the date in your diary: the clocks go back on the last Sunday in October.
+Hope this helps, let me know if you need anything else - can you make this sign-off sound warmer?
+Who was [Florence Nightingale|PERSON~] and what did she do in the Crimean War?
+Summarise the plot of Jack and the Beanstalk in three sentences.
+Should "sandy" be capitalised when describing hair colour?
+What does "Bob's your uncle" actually mean?
+Why do Americans say "Monday through Friday"?
+Is "Jack of all trades" a compliment or an insult?
+Write a clean limerick that starts "There once was a cat from [Nantucket|LOCATION~]".
+How often should I water ivy and rose bushes in summer?
+Is a Victoria sponge the same thing as a Victoria sandwich?
+What's the difference between a Chelsea bun and a Bath bun?
+Explain the Doppler effect simply.
+When did [Charles Dickens|PERSON~] die?
+Is a Brussels sprout actually from [Brussels|LOCATION~]?
+Why is a Wellington boot called that?
+Can I freeze Cornish pasties after baking?
+What's in a Bloody Mary?
+Is Earl Grey tea named after a real earl?
+Give me a short non-religious alternative to saying grace before a family meal.
+Help me plan an April Fools' prank for the office that won't get anyone sacked.
+Explain the Monty Hall problem.
+Was there a real Murphy behind Murphy's law?
+Set reminders: pat the dog, feed the fish, water the basil.
+Should "Mother Nature" be capitalised?
+How do I change the default font in Word to Calibri?
+What's the difference between [Jersey|LOCATION~] and [New Jersey|LOCATION~]?
+What's the best way to learn the Highway Code for my theory test?
+In Excel, how do I do a VLOOKUP across two sheets?
+"Mark my words, it'll rain on sports day." Is that an idiom or a cliché?
+Give me a playlist of songs with girls' names in the title.
+How do you write the plural of a surname ending in s, like the Jones family?
+My password needs a capital, a number and a symbol. Is that actually more secure?
+What's a sort code and how is it different from a routing number?
+How many people live in [Ireland|LOCATION~]?
+Rose, Lily, Daisy, Holly: which of these flowers are safe for cats?
+Is "Dear Sir or Madam" outdated now?
+Write a polite reminder for tenants about bins being left out on the pavement.
+Why is [Christmas Island|LOCATION~] called that?
+Explain how the personal allowance taper works above £100,000.
+What does DOB stand for on a form?
+The patient presented with chest pain: how do I write about that in a nursing reflection without identifying anyone?
+Who was [Winston Churchill|PERSON~]'s wife?
+Can you suggest names for a golden retriever puppy?
+How is the check digit on an NHS number calculated?
+What did "Celtic Tiger" mean in [Ireland|LOCATION~] in the 1990s?
+Is it "Sunday roast" or "Sunday dinner" in the north of [England|LOCATION~]?
+What time is it in [Sydney|LOCATION~] when it's 9am in [Chicago|LOCATION~]?
+Grace, Faith and Hope are virtues, right? Which one does [Paul|PERSON~] call the greatest?
+Can you explain what "Joe Bloggs" and "John Doe" mean as placeholder names?
+Is [Turkey|LOCATION~] the country named after the bird or the other way round?
+Hi, can you help me with a cover letter? I don't want to include any personal details yet.

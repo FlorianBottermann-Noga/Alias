@@ -80,6 +80,10 @@ test('i18n: the kinds of personal data have English names', () => {
   }
 });
 
+test('i18n: the predefined lists have English names', () => {
+  for (const p of require('../src/protect/names').presetList()) assert.ok(scan.en.has(p.label), p.label);
+});
+
 test('i18n: the English notice is as strong as the German one', () => {
   let seen = 0;
   for (const [key, value] of scan.en) {

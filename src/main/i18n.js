@@ -52,6 +52,8 @@ module.exports = {
   systemLanguages,
   lang: () => current.lang,
   t: (key, vars) => current.t(key, vars),
+  /** A finished message from elsewhere (src/protect, errors), translated if a key fits. */
+  tm: (message) => current.tm(message),
   tk: (key) => key,
   missing: () => [...current.missing],
   /** loadFile options for our pages: they read the language from the address. */

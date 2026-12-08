@@ -21,7 +21,7 @@ const path = require('path');
 const os = require('os');
 const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/files');
 const { safeName } = require('./files');
-const { t, tk } = require('./i18n');
+const { t, tk, tm } = require('./i18n');
 
 const INDEX_FILE = 'folders.bin';
 const MAX_FILES = 20000;
@@ -402,7 +402,7 @@ class Folders {
         error: ((this.status.get(key(f.path)) || {}).error && t(this.status.get(key(f.path)).error)) || null,
         problems: Object.entries((this.index.folders[key(f.path)] || { files: {} }).files)
           .filter(([, e]) => e.status !== 'ok').slice(0, 50)
-          .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason ? t(e.reason) : '' })),
+          .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason ? tm(e.reason) : '' })),
       };
     });
   }

@@ -132,6 +132,7 @@ npm run cbom                  # regenerate docs/cbom.cdx.json from crypto-policy
 npm run eval                  # detection quality on test/corpus/*.txt: P/R/F1 per kind, misses (rules only)
 npm run eval:model            # the same with the NER model (Electron, offline)
 npm run places -- <dump dir> <alternatenames dir>   # rebuild src/protect/places.txt from GeoNames DE/AT/CH
+npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/places-en.txt (UK, Ireland, US)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
 npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
@@ -171,8 +172,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
-| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames list `places.txt`, special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
-| `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on); `test/eval.test.js` holds the floors |
+| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH) and `places-en.txt` (UK/IE/US), English patterns `patterns-en.js`, special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
+| `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on); `test/eval.test.js` holds the floors |
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
@@ -671,7 +672,7 @@ on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
   `src/protect/*`) with tests in `test/`. New user flows get a smoke step.
 - Detection changes: run `npm run eval` and `npm run eval:model` before and
   after. Add sentences that show a fix to `test/corpus/de.txt` (made-up
-  people only); never tune on `kontrolle.txt` or `kontrolle2.txt`. Raise the floors in
+  people only); never tune on `kontrolle.txt`, `kontrolle2.txt` or `kontrolle-en.txt`. English fixes go to `test/corpus/en.txt`; German results must not get worse. Raise the floors in
   `test/eval.test.js` when results improve, never lower them to pass.
 - `contextBridge` globals are non-configurable: in the renderer the bridge is
   `const api = window.dock`, never `const dock = …`.

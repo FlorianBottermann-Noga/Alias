@@ -1601,6 +1601,14 @@ async function run() {
   await wait(200);
   await capture('shield-24d-notices-panel');
   await ui(`[...document.querySelectorAll('#toast .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
+  // English text is recognised as well, whatever the interface language.
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Dear Mr Pemberton, my NI number is QQ 12 34 56 C and I live at 14 Larkspur Close, Norwich NR4 7QT. Call me on 07700 900123.'; t.dispatchEvent(new Event('input')); })()`);
+  const enPreview = await waitFor(async () => {
+    const p = await ui(`document.querySelector('#composer-preview').textContent`);
+    return p.startsWith('Dear') && ['[[PERSON_', '[[ID_', '[[ADDRESS_', '[[PHONE_'].every((k) => p.includes(k)) && p;
+  }, 5000);
+  check('English text: name, NI number, address and phone replaced', Boolean(enPreview) && ['Pemberton', 'QQ 12 34 56 C', 'Larkspur', 'NR4 7QT', '07700 900123'].every((v) => !enPreview.includes(v)),
+    enPreview || await ui(`document.querySelector('#composer-preview').textContent`));
   await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Mein Name ist Max Mustermann, bitte schreib an Kunigunde Ochsenknecht wegen Projekt Adler'; t.dispatchEvent(new Event('input')); })()`);
   check('the protected input lists what is replaced', Boolean(await waitFor(() => ui(`document.querySelector('#composer-found').textContent.includes('Max Mustermann')`), 5000)),
     await ui(`document.querySelector('#composer-found').textContent`));

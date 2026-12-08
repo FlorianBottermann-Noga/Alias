@@ -151,9 +151,16 @@ test('floors on the English corpus (rules only, strict level)', () => {
   assert.ok(metrics(r.kinds.DATE).covered >= 0.93, 'dates');
 });
 
-// The English control corpus is never tuned on and may be missing; when it is
-// there it must at least load and be scored. Floors follow once it has numbers.
-test('the English control corpus is read when present', { skip: !CORPORA['kontrolle-en'].length && 'kontrolle-en.txt missing' }, () => {
+// The blind English control corpus (written without seeing the rules, never
+// tuned on). First measured with 0.21.0: covered 81.3 %, precision 92.5 %,
+// 17 unneeded. The floors only catch a change that makes things worse.
+test('floors on the blind English control corpus (rules only, default level)', () => {
   const r = run(CORPORA['kontrolle-en'], 'standard');
-  assert.ok(r.total.gold > 0);
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.91, `precision ${all.overlap.precision}`);
+  for (const kind of ['EMAIL', 'IBAN', 'CARD', 'IP']) assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+  assert.ok(metrics(r.kinds.PHONE).covered >= 0.95, 'phones');
+  assert.ok(metrics(r.kinds.ID).covered >= 0.95, 'ID numbers');
+  assert.ok(r.unneeded.length <= 18, r.unneeded.map((u) => u.value).join(', '));
 });

@@ -35,7 +35,7 @@ const { kindOf, unsupportedReason } = require('../protect/files');
 const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
-const { t, tk } = require('./i18n');
+const { t, tk, tm } = require('./i18n');
 
 const MAGIC = Buffer.from('ADL1');
 const BACKUP_MAGIC = Buffer.from('ADLB1');
@@ -370,7 +370,7 @@ class Library {
       updated: it.updated,
       size: it.size || 0,
       status: it.status,
-      reason: it.reason ? t(it.reason) : '',
+      reason: it.reason ? tm(it.reason) : '',
       replaced: it.replaced || 0,
       answers: it.answers.length,
       busy: this.busy && this.busy.id === it.id ? { done: this.busy.done, total: this.busy.total } : null,
@@ -388,7 +388,7 @@ class Library {
       outName: it.outName || '',
       found: it.found,
       choices: it.choices,
-      notes: it.notes && it.notes.map((note) => t(note)),
+      notes: it.notes && it.notes.map((note) => tm(note)),
       removed: it.removed,
       fileKind: it.fileKind || 'text',
       answers: it.answers.map((a) => this.answerView(a)).reverse(),

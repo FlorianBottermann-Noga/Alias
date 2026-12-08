@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { kindOf } = require('../protect/files');
 const { tokensIn } = require('../protect/vault');
-const { t } = require('./i18n');
+const { t, tm } = require('./i18n');
 
 const MAX_FILES = 20;
 const MAX_READ = 200 * 1024 * 1024;
@@ -73,7 +73,7 @@ function createUploads(deps) {
   async function prepareOne(req, i, input, vault, persist) {
     const summary = (r, extra = {}) => ({
       state: 'ok', kind: r.kind, name: input.name, newName: r.name, replaced: r.replaced || 0,
-      removed: r.removed || [], notes: (r.notes || []).map((note) => t(note)), excerpt: r.excerpt || '', ...extra,
+      removed: (r.removed || []).map((x) => tm(x)), notes: (r.notes || []).map((note) => tm(note)), excerpt: r.excerpt || '', ...extra,
     });
     // The ready copy of a protected folder (not for private tabs: their
     // placeholders must not match the rest).
@@ -100,7 +100,7 @@ function createUploads(deps) {
     const r = await guard.process({ name: input.name, data }, vault, {
       onProgress: (done, total) => update(req.id, i, { state: 'working', name: input.name, done, total }),
     });
-    if (!r.kind) return { view: { state: 'unsupported', name: input.name, reason: r.reason && t(r.reason) } };
+    if (!r.kind) return { view: { state: 'unsupported', name: input.name, reason: r.reason && tm(r.reason) } };
     return { data: r.data, name: r.name, view: summary(r) };
   }
 
@@ -129,7 +129,7 @@ function createUploads(deps) {
       try {
         req.prepared[i] = await prepareOne(req, i, list[i], vault, persist);
       } catch (err) {
-        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message && t(err.message)) || t('Unbekannter Fehler') } };
+        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message && tm(err.message)) || t('Unbekannter Fehler') } };
       }
       update(id, i, req.prepared[i].view);
     }

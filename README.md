@@ -4,7 +4,7 @@
 
 Von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Private und andere nicht-kommerzielle Nutzung ist frei, kommerzielle Nutzung braucht eine Lizenz – siehe [Lizenz](#lizenz).
 
-Vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit **lokaler Pseudonymisierung**: Namen, Adressen, Kontonummern und andere persönliche Angaben werden auf deinem PC durch Platzhalter ersetzt, bevor eine Anfrage an ChatGPT, Claude, Gemini & Co. geht. Die Antworten zeigt Alias wieder mit den echten Angaben an.
+Vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit **lokaler Pseudonymisierung**: Namen, Adressen, Kontonummern und andere persönliche Angaben werden auf deinem PC durch Platzhalter ersetzt, bevor eine Anfrage an ChatGPT, Claude, Gemini & Co. geht. Die Antworten zeigt Alias wieder mit den echten Angaben an. Die Oberfläche gibt es auf Deutsch und Englisch; erkannt werden deutsche und englische Texte.
 
 > **Inoffizielles Projekt.** Alias ist mit keinem Anbieter verbunden und wird von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, „Gemini“ von Google, alle anderen Namen gehören ihren Inhabern.
 
@@ -190,7 +190,8 @@ Welcher Platzhalter für welche echte Angabe steht, ist das eigentliche Geheimni
 ### Ehrliche Grenzen der Pseudonymisierung
 
 - **Pseudonymisierung, keine Anonymisierung.** Der Zusammenhang deines Textes bleibt lesbar; wer genug Kontext hat, kann Personen eventuell trotzdem erkennen. Prüfe, was du sendest.
-- **Erkennung ist nie perfekt.** Ungewöhnliche Namen oder Angaben ohne festes Muster können übersehen werden, Orte ohne erkennbaren Zusammenhang („Unser Haus steht in Hof“) oder außerhalb von Deutschland, Österreich und der Schweiz ebenso. Wie oft das passiert, zeigt `npm run eval`. Dafür gibt es die Leiste mit „Schützen“ und „Immer schützen (lernen)“.
+- **Erkennung ist nie perfekt.** Ungewöhnliche Namen oder Angaben ohne festes Muster können übersehen werden, Orte ohne erkennbaren Zusammenhang („Unser Haus steht in Hof“) oder außerhalb von Deutschland, Österreich, der Schweiz, Großbritannien, Irland und den USA ebenso. Wie oft das passiert, zeigt `npm run eval`. Dafür gibt es die Leiste mit „Schützen“ und „Immer schützen (lernen)“.
+- **Andere Sprachen:** Die Regeln kennen Deutsch und Englisch (britisch, irisch, amerikanisch). Namen in anderen Sprachen findet vor allem das lokale Modell.
 - **Ohne geschützte Eingabe** (abgeschaltet) können die ersten Buchstaben eines neuen Namens in Suchvorschlägen hinausgehen, bevor er als Name erkennbar ist, und die Seite kann mitlesen, was du tippst.
 - **Eingaben über einen Eingabemethoden-Editor** (z. B. für Chinesisch oder Japanisch) laufen nicht über die geschützte Eingabe; was die Seite daraus sendet, wird weiter geprüft. Eingabefelder in eingebetteten Rahmen (iframes) sind seit 0.11.0 geschützt.
 - **Dateien:** PDF, alte Office-Formate (.doc, .xls), HEIC und Archive kann Alias nicht pseudonymisieren; sie gehen nur mit deinem ausdrücklichen Häkchen hinaus. **Was auf Bildern zu sehen ist** (fotografierte Dokumente, Gesichter), prüft Alias nicht – nur die Metadaten werden entfernt. In Word-Dateien werden Bilder entfernt, Formatierung und Text bleiben. Dateien, die du auswählst, ziehst oder einfügst, laufen immer über Aliass Fenster. Daten, die eine Seite selbst verpackt und nicht lesbar verschickt (z. B. gepackte Messdaten von Analysediensten), prüft Alias auf bekannte Angaben – findet es eine, blockiert es die Anfrage, sonst geht sie durch. Wer auch dann gefragt werden will: *Einstellungen → Schutz und Eingabe → Bei unlesbaren Daten nachfragen* (aus Grundeinstellung; sicherer, fragt aber bei manchen Seiten oft).
@@ -202,6 +203,12 @@ Welcher Platzhalter für welche echte Angabe steht, ist das eigentliche Geheimni
 - **Anmeldungen** (Login-Seiten, E-Mail-Bestätigung) bleiben unverändert, sonst könntest du dich nicht anmelden. Der Anbieter kennt seine Kundendaten ohnehin.
 - Die Dienste können ihre Seiten jederzeit ändern. Die Pseudonymisierung arbeitet allgemein (sie ersetzt Text in allen ausgehenden Anfragen), erkennt aber bei ChatGPT, Claude, Gemini und Perplexity zusätzlich die Chat-Anfrage gezielt. Teste nach Updates der Dienste kurz, ob die Vorschau erscheint.
 - Ersetzte Angaben verändern, was die KI „weiß“: Sie schreibt dann z. B. über `[[PERSON_K7QM2X]]`. Für Rechtschreibung oder Übersetzungen von Eigennamen kann das stören – dann schalte die Markierung in der Vorschau aus.
+
+### Deutsch und Englisch
+
+- **Oberfläche:** *Einstellungen › Allgemein › Sprache*: „Wie Windows“ (Voreinstellung: Deutsch, wenn Windows Deutsch bevorzugt, sonst Englisch), Deutsch oder English. Auch beim ersten Start, auf dem Bildschirm der Nutzungsbedingungen, lässt sich umschalten. Beim Umschalten lädt nur die Oberfläche neu; Tabs und Anmeldungen bleiben.
+- **Erkennung:** immer beide Sprachen zugleich, unabhängig von der Oberfläche – auch in gemischten Texten. Für englische Texte kennt Alias Telefonnummern, Postleitzahlen und Anschriften aus Großbritannien, Irland und den USA, National Insurance, NHS-, Social-Security- und PPS-Nummern, Sort Code und Kontonummer, Routing-Nummern, englische Datumsangaben, Anreden, Grußformeln und Rechtsformen sowie Orte aus GeoNames.
+- **Nutzungsbedingungen:** Die englische Fassung ist eine Übersetzung; verbindlich ist der deutsche Text.
 
 ### Tastenkürzel
 

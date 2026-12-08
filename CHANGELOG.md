@@ -1,5 +1,21 @@
 # Änderungen
 
+## 0.21.0 – 2026-12-09
+
+### Alias spricht Englisch
+- **Englische Oberfläche:** Unter *Einstellungen › Allgemein › Sprache* wählst du „Wie Windows“ (Voreinstellung: Deutsch, wenn Windows Deutsch bevorzugt, sonst Englisch), Deutsch oder English. Auch der Bildschirm der Nutzungsbedingungen beim ersten Start hat den Umschalter. Übersetzt ist alles: Seitenleiste, rechte Leiste, Dokumente, Einstellungen, Hilfe, Menüs, Rückfragen und Meldungen. Beim Umschalten lädt nur die Oberfläche neu; Tabs und Anmeldungen bleiben.
+- **Nutzungsbedingungen auf Englisch** als Übersetzung; verbindlich ist der deutsche Text, und das steht auch in der englischen Fassung.
+- Der Hinweis „Alias kann bei der Pseudonymisierung Fehler machen“ steht auf Englisch überall genauso: „Alias can make mistakes when pseudonymising.“
+
+### Englische Texte werden erkannt und pseudonymisiert
+- **Immer beide Sprachen:** Die Erkennung arbeitet auf Deutsch und Englisch zugleich, unabhängig von der Sprache der Oberfläche – auch gemischte Texte.
+- **Großbritannien, Irland und USA:** Telefonnummern (+44, +353, +1, (212) 555-…), Postleitzahlen (NR4 7QT, Eircode D02 X285, ZIP mit Ort), Anschriften („221B Baker Street“, „Flat 3, 12 High Road“, „123 Main St, Apt 4B“), National Insurance Number, NHS-Nummer (mit Prüfziffer), Social Security Number, PPS-Nummer (mit Prüfzeichen), Sort Code und Kontonummer, ABA-Routing-Nummer, Pass- und Führerscheinnummern mit Bezeichnung, Kennzeichen, englische Datumsangaben („March 3, 2025“, „3rd March 2025“, „DOB:“).
+- **Namen:** Anreden (Mr, Mrs, Ms, Dr …), „Dear …“, Grußformeln („Kind regards,“), „My name is …“, Possessive („Sarah's“), eine Liste englischsprachiger Nachnamen; Vornamen, die auch Wörter sind (Will, Grace, Hope), nur mit Zusammenhang.
+- **Organisationen und Orte:** Rechtsformen (Ltd, PLC, LLC, Inc. …), Banken und Versicherungen aus Großbritannien, Irland und den USA als Listen, Orte aus GeoNames (CC BY 4.0) für diese drei Länder, englische Ortsangaben („I live in“, „born in“, „based in“). Bekannte englischsprachige Personen, Firmen und Einrichtungen bleiben in allgemeinen Fragen stehen.
+- **Besonders geschützte Angaben** auf Englisch (Diagnosen, Medikamente, Religion …), wenn der Text von jemandem handelt.
+- **Gemessen:** Auf einem englischen Prüfkorpus schützt Alias 92 % der Angaben nur mit Regeln und 95 % mit dem lokalen Modell. Auf einem blind geschriebenen englischen Kontrollkorpus, an dem nichts abgestimmt wurde, sind es 81 % (Regeln) und 89 % (mit Modell). Die deutschen Ergebnisse sind gleich geblieben oder besser geworden.
+- Unter *Einstellungen › Pseudonymisierung › Listen* stehen die neuen Listen (englischsprachige Nachnamen, Banken und Versicherungen aus Großbritannien, Irland, USA, Orte in diesen Ländern).
+
 ## 0.20.0 – 2026-12-08
 
 ### Bereit zur Veröffentlichung

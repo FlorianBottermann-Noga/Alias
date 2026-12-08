@@ -42,9 +42,13 @@
   'Vornamen (englischsprachig)': 'First names (English-speaking)',
   'Vornamen (international)': 'First names (international)',
   'Nachnamen (nach einem Vornamen)': 'Surnames (after a first name)',
-  'Krankenkassen und Versicherungen': 'Health insurers and insurance companies',
-  'Banken': 'Banks',
+  'Krankenkassen und Versicherungen (Deutschland, Österreich, Schweiz)': 'Health insurers and insurance companies (Germany, Austria, Switzerland)',
+  'Banken (Deutschland, Österreich, Schweiz)': 'Banks (Germany, Austria, Switzerland)',
+  'Nachnamen (englischsprachig, nach einem Vornamen)': 'Surnames (English-speaking, after a first name)',
+  'Versicherungen (Großbritannien, Irland, USA)': 'Insurers (United Kingdom, Ireland, USA)',
+  'Banken (Großbritannien, Irland, USA)': 'Banks (United Kingdom, Ireland, USA)',
   'Orte in Deutschland, Österreich und der Schweiz (GeoNames)': 'Places in Germany, Austria and Switzerland (GeoNames)',
+  'Orte in Großbritannien, Irland und den USA (GeoNames)': 'Places in the United Kingdom, Ireland and the USA (GeoNames)',
 
   // main.js
   'Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.': 'Pseudonymisation switched on for this protected tab. Cookies and sign-ins of your unprotected tabs are not valid in this tab.',

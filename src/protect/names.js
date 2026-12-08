@@ -28,8 +28,8 @@ const PRESETS = Object.freeze([
   { id: 'first-intl', file: 'first-names-intl.txt', kind: 'PERSON', role: 'first', label: 'Vornamen (international)' },
   { id: 'last-de', file: 'surnames-de.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (nach einem Vornamen)' },
   { id: 'last-en', file: 'surnames-en.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (englischsprachig, nach einem Vornamen)' },
-  { id: 'org-health', file: 'orgs-health.txt', kind: 'ORG', role: 'org', label: 'Krankenkassen und Versicherungen' },
-  { id: 'org-finance', file: 'orgs-finance.txt', kind: 'ORG', role: 'org', label: 'Banken' },
+  { id: 'org-health', file: 'orgs-health.txt', kind: 'ORG', role: 'org', label: 'Krankenkassen und Versicherungen (Deutschland, Österreich, Schweiz)' },
+  { id: 'org-finance', file: 'orgs-finance.txt', kind: 'ORG', role: 'org', label: 'Banken (Deutschland, Österreich, Schweiz)' },
   { id: 'org-health-en', file: 'orgs-health-en.txt', kind: 'ORG', role: 'org', label: 'Versicherungen (Großbritannien, Irland, USA)' },
   { id: 'org-finance-en', file: 'orgs-finance-en.txt', kind: 'ORG', role: 'org', label: 'Banken (Großbritannien, Irland, USA)' },
 ]);

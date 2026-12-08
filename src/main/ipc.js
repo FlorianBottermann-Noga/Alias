@@ -13,7 +13,7 @@ const { TabManager } = require('./tabs');
 const { restoreParts } = require('../protect/vault');
 const { DOCUMENTS_TAB } = require('./shield');
 const { DOCUMENTS } = require('./shield-store');
-const { t } = require('./i18n');
+const { t, tm } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
 // its sandboxed world, it could send any message on any channel. So every
@@ -743,7 +743,7 @@ function registerIpc(ctx) {
         fs.writeFileSync(target, r.data);
         results.push({ name: path.basename(file), restored: r.restored, file: target, copy: path.basename(target) });
       } catch (err) {
-        results.push({ name: path.basename(file), error: (err && err.message) || t('Fehler') });
+        results.push({ name: path.basename(file), error: (err && err.message && tm(err.message)) || t('Fehler') });
       }
     }
     const first = results.find((r) => r.file);

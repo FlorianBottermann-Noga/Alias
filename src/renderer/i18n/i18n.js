@@ -174,6 +174,43 @@
       return language === 'de' || map.has(normalize(key));
     }
 
+    // Keys with {name} parts, as patterns that read the values back out of a
+    // finished German message ("Die Datei ist zu groß (höchstens 25 MB).").
+    let patterns = null;
+    function patternList() {
+      if (!patterns) {
+        patterns = [];
+        for (const [k, v] of map) {
+          if (!/\{\w+\}/.test(k)) continue;
+          const names = [];
+          const source = k.split(/(\{\w+\})/).map((part) => {
+            const m = /^\{(\w+)\}$/.exec(part);
+            if (m) { names.push(m[1]); return '(.+?)'; }
+            return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          }).join('');
+          patterns.push({ re: new RegExp(`^${source}$`), names, value: v });
+        }
+      }
+      return patterns;
+    }
+
+    /**
+     * A finished message from elsewhere (a file check, an error): its
+     * translation if it is a key or fits a key with {name} parts, else as it is.
+     */
+    function tm(message) {
+      const text = String(message == null ? '' : message);
+      if (language === 'de' || !text) return text;
+      const key = normalize(text);
+      if (map.has(key)) return map.get(key);
+      for (const p of patternList()) {
+        const m = p.re.exec(key);
+        if (m) return format(p.value, Object.fromEntries(p.names.map((n, i) => [n, m[i + 1]])));
+      }
+      if (/[äöüÄÖÜß]/.test(text)) missing.add(text);
+      return text;
+    }
+
     // DOM, in our pages only.
     const domAdapter = {
       kids: (n) => [...n.childNodes].filter((k) => k.nodeType === 1 || k.nodeType === 3),
@@ -216,7 +253,7 @@
       if (!rootNode && document.documentElement) document.documentElement.lang = language;
     }
 
-    return { lang: language, t, has, translateDocument, missing };
+    return { lang: language, t, tm, has, translateDocument, missing };
   }
 
   return { LANGUAGES, ATTRIBUTES, create, resolve, normalize, format, collect, templateOf, parseTemplate, placeholders };

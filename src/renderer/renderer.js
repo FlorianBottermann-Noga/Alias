@@ -11,7 +11,7 @@ const api = window.dock;
 // Language of the interface (src/renderer/i18n): t('Abbrechen') → 'Cancel'.
 // Names like "t" are taken: do not use t as a variable name in this file.
 const I18N = window.aliasI18n;
-const { t, tk } = I18N;
+const { t, tk, tm } = I18N;
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
@@ -1360,18 +1360,18 @@ function fileRow(item, index) {
         : item.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: item.replaced }));
     }
     if (item.removed && item.removed.length) {
-      const list = item.removed.join(', ');
+      const list = item.removed.map(tm).join(', ');
       lines.push(item.kind === 'office' ? t('Ersetzt: {list}', { list }) : t('Entfernt: {list}', { list }));
     }
     row.append(el('p', 'file-line', lines.join(' · ')));
-    for (const n of item.notes || []) row.append(el('p', 'fine warn-text', n));
+    for (const n of item.notes || []) row.append(el('p', 'fine warn-text', tm(n)));
     if (item.excerpt) {
       const d = el('details', 'file-excerpt');
       d.append(el('summary', '', t('So bekommt der Dienst den Text')), el('pre', '', item.excerpt));
       row.append(d);
     }
   } else {
-    row.append(el('p', 'warning', item.reason || t('Diese Datei kann nicht pseudonymisiert werden.')));
+    row.append(el('p', 'warning', tm(item.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
     const label = el('label', 'inline-check danger-check');
     const box = el('input');
     box.type = 'checkbox';
@@ -1886,7 +1886,7 @@ function renderFolders(folders) {
       const d = el('details', 'folder-problems');
       d.append(el('summary', '', t('Ohne Kopie')));
       const ul = el('ul');
-      for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${p.reason}`));
+      for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${tm(p.reason)}`));
       d.append(ul);
       info.append(d);
     }
@@ -4038,10 +4038,10 @@ function libImported(r) {
   if (r.added) bits.push(r.added === 1 ? t('Ein Dokument aufgenommen') : t('{n} Dokumente aufgenommen', { n: r.added }));
   if (r.answers.length === 1) bits.push(t('„{name}“ ist eine Antwort zu „{title}“ und liegt jetzt dort', { name: r.answers[0].name, title: r.answers[0].title }));
   else if (r.answers.length) bits.push(t('{n} Antworten bei ihren Dokumenten abgelegt', { n: r.answers.length }));
-  if (r.skipped.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: r.skipped[0].name, reason: r.skipped[0].reason.replace(/\.$/, '') }));
+  if (r.skipped.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: r.skipped[0].name, reason: tm(r.skipped[0].reason).replace(/\.$/, '') }));
   else if (r.skipped.length) {
     const names = r.skipped.slice(0, 3).map((x) => t('„{name}“', { name: x.name })).join(', ');
-    bits.push(t('{n} nicht aufgenommen ({names}{more}): {reason}', { n: r.skipped.length, names, more: r.skipped.length > 3 ? ' …' : '', reason: r.skipped[0].reason.replace(/\.$/, '') }));
+    bits.push(t('{n} nicht aufgenommen ({names}{more}): {reason}', { n: r.skipped.length, names, more: r.skipped.length > 3 ? ' …' : '', reason: tm(r.skipped[0].reason).replace(/\.$/, '') }));
   }
   if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning' });
   if (r.added === 1 && !r.answers.length && r.ids && r.ids[0]) openLibItem(r.ids[0]);
@@ -4198,10 +4198,10 @@ function renderItem({ fill }) {
     }
   }
   $('#lib-item-error').hidden = it.status !== 'error';
-  $('#lib-item-error').textContent = it.status === 'error' ? t('Nicht pseudonymisiert: {reason}', { reason: it.reason || t('unbekannter Fehler') }) : '';
-  const notes = text ? [...lib.textNotes] : [...(it.notes || [])];
+  $('#lib-item-error').textContent = it.status === 'error' ? t('Nicht pseudonymisiert: {reason}', { reason: tm(it.reason) || t('unbekannter Fehler') }) : '';
+  const notes = text ? [...lib.textNotes] : (it.notes || []).map(tm);
   if (it.removed && it.removed.length) {
-    const list = it.removed.join(', ');
+    const list = it.removed.map(tm).join(', ');
     notes.push(it.fileKind === 'office' ? t('Ersetzt oder entfernt: {list}.', { list }) : t('Entfernt: {list}.', { list }));
   }
   if (photo) notes.push(t('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));

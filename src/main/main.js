@@ -550,11 +550,14 @@ function listsSnapshot() {
   const lists = shieldStore.lists();
   const presets = presetList().map((p) => ({ ...p, label: t(p.label), on: lists.presets[p.id] !== false }));
   presets.push({ id: 'places', label: t('Orte in Deutschland, Österreich und der Schweiz (GeoNames)'), kind: 'LOCATION', count: placeCount(), on: true, fixed: true });
+  presets.push({ id: 'places-en', label: t('Orte in Großbritannien, Irland und den USA (GeoNames)'), kind: 'LOCATION', count: placeCount('en'), on: true, fixed: true });
   return { ...lists, kinds: kindList(), presets };
 }
 
 function presetEntries(id, query) {
-  return id === 'places' ? placeEntries(query) : PRESET_IDS.includes(id) ? namesOf(id, query) : null;
+  if (id === 'places') return placeEntries(query);
+  if (id === 'places-en') return placeEntries(query, 200, 'en');
+  return PRESET_IDS.includes(id) ? namesOf(id, query) : null;
 }
 
 /** Everything the shield panel shows; real values only go to our own UI. */
