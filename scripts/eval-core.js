@@ -34,7 +34,15 @@ const CORPORA = {
   haupt: inDir(/^de(?:-[a-z]+)?\.txt$/),
   kontrolle: inDir(/^kontrolle\.txt$/),
   kontrolle2: inDir(/^kontrolle2\.txt$/),
+  // English (British, Irish, US), reported separately: en.txt grows with the
+  // rules, en-chat.txt and en-documents.txt were written blind by others;
+  // kontrolle-en.txt is a blind control corpus, never tuned on (skipped while
+  // the file is missing).
+  en: inDir(/^en(?:-[a-z]+)?\.txt$/),
+  'kontrolle-en': inDir(/^kontrolle-en\.txt$/),
 };
+/** Corpora of the English report; the others make up the German one. */
+const ENGLISH = new Set(['en', 'kontrolle-en']);
 const LEVELS = {
   standard: defaultKinds(),
   streng: Object.fromEntries(KIND_IDS.map((k) => [k, true])),
@@ -187,4 +195,4 @@ function format(result, { label = '', details = true } = {}) {
   return out.join('\n');
 }
 
-module.exports = { parseCorpus, loadCorpus, predict, score, metrics, format, LEVELS, CORPORA };
+module.exports = { parseCorpus, loadCorpus, predict, score, metrics, format, LEVELS, CORPORA, ENGLISH };

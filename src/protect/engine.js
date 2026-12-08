@@ -115,7 +115,19 @@ function surnamesOf(value) {
   return out.filter((s) => /^(?:\p{Ll}+[ \t]+)*\p{Lu}/u.test(s));
 }
 
-const STREET_OF = /^(.*?\p{L}(?:stra(?:ß|ss)e|str\.|weg|allee|platz|gasse|ring|ufer|damm|chaussee))[ \t]+\d/iu;
+/**
+ * The first name of a full name, said alone later on ("Desmond Quigley-Hart
+ * … Desmond says"): only a plain capitalised word of four letters or more
+ * that is no common word at a sentence start.
+ */
+function firstNameOf(value) {
+  const words = normalize(value).split(' ');
+  if (words.length < 2 || !/^\p{Lu}[\p{Ll}\p{M}]{3,}$/u.test(words[0]) || NOT_FIRST.test(words[0])) return [];
+  return [words[0]];
+}
+const NOT_FIRST = /^(?:Dear|Hello|Hiya|Thanks|Herr|Frau|Liebe|Lieber|Hallo|Sehr|Bitte|Danke|Mister|Miss|Lady|Lord|Sister|Brother|Nurse|Doctor|Judge|Coach|Officer|Uncle|Auntie|Aunt|Saint|Father|Mother|Grand|Great|Little|Young|Senior|Junior|Baby|Christian|Will|Mark|Grace|Hope|June|April|August|Rose|Faith|Joy|Summer|Dawn|Bill|Jack|Frank|Rich|Rob|Sunny|Wolf|Rosa|Klaus|Sonne|Ernst|Heide|Fritz|Kurt|Mike|Pete|Max|Emil|Jean|Victoria|Florence|Austin|Chelsea|Jersey|Paris|Sydney|Lincoln|Kent|Devon|Tyrone|Clare|Kerry|Down|Derry|Carlow|Barry|Bray|Ellis|Dale|Glen|Lynn|Chase|Brook|Brooke|River|Sky|Skye|Iris|Holly|Ivy|Daisy|Poppy|Ruby|Amber|Crystal|Pearl|Jade|Penny|Sterling|Hunter|Mason|Taylor|Cooper|Carter|Parker|Porter|Fisher|Archer|Baker|Miller|Smith|Price|Bishop|Dean|Earl|Duke|Prince|King|Major|General|Royal|Noble|Story|Rain|Storm|Autumn|Winter|Spring|Easter|Christmas|Monday|Friday|North|South|East|West|Hill|Wood|Field|Green|Brown|White|Black|Gray|Grey|Young|Long|Short|Strong|Bell|Moss|Rush|Cash|Gold|Silver|Stone|Banks|Lane|Street|Park|Marsh|Fox|Lamb|Bird|Swan|Crane|Hart|Buck|Doe|Robin|Wren|Lark|Finch|Jay|Merle)$/;
+
+const STREET_OF =/^(.*?\p{L}(?:stra(?:ß|ss)e|str\.|weg|allee|platz|gasse|ring|ufer|damm|chaussee))[ \t]+\d/iu;
 
 /**
  * The street of an address, in its usual spellings: "Kastanienstraße 17b" →
@@ -424,7 +436,7 @@ function analyze(text, o) {
     const done = new Set();
     for (const x of found) {
       if ((x.kind !== 'PERSON' && x.kind !== 'ORG') || !GUESSED.has(x.source) || x.source === 'known') continue;
-      for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value)] : [x.value]) {
+      for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value), ...firstNameOf(x.value)] : [x.value]) {
         if (done.has(value) || value.replace(/[^\p{L}]/gu, '').length < 3 || TITLE_WORD.test(value)) continue;
         done.add(value);
         for (const r of findTerm(text, value, { exact: true, inflect: x.kind === 'PERSON' })) {

@@ -5,6 +5,7 @@
 // Positions are UTF-16 offsets into the string ({ start, end } like slice()).
 
 const { isKind, priorityOf } = require('./kinds');
+const english = require('./patterns-en');
 
 const MAX_FINDINGS = 4000;
 
@@ -207,7 +208,8 @@ function detectPatterns(text) {
     return d >= 1 && d <= 31 && mo >= 1 && mo <= 12;
   });
   scan(/(?<![\p{L}\p{N}])(?:[1-9]|[12]\d|3[01])\.[ \t]?(?:Januar|Jänner|Februar|Feber|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \t]+(?:19|20)\d{2}(?![\p{L}\p{N}])/gu, 'DATE');
-  scan(/(?:\+\d{1,3}[ ()/.-]*|(?<![\p{L}\p{N}])0\d{1,4}[ ()/.-]*)(?:\d[ ()/.-]*){5,13}\d/gu, 'PHONE', 0, (v) => {
+  // Not inside a date and time ("22/09/2025 08:41" holds "09/2025 08").
+  scan(/(?:\+\d{1,3}[ ()/.-]*|(?<![\p{L}\p{N}]|\d[/.-])0\d{1,4}[ ()/.-]*)(?:\d[ ()/.-]*){5,13}\d/gu, 'PHONE', 0, (v) => {
     const n = v.replace(/\D/g, '');
     return n.length >= 7 && n.length <= 15 && !/\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}/.test(v);
   });
@@ -244,8 +246,10 @@ function detectPatterns(text) {
     (v) => v.length >= 3 && v.length <= 40 && /\d/.test(v));
   // "… hat die Nummer AV-2023-11587", "meine Nummer der Bedarfsgemeinschaft ist …",
   // "Vertrag KF-20918844", "invoice INV-2026-311".
+  // A phone number is no id: "phone number 07700 900123" (the PHONE rule has it).
   scan(/(?<![\p{L}])(?:Nummer|Nr\.|number|no\.)(?:[ \t]+[\p{L}]+){0,4}?[ \t]*(?:[:#]|ist|lautet|is)?[ \t]*([A-Z0-9][A-Z0-9/._-]{3,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
-    (v) => /\d/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v));
+    (v, m) => /\d/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v)
+      && !(/^0\d{2,4}$/.test(v) && /^[ \t]\d/.test(text.slice(m.index + m[0].length))));
   scan(/(?<![\p{L}])(?:Vertrag|Rechnung|Auftrag|Bestellung|Police|Ticket|Vorgang|Fall|invoice|order|contract|ticket|case|policy)[ \t]*(?:Nr\.|No\.|#)?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/._-]{2,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
     (v) => /\d/.test(v) && /^[A-Z0-9]/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,3}$/.test(v)
       && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v));
@@ -348,7 +352,10 @@ function detectPatterns(text) {
   scan(new RegExp(String.raw`\b(?:Name|Vorname|Nachname|Patient(?:in)?|Mandant(?:in)?|Kunde|Kundin|Ansprechpartner(?:in)?)\s*:\s*(${NAME_SEQ})`, 'gu'), 'PERSON', 1);
   scan(new RegExp(String.raw`(?:^|\n)\s*(?:Viele|Liebe|Beste|Freundliche|Herzliche)\s+Grüße,?\s*\n\s*(${NAME_SEQ})\s*(?:\n|$)`, 'gu'), 'PERSON', 1);
   scan(new RegExp(String.raw`\b(?:Liebe|Lieber|Hallo|Hi|Sehr geehrte|Sehr geehrter|Dear)\s+(?:Frau\s+|Herr\s+)?(${NAME_SEQ})\s*[,!]`, 'gu'), 'PERSON', 1,
-    (v) => !/^(?:Damen|Herren|Team|Kolleg|Alle|All|Sir|Madam)/.test(v));
+    (v) => !/^(?:Damen|Herren|Team|Kolleg|Alle|All|Sir|Madam|Colleague|Hiring|Recruiting|Recruiter|Committee|Customer|Valued|Applicant|Admissions|Selection|Financial|Claims|Friends?|Members?|Neighbou?rs?|Parents?|Everyone|Editor|Board|Manager|Support)/.test(v));
+
+  // British, Irish and US English: always on, next to the German rules.
+  english.detectEnglish(text, scan, hits, { NAME, PARTICLES });
 
   // A label or article before a street is not part of it: "unter der
   // Anschrift Kastanienstr. 17 b", "Die Hauptstraße 5 ist …".
