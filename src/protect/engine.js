@@ -15,10 +15,11 @@ const { detectPatterns, resolveSpans, NAME_HEAD, PARTICLES } = require('./patter
 const { STRONG_KINDS, isKind } = require('./kinds');
 const { TOKEN_PATTERN } = require('./vault');
 const { findProfile } = require('./profile');
-const { findPlaces, personalSentences, commonPlaceWord } = require('./places');
+const { findPlaces, personalSentences, commonPlaceWord, germanAt } = require('./places');
 const { findNames, findOrgs } = require('./names');
 const { findSpecial } = require('./special');
-const { notPersonal } = require('./famous');
+const { notPersonal, insideFamous } = require('./famous');
+const { ROLE_WORDS_EN, germanText } = require('./patterns-en');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -193,8 +194,9 @@ function completeNames(text, spans) {
     }
     for (let n = 0; n < 2; n++) {
       const m = NAME_PART.exec(text.slice(x.end));
-      if (!m || roleWord(m[1])) break;
-      const end = x.end + m[0].length;
+      if (!m || roleWord(m[1]) || /^I['’]/.test(m[1])) break; // "Tell Isadora I'll …"
+      // an English possessive stays outside: "Cornelius Gascoigne's car"
+      const end = x.end + m[0].length - (/\p{L}{2}['’]s$/u.test(m[1]) ? 2 : 0);
       // Another piece of the same name inside the rest: taken along.
       while (out[i + 1] && out[i + 1].start < end && out[i + 1].end <= end
         && out[i + 1].kind === 'PERSON' && GUESSED.has(out[i + 1].source)) out.splice(i + 1, 1);
@@ -223,11 +225,41 @@ const MODEL_NOISE = new Set([
   'ki', 'ai', 'pdf', 'faq', 'ok', 'iban', 'bic', 'vpn', 'wlan', 'eg', 'og', 'dg', 'ug', 'op', 'mrt', 'ct', 'ekg', 'kfz',
   'pkw', 'lkw', 'feierabend', 'kunde', 'kundin', 'partner', 'partnerin', 'lehrer', 'lehrerin', 'trauzeuge', 'trauzeugin',
   'mitglied', 'mitglieder', 'laptop', 'hund', 'katze', 'kirchensteuer', 'bedarfsgemeinschaft', 'hiring manager',
+  // English
+  'mum', 'mom', 'mam', 'mommy', 'mummy', 'dad', 'daddy', 'nan', 'nana', 'nanna', 'gran', 'granny', 'grandma', 'grandad',
+  'granddad', 'grandpa', 'aunt', 'auntie', 'aunty', 'uncle', 'sis', 'bro', 'hubby', 'bestie', 'mate', 'boss', 'gp', 'pa',
+  'mobile', 'cell', 'phone', 'email', 'address', 'subject', 'date', 'dob', 'ref', 'plc', 'llp', 'corp', 'dear', 'hi',
+  'hello', 'hey', 'thanks', 'cheers', 'regards', 'sincerely', 'yours', 'lol', 'tbh', 'asap', 'fyi', 'pto', 'ooo', 'eta',
+  'wfh', 'tl;dr', 'tldr', 'dm', 'ta', 'rota', 'mon', 'tue', 'tues', 'wed', 'thu', 'thur', 'thurs', 'fri', 'sat', 'sun',
+  'diolch', 'rsvp', 'aob',
 ]);
 // Mail and letter abbreviations and country codes the model takes for an
 // organisation ("Fwd: Re:", "DE-…"). Only as an organisation: "USA" stays
-// a place.
-const ORG_NOISE = new Set(['fw', 'fwd', 'aw', 're', 'cc', 'bcc', 'ps', 'pps', 'nb', 'ch', 'de', 'eu', 'uk', 'usa', 'brd', 'nrw', 'weg']);
+// a place. English: forms, taxes, qualifications and meeting words
+// ("PAYE", "MOT", "RSVP", "BSc", "AOB").
+const ORG_NOISE = new Set(['fw', 'fwd', 'aw', 're', 'cc', 'bcc', 'ps', 'pps', 'nb', 'ch', 'de', 'eu', 'uk', 'usa', 'brd', 'nrw', 'weg',
+  'rsvp', 'prsi', 'usc', 'mot', 'paye', 'vat', 'dps', 'ach', 'dbs', 'agm', 'aob', 'br', 'rn', 'ccrn', 'bls', 'acls', 'aprn', 'waf',
+  'ac', 'bsc', 'msc', 'ba', 'ma', 'phd', 'mba', 'gcse', 'gcses', 'a-level', 'a-levels', 'nmbi', 'hr', 'nhs', 'gp', 'ni',
+  'ppsn', 'ssn', 'ein', 'ira', '401k', 'eta', 'pto', 'faq', 'kpi', 'okr', 'sla', 'cv', 'resume', 'profile', 'skills',
+  'portfolio', 'co', 'co.', 'ltd', 'plc', 'llp', 'llc', 'inc', 'corp', 'tbc', 'tba', 'n/a', 'ooo']);
+// English department, role and form words: an organisation the model found
+// that consists of these alone ("Customer Services", "Claims Department",
+// "HR Department", "Maternity Assessment Unit") names no one in particular.
+const GENERIC_ORG_EN = new Set(['customer', 'customers', 'services', 'service', 'relations', 'medical', 'records', 'claims',
+  'department', 'dept', 'hr', 'consultant', 'carer', 'madam', 'intern', 'apprentice', 'social', 'occupational', 'health',
+  'tenancy', 'head', 'procurement', 'warehouse', 'operative', 'maternity', 'assessment', 'unit', 'sexual', 'office',
+  'student', 'financial', 'aid', 'committee', 'lasting', 'power', 'national', 'insurance', 'team', 'support', 'reception',
+  'admissions', 'finance', 'payroll', 'legal', 'marketing', 'sales', 'it', 'accounts', 'account', 'billing', 'complaints',
+  'enquiries', 'helpdesk', 'help', 'desk', 'board', 'management', 'operations', 'security', 'facilities', 'outpatients',
+  'outpatient', 'clinic', 'ward', 'pharmacy', 'admin', 'administration', 'registry', 'registrar', 'manager', 'officer',
+  'resources', 'human', 'benefits', 'pension', 'pensions', 'credit', 'control', 'collections', 'recovery', 'fraud',
+  'disputes', 'lettings', 'maintenance', 'repairs', 'housing', 'council', 'tax', 'returns', 'refunds', 'orders',
+  'shipping', 'delivery', 'logistics', 'planning', 'building', 'control', 'environmental', 'parking', 'waste',
+  'recycling', 'school', 'nursery', 'surgery', 'practice', 'hospital', 'trust', 'of', 'the', 'and', '&', 'for']);
+const genericOrg = (value) => {
+  const words = value.toLowerCase().split(/[\s/-]+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => GENERIC_ORG_EN.has(w)) && words.some((w) => !['of', 'the', 'and', '&', 'for'].includes(w));
+};
 // A kind of university as the suffix of a degree: "Dipl.-Ing. (TH)". As a
 // name it stays one: "TH Kesselbrück".
 const DEGREE_SUFFIX = new Set(['fh', 'th', 'tu', 'uni', 'hs', 'ba']);
@@ -276,12 +308,16 @@ function modelNoise(text, x) {
   if (value.replace(/[^\p{L}\p{N}]/gu, '').length < 2 || (value.length < 3 && /^\p{Lu}\p{Ll}$/u.test(value))) return true;
   if (LABEL_END.test(value)) return true;
   if (x.kind === 'ORG' && ORG_NOISE.has(value.toLowerCase())) return true;
+  if (x.kind === 'ORG' && (genericOrg(value) || /^s[ \t]/.test(value))) return true; // "Claims Department", "s Office"
   if (DEGREE_SUFFIX.has(value.toLowerCase()) && text[x.start - 1] === '(' && text[x.end] === ')') return true;
   if (x.kind === 'PERSON' && ROLES.has(value.toLowerCase())) return true;
+  // English roles and relations alone ("Landlord", "Grandad")
+  if (x.kind === 'PERSON' && ROLE_WORDS_EN.test(value.charAt(0).toUpperCase() + value.slice(1).toLowerCase())) return true;
   // "Frau Wunderlich’ Garten": one word right after a genitive is what
   // belongs to the person, not a name.
   if (x.kind === 'PERSON' && !/\s/.test(value) && /\p{L}['’][ \t]+$/u.test(text.slice(Math.max(0, x.start - 40), x.start))) return true;
-  return MODEL_NOISE.has(value.toLowerCase()) || notPersonal(text, x);
+  const lead = text.slice(x.start, x.end).search(/\S/);
+  return MODEL_NOISE.has(value.toLowerCase()) || notPersonal(text, { ...x, start: x.start + Math.max(0, lead), end: x.start + Math.max(0, lead) + value.length });
 }
 
 /** A role or origin word ("Vermieter", "Italienerin"): never part of a name. */
@@ -359,9 +395,17 @@ function analyze(text, o) {
     // ("ich wohne in Regensburg"); other places only with "Orte" on,
     // else they are suggested.
     for (const x of findPlaces(text, { modelHits, persons, personalText, anywhere: on('LOCATION') || (o.suggest && o.mode === 'full') })) {
+      if (insideFamous(text, x.start, x.end)) continue; // "Ada Lovelace", "Florence Nightingale"
       const place = { start: x.start, end: x.end, kind: 'LOCATION', source: 'pattern' };
       if (x.context || on('LOCATION')) candidates.push(place);
       else suggestions.push(place);
+      // English: the model often calls a town an organisation or a person ("from Coleraine",
+      // "Co. Kerry"); a place phrase with exactly that word wins.
+      if (x.context && !/\s/.test(text.slice(x.start, x.end)) && !germanText(text) && !germanAt(text, x.start)) {
+        const i = candidates.findIndex((c) => c.source === 'model' && (c.kind === 'ORG' || c.kind === 'PERSON')
+          && c.start === x.start && c.end === x.end);
+        if (i >= 0) candidates.splice(i, 1);
+      }
     }
     if (weakHits.length) {
       const scopes = personalSentences(text, persons);
@@ -446,10 +490,13 @@ function analyze(text, o) {
     const done = new Set();
     for (const x of found) {
       if ((x.kind !== 'PERSON' && x.kind !== 'ORG') || !GUESSED.has(x.source) || x.source === 'known') continue;
-      for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value), ...firstNameOf(x.value)] : [x.value]) {
+      const first = x.kind === 'PERSON' ? firstNameOf(x.value) : [];
+      for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value), ...first] : [x.value]) {
         if (done.has(value) || value.replace(/[^\p{L}]/gu, '').length < 3 || TITLE_WORD.test(value)) continue;
         done.add(value);
         for (const r of findTerm(text, value, { exact: true, inflect: x.kind === 'PERSON' })) {
+          // the first name alone in a well-known name ("… looks like Helmut Kohl") is not this person
+          if (first.includes(value) && notPersonal(text, { ...r, kind: 'PERSON' })) continue;
           const blocked = found.some((y) => r.start < y.end && r.end > y.start
             && !(y.kind === x.kind && y.start === r.start && y.end > r.end && ONLY_ENDING.test(text.slice(r.end, y.end))));
           if (!blocked) repeats.push({ ...r, kind: x.kind, source: x.source, canonical: value });

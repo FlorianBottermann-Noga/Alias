@@ -69,22 +69,22 @@ test('floors on de.txt (rules only, strict level)', () => {
 test('floors on the main corpus (rules only, default level)', () => {
   const r = run(CORPORA.haupt, 'standard');
   const all = metrics(r.total);
-  assert.ok(all.covered >= 0.785, `covered ${all.covered}`);
+  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
   assert.ok(all.overlap.precision >= 0.93, `precision ${all.overlap.precision}`);
   const covered = (kind) => metrics(r.kinds[kind]).covered;
-  assert.ok(covered('PERSON') >= 0.72, `persons ${covered('PERSON')}`);
+  assert.ok(covered('PERSON') >= 0.75, `persons ${covered('PERSON')}`);
   assert.ok(covered('LOCATION') >= 0.9, `places ${covered('LOCATION')}`);
   assert.ok(covered('ID') >= 0.98, `ids ${covered('ID')}`);
-  assert.ok(covered('OTHER') >= 0.87, `special categories ${covered('OTHER')}`);
+  assert.ok(covered('OTHER') >= 0.9, `special categories ${covered('OTHER')}`);
   assert.ok(covered('SECRET') >= 0.93, `secrets ${covered('SECRET')}`);
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD']) assert.equal(covered(kind), 1, kind);
-  assert.ok(r.unneeded.length <= 15, r.unneeded.map((u) => u.value).join(', '));
+  assert.ok(r.unneeded.length <= 13, r.unneeded.map((u) => u.value).join(', '));
 });
 
 test('floors on the main corpus (rules only, strict level)', () => {
   const all = metrics(run(CORPORA.haupt, 'streng').total);
-  assert.ok(all.covered >= 0.77, `covered ${all.covered}`);
-  assert.ok(all.overlap.precision >= 0.915, `precision ${all.overlap.precision}`);
+  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.92, `precision ${all.overlap.precision}`);
 });
 
 // The control corpora are never tuned on; these floors only catch a change
@@ -105,4 +105,55 @@ test('floors on the blind control corpus 2 (rules only, default level)', () => {
   // 9 since 0.18.0: the first-name lists now also find two public figures
   // that famous.js does not know (the model found them before as well).
   assert.ok(r.unneeded.length <= 9, r.unneeded.map((u) => u.value).join(', '));
+});
+
+// English (British, Irish, US): en.txt grows with the rules, en-chat.txt and
+// en-documents.txt were written by others.
+const HAND_EN = CORPORA.en.filter((f) => path.basename(f) === 'en.txt');
+
+test('floors on en.txt (rules only, default and strict level)', () => {
+  const r = run(HAND_EN, 'standard');
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.98, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.98, `precision ${all.overlap.precision}`);
+  assert.ok(metrics(r.kinds.LOCATION).overlap.f1 >= 0.95, 'places');
+  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'SECRET', 'ID', 'OTHER', 'ADDRESS']) {
+    assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+  }
+  assert.equal(r.unneeded.length, 0, r.unneeded.map((u) => u.value).join(', '));
+  const strict = run(HAND_EN, 'streng');
+  assert.ok(metrics(strict.total).covered >= 0.98, `strict covered ${metrics(strict.total).covered}`);
+  assert.equal(strict.unneeded.length, 0, strict.unneeded.map((u) => u.value).join(', '));
+});
+
+test('floors on the English corpus (rules only, default level)', () => {
+  const r = run(CORPORA.en, 'standard');
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.91, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.97, `precision ${all.overlap.precision}`);
+  const covered = (kind) => metrics(r.kinds[kind]).covered;
+  assert.ok(covered('PERSON') >= 0.9, `persons ${covered('PERSON')}`);
+  assert.ok(covered('ORG') >= 0.85, `organisations ${covered('ORG')}`);
+  assert.ok(covered('LOCATION') >= 0.83, `places ${covered('LOCATION')}`);
+  assert.ok(covered('ADDRESS') >= 0.95, `addresses ${covered('ADDRESS')}`);
+  assert.ok(covered('ID') >= 0.97, `ids ${covered('ID')}`);
+  assert.ok(covered('OTHER') >= 0.89, `special categories ${covered('OTHER')}`);
+  assert.ok(covered('SECRET') >= 0.95, `secrets ${covered('SECRET')}`);
+  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD']) assert.equal(covered(kind), 1, kind);
+  assert.ok(r.unneeded.length <= 10, r.unneeded.map((u) => u.value).join(', '));
+});
+
+test('floors on the English corpus (rules only, strict level)', () => {
+  const r = run(CORPORA.en, 'streng');
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.92, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.955, `precision ${all.overlap.precision}`);
+  assert.ok(metrics(r.kinds.DATE).covered >= 0.93, 'dates');
+});
+
+// The English control corpus is never tuned on and may be missing; when it is
+// there it must at least load and be scored. Floors follow once it has numbers.
+test('the English control corpus is read when present', { skip: !CORPORA['kontrolle-en'].length && 'kontrolle-en.txt missing' }, () => {
+  const r = run(CORPORA['kontrolle-en'], 'standard');
+  assert.ok(r.total.gold > 0);
 });

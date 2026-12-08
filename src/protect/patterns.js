@@ -142,7 +142,9 @@ const NAME_HEAD = String.raw`(?:[OD]['’](?=\p{Lu})|Ma?c(?=\p{Lu}))?`;
 const NAME_LETTERS = String.raw`(?:[\p{Ll}\p{M}]|['’](?=\p{Ll}))`;
 const NAME = String.raw`${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40})*`;
 // Name particles, also in chains: "van der", "de la", "von und zu".
-const PARTICLE = 'von|van|vom|de|der|den|zu|zum|zur|di|da|del|della|la|le|du|ten|ter';
+// Irish "Ó" ("Fergal Ó Duinnshléibhe"). "Ní", "Mac" pass as name words: a particle that is
+// also a name word makes the patterns backtrack without end ("Mac Mac Mac …").
+const PARTICLE = 'von|van|vom|de|der|den|zu|zum|zur|di|da|del|della|la|le|du|ten|ter|Ó';
 const PARTICLES = String.raw`(?:${PARTICLE})(?:[ \t]+(?:und[ \t]+)?(?:${PARTICLE}))*`;
 // Up to three of them on one line: a name never runs on into the next line
 // ("Dr. med. Gesa Ulmenhorst\nFachärztin").
@@ -348,10 +350,12 @@ function detectPatterns(text) {
   scan(new RegExp(String.raw`\b(?:Herrn?|Frau|Hr\.|Fr\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.|Prof\.)\s+(?:(?:Dr|Prof|Mag|Dipl(?:\.-\p{Lu}\p{Ll}*)?|med|dent|vet|rer|nat|phil|jur|habil)\.\s*)*(${NAME_SEQ})`, 'gu'), 'PERSON', 1,
     (v) => !/^(?:Dr|Prof|Mag|Dipl|Ing|Med)(?![\p{L}])/u.test(v));
   scan(new RegExp(String.raw`\b(?:[Mm]ein Name ist|[Ii]ch heiße|[Ii]ch bin|[Mm]y name is|I am|I'm)\s+(${NAME_SEQ})`, 'gu'), 'PERSON', 1,
-    (v) => !/^(?:Ein|Eine|Der|Die|Das|Ich|Sehr|Gerade|Hier|Neu|Not|The|A|An)\b/.test(v));
+    (v, m) => !/^(?:Ein|Eine|Der|Die|Das|Ich|Sehr|Gerade|Hier|Neu|Not|The|A|An)\b/.test(v)
+      // "I'm Catholic", "I'm Irish", "I'm Diabetic": no name
+      && !(/^I/.test(m[0]) && english.NOT_SELF.test(v.split(/\s+/)[0])));
   scan(new RegExp(String.raw`\b(?:Name|Vorname|Nachname|Patient(?:in)?|Mandant(?:in)?|Kunde|Kundin|Ansprechpartner(?:in)?)\s*:\s*(${NAME_SEQ})`, 'gu'), 'PERSON', 1);
   scan(new RegExp(String.raw`(?:^|\n)\s*(?:Viele|Liebe|Beste|Freundliche|Herzliche)\s+Grüße,?\s*\n\s*(${NAME_SEQ})\s*(?:\n|$)`, 'gu'), 'PERSON', 1);
-  scan(new RegExp(String.raw`\b(?:Liebe|Lieber|Hallo|Hi|Sehr geehrte|Sehr geehrter|Dear)\s+(?:Frau\s+|Herr\s+)?(${NAME_SEQ})\s*[,!]`, 'gu'), 'PERSON', 1,
+  scan(new RegExp(String.raw`\b(?:Liebe|Lieber|Hallo|Hi|Sehr geehrte|Sehr geehrter|Dear)\s+(?:Frau\s+|Herr\s+|(?:Mr|Mrs|Ms|Miss|Mx|Dr)\.?\s+)?(${NAME_SEQ})\s*[,!]`, 'gu'), 'PERSON', 1,
     (v) => !/^(?:Damen|Herren|Team|Kolleg|Alle|All|Sir|Madam|Colleague|Hiring|Recruiting|Recruiter|Committee|Customer|Valued|Applicant|Admissions|Selection|Financial|Claims|Friends?|Members?|Neighbou?rs?|Parents?|Everyone|Editor|Board|Manager|Support)/.test(v));
 
   // British, Irish and US English: always on, next to the German rules.

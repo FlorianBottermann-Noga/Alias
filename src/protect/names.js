@@ -168,7 +168,9 @@ function findNames(text, o = {}) {
     if (GLUED_AFTER.test(text.slice(w.end, w.end + 2))) continue;
     if (/^\.(?:\s*\d)/u.test(text.slice(w.end, w.end + 3))) continue; // "Max. 5 Personen"
     if (/\d\.?[ \t]*$/u.test(text.slice(Math.max(0, w.start - 4), w.start))) continue; // "3. Jan"
-    if (/^[ \t]+(?:I{1,3}|IV|VI{0,3}|IX|XI{0,3})\.?(?![\p{L}\p{N}])/u.test(text.slice(w.end, w.end + 6))) continue; // "Wilhelm II."
+    if (/^[ \t]+(?:I{1,3}|IV|VI{0,3}|IX|XI{0,3})\.?(?![\p{L}\p{N}])/u.test(text.slice(w.end, w.end + 6)) // "Wilhelm II."
+      // but the English "I" ("Tell Isadora I'll be late", "Isadora I think")
+      && !/^[ \t]+I(?:['’]|[ \t]+(?:am|was|will|would|have|had|can|could|do|did|don['’]t|think|need|want|just|love|hope|know|got|told|said|asked|saw|met|feel|really|also|never|always|miss|owe|promise)(?![\p{L}]))/u.test(text.slice(w.end, w.end + 16))) continue;
     if (PET.test(text.slice(Math.max(0, w.start - 40), w.start))) continue; // "mein Hund heißt Bruno"
     if (ABOUT_NAME.test(text.slice(Math.max(0, w.start - 30), w.start))) continue; // "der Vorname Mathilda"
     if (MONTHS.has(w.key) && monthUse(words, i)) continue; // "from June to August"

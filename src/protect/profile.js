@@ -5,7 +5,8 @@
 // page or the user may use: any case, umlauts written out ("Mueller"),
 // name parts joined by dots, underscores or nothing ("max.mustermann",
 // "maxmustermann"), "Mustermann, Max", "M. Mustermann", phone numbers with
-// or without +49 and separators, "Str." for "Straße", dates in several
+// or without +49/+44/+353/+1 and separators, "Str." for "Straße" and "Rd" for
+// "Road", UK/Irish/US postcodes, dates in several German and English
 // formats. Pure functions, no Electron: covered by test/protect.test.js.
 
 const MAX_FIELD = 200;
@@ -95,28 +96,62 @@ function nameMatchers(name) {
   return out.map((m) => ({ ...m, kind: 'PERSON', value: name, modes: ALL }));
 }
 
-/** German phone numbers: 0761 123456, +49 761 123456, 0049-761-123456, (0761) 12 34 56. */
+// Countries whose numbers drop a leading 0 after the country code.
+const TRUNK_CODES = ['49', '43', '41', '44', '353'];
+
+/**
+ * Phone numbers: 0761 123456, +49 761 123456, 0049-761-123456, (0761) 12 34 56;
+ * UK/Irish numbers the same way with +44/+353 (07700 900123 = +44 7700 900123),
+ * US numbers with or without +1 ((312) 555-0142 = +1 312 555 0142).
+ */
 function phoneMatcher(phone) {
   let digits = phone.replace(/[^\d+]/g, '');
   let core = null;
   if (/^\+/.test(digits)) digits = `00${digits.slice(1)}`;
-  if (/^0049/.test(digits)) core = digits.slice(4);
+  const code = TRUNK_CODES.find((c) => digits.startsWith(`00${c}`));
+  if (code) core = digits.slice(2 + code.length).replace(/^0/, '');
   else if (/^00/.test(digits)) core = null;
   else if (/^0/.test(digits)) core = digits.slice(1);
   const sep = '[\\s\\-/().]*';
   const seq = (d) => d.split('').join(sep);
   let src;
   if (core && core.length >= 5) {
-    src = `(?:(?:\\+|00)${sep}49${sep}(?:\\(?0\\)?)?|0)${sep}${seq(core)}`;
+    // Written with any of these country codes or with the leading 0.
+    src = `(?:(?:\\+|00)${sep}(?:${TRUNK_CODES.join('|')})${sep}(?:\\(?0\\)?)?|0)${sep}${seq(core)}`;
   } else {
-    const plain = digits.replace(/^00/, '');
+    let plain = digits.replace(/^00/, '');
+    if (/^1[2-9]\d{9}$/.test(plain)) plain = plain.slice(1);
     if (plain.length < 6) return null;
-    src = `(?:\\+|00)?${sep}${seq(plain)}`;
+    // A North American number: "+1", "1-" or nothing in front.
+    src = /^[2-9]\d{9}$/.test(plain)
+      ? `(?:(?:\\+|00)?${sep}1${sep})?${seq(plain)}`
+      : `(?:\\+|00)?${sep}${seq(plain)}`;
   }
   return { src: `(?<![\\d])${src}(?![\\d])`, raw: true, kind: 'PHONE', value: phone, guard: true, modes: ALL };
 }
 
+// English street words and their short forms ("12 Larkspur Close" = "12 Larkspur Cl.").
+const STREET_SHORT = {
+  street: 'st', road: 'rd', avenue: 'ave', lane: 'ln', drive: 'dr', close: 'cl', crescent: 'cres', court: 'ct',
+  place: 'pl', terrace: 'terr?', gardens: 'gdns', square: 'sq', boulevard: 'blvd', parkway: 'pkwy', highway: 'hwy',
+  circle: 'cir', grove: 'gr', heights: 'hts', mount: 'mt',
+};
+
+/** "12 Larkspur Close", "4B Harbour View Road": the house number in front. */
+function englishStreetMatcher(street) {
+  const m = /^(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)[\s,]+(.+)$/.exec(street);
+  if (!m || letters(m[2]) < 3) return null;
+  const parts = m[2].replace(/\.$/, '').split(/\s+/);
+  const last = parts.pop().toLowerCase().replace(/\.$/, '');
+  const long = Object.keys(STREET_SHORT).find((k) => k === last || STREET_SHORT[k].replace('?', '') === last || (k === 'terrace' && last === 'ter'));
+  const lastSrc = long ? `(?:${long}|${STREET_SHORT[long]}\\.?)` : word(last);
+  const namePart = [...parts.map((w) => w.split('-').map(word).join('[\\s\\-]*')), lastSrc].join('[\\s\\-]*');
+  const number = escapeRe(m[1].replace(/\s+/g, '')).split('').join('\\s*');
+  return { src: `${number}[\\s,]*${namePart}`, kind: 'ADDRESS', value: street, guard: true, modes: ALL };
+}
+
 function streetMatcher(street) {
+  if (/^\d/.test(street)) return englishStreetMatcher(street);
   const m = /^(.*?)[\s,]*(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$/.exec(street);
   const name = m ? m[1].trim() : street;
   if (letters(name) < 3) return null;
@@ -129,8 +164,18 @@ function streetMatcher(street) {
   return { src: `${namePart}${number}`, kind: 'ADDRESS', value: street, guard: Boolean(m), modes: ALL };
 }
 
+// UK postcode, Eircode, US ZIP (with or without +4).
+const POSTCODE_EN = /(?<![\p{L}\p{N}])(?:([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})|([AC-FHKNPRTV-Y]\d{2}|D6W)\s*([0-9AC-FHKNPRTV-Y]{4})|(\d{5})(?:-(\d{4}))?)(?![\p{L}\p{N}])/iu;
+
 function placeMatcher(place) {
   const m = /^(\d{4,5})\s+(.+)$/.exec(place);
+  // "Leeds LS6 2AB", "Galway H91 X2Y3", "Austin, TX 78701": the postcode is what is personal.
+  const en = !m && POSTCODE_EN.exec(place);
+  if (en && !(en[5] && !/[A-Z]{2}\s+\d{5}|^\d{5}$/i.test(place.trim()))) {
+    const [a, b] = en[1] ? [en[1], en[2]] : en[3] ? [en[3], en[4]] : [en[5], en[6]];
+    const src = `${escapeRe(a)}${en[5] ? `(?:-${b || '\\d{4}'})?` : `\\s*${escapeRe(b)}`}`;
+    return { src: `(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`, raw: true, kind: 'ADDRESS', value: place, guard: false, modes: PROSE };
+  }
   if (!m) return null; // a town alone is not personal
   const town = m[2].split(/\s+/).map(word).join('[\\s\\-]*');
   return { src: `${m[1]}\\s*${town}`, kind: 'ADDRESS', value: place, guard: false, modes: PROSE };
@@ -138,19 +183,44 @@ function placeMatcher(place) {
 
 const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
 
+/** 1–12 for an English or German month name or its short form, else 0. */
+function monthOf(name) {
+  const n = name.toLowerCase().replace(/\.$/, '');
+  if (n.length < 3) return 0;
+  const i = MONTHS_EN.findIndex((x) => x.startsWith(n));
+  if (i >= 0) return i + 1;
+  return MONTHS.findIndex((x) => x.startsWith(n.replace('ae', 'ä'))) + 1;
+}
+
+const MONTHS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
+  'november', 'december'];
+
 function birthdayMatcher(birthday) {
   let d; let mo; let y;
   let m = /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})$/.exec(birthday);
   if (m) [, d, mo, y] = m;
   m = m || /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(birthday);
   if (m && !d) [, y, mo, d] = m;
+  // "14/03/1985" (day first, as in the UK and Ireland) or "03/14/1985" (US, when the day shows it)
+  m = m || /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(birthday);
+  if (m && !d) [, d, mo, y] = Number(m[2]) > 12 ? [m[0], m[2], m[1], m[3]] : m;
+  // "14 March 1985", "14th of March 1985", "March 14, 1985"
+  m = m || /^(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+)\.?,?\s+(\d{4})$/i.exec(birthday);
+  if (m && !d) [, d, mo, y] = [m[0], m[1], String(monthOf(m[2])), m[3]];
+  m = m || /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i.exec(birthday);
+  if (m && !d) [, d, mo, y] = [m[0], m[2], String(monthOf(m[1])), m[3]];
   if (!d) return null;
   const dd = Number(d);
   const mm = Number(mo);
   if (dd < 1 || dd > 31 || mm < 1 || mm > 12) return null;
   const z = (n) => `0?${n}`;
   const month = word(MONTHS[mm - 1]);
-  const src = `(?:${z(dd)}\\.\\s?${z(mm)}\\.\\s?${y}|${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}|${dd}\\.?\\s*${month}\\s*${y})`;
+  const en = MONTHS_EN[mm - 1];
+  const monthEn = `(?:${en}|${en.slice(0, 3)}${en === 'september' ? 't?' : ''}\\.?)`;
+  const ord = '(?:st|nd|rd|th)?';
+  const src = `(?:${z(dd)}\\.\\s?${z(mm)}\\.\\s?${y}|${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}|${dd}\\.?\\s*${month}\\s*${y}`
+    + `|${z(dd)}[/-]${z(mm)}[/-]${y}|${z(mm)}[/-]${z(dd)}[/-]${y}`
+    + `|${dd}${ord}\\s+(?:of\\s+)?${monthEn},?\\s+${y}|${monthEn}\\s+${dd}${ord},?\\s+${y})`;
   return { src: `(?<![\\d])${src}(?![\\d])`, raw: true, kind: 'DATE', value: birthday, guard: false, modes: PROSE };
 }
 

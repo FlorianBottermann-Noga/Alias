@@ -11,7 +11,7 @@
 // checksums); weaker shapes (an undashed SSN, a routing number, a sort code)
 // only after a label.
 
-const { germanAt } = require('./places');
+const { germanAt, placeClass } = require('./places');
 
 const MONTHS ='January|February|March|April|May|June|July|August|September|October|November|December';
 const MONTHS_SHORT = 'Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec';
@@ -229,6 +229,8 @@ function detectEnglish(text, scan, hits, c) {
     if (germanAt(text, m.index) && !/\d{3}/.test(value)) continue;
     if (isDate(value) || /^\d{1,2}$/.test(value) || /^\d+(?:[.,]\d+)?$/.test(value) && value.length < 5) continue;
     if (/^(?:19|20)\d{2}(?:[/-]\d{2}(?:\d{2})?)?$/.test(value)) continue; // a year or season ("2025/26")
+    // an ordinary word before the number: "policy year 2025", "account for 30 days", "ref in 2024"
+    if (/^(?:year|years|yr|week|weeks|day|days|month|months|in|on|at|for|from|of|to|and|since|until|by|no|ends?|starts?|from|age|aged|over|under|about|per|is|was)[ -]/i.test(value)) continue;
     // money, times, sizes ("account for 30 days", "ref 2pm")
     if (/^\d+(?:am|pm|st|nd|rd|th|kg|mg|ml|km|mph|k|m|%)$/i.test(value)) continue;
     if (/^(?:licen[cs]e|ID|membership|registration|reg|ticket|order|invoice|account|reference|ref)$/i.test(label.replace(/[ \t.]+/g, ' ').trim())
@@ -244,6 +246,11 @@ function detectEnglish(text, scan, hits, c) {
     push(start, end, 'ID');
   }
 
+  // Codes that open a door or an account: "The gate code is 4471", "Key safe code 2719",
+  // "passcode ruby1957", "memorable word Pembroke".
+  scan(/(?<![\p{L}])(?:[Gg]ate|[Dd]oor|[Kk]ey[ \t]?[Ss]afe|[Kk]eysafe|[Aa]larm|[Kk]eypad|[Ll]ock[ \t]?[Bb]ox|[Ee]ntry|[Aa]ccess|[Gg]arage|[Bb]uilding|[Pp]adlock|[Ss]afe)[ \t]+(?:[Cc]ode|PIN|[Nn]umber)(?:[ \t]+is)?[ \t]*[:=-]?[ \t]*([0-9]{3,8}[#*]?|[0-9A-Z]{4,8}(?<=\d.*))(?![\p{L}\p{N}])/gu, 'SECRET', 1);
+  scan(/(?<![\p{L}])(?:[Pp]asscode|[Pp]ass[ \t]code|[Ss]ecurity[ \t]+(?:code|answer)|[Mm]emorable[ \t]+(?:word|answer|name|place|date|information))(?:[ \t]+is)?[ \t]*[:=-]?[ \t]*([^\s,;]{3,40})/gu, 'SECRET', 1,
+    (v) => !/\?$/.test(v) && !/^(?:is|was|and|the|a|an|for|of|to|on|in|it|my|your|please|question|questions|that|this|which|here|should|must|can|could|would|will)[.!:]*$/i.test(v));
   // User names: "Username: ottilie.fairweather-nash", "login = rkeane04", "user JMARCH58".
   scan(/(?<![\p{L}])(?:[Uu]ser[ \t]*[Nn]ame|[Uu]ser[ \t]+ID|[Ll]ogin(?:[ \t]+(?:name|ID))?|[Hh]andle)[ \t]*[:=][ \t]*([A-Za-z0-9][A-Za-z0-9._-]{2,40}[A-Za-z0-9])(?![\p{L}\p{N}@])/gu, 'ID', 1,
     (v) => /[\d._-]/.test(v) || v.length >= 5);
@@ -267,7 +274,8 @@ function detectEnglish(text, scan, hits, c) {
     return a >= 1 && a <= 12 && b > 12 && b <= 31;
   });
   // "March 2025" in a sentence about someone: only with a personal cue close before.
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:since|from|until|till|referred|admitted|diagnosed|started|began|ended|moved)[ \t]+)(?:${MONTHS})[ \t]+${YEAR}(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0,
+  // "started there in September 2019", "left in May 2023"
+  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:since|from|until|till|(?:referred|admitted|diagnosed|started|began|ended|moved|left|joined|graduated|retired|married|divorced)(?:[ \t]+(?:there|here|work|school|college|university|the[ \t]+(?:job|company|firm|team)|him|her|them|us|me))?(?:[ \t]+in)?)[ \t]+)(?:${MONTHS})[ \t]+${YEAR}(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0,
     (v, m) => !germanAt(text, m.index) && /(?<![\p{L}])(?:I|my|me|we|our|he|she|his|her|they|their)(?![\p{L}])/u.test(before(m.index, 80)));
   // Birth dates: replaced even with "Datum" off (like "geb. am").
   const BIRTH = new RegExp(String.raw`(?<![\p{L}])(?:date[ \t]+of[ \t]+birth|D\.?O\.?B\.?|DoB|birth[ \t]*date|birthdate|born(?:[ \t]+on)?|b\.|birthday(?:[ \t]+is)?(?:[ \t]+on)?)[ \t]*[:,]?[ \t]*(?:is[ \t]+)?(?:the[ \t]+)?(${DAY_MONTH}|${MONTH_DAY}|${NUMERIC_DATE})(?![\p{L}\p{N}])`, 'giu');
@@ -321,9 +329,10 @@ function detectEnglish(text, scan, hits, c) {
       if (!t) break;
       const v = possessive(t[1]);
       if (ok(v)) push(at + t[0].length - t[1].length, at + t[0].length - t[1].length + v.length, 'PERSON');
-      // a list goes on after ", " or " and "; a role in brackets is skipped ("Ann Lee (chair), Bo Wu")
+      // a list goes on after ", " or " and "; a role in brackets is skipped ("Ann Lee (chair), Bo Wu");
+      // only after a label for several people ("Name: Ann Lee, Lee Consulting" is a name and a firm)
       const sep = /^[ \t]*(?:\([^()\n]{0,40}\))?[ \t]*(?:,|;|&|and|\/)[ \t]*/.exec(text.slice(at + t[0].length));
-      if (!sep) break;
+      if (!sep || !/(?:s|Present|Parent\/[Gg]uardian)[ \t]*:[ \t]*$/.test(m[0])) break;
       at += t[0].length + sep[0].length;
     }
   }
@@ -417,6 +426,7 @@ function detectEnglish(text, scan, hits, c) {
   for (const m of text.matchAll(new RegExp(String.raw`(?:^|\n)[ \t]*(${NAME_SEQ}|${CAPS_NAME})[ \t]*(?:,[ \t]*(?:[A-Z]{2,5}(?:-[A-Z])?|Ph\.?D|M\.?D|MSc|BSc|BA|MA|LLB)(?:,[ \t]*(?:[A-Z]{2,5}|PhD|MSc|BSc|BA|MA))*)?[ \t]*(?=\n)`, 'gu'))) {
     const v = m[1];
     if (!/[ \t]/.test(v) || !ok(v) || !english(m.index + m[0].length - 1) || LEAD_ROLE.test(firstWord(v))) continue;
+    if (placeClass(v) >= 0) continue; // the town line of an address ("Little Snoring")
     const lineEnd = m.index + m[0].length;
     const next = text.indexOf('\n', lineEnd + 1);
     const nextEnd = next < 0 ? text.length : next;
@@ -473,7 +483,7 @@ const FAMOUS_ADDRESS = /^(?:221B Baker Street|10 Downing Street|1600 Pennsylvani
 const NOT_STREET_EN = /^(?:Oxford Street|Regent Street|Bond Street|Baker Street|Abbey Road|Downing Street|Carnaby Street|Grafton Street|O'Connell Street|Henry Street|Princes Street|Royal Mile|Fleet Street|Wall Street|Broadway|Fifth Avenue|Park Avenue|Madison Avenue|Sunset Boulevard|Hollywood Boulevard|Bourbon Street|Lombard Street|Penny Lane|Coronation Street|Sesame Street|Electric Avenue|Easy Street|High Street|Main Street|Church Street|Station Road|Park Lane|Mulholland Drive|Pennsylvania Avenue)$/;
 
 // Last words of job titles, departments and teams: never the end of a name.
-const ROLE_LAST = /^(?:Manager|Managers|Technician|Department|Dept|Disputes|Team|Officer|Director|Assistant|Coordinator|Co-ordinator|Administrator|Services|Service|Support|Office|Unit|Desk|Lead|Supervisor|Consultant|Specialist|Engineer|Analyst|Secretary|Treasurer|Chair|Chairperson|Clerk|Advisor|Adviser|Executive|Representative|Agent|Nurse|Practitioner|Registrar|Physician|Therapist|Teacher|Lecturer|Professor|Head|Principal|Receptionist|Worker|Operative|Inspector|Surveyor|Partner|Associate|Intern|Apprentice|Trainee|Volunteer|Committee|Board|Panel|Group|Section|Division|Branch|Admissions|Enquiries|Inquiries|Accounts|Payroll|Billing|Claims|Complaints|Resources|Relations|Operations|Development|Management|Recruitment|Procurement|Compliance|Finance|Marketing|Sales|Security|Reception|Helpdesk|Helpline|Hotline|Centre|Center)$/;
+const ROLE_LAST = /^(?:Limited|Ltd|PLC|Plc|LLP|LLC|Inc|Corp|Corporation|Company|Holdings|Lettings|Solicitors|Associates|Partners|Surgery|Clinic|Hospital|School|College|University|Academy|Bank|Insurance|Trust|Foundation|Council|Association|Agency|Consulting|Society|Group|Manager|Managers|Technician|Department|Dept|Disputes|Team|Officer|Director|Assistant|Coordinator|Co-ordinator|Administrator|Services|Service|Support|Office|Unit|Desk|Lead|Supervisor|Consultant|Specialist|Engineer|Analyst|Secretary|Treasurer|Chair|Chairperson|Clerk|Advisor|Adviser|Executive|Representative|Agent|Nurse|Practitioner|Registrar|Physician|Therapist|Teacher|Lecturer|Professor|Head|Principal|Receptionist|Worker|Operative|Inspector|Surveyor|Partner|Associate|Intern|Apprentice|Trainee|Volunteer|Committee|Board|Panel|Group|Section|Division|Branch|Admissions|Enquiries|Inquiries|Accounts|Payroll|Billing|Claims|Complaints|Resources|Relations|Operations|Development|Management|Recruitment|Procurement|Compliance|Finance|Marketing|Sales|Security|Reception|Helpdesk|Helpline|Hotline|Centre|Center)$/;
 
 // Relations and roles before a name ("my son Callum", "my landlord, Fergal Mulqueen").
 const RELATION = [
@@ -572,4 +582,4 @@ function detectColumns(text, push) {
   }
 }
 
-module.exports = { detectEnglish, nhsValid, ppsValid, abaValid, ROLE_WORDS_EN, UK_POSTCODE, EIRCODE, US_STATES };
+module.exports = { detectEnglish, germanText, NOT_SELF, nhsValid, ppsValid, abaValid, ROLE_WORDS_EN, UK_POSTCODE, EIRCODE, US_STATES };

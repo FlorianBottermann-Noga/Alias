@@ -64,6 +64,26 @@ test('street, place, birthday and employer', () => {
   assert.deepEqual(found('1985-03-07', 'token'), []);
 });
 
+test('English profile: UK, Irish and US phones, number-first street, postcodes, English dates', () => {
+  const en = buildMatchers({
+    phones: ['07700 900123', '(312) 555-0142', '+353 87 555 0199'],
+    street: '12 Larkspur Close',
+    place: 'Leeds LS6 2AB',
+    birthday: '14/03/1985',
+  });
+  const get = (t) => findProfile(t, en, 'text').map((x) => t.slice(x.start, x.end));
+  assert.deepEqual(get('ring +44 7700 900123 or 07700900123'), ['+44 7700 900123', '07700900123']);
+  assert.deepEqual(get('call +1 312-555-0142 or 312.555.0142'), ['+1 312-555-0142', '312.555.0142']);
+  assert.deepEqual(get('mobile 087 555 0199'), ['087 555 0199']);
+  assert.deepEqual(get('I live at 12 Larkspur Cl., LS62AB'), ['12 Larkspur Cl.', 'LS62AB']);
+  assert.deepEqual(get('born on the 14th March 1985 (14/03/1985, March 14, 1985)'),
+    ['14th March 1985', '14/03/1985', 'March 14, 1985']);
+  assert.deepEqual(get('Leeds alone, 13 Larkspur Close, 15/03/1985'), []);
+  const us = buildMatchers({ place: 'Austin, TX 78701', birthday: 'March 4, 1990' });
+  const t = 'zip 78701-1234, dob 03/04/1990, 4 Mar 1990';
+  assert.deepEqual(findProfile(t, us, 'text').map((x) => t.slice(x.start, x.end)), ['78701-1234', '03/04/1990', '4 Mar 1990']);
+});
+
 test('guard marks what may block a request', () => {
   const guard = (t) => findProfile(t, matchers).filter((x) => x.guard).map((x) => t.slice(x.start, x.end));
   assert.ok(guard('x-user: max.mustermann-mueller').length > 0);

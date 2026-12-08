@@ -178,6 +178,10 @@ const ORGS = [
   'Catholic Church', 'Church of Ireland', 'Bank of England', 'Central Bank of Ireland', 'Federal Reserve', 'the Fed',
   'Big Ben', 'Buckingham Palace', 'Tower of London', 'London Eye', 'Stonehenge', 'Hadrian\'s Wall', 'Titanic',
   'Statue of Liberty', 'Empire State Building', 'Golden Gate Bridge', 'Grand Canyon', 'Victoria sponge',
+  'Sainsbury', 'Canva', 'Mailchimp', 'Harland & Wolff', 'Harland and Wolff', 'RMS Titanic', 'Fáilte Ireland',
+  'Failte Ireland', 'Tidy Towns', 'British Army', 'Royal Navy', 'Royal Air Force', 'RAF', 'US Army', 'Scouts',
+  'Girl Guides', 'Brownies', 'Information Commissioner', 'Information Commissioner\'s Office', 'ICO',
+  'National Treatment Purchase Fund', 'NTPF', 'Earl Grey', 'Roth IRA',
 ];
 
 // Imperatives and request words at the start of a prompt that the model takes for names.
@@ -226,4 +230,17 @@ function famousParts(text) {
   return parts;
 }
 
-module.exports = { notPersonal };
+// Well-known names of several words, people and others ("Victoria sponge", "Harland & Wolff").
+const MULTI_KNOWN = [...MULTI, ...ORGS.filter((p) => /\s/.test(p))];
+
+/** A span inside a well-known name written out here ("Ada" in "Ada Lovelace", "Victoria" in "Victoria sponge"). */
+function insideFamous(text, start, end) {
+  for (const p of MULTI_KNOWN) {
+    for (let at = text.indexOf(p, Math.max(0, start - p.length)); at >= 0 && at <= start; at = text.indexOf(p, at + 1)) {
+      if (at + p.length >= end && !/[\p{L}]/u.test(text[at - 1] || '') && !/[\p{L}]/u.test(text[at + p.length] || '')) return true;
+    }
+  }
+  return false;
+}
+
+module.exports = { notPersonal, insideFamous };
