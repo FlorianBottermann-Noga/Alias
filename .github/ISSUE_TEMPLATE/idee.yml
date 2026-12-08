@@ -1,0 +1,10 @@
+name: Idee / Feature request
+description: Ein Vorschlag, was Alias besser machen könnte. / A suggestion.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Was soll Alias können, und wofür? / What should Alias do, and why?
+    validations:
+      required: true

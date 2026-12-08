@@ -1,0 +1,345 @@
+# SlowAutomatics Alias
+
+*[English summary](README.en.md)*
+
+Von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Private und andere nicht-kommerzielle Nutzung ist frei, kommerzielle Nutzung braucht eine Lizenz – siehe [Lizenz](#lizenz).
+
+Vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit **lokaler Pseudonymisierung**: Namen, Adressen, Kontonummern und andere persönliche Angaben werden auf deinem PC durch Platzhalter ersetzt, bevor eine Anfrage an ChatGPT, Claude, Gemini & Co. geht. Die Antworten zeigt Alias wieder mit den echten Angaben an.
+
+> **Inoffizielles Projekt.** Alias ist mit keinem Anbieter verbunden und wird von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, „Gemini“ von Google, alle anderen Namen gehören ihren Inhabern.
+
+Der Name: Ein *Alias* ist ein zweiter Name, unter dem man auftritt – so gehen deine Angaben an KI-Dienste: als Platzhalter statt mit echtem Namen. Alias gehört zu **SlowAutomatics**. Das Zeichen ist ein Paravent, ein Wandschirm: Man sieht, dass jemand dahinter steht, aber nicht, wer. (Bis 0.14 hieß die App „Paravent“, davor „ArtifactDock“.)
+
+## Erste Schritte
+
+1. **KI-Assistenten hinzufügen:** `+` bei „Dienste“ (`Strg+N`), z. B. ChatGPT, Claude oder Gemini.
+2. **Pseudonymisierung einschalten:** im Dialog das Häkchen setzen (bei KI-Assistenten als empfohlen markiert) oder den Schalter in der Tab-Zeile (Tastatur: `P`). Sie ist bei jedem neuen Tab zunächst aus.
+3. **„Meine Angaben“ prüfen** (Einstellungen › Pseudonymisierung): dein eigener Name, deine E-Mail-Adressen und deine Anschrift werden dann in jeder Schreibweise ersetzt.
+
+Dann schreibst du im geschützten Tab in der rechten Leiste und siehst unter „So kommt es an“, was der Dienst bekommt. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.
+
+## Funktionen
+
+### Tabs für alles
+
+- **KI-Assistenten:** Schnellauswahl für ChatGPT, Claude, Gemini, Le Chat (Mistral), Perplexity und DeepL. Die Pseudonymisierung ist bei jedem neuen Tab zunächst aus; du schaltest sie beim Hinzufügen oder später in der Seitenleiste ein.
+- **Dienste:** WhatsApp, Gmail, Outlook, Google Kalender, Google Drive, Google Docs, LinkedIn, Telegram, Teams, Slack oder jede andere Web-Adresse. Jeder Dienst-Tab hat seine eigene, abgeschottete Anmeldung; derselbe Dienst lässt sich für ein zweites Konto noch einmal hinzufügen („WhatsApp 2“).
+- **Dienste melden sich als Chrome:** Manche Web-Apps (z. B. WhatsApp Web) starten nur, wenn sie Chrome erkennen. Dienst-Tabs schicken deshalb die Kennung von Chrome – mit der Version des Chromium, das in Alias steckt, ohne den Zusatz „Electron“. Google und KI-Dienste bekommen die unveränderte Kennung.
+- **Browser-Tabs** mit Adressleiste: Ein neuer Tab ist leer und lädt nichts, bis du eine Adresse oder einen Suchbegriff eingibst. Browser-Tabs merken sich die zuletzt geöffnete Adresse. Links, die ein neues Fenster öffnen, werden zu neuen Tabs. Auch Browser-Tabs lassen sich pseudonymisieren.
+- **Seitenleiste in Bereichen:** **Angeheftet** (erscheint, sobald du etwas anheftest), **Dienste** (Dienste, KI-Assistenten, Claude-Artefakte; `+` fügt einen hinzu, solange er leer ist, steht dort „Füge Dienste mit + hinzu.“) und **Browser-Tabs** (`+` öffnet einen neuen). Jeder Bereich lässt sich zuklappen.
+  - **Anheften:** Tab in den Bereich „Angeheftet“ ziehen oder Rechtsklick → *Anheften*. Zurückziehen oder *Lösen* hebt es auf. `Strg+1` … `Strg+9` zählen in der Reihenfolge der Seitenleiste.
+  - **Umbenennen:** Doppelklick auf den Namen, `F2` oder Rechtsklick → *Umbenennen*. Enter übernimmt, Esc bricht ab; ein leerer Name nimmt wieder den Titel der Seite.
+  - **Schalter pro Eintrag:** Jeder Tab hat in der Seitenleiste einen eigenen Schalter für die Pseudonymisierung (der Tab lädt beim Umschalten neu).
+  - **Breite:** Den rechten Rand der Seitenleiste mit der Maus ziehen (200–460 Pixel). Doppelklick auf den Rand stellt die Standardbreite wieder her; mit der Tastatur: Rand mit Tab ansteuern, dann ←/→. Die Breite wird gespeichert.
+  - **Einklappen:** Das Symbol oben in der Seitenleiste, `Strg+Umschalt+B` oder den Rand ganz nach links ziehen verkleinert sie auf eine schmale Leiste mit Symbolen; das grüne Abzeichen zeigt pseudonymisierte Tabs.
+- **Dokumente** (unten in der Seitenleiste, über dem Zahnrad): deine verschlüsselte Bibliothek – Dokumente und Texte vorab pseudonymisieren, Antworten der Dienste bei ihnen ablegen und mit den echten Angaben lesen. Siehe [Dokumente: die Bibliothek](#dokumente-die-bibliothek).
+- **Einstellungen und Hilfe** (Zahnrad unten in der Seitenleiste, `Strg+,`, Hilfe mit `F1`): erscheinen als Seite im Hauptbereich. Oben steht statt der Adresse eine Brotkrumen-Navigation („‹ Tab › Einstellungen › Pseudonymisierung › Listen“). Der Tab, in dem du gerade arbeitest, bleibt links markiert und behält alles, was du dort eingegeben hast; ein Klick auf ihn, auf den ersten Krümel oder Esc bringt dich zurück. Unterseiten:
+  - *Allgemein* – Standard-Suchmaschine aus der üblichen Liste (Google, Bing, Yahoo, DuckDuckGo, Ecosia, Qwant, Startpage, Brave Search, Mojeek; voreingestellt DuckDuckGo) oder eine eigene mit Adresse (`%s` für den Suchbegriff); wo Links aus Diensten öffnen.
+  - *Pseudonymisierung* – Schalter für den Tab, Eingabe über die Leiste rechts, Anzeige, Schutzstufe, was ersetzt wird; darunter **Meine Angaben**, **Listen**, **Zuordnungen**, **Dateien und Ordner** (Uploads, Downloads, geschützte Ordner, Datei zurückholen).
+  - *Tabs* – was die Punkte im Tab-Menü (Rechtsklick) bedeuten, Entwicklerwerkzeuge ein/aus, gemerkte Freigaben (Kamera, Mikrofon, Benachrichtigungen …) je Seite.
+  - *Sicherheit* – HTTPS zuerst, Hinweis zu Passwörtern.
+  - *Datenschutz* – Tracking-Schutz, was Alias speichert, Datenordner öffnen, Anmeldedaten löschen.
+  - *Hilfe* – wie die Pseudonymisierung arbeitet, die Listen, die Verschlüsselung (auch quantensicher), das Tab-Menü, Tastenkürzel, Version und Lizenzen.
+  - Ein Klick auf die Anzeige der Pseudonymisierung oben rechts öffnet gleich *Pseudonymisierung*.
+- **Claude-Artefakte** teilen sich eine claude.ai-Anmeldung.
+- **Lokale KI:** Eine KI auf deinem PC oder in deinem Netz (z. B. Open WebUI unter `http://localhost:8080`) als Dienst-Tab. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.
+- **Dienst oder Browser-Tab?** Ein Dienst ist eine feste Web-App mit eigener Anmeldung je Tab. Ein Browser-Tab (`Strg+T`) ist zum freien Surfen, mit Adressleiste; alle Browser-Tabs teilen sich ihre Anmeldungen und bekommen HTTPS zuerst und den Tracking-Schutz. Im Fenster „Tab hinzufügen“ stehen Browser- und privater Tab deshalb als Links unter der Schnellauswahl, nicht als Dienst.
+- **Tabs durchsuchen** (Lupe oben in der Seitenleiste oder `Strg+Umschalt+A`): nach Name, Adresse oder Bereich, mit ↑/↓ und Enter.
+- Suchen auf der Seite (`Strg+F`), Zoom, Vor/Zurück, Laden stoppen (`Esc`), Drucken (`Strg+P`), **Als PDF speichern**, Ton aus/an pro Tab (Lautsprecher-Symbol erscheint, sobald ein Tab Ton abspielt), Entwicklerwerkzeuge (`F12`, erst nach Einschalten unter *Einstellungen → Tabs*), Site-Icons in der Seitenleiste.
+- **Downloads** mit Fortschritt (Symbol unten in der Seitenleiste oder `Strg+Umschalt+J`): anhalten, fortsetzen, abbrechen, öffnen, im Ordner zeigen. Die Liste gilt nur bis zum Beenden.
+- Benachrichtigungen anklicken öffnet den passenden Tab; Ungelesen-Zähler in der Seitenleiste und auf dem Taskleisten-Symbol.
+- Berechtigungen wie im Browser: einmal fragen, Entscheidung pro Seite merken. *Freigaben zurücksetzen* im Tab-Menü vergisst diese Entscheidungen für den Tab – die Seite fragt dann wieder. Welche Freigaben gemerkt sind, steht unter *Einstellungen → Tabs*.
+- Helles und dunkles Design, folgt Windows; das Logo wechselt mit (im hellen Design schwarz-grau, im dunklen weiß-grau, auch in der Taskleiste). Gestaltungsregeln: [docs/DESIGN.md](docs/DESIGN.md).
+
+### Sicher surfen in Browser-Tabs
+
+Browser-Tabs sind für beliebige Seiten gedacht und deshalb zusätzlich abgesichert. Dienst-, KI- und Artefakt-Tabs bleiben davon unberührt (sie laufen ohnehin über https, jeder in seiner eigenen Sitzung).
+
+- **HTTPS zuerst:** Eine `http://`-Adresse wird zuerst verschlüsselt (`https://`) versucht. Klappt das nicht, warnt der Tab („Keine sichere Verbindung“) und lädt die unverschlüsselte Seite erst, wenn du **Trotzdem unsicher laden** wählst – für diese Adresse bis zum Beenden. Geräte im eigenen Netz (Router, NAS, `localhost`, `192.168.…`) bleiben bei http.
+- **Anzeige in der Adressleiste:** Schloss bei verschlüsselten Seiten, rotes **Nicht sicher** bei unverschlüsselten Seiten im Internet.
+- **Quantensicher verschlüsselt:** Ein grünes **PQ** am Schloss heißt, die Seite nutzt den hybriden Schlüsselaustausch X25519MLKEM768 – so, wie das BSI es empfiehlt. Am Schloss selbst steht nur „Verschlüsselt“; was dahinter steckt, erklärt die Hilfe. Ohne PQ ist die Verbindung klassisch verschlüsselt: heute sicher, aber mitgeschnittene Daten könnten mit einem künftigen Quantencomputer lesbar werden („Store now, decrypt later“). Ob eine Seite das anbietet, entscheidet ihr Server. Bei Diensten, KI und Artefakten steht das Schloss neben dem Titel; die Pseudonymisierung zeigt die Verbindung auch an.
+- **Ungültige Zertifikate** (abgelaufen, falscher Name, selbst ausgestellt) werden blockiert – ohne „Trotzdem fortfahren“.
+- **Tracking-Schutz:** Andere Seiten als die, auf der du bist (Werbe- und Analyse-Dienste, eingebettete Inhalte), bekommen und setzen keine Cookies. Jede Anfrage sendet „Bitte nicht verkaufen/teilen“ (Global Privacy Control, `Sec-GPC: 1`).
+- **Private Tabs** (Masken-Symbol im Bereich *Browser-Tabs*, `Strg+Umschalt+N` oder Rechtsklick auf einen Link → *Link in privatem Tab öffnen*): eigene Sitzung nur im Arbeitsspeicher. Cookies, Anmeldungen, Cache, Berechtigungen und Zuordnungen der Pseudonymisierung landen nicht auf der Festplatte, der Tab selbst wird nicht gespeichert. Schließt du den letzten privaten Tab einer Sitzung, ist alles weg. Links aus einem privaten Tab öffnen sich wieder privat.
+- **Downloads:** Dateien, die Programme ausführen können (`.exe`, `.msi`, `.ps1`, `.bat`, Office mit Makros …), werden angehalten, bis du **Behalten** wählst. Jede heruntergeladene Datei bekommt die Windows-Kennzeichnung „aus dem Internet“, damit SmartScreen und die geschützte Ansicht von Office sie beim Öffnen prüfen.
+- **In Windows-Sandbox öffnen** (Download-Liste): Die Datei wird in einer Wegwerf-VM von Windows geöffnet – als schreibgeschützte Kopie, ohne Netzwerk und ohne Zwischenablage. Schließt du die Sandbox, ist alles darin weg; dein PC bleibt unberührt. Ideal für Dateien, denen du nicht ganz traust. Voraussetzung: Windows Pro, Enterprise oder Education mit eingeschalteter Funktion „Windows-Sandbox“ (Start → „Windows-Features aktivieren oder deaktivieren“). Alias schaltet sie nicht selbst ein.
+- **Links aus Diensten und KI-Antworten** öffnen standardmäßig in deinem normalen Browser. In den **Einstellungen** kannst du stattdessen einen Browser-Tab oder einen **privaten Tab** wählen: ohne deine Anmeldungen, der beim Schließen alles vergisst – gut für Links, die eine KI oder ein Chat-Kontakt schickt.
+- HTTPS zuerst und Tracking-Schutz sind voreingestellt und lassen sich in den **Einstellungen** (`Strg+,`) unter *Sicherheit* und *Datenschutz* abschalten.
+- Jede Seite läuft in einer abgeschotteten Sandbox des Betriebssystems; der Installer härtet die Programmdatei zusätzlich (siehe *Installation*).
+
+### Passwörter und Passkeys
+
+Alias speichert **keine Passwörter** und füllt nie Formulare automatisch aus – das ist Absicht: Ein eigener Passwort-Tresor wäre ein lohnendes Angriffsziel und schwer so gut zu machen wie spezialisierte Programme. Stattdessen:
+
+- **Passkeys** funktionieren direkt: Seiten, die „Mit Passkey anmelden“ anbieten, nutzen Windows Hello (PIN, Gesicht, Fingerabdruck) oder einen Sicherheitsschlüssel. Das ist sicherer als jedes Passwort.
+- Für Passwörter nimm deinen **Passwort-Manager** (z. B. Bitwarden, 1Password, KeePassXC) und kopiere von dort.
+- Passwort-Felder werden von der Pseudonymisierung nie ausgewertet.
+
+### Videokonferenzen und Streaming
+
+Webbasierte Konferenzen (Jitsi, Zoom im Browser, Webex, Google Meet, BigBlueButton …) und Streaming laufen in Alias wie in Chrome oder Edge – Alias baut auf derselben Technik auf (Chromium mit WebRTC, H.264, VP9, AV1, AAC).
+
+- **Kamera und Mikrofon:** Die Seite fragt einmal, Alias merkt sich deine Antwort je Seite (zurücksetzen: Tab-Menü → *Freigaben zurücksetzen*). In Tabs mit Pseudonymisierung fragt Alias jedes Mal, mit dem Hinweis, dass Ton und Bild nicht pseudonymisiert werden.
+- **Bildschirm teilen:** Alias zeigt eine eigene Auswahl – einen **Tab** (auch einen anderen als den der Konferenz, mit seinem Ton), ein **Fenster** oder einen **ganzen Bildschirm** (wahlweise mit dem Ton des Computers). Ohne deine Auswahl wird nichts geteilt; Alias selbst steht nicht in der Liste. Teilen geht nur auf `https://`-Seiten. In Tabs mit Pseudonymisierung warnt die Auswahl: was zu sehen ist, wird nicht pseudonymisiert.
+- **Rotes Symbol in der Seitenleiste:** Der Tab nutzt gerade Kamera, Mikrofon oder teilt den Bildschirm – auch wenn du in einem anderen Tab bist. Bei eingeklappter Leiste bekommt sein Symbol einen roten Ring.
+- **Vollbild:** Videos und geteilte Bildschirme füllen das ganze Fenster. `Esc` beendet es; ein Wechsel in einen anderen Tab, die Einstellungen oder ein Dialog auch.
+- **Bildschirm bleibt an:** Seiten dürfen verhindern, dass der Bildschirm während eines Anrufs oder Films ausgeht (Wake Lock).
+- **Bild im Bild** funktioniert wie im Browser.
+
+**Was nicht geht:**
+
+- **Netflix, Disney+, Prime Video und Spotify** brauchen Widevine (Kopierschutz), und das hat Electron nicht. Möglich wäre es nur mit einer anderen Electron-Ausgabe (von castLabs) plus einer Freischaltung über Google – das würde Alias an einen fremden Anbieter binden. Öffne solche Seiten per Rechtsklick auf den Tab → *Im Standardbrowser öffnen*. YouTube, Twitch, Vimeo und die Mediatheken laufen in Alias.
+- **Microsoft Teams in einem Browser-Tab** kann ablehnen: Browser-Tabs senden die unveränderte Kennung mit „Electron“ darin. Füge Teams als Dienst hinzu – Dienst-Tabs melden sich als Chrome. Mit Teams selbst ist das nicht geprüft.
+- **Das rote Symbol** sieht nur, was die Seite selbst anfordert, nicht eingebettete Rahmen fremder Seiten (iframes).
+
+### Die Pseudonymisierung
+
+> **Wichtig:** Alias kann bei der Pseudonymisierung Fehler machen – Angaben übersehen, falsch zuordnen oder unnötig ersetzen. Prüfe das Ergebnis deshalb jedes Mal, bevor du etwas absendest (rechte Leiste: „So kommt es an“). Siehe auch die [Nutzungsbedingungen](docs/NUTZUNGSBEDINGUNGEN.md).
+
+**Ein- und ausschalten:** Jeder Tab hat seinen eigenen Schalter in der Seitenleiste. Ganz oben in der Seitenleiste sitzt der globale Schalter **Pseudonymisierung**:
+
+- **Global an:** Alle Tabs werden pseudonymisiert, auch die, deren eigener Schalter aus ist. Die Schalter in der Seitenleiste stehen dann alle auf an und sind gesperrt.
+- **Global aus:** Jeder Tab folgt wieder seinem eigenen Schalter – genau so, wie du ihn vorher eingestellt hattest. Der globale Schalter überschreibt die einzelnen Einstellungen nie, er überlagert sie nur.
+- Achtung: Global an betrifft auch Tabs wie Gmail oder WhatsApp. Was du dort sendest, kommt beim Empfänger mit Platzhaltern an (die Vorschau vor dem Senden zeigt es dir).
+
+Oben rechts zeigt eine Anzeige den Stand des aktuellen Tabs („Geschützt“, „3 ersetzt“, „Tab ungeschützt“). So arbeitet die Pseudonymisierung:
+
+1. **Leiste „Pseudonymisierung“:** In einem geschützten Tab schreibst du nicht in das Eingabefeld der Seite, sondern in die **Leiste rechts**. Es gibt sie nur bei geschützten Tabs (global oder für den einzelnen Tab eingeschaltet); tippst du in der Seite los (oder fügst etwas ein), geht der Text dorthin. Die Seite sieht keinen einzigen Tastendruck. Eingeklappt (Symbol oben in der Leiste) bleibt wie links eine schmale Leiste mit Schild und der Zahl der Funde; der nächste Tastendruck in der Seite klappt sie wieder auf. Jeder Tab behält seinen Entwurf, bis du ihn einfügst; Esc bringt dich zurück in die Seite, der Text bleibt stehen. **Am Feld der Seite** siehst du, wohin dein Tippen geht: Ein grünes Etikett „Pseudonymisiert – tipp einfach los“ steht am Feld, und sobald du schreibst, erscheint dein Text mit Cursor genau dort, wo du hinschaust – grün umrandet, gefundene Angaben gepunktet unterstrichen. Das zeichnet Alias selbst über die Seite; die Seite bekommt davon nichts. Ein Klick darauf bringt dich in die Leiste. Alles passiert in dieser Leiste, in einem Schritt: Unter dem Text stehen die gefundenen Angaben – **klick eine an**, wenn sie so bleiben soll (noch mal klicken ersetzt sie wieder). **Markier Text** und klick *Schützen (in diesem Tab)*, um zusätzlich etwas zu ersetzen – das gilt in diesem Tab, bis du die App schließt. Der Pfeil daneben bietet *Immer schützen (lernen)*: Dann merkt sich Alias den Begriff mit seiner Art (z. B. „Regensburg“ als Ort) und ersetzt ihn ab jetzt in allen Tabs von selbst – auch wenn die Art sonst ausgeschaltet ist. Gelerntes steht unter *Einstellungen → Pseudonymisierung → Listen* und lässt sich dort ändern. **Vorschläge:** Orte, Webadressen und Firmen ohne persönlichen Zusammenhang ersetzt Alias in der Stufe *Ausgewogen* nicht von selbst, sondern zeigt sie gestrichelt unter *Vorschläge* – ein Klick ersetzt sie. **Übersicht bei vielen Funden:** „Wird ersetzt“ ist eine Zeile mit Zusammenfassung („37 · 18 Personen, 9 Organisationen …“); ein Klick klappt die Liste auf, nach Art geordnet. Bei wenigen Funden ist sie von selbst offen, deine Wahl bleibt bis zum Beenden. Der Knopf mit den zwei Pfeilen oben macht die Leiste breiter (gespeichert). Darunter steht, wie der Text beim Dienst ankommt – genau das bekommt die Seite, ohne weiteres Fenster. Rechts neben „Dein Text“ und „So kommt es an“ kopiert ein Symbol den jeweiligen Text – etwa um den pseudonymisierten Text vor dem Senden in Word in Ruhe zu prüfen. Mit **Enter** (oder *Geschützt einfügen und senden*) kommt der pseudonymisierte Text in das Feld der Seite und wird gesendet; der Pfeil daneben bietet *Nur geschützt einfügen*.
+   **Einmal ausbrechen:** *Ohne Schutz einfügen* setzt deinen Text unverändert ein – nur dieses Mal; beim nächsten Tastendruck schützt die Leiste wieder.
+   **Anmeldefelder** (Benutzername, E-Mail-Adresse) tippst du direkt in die Seite, denn für die Anmeldung braucht der Dienst deine echten Angaben. Das Feld bekommt ein bernsteinfarbenes Etikett „Anmeldefeld – du tippst direkt in die Seite“, die Leiste rechts wird grau und sagt, warum. Mit dem Schalter **Dieses Feld trotzdem schützen** geht auch dieses Feld wieder über die Leiste. Was du in ein Anmeldefeld tippst (eine E-Mail-Adresse, ein Benutzername oder eine Telefonnummer), darf 10 Minuten lang unverändert hinaus – auch wenn der Dienst es bei der Anmeldung an eine andere Adresse schickt. Im nächsten normalen Feld schützt die Leiste wieder. **Passwort- und Einmalcode-Felder** sind immer direkt (dein Passwort-Manager füllt sie); Alias liest sie nie. Abschalten lässt sich die Eingabe über die Leiste unter *Einstellungen → Pseudonymisierung* – dann zählt Alias beim Tippen in der Seite mit, was es erkennt.
+2. **Beim Senden** fängt er die Anfrage ab, *bevor* sie deinen PC verlässt, und ersetzt die Angaben durch Platzhalter: aus „Elfriede Wunderlich“ wird z. B. `[[PERSON_K7QM2X]]`, aus der IBAN `[[IBAN_R4TW9H]]`. Die Zeichen hinter dem Unterstrich sehen zufällig aus und verraten nichts – weder den Namen noch, wie viele Personen du schon erwähnt hast. Ein Name, einmal gefunden, wird an jeder Stelle des Textes ersetzt, der Nachname allein und gebeugte Formen eingeschlossen („Ochsenknechts“, „des van der Wehlenschen Hofes“): Der Platzhalter steht für den Namen, die Endung bleibt stehen (`[[PERSON_K7QM2X]]s`) und kommt beim Zurückholen wieder so heraus, wie du sie geschrieben hast.
+3. **Vorschau (nur ohne die Leiste):** Tippst du direkt in die Seite und hat Alias etwas gefunden, zeigt es dir vor dem Senden den Text mit allen Markierungen. Du kannst Markierungen per Klick ausschalten, weiteren Text markieren und schützen („immer schützen“ merkt ihn sich), sehen, wie der Dienst den Text bekommt – und dann **Geschützt senden**, **Abbrechen** oder bewusst **Ohne Schutz senden**.
+4. **In der Antwort** bleiben die Platzhalter stehen – die Seite zeigt genau das, was der Dienst bekommen hat. Sie sind **blau gepunktet unterstrichen**; fährst du mit der Maus darüber, zeigt Alias die echte Angabe in einem eigenen Hinweis über der Seite. Die Seite selbst erfährt sie nie. Im Chat-Titel der Seitenleiste und beim Kopieren (Kopieren-Knopf der Seite oder markierter Text) bekommst du die echten Angaben – Alias schreibt sie selbst in die Zwischenablage, die Seite bekommt sie nicht zu sehen. Gespeichert wird der Chat-Titel nur mit Platzhaltern.
+   **Zurückholen:** Oben in der rechten Leiste wechselst du von *Schützen* (Pseudonymisierung) zu *Zurückholen* (De-Pseudonymisierung, nur auf deinem PC). Dort fügst du einen Text mit Platzhaltern ein – etwa eine Antwort, die du ohne Alias kopiert oder aus einem Export hast – und bekommst ihn mit den echten Angaben zurück (grün markiert, unbekannte Platzhalter bleiben blau stehen), dann *Mit echten Angaben kopieren*. Alias sucht die Zuordnungen erst in diesem Tab, dann in allen gespeicherten (wie bei Dateien). Das passiert nur in Alias' eigener Oberfläche; die Seite erfährt nichts davon. Downloads aus geschützten Tabs und *Datei zurückholen* bekommen die echten Angaben ebenfalls zurück. Gehört der Text zu einem Dokument der Bibliothek, sagt Alias das und legt ihn auf Wunsch dort als Antwort ab.
+5. **Echte Angaben einsetzen (wahlweise):** Unter *Einstellungen → Pseudonymisierung* (oder Klick auf die Anzeige oben rechts) setzt *Anzeige in den Tabs → Echte Angaben einsetzen* die echten Angaben in die Seite ein (**grün gepunktet unterstrichen**). Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben dann lesen. Die Wahl wird gespeichert.
+6. **Meine Angaben:** Dein Name, deine E-Mail-Adressen, Telefonnummern, Anschrift, dein Geburtsdatum und Arbeitgeber werden immer ersetzt – in jeder Schreibweise: klein geschrieben, „max.mustermann“, „maxmustermann“, „Mustermann, Max“, „ae“ statt „ä“, Telefonnummern mit oder ohne +49 und Trennzeichen, „Str.“ statt „Straße“. Beim ersten Start übernimmt Alias deinen Namen und die E-Mail-Adresse deines Microsoft-Kontos aus Windows (nur lokal); prüfen und ergänzen kannst du das unter *Einstellungen → Pseudonymisierung → Meine Angaben*.
+7. **Eigene Sitzung für geschützte Browser-Tabs:** Cookies und Anmeldungen deiner ungeschützten Browser-Tabs gelten dort nicht, damit Dienste die beiden nicht verbinden können. Meldest du dich in einem geschützten Browser-Tab an, weist Alias darauf hin, dass der Anbieter dich dann kennt.
+8. **Mikrofon, Kamera, Zwischenablage:** Ton und Bild (Spracheingabe, Bildsuche) werden nicht pseudonymisiert. In geschützten Tabs fragt Alias deshalb jedes Mal mit einem Hinweis und merkt sich nichts.
+9. **Schutzstufe:** *Ausgewogen* (Standard) ersetzt Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten; Orte nur, wenn sie zu *Meine Angaben* gehören oder erkennbar jemandes Wohn-, Arbeits- oder Herkunftsort sind (siehe unten), Datumsangaben nur aus *Meine Angaben* und Geburtsdaten („geb. am …“). Orte, Webadressen und Firmen ohne erkennbaren Bezug zu jemandem zeigt sie als Vorschlag (ein Klick ersetzt sie). *Streng* ersetzt zusätzlich alle Orte, Datumsangaben und Webadressen von selbst.
+10. **Letzte Sperre:** Bevor eine Anfrage den PC verlässt, sucht Alias darin noch einmal nach allen bekannten vollständigen Namen, Adressen, E-Mail-Adressen, Telefon- und Kontonummern – im Inhalt, in der Adresse, im Pfad und in allen Kopfzeilen, auch kodiert. Auch *Meine Angaben* in jeder Schreibweise. Findet er eine, die du nicht ausdrücklich freigegeben hast (Vorschau: „Ohne Schutz senden“ oder Markierung ausgeschaltet, Liste „Nie ersetzen“), wird die Anfrage blockiert.
+
+**Schon beim Tippen:** Viele Seiten senden deinen Text, während du ihn schreibst (Suchvorschläge, Entwürfe). Auch diese Anfragen werden geprüft; ein neu erkannter Name geht dabei als neutrales `[[PERSON]]` raus. Erst beim Absenden bekommt er seinen festen Platzhalter.
+
+Dieselbe Angabe bekommt immer denselben Platzhalter – in jedem Chat, in hochgeladenen Dateien und in geschützten Ordnern –, damit ältere Chats und Dokumente zusammenpassen. Der Platzhalter wird mit einem geheimen Schlüssel aus der Angabe abgeleitet (HMAC-SHA-256); ohne den Schlüssel lässt er sich nicht zurückrechnen. Schlüssel und Zuordnungen liegen verschlüsselt auf deinem PC. Private Tabs bekommen einen eigenen Schlüssel, der beim Schließen verschwindet.
+
+**Was erkannt wird:** Personen, Organisationen, Adressen, E-Mail-Adressen, Telefonnummern, IBAN (mit Prüfsumme), Kartennummern (mit Prüfsumme), Kennnummern (Steuer-ID, Versichertennummer …), Kfz-Kennzeichen, IP-Adressen, Passwörter und API-Schlüssel und besonders geschützte Daten (Gesundheit, Religion, sexuelle Orientierung, Gewerkschaft, Partei) – Letztere nur, wenn es um jemanden geht („Was ist Diabetes?“ bleibt stehen). Bekannte Personen und Firmen („Wann starb Goethe?“) bleiben stehen. Orte, Datumsangaben und Webadressen lassen sich zusätzlich einschalten. Namen erkennt ein **lokales KI-Modell** (mehrsprachiges DistilBERT), ergänzt durch Muster, **vordefinierte Listen** (Vornamen deutsch- und englischsprachig und weitere, Nachnamen, Krankenkassen, Banken, rund 36 000 Orte – Namen auch klein geschrieben) und deine eigenen Listen. Webadressen erkennt Alias in jeder Schreibweise: mit `https://`, `http://`, `www.` oder nur `musterseite.de`.
+
+**Orte nach Zusammenhang:** Ein Ort allein ist keine persönliche Angabe („Wie wird das Wetter in Berlin?“), wo jemand wohnt, arbeitet, geboren ist oder herkommt dagegen schon. Solche Orte ersetzt Alias auch, wenn „Orte“ aus ist: „ich wohne (seit 2019 mit meiner Frau) in Regensburg“, „bin in Ulm geboren“, „nach Augsburg gezogen“, „komme aus Frankfurt am Main“, „Wohnort: …“, „meine Heimatstadt …“, „bei uns in …“, „Max Mustermann aus Regensburg“, Ort und Datum im Briefkopf („Regensburg, den 3. März 2025“), auch auf Englisch („I live in …“). Was dort als Ort zählt: ein Name aus der mitgelieferten Liste von rund 36 000 Orten in Deutschland, Österreich und der Schweiz (Gemeinden, Ortsteile, auch „Muenchen“ oder klein geschrieben), ein Ort, den das Modell an dieser Stelle erkennt, oder direkt nach einer eindeutigen Formulierung ein großgeschriebenes Wort, das nicht nach einem gewöhnlichen Wort aussieht („in Teilzeit“, „in einer WG“ bleiben stehen). Länder und Kontinente bleiben stehen („ich lebe in Deutschland“). Mit „Orte“ an kommen bekannte Städte (ab 10 000 Einwohnern) überall dazu und kleinere Orte nach „in“, „aus“, „nach“ usw. Die Ortsliste stammt von [GeoNames](https://www.geonames.org) (CC BY 4.0), erzeugt mit `npm run places`.
+
+**Wie gut die Erkennung ist:** `npm run eval` misst sie an einem Testkorpus (`test/corpus/`, nur erfundene Personen und Angaben) – je Art Genauigkeit (P), Trefferquote (R) und F1, einmal exakt, einmal mit Überlappung, dazu „geschützt“ (Anteil der Angaben, die vollständig ersetzt werden, egal als was) und alles, was unnötig ersetzt wurde. `npm run eval:model` misst dasselbe mit dem lokalen Modell. Stand 0.18.0, Stufe *Ausgewogen*:
+
+| Korpus | Personen F1 | Orte F1 | alle Arten: geschützt | unnötig ersetzt |
+| --- | --- | --- | --- | --- |
+| Hauptkorpus (803 Sätze), mit Modell | 94,1 % | 83,7 % | 90,2 % | 66 |
+| Hauptkorpus, nur Regeln und Listen | 83,4 % | 80,5 % | 78,3 % | 16 |
+| Kontrollkorpus (69 Sätze), mit Modell | 100 % | 97,8 % | 100 % | 1 |
+| Kontrollkorpus 2, blind (300 Sätze), mit Modell | 92,3 % | 90,8 % | 89,3 % | 25 |
+| Kontrollkorpus 2, nur Regeln und Listen | 85,5 % | 90,8 % | 80,7 % | 9 |
+
+(F1 mit Überlappung.) Der Hauptkorpus besteht aus `de.txt` (Sätze, die je eine Regel zeigen), 309 Chat-Anfragen und 253 Ausschnitten aus Dokumenten – E-Mails, Briefe, Arztbriefe, Lebensläufe, Protokolle, Chatverläufe. In langen Dokumenten steckt viel mehr, das schwer zu erkennen ist, deshalb liegen die Werte unter denen von 0.16.0 (228 kurze Sätze). Die beiden Kontrollkorpora wurden nie zum Abstimmen benutzt; ihre Zahlen sind die ehrlicheren. Kontrollkorpus 2 entstand vor den Änderungen von 0.17.0: Mit Modell stieg dort „geschützt“ von 73,8 % auf 87,3 %, unnötig ersetzt sank von 43 auf 25. Seit 0.18.0 finden die vordefinierten Namenslisten auch ohne Modell die meisten Personen (F1 im Hauptkorpus 40,2 % → 83,4 %); dazu helfen Anreden, „Ich heiße …“, Grußformeln und deine eigenen Listen. In Kontrollkorpus 2 stieg „unnötig ersetzt“ ohne Modell von 7 auf 9: zwei bekannte Personen, die jetzt über die Namenslisten gefunden werden. Organisationen ohne Rechtsform bleiben die größte Lücke.
+
+Verglichen haben wir das Modell (mit 0.17.0) mit **GLiNER** (`gliner_multi_pii-v1`, mehrsprachig, quantisiert, 349 MB statt 135 MB). Mit der günstigsten Schwelle (0,2, jede Zeile einzeln) schützt es im Hauptkorpus insgesamt gleich viel (88,6 % statt 88,4 %), aber weniger Personen (83,2 % statt 87,8 %), ersetzt fast dreimal so viel unnötig (184 statt 66) und braucht fünfmal so lange (321 statt 61 ms je Text). Im blinden Kontrollkorpus 2 liegt es klar hinten (geschützt 84,0 % statt 87,3 %, Personen 72,1 % statt 89,3 %, unnötig 40 statt 25). Alias bleibt deshalb bei DistilBERT. Ein anderes Modell derselben Art lässt sich mit `npm run eval:model -- --model-dir <Ordner> --manifest <model-assets.json>` messen.
+
+Ein Unit-Test (`test/eval.test.js`) sorgt dafür, dass die Werte ohne Modell nicht schlechter werden.
+
+**Auch im Hintergrund:** Nicht nur die Chat-Nachricht wird geprüft, sondern jede Anfrage des Tabs – Entwürfe, Suchanfragen, Telemetrie. Dort werden starke Kennungen (E-Mail, IBAN, Schlüssel) und bereits bekannte Angaben ersetzt. Kann die Pseudonymisierung eine Anfrage nicht prüfen, wird sie blockiert, statt ungeprüft rauszugehen.
+
+### Dateien hochladen und zurückholen
+
+Gerade bei Verträgen, Bewerbungen, Listen und Berichten liegt das Vertrauliche in Dateien. In einem geschützten Tab bekommt die Seite deshalb **nie das Original**:
+
+- **Hochladen:** Klickst du in der Seite auf „Datei auswählen“ (oder ziehst eine Datei hinein, oder fügst sie ein), öffnet sich der Dateidialog von Alias. Jede Datei wird lokal pseudonymisiert; ein Fenster zeigt pro Datei, was ersetzt oder entfernt wurde, bei Text auch, wie der Dienst ihn bekommt. Erst mit **Hochladen** geht die pseudonymisierte Kopie an die Seite. Auch der **Dateiname** bekommt Platzhalter.
+- **Was geht:** Text (.txt, .csv, .md, .json, .xml, .html, .vcf, .ics …, Zeichenkodierung bleibt erhalten), **Word, Excel und PowerPoint** (.docx, .xlsx, .pptx und die Varianten mit Makros/Vorlagen) – samt Kommentaren, Fuß- und Kopfzeilen, Änderungsverfolgung, Diagrammen, Autor und Firma in den Dateiinfos; eingebettete Bilder werden entfernt, eingebettete Office-Dateien mit pseudonymisiert. **Fotos** (JPEG, PNG, WebP) verlieren Standort (GPS), Kameradaten, Autor und Beschreibungen; die Ausrichtung bleibt.
+- **Was nicht geht** (PDF, alte .doc/.xls, HEIC, Archive, E-Mail-Dateien): Alias sagt dir, warum, und lädt sie nicht hoch – außer du setzt ausdrücklich das Häkchen *Trotzdem unverändert hochladen*.
+- **Zurückholen:** Lädst du die Antwort des Dienstes in einem geschützten Tab als Datei herunter (z. B. die überarbeitete Word-Datei), setzt Alias die echten Angaben wieder ein – auch im Dateinamen und auch, wenn Word einen Platzhalter in mehrere Teile zerlegt hat. Abschaltbar: *Downloads zurückverwandeln*. Für Dateien, die du anders bekommen hast (kopierter Text, gespeicherte Antwort), gibt es *Datei zurückholen* (unter *Einstellungen › Dateien und Ordner* und unter *Dokumente › Antwort zurückholen*): Alias speichert daneben „… (mit echten Angaben)“.
+
+### Dokumente: die Bibliothek
+
+Ein Schreiben, einen Vertrag oder eine Notiz willst du oft erst einmal pseudonymisiert haben – unabhängig von einem Dienst –, sie dann einem Dienst geben und mit seiner Antwort weiterarbeiten. Dafür gibt es **Dokumente**, unten in der Seitenleiste über dem Zahnrad (in der schmalen Leiste als Symbol): eine Bibliothek in Alias, wie ein Tresor. Es ist kein Tab: Die Seite erscheint im Hauptbereich, der Tab wartet unverändert darunter; die Brotkrumen oben („‹ Tab › Dokumente › Titel“), ein Klick auf einen Tab oder Esc bringen dich zurück.
+
+Der ganze Weg, in vier Schritten:
+
+1. **Aufnehmen.** Dateien oder ganze Ordner (mit Unterordnern) hierher ziehen oder *Dateien…* / *Ordner…* wählen; mit *Neuer Text* schreibst du direkt hier. Alias bewahrt das **Original verschlüsselt** auf und legt im Hintergrund die **pseudonymisierte Fassung** daneben – mit derselben Erkennung wie beim Hochladen (Namenserkennung, Meine Angaben, Listen). Text, Word, Excel, PowerPoint und Fotos; was nicht geht (PDF, alte .doc, Archive) und doppelte Dateien nennt Alias mit Grund. Deine Dateien auf dem PC bleiben, wo sie sind – willst du sie nur noch hier haben, löschst du sie dort selbst.
+2. **Prüfen.** Ein Dokument zeigt **links das Original, rechts die pseudonymisierte Fassung**; im Original ist markiert, was ersetzt wird, und ein Platzhalter rechts zeigt beim Darüberfahren seine echte Angabe. Unter *Wird ersetzt* schaltest du einzelne Angaben **für dieses Dokument** aus oder wieder ein; was fehlt, markierst du links und schützt es als Person, Organisation usw. – Alias macht die Fassung dann neu. Ein Text ist wie ein Chatfenster: links schreibst du, rechts steht er sofort mit Platzhaltern. Gespeichert wird von selbst.
+3. **Verwenden.** *Pseudonymisiert kopieren* oder *Pseudonymisiert exportieren…*, dann im Dienst einfügen oder hochladen. Die Platzhalter sind dieselben wie in jedem Tab; lädst du die exportierte Datei in einem geschützten Tab hoch, kennt er sie ebenfalls.
+4. **Zurückholen.** Die Antwort des Dienstes fügst du beim Dokument unter **Antworten** ein, so wie sie kam (mit Platzhaltern). Alias legt sie dort ab und zeigt sie **mit den echten Angaben** – nur hier auf deinem PC; *Mit echten Angaben kopieren* oder *Exportieren…* nimmt sie mit. Weißt du nicht mehr, wozu eine Antwort gehört: *Antwort zurückholen* erkennt das Dokument an den Platzhaltern und legt sie dort ab. Eine **Datei** mit den Platzhaltern eines Dokuments (z. B. die überarbeitete Word-Datei vom Dienst), die du in die Bibliothek ziehst, wird von selbst zu seiner Antwort. Auch *Zurückholen* in der rechten Leiste eines Tabs bietet an, eine Antwort beim passenden Dokument abzulegen.
+
+**Ordnen und finden:** Ordner und Unterordner (anlegen, umbenennen, verschieben, löschen – der Inhalt rückt dann eine Ebene nach oben; Dokumente ziehst du auf einen Ordner links), **Schlagwörter**, **Arten** (Texte, Word, Excel, PowerPoint, Textdateien, Fotos), eine **Suche** über Titel, Schlagwörter, Inhalt und Antworten, sortiert nach Datum (neueste, älteste, zuletzt geändert) oder Name (A–Z, Z–A). Strg+F springt in die Suche.
+
+**Sicherheit:** Die Bibliothek liegt nur auf deinem PC (`library` im Datenordner): Verzeichnis, Originale, Fassungen und Antworten mit **AES-256-GCM** verschlüsselt, der Schlüssel per **Windows DPAPI** an dein Windows-Konto gebunden. Ohne diese Verschlüsselung legt Alias dort nichts ab. Deshalb gibt es die **Sicherung**: eine Datei mit allen Dokumenten, Antworten und den Zuordnungen der Platzhalter, verschlüsselt mit einem Passwort, das du wählst (scrypt + AES-256-GCM) – für einen neuen PC oder ein neues Windows-Konto. Ohne das Passwort lässt sie sich nicht öffnen. Kann dein Konto eine vorhandene Bibliothek nicht öffnen, bleibt sie unangetastet liegen; du kannst eine neue anlegen und die Sicherung laden.
+
+**Warum ein Tresor in Alias und kein freigegebener Ordner?** Nur so kann Alias Original, Fassung und Antworten sicher zusammenhalten, durchsuchen und die Antworten zuordnen – und die Originale liegen verschlüsselt statt offen in einem Ordner. Für Fortgeschrittene gibt es weiter die *geschützten Ordner* (unten), die Kopien neben die Dateien eines Ordners auf deinem PC legen.
+
+Auch hier steht der Hinweis: Alias kann bei der Pseudonymisierung Fehler machen – prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.
+
+### Geschützte Ordner
+
+Viele oder große Dateien brauchen ein paar Sekunden pro Stück. Damit du beim Hochladen nicht warten musst, kannst du Ordner auf deinem PC schützen (für Fortgeschrittene; meist ist die Bibliothek unter *Dokumente* der bessere Ort): *Einstellungen › Pseudonymisierung › Dateien und Ordner*, dann *Ordner hinzufügen…*:
+
+- Alias bereitet **im Hintergrund** für jede Datei eine pseudonymisierte Kopie vor, im Ordner daneben: aus `Projekte` wird `Projekte (pseudonymisiert)`, Unterordner und Dateinamen ebenfalls mit Platzhaltern. Neue und geänderte Dateien werden automatisch nachgezogen, gelöschte entfernt. Deine Originale bleiben unverändert.
+- Wählst du beim Hochladen das **Original** aus, nimmt Alias sofort die fertige Kopie („bereit“) – du kannst aber auch direkt die Datei aus dem pseudonymisierten Ordner wählen.
+- Was nicht pseudonymisiert werden kann (z. B. PDF), bekommt keine Kopie; das Fenster zeigt, wie viele Dateien das betrifft.
+- Laufwerke, dein ganzer Benutzer-, Desktop-, Dokumente- oder Downloads-Ordner und Windows-Ordner lassen sich nicht schützen – wähl einen Ordner darin. Bis zu zehn Ordner.
+
+### Die Zuordnungen sind verschlüsselt
+
+Welcher Platzhalter für welche echte Angabe steht, ist das eigentliche Geheimnis. Es liegt nur auf deinem PC, in `shield.bin` (Zuordnungen, Listen, Schlüssel für die Platzhalter) und `folders.bin` (Verzeichnis der geschützten Ordner); die Bibliothek unter *Dokumente* hat ihren eigenen Schlüssel (siehe oben). Beide Dateien sind mit **AES-256** verschlüsselt, der Schlüssel ist über **Windows DPAPI** an dein Windows-Konto gebunden: Kopiert jemand die Dateien auf einen anderen PC oder liest sie unter einem anderen Konto, sieht er nur Datensalat. Die pseudonymisierten Kopien enthalten nur Platzhalter. Ohne Verschlüsselung (sehr selten, z. B. ohne Windows-Profil) speichert Alias nichts davon auf der Platte, sondern hält es nur bis zum Beenden im Speicher. Die Grenze: Wer als du an Windows angemeldet ist, kann entschlüsseln – sperr den PC, wenn du weggehst.
+
+**Einstellungen → Pseudonymisierung** (Zahnrad unten links oder Klick auf die Anzeige oben rechts): an/aus für den Tab, Vorschau (immer / bei Funden / nie), welche Arten ersetzt werden. **Listen:** je Art (Personen, Orte, Organisationen …) deine eigenen Einträge, sortiert nach Name oder Datum – hinzufügen und mit × entfernen wirkt sofort in allen Tabs. Eigene Kategorien legst du mit *+ Neue Kategorie* an. Die vordefinierten Listen lassen sich ansehen, durchsuchen und abschalten; × bei einem Eintrag setzt ihn auf *Nie ersetzen*. Dazu die Zuordnungen des Kontos.
+
+### Ehrliche Grenzen der Pseudonymisierung
+
+- **Pseudonymisierung, keine Anonymisierung.** Der Zusammenhang deines Textes bleibt lesbar; wer genug Kontext hat, kann Personen eventuell trotzdem erkennen. Prüfe, was du sendest.
+- **Erkennung ist nie perfekt.** Ungewöhnliche Namen oder Angaben ohne festes Muster können übersehen werden, Orte ohne erkennbaren Zusammenhang („Unser Haus steht in Hof“) oder außerhalb von Deutschland, Österreich und der Schweiz ebenso. Wie oft das passiert, zeigt `npm run eval`. Dafür gibt es die Leiste mit „Schützen“ und „Immer schützen (lernen)“.
+- **Ohne geschützte Eingabe** (abgeschaltet) können die ersten Buchstaben eines neuen Namens in Suchvorschlägen hinausgehen, bevor er als Name erkennbar ist, und die Seite kann mitlesen, was du tippst.
+- **Eingaben über einen Eingabemethoden-Editor** (z. B. für Chinesisch oder Japanisch) laufen nicht über die geschützte Eingabe; was die Seite daraus sendet, wird weiter geprüft. Eingabefelder in eingebetteten Rahmen (iframes) sind seit 0.11.0 geschützt.
+- **Dateien:** PDF, alte Office-Formate (.doc, .xls), HEIC und Archive kann Alias nicht pseudonymisieren; sie gehen nur mit deinem ausdrücklichen Häkchen hinaus. **Was auf Bildern zu sehen ist** (fotografierte Dokumente, Gesichter), prüft Alias nicht – nur die Metadaten werden entfernt. In Word-Dateien werden Bilder entfernt, Formatierung und Text bleiben. Dateien, die du auswählst, ziehst oder einfügst, laufen immer über Aliass Fenster. Daten, die eine Seite selbst verpackt und nicht lesbar verschickt (z. B. gepackte Messdaten von Analysediensten), prüft Alias auf bekannte Angaben – findet es eine, blockiert es die Anfrage, sonst geht sie durch. Wer auch dann gefragt werden will: *Einstellungen → Schutz und Eingabe → Bei unlesbaren Daten nachfragen* (aus Grundeinstellung; sicherer, fragt aber bei manchen Seiten oft).
+- **Live-Verbindungen (WebSocket)** kann die Pseudonymisierung nicht verändern. Sendet eine Seite geschützte Angaben darüber, warnt Alias.
+- **Deine Identität außerhalb des Textes** kann die Pseudonymisierung nicht verbergen: Bist du beim Dienst angemeldet, kennt er dich. Deine **IP-Adresse** verrät deinen ungefähren Standort (dagegen hilft nur ein VPN). Geschützte Tabs untereinander teilen sich eine Sitzung; wer auch das trennen will, nimmt einen **privaten Tab**.
+- **Feste Platzhalter:** Dein Name ist beim Dienst immer derselbe Platzhalter (z. B. `[[PERSON_K7QM2X]]`). Der Dienst kann deine Fragen und Dateien darüber miteinander verbinden, ohne deinen Namen zu kennen.
+- **Einzelne Wörter** (nur ein Vorname, nur ein Nachname) ersetzt die Pseudonymisierung überall, wo Text geprüft wird, die letzte Sperre blockiert aber nur bei vollständigen Namen und eindeutigen Angaben – einzelne Wörter kommen in technischen Kennungen zu oft vor.
+- **Mit „Echte Angaben einsetzen“** kann die Seite die eingesetzten Angaben lesen. Schickt sie sie zurück, ersetzt oder blockiert die Pseudonymisierung sie; verschlüsselt oder gepackt verschickte Daten kann sie aber nicht lesen. Die Standardanzeige (Platzhalter) hat dieses Risiko nicht.
+- **Anmeldungen** (Login-Seiten, E-Mail-Bestätigung) bleiben unverändert, sonst könntest du dich nicht anmelden. Der Anbieter kennt seine Kundendaten ohnehin.
+- Die Dienste können ihre Seiten jederzeit ändern. Die Pseudonymisierung arbeitet allgemein (sie ersetzt Text in allen ausgehenden Anfragen), erkennt aber bei ChatGPT, Claude, Gemini und Perplexity zusätzlich die Chat-Anfrage gezielt. Teste nach Updates der Dienste kurz, ob die Vorschau erscheint.
+- Ersetzte Angaben verändern, was die KI „weiß“: Sie schreibt dann z. B. über `[[PERSON_K7QM2X]]`. Für Rechtschreibung oder Übersetzungen von Eigennamen kann das stören – dann schalte die Markierung in der Vorschau aus.
+
+### Tastenkürzel
+
+| Kürzel | Aktion |
+| --- | --- |
+| `Strg+T` | Neuer Browser-Tab |
+| `Strg+Umschalt+N` | Neuer privater Tab |
+| `Strg+N` | Tab hinzufügen |
+| `Strg+Umschalt+A` | Tabs durchsuchen |
+| `Strg+Umschalt+J` | Downloads |
+| `Strg+P` | Drucken |
+| `Esc` (auf der Seite) | Laden stoppen |
+| `F12` | Entwicklerwerkzeuge |
+| `Strg+,` | Einstellungen |
+| `Strg+W` | Tab schließen |
+| `Strg+L` | Adressleiste (Browser-Tab) |
+| `Strg+F` | Auf der Seite suchen |
+| `Strg+1` … `Strg+9` | Zum 1. bis 9. Tab (Reihenfolge der Seitenleiste) |
+| `Strg+Umschalt+B` | Seitenleiste ein-/ausklappen |
+| `F2` (in der Seitenleiste) | Tab umbenennen |
+| `P` (in der Seitenleiste) | Pseudonymisierung des ausgewählten Tabs ein/aus |
+| `↑` / `↓` (in der Seitenleiste) | Zum vorigen / nächsten Tab |
+| `←` / `→` (in einer Auswahl wie der Schutzstufe) | Andere Möglichkeit wählen |
+| `Strg+Tab` / `Strg+Umschalt+Tab` | Nächster / vorheriger Tab |
+| `Strg+R` oder `F5` | Neu laden |
+| `Alt+←` / `Alt+→` | Zurück / Vor |
+| `Strg +` / `Strg -` / `Strg+0` | Zoom |
+| `Enter` / `Esc` (in der Vorschau) | Geschützt senden / Abbrechen |
+
+## Anmeldung
+
+Du meldest dich selbst an, direkt beim Anbieter. Alias gibt nie Zugangsdaten für dich ein.
+
+- „Mit Google / Apple / Microsoft fortfahren“ öffnet ein kleines Anmeldefenster in Alias (der Anbieter gibt das Ergebnis an die Seite zurück, die es geöffnet hat). Alle anderen Fenster-Links gehen in Dienst-Tabs in deinen normalen Browser.
+- Abmelden pro Tab: Rechtsklick → **Abmelden…**. Überall: **Einstellungen → Datenschutz → Anmeldedaten löschen**
+
+## Nutzungsbedingungen
+
+Für Alias gelten die [Nutzungsbedingungen](docs/NUTZUNGSBEDINGUNGEN.md) (in der App: Zahnrad unten links › *Nutzungsbedingungen*). **Ohne Zustimmung lässt sich Alias nicht nutzen:** Beim ersten Start – und wieder, wenn sich die Bedingungen ändern – zeigt Alias nur die Bedingungen mit *Zustimmen und Alias starten* und *Ablehnen und beenden*; vorher lädt kein Tab. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. Das Wichtigste: Alias kann bei der Pseudonymisierung Fehler machen; prüfe das Ergebnis, bevor du etwas absendest. Du entscheidest und verantwortest, welche Angaben du an welchen Dienst gibst. Pseudonymisierung ist keine Anonymisierung.
+
+## Nutzungsbedingungen der Dienste
+
+Alias zeigt die offiziellen Web-Versionen, ohne vorgetäuschte Browser-Kennung (Dienst-Tabs nennen nur das eingebaute Chromium ohne den Zusatz „Electron“, siehe oben), ohne Werbe- oder Inhaltsfilter und ohne Automatisierung: kein automatisches Lesen, Senden oder Klicken. Die einzige bewusste Ausnahme ist die Pseudonymisierung, die du pro Tab oder global einschaltest: Sie verändert ausschließlich *deine eigenen* ausgehenden Daten (Platzhalter statt persönlicher Angaben) und die Anzeige auf deinem Bildschirm. In **Browser-Tabs** kommen HTTPS zuerst und der Tracking-Schutz dazu (nur Cookies von Drittanbietern, keine Inhalte; abschaltbar); Dienst- und KI-Tabs bleiben unverändert. Für das, was du in den Diensten tust, gelten deren Nutzungsbedingungen.
+
+## Datenschutz
+
+Alias hat keinen Server, keine Telemetrie und sendet nichts an Dritte. Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
+
+- `tabs.json` – Tab-Liste (Link, Name, Farbe, Site-Icon, Pseudonymisierung an/aus, angeheftet), Berechtigungs-Entscheidungen, Einstellungen (inkl. globaler Schalter, Seitenleiste)
+- `shield.bin` – Einstellungen und Listen der Pseudonymisierung und die Zuordnungen Platzhalter ↔ echte Angabe, **verschlüsselt** mit deinem Windows-Konto (DPAPI). Steht keine Verschlüsselung zur Verfügung, bleiben die Zuordnungen nur bis zum Beenden im Speicher.
+- `folders.bin` – Verzeichnis der geschützten Ordner (Dateien, Stand, Platzhalter), ebenso **verschlüsselt**
+- `%TEMP%\adk-upload-*` – pseudonymisierte Kopien auf dem Weg zur Seite (nur Platzhalter), nach zwei Stunden bzw. beim Beenden gelöscht
+- Anmeldedaten und Cache verwaltet die Browser-Engine (Chromium), getrennt pro Dienst. In der installierten Version sind die Cookies (also deine Anmeldungen) mit deinem Windows-Konto verschlüsselt.
+
+Nicht gespeichert werden: private Tabs und alles darin, die Download-Liste, ein Browserverlauf (es gibt keinen) und Passwörter.
+
+Einen Dienst-Tab zu entfernen löscht seine Anmeldung und seine Zuordnungen. **Einstellungen → Datenschutz → Datenordner** zeigt den Ordner.
+
+## Installation
+
+`dist\SlowAutomatics-Alias-Setup-<version>.exe` ausführen. Der Installer ist nicht signiert; Windows SmartScreen warnt beim ersten Start: **Weitere Informationen → Trotzdem ausführen**. Ob die Datei unverändert ist, zeigt ihre Prüfsumme: `Get-FileHash <Datei> -Algorithm SHA256` muss mit der Zeile in `SHA256SUMS.txt` des Releases übereinstimmen.
+
+Die installierte Programmdatei ist gehärtet (Electron-Fuses): Sie lässt sich nicht als Node.js-Interpreter missbrauchen, ignoriert `NODE_OPTIONS` und Debug-Schalter, lädt den Programmcode nur aus dem geprüften App-Archiv und verschlüsselt Cookies. Hinweis: `npm start` (Entwicklungsversion) und die installierte Version nutzen denselben Datenordner. Hat die installierte Version Cookies verschlüsselt, kann die Entwicklungsversion diese Anmeldungen nicht lesen – bleib dann bei einer Version oder melde dich neu an.
+
+## Entwicklung
+
+Voraussetzung: [Node.js](https://nodejs.org) (getestet mit Node 26 und Electron 45).
+
+```powershell
+npm install                     # Abhängigkeiten
+npm run model -- --download     # Namenserkennung (~160 MB, SHA-256-geprüft) nach vendor\model
+npm start                       # App starten
+npm test                        # Unit-Tests ohne Electron (mit Mindestwerten der Erkennung)
+npm run eval                    # Erkennung messen: Testkorpus, je Art P/R/F1 (nur Regeln)
+npm run eval:model              # dasselbe mit dem lokalen Modell (Electron, offline)
+npm run smoke:shield            # End-to-End-Test (Pseudonymisierung, Seitenleiste, Browser-Sicherheit, PQ-Anzeige, Downloads, Sandbox) gegen lokale Test-Server (offline)
+npm run cbom                    # docs\cbom.cdx.json aus dem Krypto-Inventar neu schreiben
+npm run smoke                   # End-to-End-Test der App (braucht Internet)
+npm run check:electron          # Ist Electron (und damit Chromium) die neueste Version? Fragt die npm-Registry
+npm run dist                    # Windows-Installer in .\dist (mit den Nutzungsbedingungen zur Zustimmung)
+```
+
+Ohne Modell läuft die App auch; die Pseudonymisierung arbeitet dann nur mit Mustern und Listen und weist darauf hin.
+
+### Aufbau
+
+```
+src/main/          Hauptprozess
+  main.js          Start, Fenster, Tastenkürzel, Aktionen, Vorschau-Anfragen
+  tabs.js          Eine WebContentsView pro Tab, Popups, Suchen, Zoom, Site-Icons
+  shield.js        Pseudonymisierung: fängt Anfragen per DevTools-Protokoll ab
+  shield-store.js  Einstellungen und Zuordnungen, verschlüsselt (safeStorage)
+  recognizer.js    Startet die lokale Namenserkennung in einem verborgenen Fenster
+  websecurity.js   Browser-Tabs: HTTPS zuerst, Tracking-Schutz
+  downloads.js     Downloads mit Fortschritt, Rückfrage bei Programmdateien, Windows-Kennzeichnung
+  sandbox.js       Datei in der Windows-Sandbox öffnen (.wsb-Konfiguration)
+  connection-info.js  Welcher TLS-Schlüsselaustausch pro Tab ausgehandelt wurde
+  files.js         Dateien pseudonymisieren (mit Namenserkennung) und zurückholen, Übergabedateien
+  folders.js       Geschützte Ordner: Kopien im Hintergrund, verschlüsseltes Verzeichnis (folders.bin)
+  uploads.js       Datei-Uploads geschützter Tabs (eigener Dateidialog, Ziehen/Einfügen, Übergabe an die Seite)
+  library.js       „Dokumente“: verschlüsselte Bibliothek (Originale, Fassungen, Antworten, Ordner, Schlagwörter, Suche, Sicherung)
+  screenshare.js   Bildschirm teilen: Auswahl von Tab, Fenster oder Bildschirm, Übergabe an die Seite
+  useragent.js     Kennung der Dienst-Tabs: die von Chrome mit der eingebauten Chromium-Version (nicht für Google und KI)
+  crypto-policy.js Bewertung der Verfahren und Krypto-Inventar (Quelle für docs/CRYPTO.md, CBOM)
+  integrity.js     Prüfsummen der Modelldateien beim Laden
+  store.js, urls.js, config.js, permissions.js, menus.js, ipc.js
+src/protect/       Reine Logik der Pseudonymisierung (ohne Electron, getestet):
+                   Muster, Orte nach Zusammenhang (places.js + Ortsliste places.txt), besonders geschützte Daten (special.js),
+                   bekannte Personen und Firmen (famous.js), Platzhalter-Tresor, Erkennung, Umschreiben von JSON/Formularen,
+                   Dateien (files.js), Word/Excel/PowerPoint (ooxml.js, zip.js), Foto-Metadaten (imagemeta.js)
+src/model-host/    Verborgene Seite, die das Modell mit WebAssembly ausführt (offline)
+src/preload/
+  ui.js            Schnittstelle der eigenen Oberfläche (window.dock)
+  tab.js           Tabs: Benachrichtigungs-Klick; mit Pseudonymisierung zusätzlich Anzeige der
+                   echten Angaben, geschützte Eingabe (auch in iframes), Dateien beim Ziehen/Einfügen, Kopieren
+src/renderer/      Oberfläche: Seitenleiste (verstellbar), Adressleiste, Leiste „Pseudonymisierung“, Vorschau, Einstellungen und Hilfe
+third_party/licenses/  Lizenztexte von Modell und Laufzeit, Hinweis zur Ortsliste (GeoNames); Übersicht in THIRD_PARTY_NOTICES.md
+model-assets.json  Quellen, Größen und SHA-256 der Modelldateien
+```
+
+Mehr zu Aufbau und Regeln: [CLAUDE.md](CLAUDE.md). Mitmachen: [CONTRIBUTING.md](CONTRIBUTING.md). Sicherheitslücken melden: [SECURITY.md](SECURITY.md). Eine Version veröffentlichen: [docs/RELEASE.md](docs/RELEASE.md). Änderungen: [CHANGELOG.md](CHANGELOG.md). Was geplant ist und was bewusst nicht: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Bekannte Grenzen
+
+- Siehe „Ehrliche Grenzen der Pseudonymisierung“ oben.
+- Der Tracking-Schutz sperrt Cookies, die Drittanbieter über Anfragen senden und setzen. Skripte in eingebetteten Seiten (`document.cookie`, lokaler Speicher) erfasst er nicht vollständig, und Werbung selbst wird nicht ausgeblendet. Für mehr Schutz: privater Tab.
+- Es gibt keine Prüfung gegen Listen gefährlicher Seiten (Safe Browsing), weil dafür besuchte Adressen an einen Dienst gehen müssten. Downloads prüft Windows SmartScreen beim Öffnen.
+- Keine Erweiterungen, kein Verlauf, keine Synchronisierung. Updates gibt es per neuem Installer; ein automatisches Update braucht einen signierten Installer und kommt später.
+- Die PQ-Anzeige gilt für die Verbindung zur Seite selbst (ihre Adresse), nicht für jeden eingebetteten Inhalt. Erzwingen lässt sich quantensichere Verschlüsselung nicht: Electron bietet keine Auswahl der Verfahren, und viele Seiten wären sonst nicht erreichbar.
+- Benachrichtigungen, die ein Dienst über einen Service Worker anzeigt, öffnen beim Anklicken nicht automatisch den Tab.
+- Videokonferenzen und Streaming: kein Kopierschutz (Netflix & Co.), Teams besser als Dienst, rotes Symbol nur für die Seite selbst – siehe *Videokonferenzen und Streaming → Was nicht geht*.
+- Google lässt eingebettete Browser bei der Anmeldung teils nicht zu. Alias umgeht diese Prüfung absichtlich nicht: Google bekommt immer die unveränderte Kennung; dann hilft *Im Standardbrowser öffnen*.
+- Der Installer ist nicht signiert.
+
+## Lizenz
+
+**Alias:** © 2026 Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Alias steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE): Du darfst es privat und für andere nicht-kommerzielle Zwecke nutzen, verändern und weitergeben, auch als gemeinnützige Organisation, Bildungseinrichtung oder Behörde. Gibst du Alias oder eine veränderte Fassung weiter, gehören die Lizenz und die Zeile „Required Notice“ aus [LICENSE](LICENSE) dazu. Alias ist damit *Source-available*, nicht Open Source im Sinne der OSI.
+
+**Kommerzielle Nutzung** – etwa in einem Unternehmen, als Teil eines Produkts oder einer Dienstleistung, oder eine veränderte Fassung zum Verkauf – braucht eine eigene, schriftliche Lizenz. Anfragen: Bottermann-Noga@SlowAutomatics.com
+
+**Komponenten Dritter** behalten ihre eigenen Lizenzen: Electron und Chromium (MIT, BSD und weitere), Namensmodell DistilBERT NER (AFL-3.0), Transformers.js (Apache-2.0), ONNX Runtime Web (MIT), Ortsnamen von GeoNames (CC BY 4.0, ausgewählt und gekürzt). Was wofür gilt und was es verlangt: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); die Texte liegen in `third_party/licenses/`. Der Programmcode von Alias selbst nutzt keine fremden Bibliotheken.

@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "description": "Local name recognition for the privacy shield: multilingual DistilBERT NER (persons, organisations, places), quantised ONNX, run with Transformers.js on ONNX Runtime Web (WebAssembly). Everything runs on the user's PC; nothing is downloaded at run time.",
+  "model": {
+    "id": "Davlan/distilbert-base-multilingual-cased-ner-hrl",
+    "onnx": "Xenova/distilbert-base-multilingual-cased-ner-hrl",
+    "revision": "c2a4dbf593c57f47004c5bc2d3770d311aee9c43",
+    "license": "AFL-3.0"
+  },
+  "runtime": {
+    "package": "@huggingface/transformers",
+    "version": "3.8.1",
+    "license": "Apache-2.0 (ONNX Runtime Web: MIT)"
+  },
+  "files": [
+    {
+      "path": "ner/config.json",
+      "size": 927,
+      "sha256": "38847be4dc6699b1218a749ed69f888c2ccc7b4deba98e3c4a1cac8cb34d54c8",
+      "url": "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/config.json"
+    },
+    {
+      "path": "ner/tokenizer.json",
+      "size": 2919362,
+      "sha256": "bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088",
+      "url": "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/tokenizer.json"
+    },
+    {
+      "path": "ner/tokenizer_config.json",
+      "size": 373,
+      "sha256": "2d61ce6c7646881e0e7ef08e3b5dd655a19553ab85c41b1a3c27090a63ff6f49",
+      "url": "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/tokenizer_config.json"
+    },
+    {
+      "path": "ner/special_tokens_map.json",
+      "size": 125,
+      "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "url": "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/special_tokens_map.json"
+    },
+    {
+      "path": "ner/onnx/model_quantized.onnx",
+      "size": 135359829,
+      "sha256": "24a0b98f4dd4cd92842f5a541272f86f760225a64a29928eddef14bdb2edb986",
+      "url": "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/c2a4dbf593c57f47004c5bc2d3770d311aee9c43/onnx/model_quantized.onnx"
+    },
+    {
+      "path": "runtime/transformers.min.js",
+      "size": 888173,
+      "sha256": "aa5002b70e789798da263f5f99c62bd3e8fcd0c119258a493c40c180648365fa",
+      "npm": "@huggingface/transformers@3.8.1",
+      "inPackage": "dist/transformers.min.js"
+    },
+    {
+      "path": "runtime/ort-wasm-simd-threaded.jsep.mjs",
+      "size": 44484,
+      "sha256": "08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9",
+      "npm": "@huggingface/transformers@3.8.1",
+      "inPackage": "dist/ort-wasm-simd-threaded.jsep.mjs"
+    },
+    {
+      "path": "runtime/ort-wasm-simd-threaded.jsep.wasm",
+      "size": 21596019,
+      "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39",
+      "npm": "@huggingface/transformers@3.8.1",
+      "inPackage": "dist/ort-wasm-simd-threaded.jsep.wasm"
+    }
+  ],
+  "licenseTexts": "third_party/licenses/ (committed; packed into the installer as resources/licenses)"
+}

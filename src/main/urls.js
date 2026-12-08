@@ -1,0 +1,260 @@
+'use strict';
+
+// Pure helpers for links and page titles. No Electron, no side effects:
+// covered by test/urls.test.js.
+
+const { ARTIFACT_HOSTS, AUTH_HOSTS, GENERIC_TITLES } = require('./config');
+
+const GENERIC = new Set(GENERIC_TITLES);
+const UNREAD_PATTERN = /\((\d{1,4})\+?\)/;
+const UNREAD_PATTERN_ALL = /\s*\(\d{1,4}\+?\)\s*/g;
+
+function parse(url) {
+  try { return new URL(url); } catch (_) { return null; }
+}
+
+function hostOf(url) {
+  const u = parse(url);
+  return u ? u.host : '';
+}
+
+function originOf(url) {
+  const u = parse(url);
+  return u && u.origin !== 'null' ? u.origin : '';
+}
+
+function hostMatches(url, hosts) {
+  const u = parse(url);
+  return Boolean(u) && hosts.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+}
+
+/** "artifact" for Claude artifact links, "service" for any other web app. */
+function kindForUrl(url) {
+  return hostMatches(url, ARTIFACT_HOSTS) ? 'artifact' : 'service';
+}
+
+function isAuthUrl(url) {
+  const u = parse(url);
+  return Boolean(u) && u.protocol === 'https:' && hostMatches(url, AUTH_HOSTS);
+}
+
+/** Links we hand to the system (browser, mail program). */
+function isExternalSafe(url) {
+  return /^(https?|mailto):/i.test(String(url || ''));
+}
+
+/** Turns user input into a full http(s) link or throws a German message. */
+function normalizeUrl(input) {
+  let text = String(input || '').trim();
+  if (!text) throw new Error('Bitte gib einen Link ein.');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  const url = parse(text);
+  if (!url) throw new Error('Das sieht nicht nach einem gültigen Link aus.');
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('Es werden nur http- und https-Links unterstützt.');
+  }
+  if (!url.hostname.includes('.') && url.hostname !== 'localhost') {
+    throw new Error('Das sieht nicht nach einem gültigen Link aus.');
+  }
+  return url.toString();
+}
+
+/** Address bar input: a link if it looks like one, otherwise a web search. */
+function addressToUrl(input, searchTemplate) {
+  const text = String(input || '').trim();
+  if (!text) throw new Error('Bitte gib eine Adresse oder einen Suchbegriff ein.');
+  const noSpace = !/\s/.test(text);
+  // Bare IP addresses and localhost (routers, NAS, dev servers) usually
+  // speak plain http; everything else defaults to https.
+  const plainHttp = noSpace && (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#].*)?$/.test(text)
+    || /^localhost(?::\d+)?(?:[/?#].*)?$/i.test(text));
+  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
+    || (noSpace && /^[^\s/]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(text))
+    || plainHttp;
+  if (looksLikeUrl) {
+    try { return normalizeUrl(plainHttp ? `http://${text}` : text); } catch (_) { /* search instead */ }
+  }
+  return searchTemplate.replace('%s', encodeURIComponent(text));
+}
+
+/**
+ * Checks the address of a user-defined search engine. "%s" marks the search
+ * term; "{searchTerms}" (the browser standard) is accepted as well.
+ */
+function normalizeSearchTemplate(input) {
+  let text = String(input || '').trim().replace(/\{searchTerms\}/gi, '%s');
+  if (!text) throw new Error('Bitte gib die Adresse der Suchmaschine ein.');
+  if (!text.includes('%s')) throw new Error('Die Adresse braucht %s an der Stelle des Suchbegriffs, z. B. https://example.org/suche?q=%s');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  const u = parse(text.replace(/%s/g, 'test'));
+  if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.')) {
+    throw new Error('Das sieht nicht nach einer gültigen Web-Adresse aus.');
+  }
+  return text.slice(0, 500);
+}
+
+/**
+ * The search engine in use: a built-in one by key, or the user's own
+ * ({ name, search }) for the key 'custom'. Falls back to the default.
+ */
+function resolveSearchEngine(engines, key, custom, fallbackKey) {
+  if (key === 'custom' && custom && typeof custom.search === 'string') {
+    try {
+      return { id: 'custom', name: cleanInputTitle(custom.name) || hostOf(custom.search.replace(/%s/g, '')) || 'Eigene Suche', search: normalizeSearchTemplate(custom.search) };
+    } catch (_) { /* invalid: use the default */ }
+  }
+  const id = engines[key] ? key : fallbackKey;
+  return { id, ...engines[id] };
+}
+
+const isBlankUrl = (url) => !url || url === 'about:blank';
+
+function cleanInputTitle(title) {
+  return String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+/** Unread count from titles like "(3) WhatsApp" or "Posteingang (12) - … - Gmail". */
+function unreadFrom(title) {
+  const m = String(title || '').match(UNREAD_PATTERN);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Name for a tab from the page title: without a trailing "| Claude", without
+ * unread counters (services only) and empty if the title says nothing.
+ */
+function cleanPageTitle(title, { stripUnread = false } = {}) {
+  let text = String(title || '');
+  if (stripUnread) text = text.replace(UNREAD_PATTERN_ALL, ' ');
+  text = text.replace(/\s+/g, ' ').replace(/\s*[|·•\-–—]\s*Claude(\.ai)?\s*$/i, '').trim();
+  return GENERIC.has(text.toLowerCase()) ? '' : text.slice(0, 120);
+}
+
+/** Size of a window.open popup from its feature string, kept within sane limits. */
+function popupSize(features) {
+  const get = (name, fallback) => {
+    const m = String(features || '').match(new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*(\\d+)`, 'i'));
+    return m ? Number(m[1]) : fallback;
+  };
+  return {
+    width: Math.min(Math.max(get('width', 520), 360), 900),
+    height: Math.min(Math.max(get('height', 680), 420), 1000),
+  };
+}
+
+// ------------------------------------------------- web security helpers ---
+
+/**
+ * Hosts on the user's own machine or network: routers, NAS, dev servers.
+ * They usually speak plain http, so HTTPS-First leaves them alone.
+ */
+function isLocalHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.lan')
+    || h.endsWith('.home.arpa') || h.endsWith('.internal')) return true;
+  if (h === '::1' || /^f[cd][0-9a-f]{2}:/i.test(h) || /^fe80:/i.test(h)) return true;
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+      || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return !h.includes('.'); // single-label intranet names
+}
+
+/**
+ * HTTPS-First: the https address to try instead of a plain http one, or null
+ * if the link should stay as it is (already https, local, custom port).
+ * extraPorts: further ports treated like 80 (kept in the https address);
+ * used by the offline test only.
+ */
+function httpsUpgrade(url, extraPorts = []) {
+  const u = parse(url);
+  if (!u || u.protocol !== 'http:' || isLocalHost(u.hostname)) return null;
+  const extra = Boolean(u.port) && extraPorts.includes(u.port);
+  if (u.port && u.port !== '80' && !extra) return null; // a custom port rarely speaks https
+  u.protocol = 'https:';
+  if (!extra) u.port = '';
+  return u.toString();
+}
+
+/**
+ * What the address bar shows about the connection: 'secure' (https),
+ * 'insecure' (http on the internet), 'local' (http in the own network) or
+ * 'none' (empty tab, internal page).
+ */
+function securityOf(url) {
+  const u = parse(url);
+  if (!u) return 'none';
+  if (u.protocol === 'https:') return 'secure';
+  if (u.protocol === 'http:') return isLocalHost(u.hostname) ? 'local' : 'insecure';
+  return 'none';
+}
+
+// Public suffixes with more than one label that are common enough to matter
+// for telling sites apart (no full suffix list: a rough site is good enough
+// to decide what is third-party).
+const MULTI_SUFFIXES = new Set([
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'com.au', 'net.au', 'org.au', 'co.nz', 'co.jp', 'ne.jp',
+  'or.jp', 'co.kr', 'com.br', 'com.cn', 'com.mx', 'com.tr', 'co.in', 'co.za', 'com.sg', 'com.hk', 'co.at',
+  'or.at', 'gv.at', 'com.pl', 'com.es', 'com.ar', 'co.il', 'github.io', 'gitlab.io', 'pages.dev',
+  'vercel.app', 'netlify.app', 'herokuapp.com', 'blogspot.com', 'azurewebsites.net', 'cloudfront.net',
+  'appspot.com', 'web.app', 'firebaseapp.com',
+]);
+
+/** "www.shop.example.co.uk" -> "example.co.uk". IPs and single labels stay as they are. */
+function siteOf(url) {
+  const u = parse(url);
+  if (!u || !/^https?:$/.test(u.protocol)) return '';
+  const host = u.hostname.toLowerCase();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':')) return host;
+  const parts = host.split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const lastTwo = parts.slice(-2).join('.');
+  return MULTI_SUFFIXES.has(lastTwo) ? parts.slice(-3).join('.') : lastTwo;
+}
+
+/** A request to another site than the page the user is on. */
+function isThirdParty(requestUrl, pageUrl) {
+  const page = siteOf(pageUrl);
+  const request = siteOf(requestUrl);
+  return Boolean(page && request && page !== request);
+}
+
+// Files that can run code on Windows when opened.
+const RISKY_EXTENSIONS = new Set([
+  'exe', 'msi', 'msix', 'msixbundle', 'appx', 'appxbundle', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'dll',
+  'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'jar', 'lnk', 'reg', 'msc', 'iso', 'img',
+  'vhd', 'vhdx', 'application', 'appref-ms', 'url', 'scf', 'inf', 'library-ms', 'settingcontent-ms',
+  'xll', 'docm', 'xlsm', 'pptm', 'one', 'chm', 'gadget', 'diagcab',
+]);
+
+function isRiskyFile(filename) {
+  const m = String(filename || '').toLowerCase().trim().match(/\.([a-z0-9-]+)\s*$/);
+  return Boolean(m && RISKY_EXTENSIONS.has(m[1]));
+}
+
+module.exports = {
+  isLocalHost,
+  httpsUpgrade,
+  securityOf,
+  siteOf,
+  isThirdParty,
+  isRiskyFile,
+  hostOf,
+  originOf,
+  hostMatches,
+  kindForUrl,
+  isAuthUrl,
+  isExternalSafe,
+  normalizeUrl,
+  addressToUrl,
+  normalizeSearchTemplate,
+  resolveSearchEngine,
+  isBlankUrl,
+  cleanInputTitle,
+  cleanPageTitle,
+  unreadFrom,
+  popupSize,
+};

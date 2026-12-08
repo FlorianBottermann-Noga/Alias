@@ -1,0 +1,2471 @@
+'use strict';
+
+// End-to-end test of the privacy shield against a local mock AI service.
+// Runs offline: a tiny HTTP server on 127.0.0.1 plays the chat service and
+// records exactly what it receives. Never point this at a real AI service.
+//
+//   npm run smoke:shield                    -> screenshots in ./smoke-output
+//   SMOKE_TRACE=1 npm run smoke:shield      -> print every check as it runs
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const https = require('https');
+const { app, clipboard, desktopCapturer, nativeImage, nativeTheme, screen, dialog, shell, ipcMain } = require('electron');
+
+const OUT = path.resolve(process.env.SMOKE_OUT || path.join(__dirname, '..', 'smoke-output'));
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'artifactdock-shield-'));
+fs.mkdirSync(OUT, { recursive: true });
+// The terms of use are accepted already (scripts/smoke.js tests that step).
+fs.writeFileSync(path.join(DATA, 'tabs.json'), JSON.stringify({
+  version: 2, tabs: [], activeId: null, window: { x: 100, y: 60, width: 1240, height: 800, maximized: false },
+  settings: { termsAccepted: { version: require('../src/main/config').TERMS_VERSION, at: '2026-12-08T09:30:00.000Z' } },
+}));
+app.setPath('userData', DATA);
+app.setPath('downloads', path.join(DATA, 'downloads'));
+fs.mkdirSync(path.join(DATA, 'downloads'));
+if (process.env.SMOKE_THEME) nativeTheme.themeSource = process.env.SMOKE_THEME;
+
+const consoleErrors = [];
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('console-message', (event) => {
+    const source = String(event.sourceId || '');
+    if ((event.level === 'warning' || event.level === 'error') && source.startsWith('file:')) {
+      consoleErrors.push(`${event.level}: ${event.message} (${source}:${event.lineNumber})`);
+    }
+  });
+  wc.on('preload-error', (_ev, file, error) => consoleErrors.push(`preload ${file}: ${error}`));
+});
+const externalOpened = [];
+shell.openExternal = async (url) => { externalOpened.push(url); };
+// Message boxes answer with the first button ("Verwerfen", "Entfernen", …).
+const dialogs = [];
+dialog.showMessageBox = async (...args) => {
+  dialogs.push(args.find((a) => a && typeof a === 'object' && 'message' in a));
+  return { response: 0, checkboxChecked: false };
+};
+// File dialogs answer with the next prepared choice (uploads, folders).
+const picks = [];
+dialog.showOpenDialog = async () => (picks.length ? { canceled: false, filePaths: picks.shift() } : { canceled: true, filePaths: [] });
+shell.showItemInFolder = () => {};
+shell.openPath = async () => '';
+dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(DATA, 'gespeichert.pdf') });
+// *.test names (reserved for testing) point to the local mock server.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP *.test 127.0.0.1, MAP *.invalid 127.0.0.1');
+const thirdParty = []; // requests to the "tracker"
+const userAgents = []; // User-Agent headers the mock service saw
+
+// ------------------------------------------------------- mock AI service ---
+
+const received = []; // { path, body }
+const fetched = []; // GET /search and /suche/…: { path, query }
+const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Mock-KI</title>
+<style>body{font:15px system-ui;margin:24px;max-width:760px}textarea{width:100%;height:90px;font:inherit}
+#out p{background:#f3f3f7;padding:8px 12px;border-radius:8px}</style></head><body>
+<h1>Mock-KI</h1><div id="out"></div>
+<textarea id="prompt" placeholder="Nachricht"></textarea>
+<button id="send">Senden</button> <button id="copy">Antwort kopieren</button>
+<script>
+const out = document.getElementById('out');
+const prompt = document.getElementById('prompt');
+let last = '';
+async function send() {
+  const text = prompt.value;
+  if (!text.trim()) return;
+  try {
+    const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'mock-1', messages: [{ role: 'user', content: text }], stream: true }) });
+    const raw = await res.text();
+    const answer = raw.split('\\n').filter((l) => l.startsWith('data: ') && l !== 'data: [DONE]').map((l) => JSON.parse(l.slice(6)).delta).join('');
+    last = answer;
+    const p = document.createElement('p'); p.textContent = answer; out.append(p);
+    document.title = 'Mock-KI – ' + answer.slice(0, 60);
+    prompt.value = '';
+  } catch (e) {
+    const p = document.createElement('p'); p.className = 'failed'; p.textContent = 'Fehler: ' + e.message; out.append(p);
+  }
+}
+prompt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+document.getElementById('send').addEventListener('click', send);
+document.getElementById('copy').addEventListener('click', () => navigator.clipboard.writeText(last));
+</script></body></html>`;
+const PAGE2 = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Testseite</title></head><body>
+<h1>Testseite</h1><p>Eine Testseite für den Browser-Tab.</p>
+<a id="blank" href="/page3" target="_blank">Neuer Tab</a> <a id="dl" href="/file.txt">Download</a></body></html>`;
+
+// A chat service with uploads: file dialog, drop zone, paste, and a chat
+// widget in a frame.
+const UPLOAD_PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Mock-Upload</title></head><body>
+<h1>Mock-Upload</h1>
+<input type="file" id="f" multiple accept=".txt,.docx,.jpg,.pdf,.csv">
+<div id="zone" style="width:360px;height:90px;border:1px dashed #888">Dateien hierher ziehen</div>
+<iframe id="fr" src="/frame" style="width:360px;height:80px"></iframe>
+<script>
+window.__sent = 0;
+async function send(files) {
+  const fd = new FormData();
+  for (const f of files) fd.append('file', f, f.name);
+  await fetch('/api/upload', { method: 'POST', body: fd });
+  window.__sent += 1;
+}
+document.getElementById('f').addEventListener('change', (e) => send([...e.target.files]));
+const zone = document.getElementById('zone');
+zone.addEventListener('dragover', (e) => e.preventDefault());
+zone.addEventListener('drop', (e) => { e.preventDefault(); window.__dropped = [...e.dataTransfer.files].map((x) => x.name); send([...e.dataTransfer.files]); });
+document.addEventListener('paste', (e) => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { window.__pasted = fs.map((x) => x.name); send(fs); } });
+</script></body></html>`;
+const answerFiles = {}; // downloads offered by the mock: { 'antwort.txt': { name, data } }
+
+const suggestions = []; // q of every suggestion request (while typing)
+const searches = []; // q of every submitted search
+const afterSearch = []; // requests of the answer page: { path, referer, body }
+const plainSearches = []; // q of /suche (search engine of the address bar)
+const SEARCH_PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Mock-Suche</title></head><body>
+<form id="f" action="/ki-suche/antwort"><input id="q" name="q" autocomplete="off" size="60"> <button id="go">Fragen</button></form>
+<script>
+const q = document.getElementById('q');
+q.addEventListener('input', () => { fetch('/vorschlag?q=' + encodeURIComponent(q.value)).catch(() => {}); });
+</script></body></html>`;
+
+const handler = (req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    const body = Buffer.concat(chunks).toString('utf8');
+    const url = new URL(req.url, 'http://x');
+    if (req.method === 'GET' && (url.pathname === '/search' || url.pathname.startsWith('/suche/'))) fetched.push({ path: url.pathname, query: url.search });
+    if (req.method !== 'GET') received.push({ path: url.pathname, body, query: url.search, raw: Buffer.concat(chunks), type: String(req.headers['content-type'] || '') });
+    if (url.pathname === '/upload') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(UPLOAD_PAGE); return; }
+    if (url.pathname === '/frame') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><textarea id="t"></textarea><script>window.__values = []; document.getElementById("t").addEventListener("input", (e) => __values.push(e.target.value));</script>'); return; }
+    if (url.pathname.startsWith('/antwort.')) {
+      const file = answerFiles[url.pathname.slice(1)];
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${encodeURIComponent(file.name)}"; filename*=UTF-8''${encodeURIComponent(file.name)}` });
+      res.end(file.data);
+      return;
+    }
+    if (url.pathname.startsWith('/ki-suche/')) afterSearch.push({ path: decodeURIComponent(url.pathname), referer: decodeURIComponent(String(req.headers.referer || '').replace(/\+/g, ' ')), body, header: String(req.headers['x-frage'] || '') });
+    if (url.pathname === '/' || url.pathname === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(PAGE); return; }
+    if (url.pathname === '/page2') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(PAGE2); return; }
+    if (url.pathname === '/suche') {
+      plainSearches.push(url.searchParams.get('q') || '');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<title>Suche</title><p>Ergebnisse für ${String(url.searchParams.get('q')).replace(/[<&]/g, '')}</p>`);
+      return;
+    }
+    // A search page with an AI answer, like a search engine's AI mode:
+    // suggestions while typing, the question repeated in the answer page.
+    if (url.pathname === '/ki-suche') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(SEARCH_PAGE); return; }
+    if (url.pathname === '/vorschlag') {
+      suggestions.push(url.searchParams.get('q') || '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('[]');
+      return;
+    }
+    if (url.pathname === '/ki-suche/antwort') {
+      const q = url.searchParams.get('q') || '';
+      searches.push(q);
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      // Like real pages: an image (sends the Referer) and telemetry with location.href.
+      res.end(`<!doctype html><meta charset="utf-8"><title>KI-Antwort</title><p id="frage">${q.replace(/[<&]/g, '')}</p><p>Für diese Suchanfrage ist keine Antwort verfügbar.</p>`
+        + '<img src="/ki-suche/bild.gif" alt=""><script>fetch("/ki-suche/log", { method: "POST", body: JSON.stringify({ href: location.href }) });'
+        // A single-page app reads the question from its own page (where the
+        // real values are shown) and puts it into the address, then loads more.
+        + 'setTimeout(() => { history.pushState({ seite: 2 }, "", location.pathname + "?q=" + encodeURIComponent(document.getElementById("frage").textContent) + "&seite=2"); const now = new Image(); now.src = "/ki-suche/bild3.gif"; document.body.append(now);'
+        + ' setTimeout(() => { const i = new Image(); i.src = "/ki-suche/bild2.gif"; document.body.append(i); }, 600);'
+        // Places the shield cannot rewrite: the path and an own header.
+        + ' const frage = document.getElementById("frage").textContent;'
+        + ' fetch("/ki-suche/profil/" + encodeURIComponent(frage)).catch(() => {});'
+        + ' fetch("/ki-suche/kopf", { headers: { "x-frage": frage } }).catch(() => {}); }, 400);'
+        // …and hands it to its service worker, which sends it on.
+        + 'navigator.serviceWorker.register("/ki-suche/sw.js", { scope: "/ki-suche/" }).then(() => navigator.serviceWorker.ready)'
+        + '.then((r) => setTimeout(() => r.active.postMessage(document.getElementById("frage").textContent), 300));</script>');
+      return;
+    }
+    if (['/ki-suche/bild.gif', '/ki-suche/bild2.gif', '/ki-suche/bild3.gif', '/ki-suche/log', '/ki-suche/sw-log', '/ki-suche/kopf'].includes(url.pathname) || url.pathname.startsWith('/ki-suche/profil/')) { res.writeHead(204); res.end(); return; }
+    // A service worker that sends on what the page hands to it.
+    if (url.pathname === '/ki-suche/sw.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript', 'service-worker-allowed': '/ki-suche/' });
+      res.end(`self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('message', (e) => {
+  fetch('/ki-suche/sw-log?q=' + encodeURIComponent(e.data), { method: 'POST', body: JSON.stringify({ text: e.data }) });
+});`);
+      return;
+    }
+    if (url.pathname === '/lokal') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Lokale KI</title><p>Lokale KI</p>'); return; }
+    if (url.pathname === '/dienst') { userAgents.push(String(req.headers['user-agent'] || '')); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Web-App</title><p>Web-App</p>'); return; }
+    // Workers of a protected page (smoke step 22d).
+    if (url.pathname === '/worker-test') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Worker</title><p>Worker</p><script>new Worker("/dw.js"); new SharedWorker("/shw.js");</script>'); return; }
+    if (url.pathname === '/dw.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end("fetch('/from-dedicated', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mail: 'kunigunde.ochsenknecht@example.org' }) })"); return; }
+    if (url.pathname === '/shw.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end("fetch('/from-shared', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mail: 'kunigunde.ochsenknecht@example.org' }) })"); return; }
+    if (url.pathname === '/konferenz') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Testkonferenz</title><h1>Testkonferenz</h1><video id="v" muted></video>'); return; }
+    if (url.pathname === '/page3') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Seite drei</title><p>drei</p>'); return; }
+    // A sign-in page (path), for the sign-in window of a protected tab.
+    if (url.pathname === '/auth/anmelden') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Anmelden</title><p>Anmelden</p>'); return; }
+    if (url.pathname === '/3p') {
+      const port = String(req.headers.host || '').split(':')[1];
+      const scheme = req.socket.encrypted ? 'https' : 'http';
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<title>Drittanbieter-Test</title><p>Seite mit Tracker</p><img id="px" src="${scheme}://tracker.test:${port}/pixel?${Date.now()}">`);
+      return;
+    }
+    if (url.pathname === '/pixel') {
+      thirdParty.push({ host: req.headers.host, cookie: req.headers.cookie || '', gpc: req.headers['sec-gpc'] || '' });
+      // SameSite=None; Secure: what real trackers use, allowed cross-site by Chromium.
+      res.writeHead(200, { 'content-type': 'image/gif', 'set-cookie': `track=1; Path=/; Max-Age=3600${req.socket.encrypted ? '; SameSite=None; Secure' : ''}` });
+      res.end(Buffer.from('R0lGODlhAQABAAAAACwAAAAAAQABAAA=', 'base64'));
+      return;
+    }
+    if (url.pathname === '/firstparty') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `own=1; Path=/; Max-Age=3600${req.socket.encrypted ? '; SameSite=None; Secure' : ''}` });
+      res.end('<title>Eigene Seite</title><p>Erstanbieter</p>');
+      return;
+    }
+    if (url.pathname === '/slow') {
+      setTimeout(() => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Langsam</title>'); }, 6000);
+      return;
+    }
+    if (url.pathname === '/tool.exe') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="tool.exe"' });
+      res.end('MZ-not-really');
+      return;
+    }
+    if (url.pathname === '/big.bin') {
+      const chunk = Buffer.alloc(64 * 1024, 7);
+      const count = 40;
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(chunk.length * count), 'content-disposition': 'attachment; filename="gross.bin"' });
+      let sent = 0;
+      const timer = setInterval(() => {
+        if (res.destroyed) { clearInterval(timer); return; }
+        res.write(chunk);
+        sent += 1;
+        if (sent >= count) { clearInterval(timer); res.end(); }
+      }, 100);
+      return;
+    }
+    if (url.pathname === '/file.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename="smoke-download.txt"' });
+      res.end('hello');
+      return;
+    }
+    if (url.pathname === '/api/chat') {
+      let content = '';
+      try { content = JSON.parse(body).messages[0].content; } catch (_) { /* empty */ }
+      // Echo like a chat model: the answer uses what it received, placeholders included.
+      const names = content.match(/\[\[[A-Z]+_[A-Z0-9]+\]\]/g) || [];
+      const answer = `Gern. Hier der Entwurf für ${names[0] || 'dich'}: Sehr geehrte Damen und Herren, ${names.join(', ')} – Ende.`;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const part of answer.match(/.{1,12}/g)) res.write(`data: ${JSON.stringify({ delta: part })}\n`);
+      res.end('data: [DONE]\n');
+      return;
+    }
+    res.writeHead(204);
+    res.end();
+  });
+};
+const server = http.createServer(handler);
+// Same mock over https, with a self-signed certificate for the *.test names
+// (trusted by the test's sessions only, see scripts/fixtures/README.md).
+const tlsServer = https.createServer({
+  key: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.key')),
+  cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.crt')),
+}, handler);
+
+// Two more https servers for the post-quantum display: one accepts only the
+// hybrid key exchange X25519MLKEM768, the other only classical X25519.
+const tlsWith = (ecdhCurve) => https.createServer({
+  key: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.key')),
+  cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.crt')),
+  ecdhCurve,
+}, handler);
+const pqServer = tlsWith('X25519MLKEM768');
+const classicServer = tlsWith('X25519');
+
+// Plain http on port 80, for HTTPS-First (only if the port is free here).
+const insecureServer = http.createServer((_req, res) => {
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end('<title>Unverschlüsselt</title><p>Nur http</p>');
+});
+const insecureReady = new Promise((resolve) => {
+  insecureServer.once('error', () => resolve(false));
+  insecureServer.listen(80, '127.0.0.1', () => resolve(true));
+});
+
+// ---------------------------------------------------------------- helpers ---
+
+// The Windows account is never read in tests: a fictional one stands in.
+process.env.ADK_ACCOUNT_LOOKUP = '1';
+require('../src/main/account').lookupAccount = async () => ({ name: 'Max Mustermann', emails: ['max.mustermann@example.org'] });
+const dockApp = require('../src/main/main.js');
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const results = [];
+const check = (name, ok, detail) => {
+  results.push({ name, ok: Boolean(ok), ...(detail !== undefined ? { detail } : {}) });
+  if (process.env.SMOKE_TRACE) process.stderr.write(`${ok ? 'ok  ' : 'FAIL'} ${name}${!ok && detail !== undefined ? ` ${JSON.stringify(detail).slice(0, 400)}` : ''}\n`);
+};
+
+async function waitFor(fn, timeout = 15000, step = 120) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const value = await fn();
+    if (value) return value;
+    await wait(step);
+  }
+  return null;
+}
+
+// A page promise that may never settle: give up after `ms` with `fallback`.
+const within = (promise, ms, fallback = 'TIMEOUT') => Promise.race([promise, wait(ms).then(() => fallback)]);
+
+async function capture(name) {
+  const win = dockApp.getWindow();
+  const bounds = win.getBounds();
+  const scale = screen.getDisplayMatching(bounds).scaleFactor;
+  const sources = await desktopCapturer.getSources({
+    types: ['window'],
+    thumbnailSize: { width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) },
+  });
+  const source = sources.find((s) => s.id === win.getMediaSourceId());
+  if (!source || source.thumbnail.isEmpty()) return check(`screenshot ${name}`, false, 'window not capturable');
+  fs.writeFileSync(path.join(OUT, `${name}.png`), source.thumbnail.toPNG());
+}
+
+const ui = (code) => dockApp.getWindow().webContents.executeJavaScript(code);
+const state = () => ui('window.dock.getState()');
+const status = async (id) => (await state()).statuses[id] || {};
+const viewOf = (id) => dockApp.getTabs().views.get(id);
+const isOpen = (sel) => ui(`!document.querySelector(${JSON.stringify(sel)}).hidden`);
+// Settings and help are a page in the main area; the path's first step leads back.
+const closePage = async () => {
+  await ui(`document.querySelector('#crumbs .crumb-back').click()`);
+  return waitFor(() => ui(`document.querySelector('#page').hidden`), 3000);
+};
+// The right sidebar shown unfolded (folded it is a rail).
+const PANEL_OPEN = "(!document.querySelector('#composer').hidden && !document.querySelector('#composer').classList.contains('folded'))";
+
+async function typeAndSend(wc, text) {
+  await wc.executeJavaScript(`document.querySelector('#prompt').focus()`, true);
+  wc.focus();
+  await wc.insertText(text);
+  await wait(400); // the preload reports typing after a short pause
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+}
+
+const PROMPT = 'Hallo, ich bin Elfriede Wunderlich, meine IBAN ist DE89 3704 0044 0532 0130 00 und meine Mail elfriede.w@example.org. '
+  + 'Bitte schreibe einen Brief an Jonas Brückner bei der Sparkasse Köln wegen Projekt Falke.';
+
+// -------------------------------------------------------------------- run ---
+
+async function run() {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  await app.whenReady();
+  // The steps before 23 test typing straight into the page (the fallback).
+  check('protected input is on by default', dockApp.getShieldStore().settings.composer === true);
+  dockApp.getShield().setComposer(false);
+  const win = await waitFor(() => dockApp.getWindow());
+  await waitFor(() => win.isVisible());
+  win.setAlwaysOnTop(true);
+  // Windows only lets a window take the keyboard focus in some cases; a
+  // restore does. Without focus, key events never reach the pages.
+  win.minimize();
+  win.restore();
+  win.focus();
+  await waitFor(() => !win.webContents.isLoading());
+  await wait(300);
+
+  // 1. Model and protected tab.
+  const recognizer = dockApp.getRecognizer();
+  check('local name model available', recognizer.available, recognizer.state);
+  const added = await ui(`window.dock.addTab({ kind: 'web', url: ${JSON.stringify(`${base}/`)}, protect: true })`);
+  check('protected tab added', added.ok, added);
+  const id = added.id;
+  check('tab stored with shield on', (await state()).tabs.find((t) => t.id === id).protect === true);
+  await waitFor(async () => (await status(id)).ready, 15000);
+  check('protected tab loads', (await status(id)).ready && !(await status(id)).error, await status(id));
+  check('no back entry for the start page', !(await status(id)).canGoBack);
+  check('shield pill on', await ui(`document.querySelector('#shield-btn').classList.contains('on')`));
+  const wc = viewOf(id).view.webContents;
+
+  // 2. Typing: live count in the top bar.
+  await wc.executeJavaScript(`document.querySelector('#prompt').focus()`, true);
+  wc.focus();
+  await wc.insertText('Termin mit Elfriede Wunderlich');
+  const live = await waitFor(async () => {
+    const s = (await status(id)).shield;
+    return s && s.live && s.live.count > 0 ? s.live : null;
+  }, 15000);
+  check('live count while typing', live && live.kinds.includes('PERSON'), live);
+  check('pill shows the count', await waitFor(async () => /erkannt/.test(await ui(`document.querySelector('#shield-label').textContent`)), 2000));
+  await capture('shield-01-typing');
+  await wc.executeJavaScript(`document.querySelector('#prompt').value = ''`, true);
+
+  // 3. Sending opens the preview with the findings.
+  await typeAndSend(wc, PROMPT);
+  const shown = await waitFor(() => isOpen('#review'), 15000);
+  check('preview opens on send', shown);
+  check('nothing sent before the decision', !received.some((r) => r.path === '/api/chat'));
+  const marks = await ui(`[...document.querySelectorAll('#review mark.pii')].map((m) => [m.textContent, m.dataset.label])`);
+  const found = (t) => marks.some(([text]) => text.includes(t));
+  check('finds the person', found('Elfriede Wunderlich'), marks);
+  check('finds the second person', found('Jonas Brückner'), marks);
+  check('finds the IBAN', found('DE89 3704'), marks);
+  check('finds the e-mail', found('elfriede.w@example.org'), marks);
+  check('finds the organisation', found('Sparkasse'), marks);
+  await capture('shield-02-preview');
+
+  // 3a. Switch one finding off.
+  await ui(`[...document.querySelectorAll('#review mark.pii')].find((m) => m.textContent.includes('Sparkasse')).click()`);
+  check('finding switched off', await ui(`[...document.querySelectorAll('#review mark.pii.off')].some((m) => m.textContent.includes('Sparkasse'))`));
+
+  // 3b. Mark more text by selecting it, and remember it.
+  await ui(`(() => {
+    const box = document.querySelector('#review .review-text');
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const at = n.nodeValue.indexOf('Projekt Falke');
+      if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 13); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; }
+    }
+    return false;
+  })()`);
+  const bar = await waitFor(() => isOpen('#review-select'), 3000);
+  check('selection offers to protect it', bar);
+  await ui(`(() => { document.querySelector('#review-kind').value = 'OTHER'; document.querySelector('#review-always').checked = true; document.querySelector('#review-mark').click(); })()`);
+  check('manual marking added', await ui(`[...document.querySelectorAll('#review mark.pii.manual')].some((m) => m.textContent === 'Projekt Falke')`));
+  await ui(`document.querySelector('#review-ai').open = true`);
+  const aiText = await ui(`document.querySelector('#review-ai-text').textContent`);
+  check('preview of what the service sees', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(aiText) && !aiText.includes('Elfriede') && aiText.includes('Sparkasse Köln'), aiText);
+  await capture('shield-03-preview-edited');
+
+  // 3c. Send protected.
+  await ui(`document.querySelector('#review-send').click()`);
+  const chat = await waitFor(() => received.find((r) => r.path === '/api/chat'), 10000);
+  check('request reaches the service', Boolean(chat));
+  const sent = chat ? chat.body : '';
+  check('real names not sent', !/Elfriede|Wunderlich|Jonas|Brückner/.test(sent), sent);
+  check('IBAN not sent', !/DE89|3704 0044/.test(sent), sent);
+  check('e-mail not sent', !sent.includes('elfriede.w@example.org'), sent);
+  check('manually marked text not sent', !sent.includes('Projekt Falke'), sent);
+  check('switched-off finding sent as written', sent.includes('Sparkasse Köln'), sent);
+  check('placeholders sent instead', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(sent) && /\[\[IBAN_[A-Z2-9]{6}\]\]/.test(sent) && /\[\[EMAIL_[A-Z2-9]{6}\]\]/.test(sent), sent);
+  check('request still valid JSON', (() => { try { return JSON.parse(sent).model === 'mock-1'; } catch (_) { return false; } })());
+
+  // 4. The answer keeps its placeholders (the page never holds a real
+  // value); hovering one shows the real value in Alias's own tip.
+  const answer = await waitFor(() => wc.executeJavaScript(`(() => { const t = (document.querySelector('#out p:last-child') || {}).textContent || ''; return t.includes('[[PERSON_') ? t : ''; })()`, true), 8000);
+  check('answer keeps the placeholders by default', Boolean(answer) && !answer.includes('Elfriede'), answer);
+  check('the page itself holds no real name', !(await wc.executeJavaScript('document.documentElement.outerHTML', true)).includes('Wunderlich'));
+  check('placeholders on screen are marked (CSS highlight)', Boolean(await waitFor(() => wc.executeJavaScript(
+    `(() => { const h = window.CSS && CSS.highlights && CSS.highlights.get('adk-token'); return Boolean(h && h.size > 0); })()`, true), 3000)));
+  const tokenBox = await wc.executeJavaScript(`(() => {
+    const p = document.querySelector('#out p:last-child');
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const i = n.nodeValue.indexOf('[[PERSON_');
+      if (i < 0) continue;
+      const r = new Range(); r.setStart(n, i); r.setEnd(n, n.nodeValue.indexOf(']]', i) + 2);
+      const b = r.getBoundingClientRect();
+      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };
+    }
+    return null;
+  })()`, true);
+  for (let i = 0; i < 3 && tokenBox; i++) {
+    wc.sendInputEvent({ type: 'mouseMove', x: tokenBox.x + i, y: tokenBox.y });
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  const tip = await waitFor(() => dockApp.getTabs().tipText(), 3000);
+  check('hovering a placeholder shows the real value in our own tip', tip === 'Elfriede Wunderlich', { tip, tokenBox });
+  await capture('shield-04b-tip');
+  wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
+  check('tip goes away when the pointer leaves', Boolean(await waitFor(() => dockApp.getTabs().tipText() === null, 2000)));
+  const title = await waitFor(async () => {
+    const t = (await state()).tabs.find((x) => x.id === id).title;
+    return /Elfriede/.test(t) ? t : null;
+  }, 3000);
+  check('page title restored in the sidebar', Boolean(title), (await state()).tabs.find((x) => x.id === id).title);
+  check('replaced count in the pill', /ersetzt/.test(await ui(`document.querySelector('#shield-label').textContent`)));
+  await capture('shield-04-answer');
+
+  // 5. Copying an answer puts the real values on the clipboard.
+  const savedClipboard = await clipboard.readText();
+  try {
+    await clipboard.writeText('');
+    await wc.executeJavaScript(`document.querySelector('#copy').click()`, true);
+    const copied = await waitFor(async () => (await clipboard.readText()) || null, 3000);
+    check('copy button gives real values', copied && copied.includes('Elfriede Wunderlich') && !copied.includes('[['), copied);
+    // Without a user gesture the page gets no real values onto the clipboard
+    // (the click above keeps the page activated for about five seconds).
+    await new Promise((r) => setTimeout(r, 5500));
+    await clipboard.writeText('');
+    await wc.executeJavaScript(`navigator.clipboard.writeText(last).catch(() => {})`, false);
+    await new Promise((r) => setTimeout(r, 400));
+    const quiet = await clipboard.readText();
+    check('copy without a gesture gives no real values', !quiet.includes('Elfriede'), quiet);
+    // A real copy of the selection: real values, written by Alias; the
+    // page's own copy listener only ever sees placeholders.
+    await clipboard.writeText('');
+    await wc.executeJavaScript(`window.__copySeen = []; document.addEventListener('copy', (e) => {
+      e.clipboardData.setData('text/plain', last); e.preventDefault();
+      window.__copySeen.push(e.clipboardData.getData('text/plain'));
+    }); const r = document.createRange(); r.selectNodeContents(document.querySelector('#out p'));
+      getSelection().removeAllRanges(); getSelection().addRange(r); true`, true);
+    wc.copy();
+    const selCopied = await waitFor(async () => { const t = await clipboard.readText(); return t && !t.includes('[[') ? t : null; }, 3000);
+    const seen = await wc.executeJavaScript('window.__copySeen.join(" | ")');
+    check('selection copy gives real values', Boolean(selCopied) && selCopied.includes('Elfriede Wunderlich'), selCopied || await clipboard.readText());
+    check('the page never reads the real values in its copy event', seen.includes('[[') && !seen.includes('Elfriede'), seen);
+  } finally {
+    await clipboard.writeText(savedClipboard);
+  }
+
+  // 6. The mapping is stored encrypted, the dictionary remembered.
+  const store = dockApp.getShieldStore();
+  check('term remembered for next time', store.settings.dictionary.some((d) => d.value === 'Projekt Falke'), store.settings.dictionary);
+  store.flush();
+  const files = fs.readdirSync(DATA);
+  const vaultFile = files.find((f) => /shield/i.test(f));
+  check('mapping saved', Boolean(vaultFile), files);
+  if (vaultFile) {
+    const raw = fs.readFileSync(path.join(DATA, vaultFile));
+    check('mapping encrypted on disk', store.persistent && !raw.includes('Elfriede') && !raw.includes('Wunderlich'), store.persistent);
+  }
+  const tabsFile = fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8');
+  check('the page title is stored with placeholders', !/Elfriede|Wunderlich/.test(tabsFile) && /\[\[PERSON_/.test(tabsFile), tabsFile.slice(0, 400));
+
+  // 7. Background data (not typed by the user) is still checked.
+  received.length = 0;
+  await wc.executeJavaScript(`navigator.sendBeacon('/telemetry', JSON.stringify({ event: 'draft', note: 'Kontakt elfriede.w@example.org' }))`, true);
+  const beacon = await waitFor(() => received.find((r) => r.path === '/telemetry'), 5000);
+  check('beacon still delivered', Boolean(beacon));
+  check('e-mail removed from background data', beacon && !beacon.body.includes('elfriede.w@example.org') && beacon.body.includes('[[EMAIL_'), beacon && beacon.body);
+  await wc.executeJavaScript(`fetch('/search?q=' + encodeURIComponent('Brief an Elfriede Wunderlich'))`, true).catch(() => {});
+  await wait(600);
+  const searchRequests = fetched.filter((r) => r.path === '/search');
+  check('known names removed from links', searchRequests.length > 0 && searchRequests.every((r) => !/Elfriede/.test(decodeURIComponent(r.query))), searchRequests);
+  // A search is sent with "+" and %-escapes. A protected value that is only
+  // part of a longer word ("Projekt Falke" in "Projekt Falkenhorst") is no
+  // hidden leak: the request goes through (it used to be blocked, and with
+  // it the whole search page).
+  fetched.length = 0;
+  const blockedBefore = ((await status(id)).shield || {}).blocked || 0;
+  await wc.executeJavaScript(`fetch('/search?q=' + encodeURIComponent('Termine im Projekt Falkenhorst für Größe und Maße').replace(/%20/g, '+')).catch(() => {})`, true);
+  const longer = await waitFor(() => fetched.find((r) => r.path === '/search'), 5000);
+  check('a search with a protected value inside a longer word is not blocked', Boolean(longer) && /Falkenhorst/.test(decodeURIComponent(longer.query.replace(/\+/g, ' '))), fetched);
+  // Really hidden: double-encoded in the query, %-encoded in the path.
+  fetched.length = 0;
+  await wc.executeJavaScript(`fetch('/search?q=' + encodeURIComponent(encodeURIComponent('Notiz Projekt Falke'))).catch(() => {}); fetch('/suche/' + encodeURIComponent('Projekt Falke')).catch(() => {})`, true);
+  await wait(800);
+  const twice = (s) => { let t = String(s || ''); for (let i = 0; i < 3; i++) t = t.replace(/\+/g, ' ').replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch (_) { return m; } }); return t; };
+  check('an encoded protected value still never arrives', !fetched.some((r) => /Projekt Falke(?![a-z])/i.test(twice(r.path + '?' + r.query))), fetched);
+  check('the path request with it was blocked', !fetched.some((r) => r.path.startsWith('/suche/')) && (((await status(id)).shield || {}).blocked || 0) > blockedBefore, fetched);
+
+  // 7a. Signing in keeps the real e-mail address (or the login would fail).
+  await wc.executeJavaScript(`fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'elfriede.w@example.org' }) })`, true);
+  const login = await waitFor(() => received.find((r) => r.path === '/api/auth/login'), 5000);
+  check('sign-in request passes unchanged', login && login.body.includes('elfriede.w@example.org'), login && login.body);
+
+  // 8. Cancel in the preview: nothing is sent.
+  received.length = 0;
+  await typeAndSend(wc, 'Neue Frage zu Herrn Bernhard Oberhuber aus Wien, Telefon 0170 1234567.');
+  check('preview opens again', await waitFor(() => isOpen('#review'), 15000));
+  await ui(`document.querySelector('#review-cancel').click()`);
+  await wait(800);
+  check('cancel sends nothing', !received.some((r) => r.path === '/api/chat'), received.map((r) => r.path));
+  check('page sees a failed request', await wc.executeJavaScript(`Boolean(document.querySelector('#out p.failed'))`, true));
+  check('text stays in the input', /Oberhuber/.test(await wc.executeJavaScript(`document.querySelector('#prompt').value`, true)));
+
+  // 9. Shield panel.
+  await ui(`document.querySelector('#shield-btn').click()`);
+  check('shield panel opens', await waitFor(() => isOpen('#shield-panel'), 3000));
+  const panelText = await ui(`document.querySelector('#shield-panel').innerText`);
+  check('panel lists the mappings', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(panelText) || await ui(`document.querySelector('#shield-entries').textContent.includes('Elfriede')`));
+  check('settings show in the main area, the tab\'s view hidden', await ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open')`) && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
+  check('the tab stays marked as active', await ui(`document.querySelector('.tab.active').dataset.id`) === id);
+  check('the path leads back to the tab', /Mock-KI[\s\S]*Einstellungen[\s\S]*Pseudonymisierung/.test(await ui(`document.querySelector('#crumbs').textContent`)), await ui(`document.querySelector('#crumbs').textContent`));
+  await capture('shield-05-panel');
+  await ui(`document.querySelector('.page-nav-item[data-page="lists"]').click()`);
+  check('lists: the learned term is in its category', Boolean(await waitFor(() => ui(`(() => { document.querySelector('.cat-item[data-cat="OTHER"]').click(); return document.querySelector('#list-entries').textContent.includes('Projekt Falke'); })()`), 3000)));
+  check('the path names the subpage', /Pseudonymisierung[\s\S]*Listen/.test(await ui(`document.querySelector('#crumbs').textContent`)));
+  await ui(`(() => { document.querySelector('.cat-item[data-cat="PERSON"]').click(); document.querySelector('#list-add-input').value = 'Hiltrud Pfannenstiel'; document.querySelector('#list-add').requestSubmit(); })()`);
+  check('lists: an entry added there is protected at once', Boolean(await waitFor(() => store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel' && d.kind === 'PERSON' && d.added > 0), 3000)));
+  check('lists: shown with its date', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#list-entries li')].some((li) => li.textContent.includes('Hiltrud Pfannenstiel') && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(li.textContent))`), 3000)));
+  await ui(`[...document.querySelectorAll('#list-entries li')].find((li) => li.textContent.includes('Hiltrud Pfannenstiel')).querySelector('button').click()`);
+  check('lists: removed again', Boolean(await waitFor(() => !store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel'), 3000)));
+  const undo = `[...document.querySelectorAll('#toast .toast')].find((n) => n.textContent.includes('„Hiltrud Pfannenstiel“ entfernt'))`;
+  check('lists: a notice offers to undo it, reachable over the page', await ui(`Boolean(${undo}) && !${undo}.closest('[inert]')`));
+  await ui(`${undo}.querySelector('.toast-action').click()`);
+  check('lists: undo brings it back', Boolean(await waitFor(() => store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel'), 3000))
+    && Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#list-entries li')].some((li) => li.textContent.includes('Hiltrud Pfannenstiel'))`), 3000)));
+  await ui(`[...document.querySelectorAll('#list-entries li')].find((li) => li.textContent.includes('Hiltrud Pfannenstiel')).querySelector('button').click()`);
+  check('lists: and removed for good', Boolean(await waitFor(() => !store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel'), 3000)));
+  await ui(`document.querySelector('.cat-item[data-action="new"]').click()`);
+  await ui(`(() => { const f = document.querySelector('.cat-new'); f.querySelector('input').value = 'Haustiere'; f.requestSubmit(); })()`);
+  check('lists: an own category', Boolean(await waitFor(() => store.settings.customKinds.some((k) => k.id === 'HAUSTIERE'), 3000)) && Boolean(await waitFor(() => ui(`document.querySelector('#cat-title').textContent === 'Haustiere'`), 3000)));
+  await ui(`(() => { document.querySelector('#list-add-input').value = 'Minka'; document.querySelector('#list-add').requestSubmit(); })()`);
+  check('lists: an entry in the own category', Boolean(await waitFor(() => store.settings.dictionary.some((d) => d.value === 'Minka' && d.kind === 'HAUSTIERE'), 3000)));
+  await ui(`document.querySelector('.cat-item[data-cat="PERSON"]').click()`);
+  check('lists: predefined lists of the category', await ui(`document.querySelectorAll('#preset-list .preset-row').length >= 3`));
+  await ui(`document.querySelector('#preset-list button[data-view="first-de"]').click()`);
+  check('lists: a predefined list can be looked into', Boolean(await waitFor(() => ui(`document.querySelectorAll('#preset-list .preset-name').length > 50`), 3000)));
+  await capture('shield-05b-lists');
+  await ui(`(() => { window.confirm = () => true; document.querySelector('.cat-item[data-cat="HAUSTIERE"]').click(); document.querySelector('#cat-remove').click(); })()`);
+  check('lists: the own category is deleted with its entries', Boolean(await waitFor(() => !store.settings.customKinds.length && !store.settings.dictionary.some((d) => d.value === 'Minka'), 3000)));
+  await ui(`document.querySelector('.page-nav-item[data-page="shield"]').click()`);
+  await ui(`document.querySelector('#shield-preview button[data-mode="never"]').click()`);
+  await wait(200);
+  check('preview mode saved', store.settings.preview === 'never');
+  await ui(`document.querySelector('#shield-preview button[data-mode="found"]').click()`);
+  check('back via the path: the tab is shown again', Boolean(await closePage()) && Boolean(await waitFor(() => viewOf(id).visible && dockApp.getTabs().pageOpen === false, 3000)));
+  dockApp.getWindow().webContents.send('command', 'help');
+  check('help opens as a page', Boolean(await waitFor(() => isOpen('.page-sec[data-page="help"]'), 3000)) && /Hilfe/.test(await ui(`document.querySelector('#crumbs').textContent`)));
+  check('help explains the tab menu', await ui(`document.querySelector('#tabmenu-help').textContent.includes('Freigaben zurücksetzen')`));
+  check('help starts with "Erste Schritte"', await ui(`(() => { const h = document.querySelector('#help-first-steps'); return Boolean(h) && h.nextElementSibling.textContent.includes('Taste P') && h.nextElementSibling.textContent.includes('Meine Angaben'); })()`));
+  check('settings and help cover the tab and the right panel', await ui(`document.querySelector('#viewport').inert && document.querySelector('#composer').inert && !document.querySelector('#sidebar').inert`));
+  await capture('shield-05c-help');
+  const limits = await ui(`(() => { const h = [...document.querySelectorAll('.page-sec[data-page="help"] h3')].find((x) => x.textContent === 'Was nicht geht'); if (!h) return ''; h.scrollIntoView({ block: 'start' }); return h.nextElementSibling.textContent; })()`);
+  check('help says openly what does not work', /Widevine/.test(limits) && /Teams/.test(limits) && /iframes/.test(limits), limits);
+  await capture('shield-05d-help-limits');
+  // Terms: from the help, with the notice that Alias can make mistakes.
+  await ui(`document.querySelector('.page-sec[data-page="help"] [data-goto-page="terms"]').click()`);
+  check('terms open from the help', Boolean(await waitFor(() => isOpen('.page-sec[data-page="terms"]'), 3000))
+    && await ui(`document.querySelector('#crumbs').textContent.includes('Nutzungsbedingungen') && !document.querySelector('#crumbs').textContent.includes('Einstellungen')`));
+  check('terms say Alias can make mistakes and limit liability', await ui(`(() => { const t = document.querySelector('.page-sec[data-page="terms"]').textContent; return t.includes('Alias kann bei der Pseudonymisierung Fehler machen') && t.includes('Gewährleistung und Haftung'); })()`));
+  check('terms page says when they were accepted', await ui(`document.querySelector('#terms-accepted-at').textContent.includes('8. Dezember 2026')`));
+  check('no terms screen once accepted', await ui(`document.querySelector('#terms-gate').hidden`));
+  await capture('shield-05e-terms');
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('Esc goes back to the tab', Boolean(await waitFor(() => ui(`document.querySelector('#page').hidden`), 3000)));
+  // A new tab starts without pseudonymisation, AI presets too; the box
+  // says that Alias can make mistakes.
+  dockApp.getWindow().webContents.send('command', 'add');
+  await waitFor(() => isOpen('#dialog'), 3000);
+  await ui(`document.querySelector('#presets .chip.ai').click()`);
+  check('add dialog: pseudonymisation off, also for an AI preset', await ui(`document.querySelector('#url-input').value.startsWith('https://') && document.querySelector('#protect-input').checked === false`));
+  check('add dialog: the box says Alias can make mistakes', await ui(`document.querySelector('#protect-input').closest('label').textContent.includes('Alias kann bei der Pseudonymisierung Fehler machen')`));
+  check('add dialog: recommended for AI assistants, still unticked', await ui(`!document.querySelector('#protect-recommend').hidden && document.querySelector('#protect-input').closest('label').classList.contains('recommended') && !document.querySelector('#protect-input').checked`));
+  check('add dialog: a modal dialog, the window behind out of reach', await ui(`document.querySelector('#dialog').getAttribute('role') === 'dialog' && document.querySelector('#dialog').getAttribute('aria-modal') === 'true' && document.querySelector('#sidebar').inert && document.querySelector('#main').inert`));
+  await capture('shield-05f-add-dialog');
+  await ui(`(() => { const c = [...document.querySelectorAll('#presets .chip')].find((x) => !x.classList.contains('ai') && x.dataset.key === 'whatsapp'); c.click(); })()`);
+  check('add dialog: no recommendation for other services', await ui(`document.querySelector('#protect-recommend').hidden`));
+  await ui(`document.querySelector('#cancel-btn').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 3000);
+  check('closed: the window is reachable again', await ui(`!document.querySelector('#sidebar').inert && !document.querySelector('#main').inert`));
+  // Opened with the keyboard from the + button, the focus goes back there.
+  await ui(`(() => { const b = document.querySelector('#add-btn'); b.focus(); b.click(); })()`);
+  await waitFor(() => isOpen('#dialog'), 3000);
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('Esc closes it and the focus is back on +', Boolean(await waitFor(() => ui(`document.querySelector('#overlay').hidden && document.activeElement === document.querySelector('#add-btn')`), 3000)));
+  // Quick picks: browser and private tabs are links below them; "Lokale KI"
+  // says what to paste and adds a service tab with a local http address.
+  check('quick picks: browser and private tab are links, Teams, Slack, Drive and Docs are there', await ui(`(() => {
+    const chips = [...document.querySelectorAll('#presets .chip')].map((c) => c.textContent);
+    return !chips.includes('Browser-Tab') && chips.includes('Teams') && chips.includes('Slack') && chips.includes('Google Drive') && chips.includes('Google Docs') && chips.includes('Lokale KI')
+      && Boolean(document.querySelector('#presets #dialog-web')) && Boolean(document.querySelector('#presets #dialog-private'));
+  })()`));
+  dockApp.getWindow().webContents.send('command', 'add');
+  await waitFor(() => isOpen('#dialog'), 3000);
+  await ui(`document.querySelector('#presets .chip[data-key="local-ai"]').click()`);
+  check('Lokale KI: empty link, hint and example address', await ui(`(() => {
+    const hint = document.querySelector('#url-hint');
+    return document.querySelector('#url-input').value === '' && !hint.hidden && hint.textContent.includes('Open WebUI')
+      && document.querySelector('#url-input').placeholder.includes('localhost');
+  })()`));
+  await ui(`(() => { const i = document.querySelector('#url-input'); i.value = ${JSON.stringify(`${base}/lokal`)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  check('Lokale KI: hint stays while typing', await ui(`!document.querySelector('#url-hint').hidden && document.querySelector('#presets .chip[data-key="local-ai"]').classList.contains('selected')`));
+  await capture('shield-05g-local-ai');
+  const localActiveBefore = (await state()).activeId;
+  const localCountBefore = (await state()).tabs.length;
+  await ui(`document.querySelector('#save-btn').click()`);
+  const localTab = await waitFor(async () => (await state()).tabs.find((t) => t.url === `${base}/lokal` && t.kind === 'service'), 5000);
+  check('Lokale KI: added as a service tab with its http address', Boolean(localTab) && (await state()).tabs.length === localCountBefore + 1 && localTab.protect !== true);
+  check('Lokale KI: the page loads', Boolean(localTab && await waitFor(async () => (await status(localTab.id)).ready && !(await status(localTab.id)).loading, 8000)));
+  if (localTab) await ui(`window.dock.removeTab(${JSON.stringify(localTab.id)})`);
+  await waitFor(async () => (await state()).tabs.length === localCountBefore, 3000);
+  if (localActiveBefore) dockApp.getTabs().activate(localActiveBefore, { focus: false });
+  await waitFor(async () => (await state()).activeId === localActiveBefore, 3000);
+  dockApp.getWindow().webContents.send('command', 'add');
+  await waitFor(() => isOpen('#dialog'), 3000);
+  check('the hint is gone when the dialog opens again', await ui(`document.querySelector('#url-hint').hidden && !document.querySelector('#url-input').placeholder.includes('localhost')`));
+  await ui(`document.querySelector('#cancel-btn').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 3000);
+
+  // 10. Shield off: the tab reloads without protection.
+  dockApp.actions.setProtect(id, false);
+  await waitFor(async () => (await status(id)).ready && !(await status(id)).shield, 10000);
+  check('shield can be switched off', !(await status(id)).shield && !(await state()).tabs.find((t) => t.id === id).protect);
+  check('pill shows shield off', !(await ui(`document.querySelector('#shield-btn').classList.contains('on')`)));
+  dockApp.actions.setProtect(id, true);
+  await waitFor(async () => (await status(id)).ready && (await status(id)).shield, 10000);
+  check('shield can be switched on again', Boolean((await status(id)).shield));
+
+  // 11. Browser tab: address bar, new tab from a link, download, find.
+  await ui(`document.querySelector('#web-btn').click()`);
+  const webId = await waitFor(async () => {
+    const s = await state();
+    const t = s.tabs.find((x) => x.kind === 'web' && x.id !== id);
+    return t && s.activeId === t.id ? t.id : null;
+  }, 5000);
+  check('browser tab opens', Boolean(webId));
+  check('address bar focused', await waitFor(() => ui(`document.activeElement === document.querySelector('#address-input')`), 3000));
+  await wait(500);
+  const blankStatus = await status(webId);
+  check('new browser tab is empty', blankStatus.blank === true && !blankStatus.loading && viewOf(webId).view.webContents.getURL() === '', blankStatus);
+  check('no loading screen on an empty tab', await ui(`document.querySelector('#loading-state').hidden`));
+  check('empty tab named "Neuer Tab"', await ui(`document.querySelector('.tab[data-id="${webId}"] .name').textContent`) === 'Neuer Tab');
+  check('address bar empty', await ui(`document.querySelector('#address-input').value === ''`));
+  await capture('shield-06a-new-tab');
+
+  // 11a. Settings: default search engine from the usual list, or an own one.
+  dockApp.getWindow().webContents.send('command', 'settings');
+  check('settings open', await waitFor(() => isOpen('#settings'), 3000));
+  const engines = await ui(`[...document.querySelectorAll('#engine-list .engine-name')].map((x) => x.textContent)`);
+  check('usual search engines offered', ['Google', 'Bing', 'DuckDuckGo', 'Ecosia', 'Startpage', 'Brave Search', 'Qwant'].every((n) => engines.includes(n)) && engines.includes('Eigene Suchmaschine'), engines);
+  await ui(`document.querySelector('#engine-list input[value="google"]').click()`);
+  check('search engine selected', await waitFor(async () => (await state()).settings.searchEngine === 'google', 2000));
+  check('choice stored', JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).settings.searchEngine === 'google');
+  await capture('shield-06b-settings');
+  await ui(`document.querySelector('#engine-list input[value="custom"]').click()`);
+  check('own engine form shown', await isOpen('#custom-engine'));
+  await ui(`(() => { document.querySelector('#custom-name').value = 'Testsuche'; document.querySelector('#custom-url').value = 'https://example.org/ohne-platzhalter'; document.querySelector('#custom-save').click(); })()`);
+  check('own engine without %s rejected', await waitFor(() => isOpen('#custom-error'), 2000));
+  check('rejected engine not used', (await state()).settings.searchEngine === 'google');
+  await ui(`(() => { document.querySelector('#custom-url').value = ${JSON.stringify(`http://127.0.0.1:${server.address().port}/suche?q=%s`)}; document.querySelector('#custom-save').click(); })()`);
+  check('own engine saved and selected', await waitFor(async () => (await state()).settings.searchEngine === 'custom' && (await state()).settings.searchName === 'Testsuche', 2000));
+  await capture('shield-06c-own-engine');
+  check('settings close', Boolean(await closePage()));
+  check('address bar names the engine', /Testsuche/.test(await ui(`document.querySelector('#address-input').placeholder`)));
+  received.length = 0;
+  await ui(`(() => { const i = document.querySelector('#address-input'); i.value = 'hallo welt'; document.querySelector('#address-form').requestSubmit(); })()`);
+  const searched = await waitFor(async () => /\/suche\?q=hallo%20welt$/.test((await status(webId)).url || ''), 8000);
+  check('search uses the chosen engine', searched, await status(webId));
+  check('tab no longer empty', (await status(webId)).blank === false);
+  check('browser tab remembers its address', /\/suche\?q=hallo/.test((await state()).tabs.find((t) => t.id === webId).url));
+
+  await ui(`(() => { const i = document.querySelector('#address-input'); i.value = ${JSON.stringify(`127.0.0.1:${server.address().port}/page2`)}; document.querySelector('#address-form').requestSubmit(); })()`);
+  const page2 = await waitFor(async () => /page2$/.test((await status(webId)).url || '') && (await status(webId)).ready, 10000);
+  check('address bar navigates', page2, await status(webId));
+  const webWc = viewOf(webId).view.webContents;
+  check('test page shown', await waitFor(() => webWc.executeJavaScript(`Boolean(document.querySelector('#blank'))`, true).catch(() => false), 8000),
+    { url: webWc.getURL(), html: await webWc.executeJavaScript('document.documentElement.outerHTML.slice(0, 300)', true).catch((e) => String(e)) });
+  await waitFor(async () => (await state()).tabs.find((t) => t.id === webId).title === 'Testseite', 3000);
+  await capture('shield-06-browser');
+
+  const before = (await state()).tabs.length;
+  await webWc.executeJavaScript(`document.querySelector('#blank').click()`, true);
+  const third = await waitFor(async () => (await state()).tabs.find((t) => /page3$/.test(t.url)), 5000);
+  check('link with target=_blank opens a new tab', third && (await state()).tabs.length === before + 1);
+  if (third) await ui(`window.dock.activateTab(${JSON.stringify(webId)})`);
+  await wait(300);
+
+  await webWc.executeJavaScript(`document.querySelector('#dl').click()`, true);
+  const downloaded = await waitFor(() => fs.existsSync(path.join(DATA, 'downloads', 'smoke-download.txt')), 5000);
+  check('download saved to the downloads folder', downloaded);
+  const toast = await waitFor(async () => {
+    const t = await ui(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText`);
+    return /Heruntergeladen/.test(t) ? t : null;
+  }, 3000);
+  check('download toast with action', toast && /Im Ordner zeigen/.test(toast), toast);
+
+  dockApp.getWindow().webContents.send('command', 'find');
+  check('find bar opens', await waitFor(() => isOpen('#findbar'), 2000));
+  await ui(`(() => { const i = document.querySelector('#find-input'); i.value = 'Testseite'; i.dispatchEvent(new Event('input')); })()`);
+  const find = await waitFor(async () => (await status(webId)).find, 3000);
+  check('find in page counts matches', find && find.matches >= 1, find);
+  await capture('shield-07-find');
+  await ui(`document.querySelector('#find-close').click()`);
+  check('find bar closes', await waitFor(() => ui(`document.querySelector('#findbar').hidden`), 2000));
+
+  // 12. Sidebar: sections, pinning, rename, per-tab switch, global switch, rail.
+  const sectionOfNode = (tabId) => ui(`(document.querySelector('.tab[data-id="${tabId}"]') || { closest: () => null }).closest('.tab-section')?.dataset.section || null`);
+  const svc = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/suche?q=dienst`)}, title: 'Mock-Dienst' })`);
+  const svcId = svc.id;
+  check('service tab added', svc.ok && (await state()).tabs.find((t) => t.id === svcId).kind === 'service', svc);
+  await waitFor(async () => (await status(svcId)).ready, 10000);
+  check('service tab in "Dienste & KI"', await sectionOfNode(svcId) === 'services');
+  check('browser tabs in "Browser-Tabs"', await sectionOfNode(webId) === 'web' && await sectionOfNode(id) === 'web');
+  check('empty "Angeheftet" hidden', await ui(`getComputedStyle(document.querySelector('.tab-section[data-section="pinned"]')).display === 'none'`));
+
+  // Pin by dragging a browser tab into "Angeheftet".
+  await ui(`(() => {
+    const dt = new DataTransfer();
+    const node = document.querySelector('.tab[data-id="${webId}"]');
+    node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const target = document.querySelector('.tab-section[data-section="pinned"] .section-empty');
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    node.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  })()`);
+  check('drag into "Angeheftet" pins', await waitFor(async () => (await state()).tabs.find((t) => t.id === webId).pinned === true, 3000));
+  check('pinned tab shown in "Angeheftet"', await waitFor(async () => await sectionOfNode(webId) === 'pinned', 2000));
+  check('pinned tab first in the stored order', (await state()).tabs[0].id === webId);
+  dockApp.getTabs().activateIndex(0);
+  check('Ctrl+1 goes to the pinned tab', await waitFor(async () => (await state()).activeId === webId, 2000));
+  // Not allowed: a browser tab into "Dienste & KI".
+  await ui(`(() => {
+    const dt = new DataTransfer();
+    const node = document.querySelector('.tab[data-id="${third.id}"]');
+    node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const target = document.querySelector('.tab[data-id="${svcId}"]');
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: target.getBoundingClientRect().bottom - 2 }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    node.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  })()`);
+  await wait(200);
+  check('browser tab cannot be dropped into "Dienste & KI"', await sectionOfNode(third.id) === 'web' && !(await state()).tabs.find((t) => t.id === third.id).pinned);
+
+  // Rename inline: double-click, type, Enter; empty name = page title again.
+  await ui(`document.querySelector('.tab[data-id="${third.id}"] .name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  check('double-click opens the rename field', await waitFor(() => ui(`Boolean(document.querySelector('.tab[data-id="${third.id}"] .rename-input'))`), 2000));
+  await ui(`(() => { const i = document.querySelector('.rename-input'); i.value = '  Meine   Recherche zu Kosten '; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  check('tab renamed', await waitFor(async () => {
+    const t = (await state()).tabs.find((x) => x.id === third.id);
+    return t.title === 'Meine Recherche zu Kosten' && t.customTitle;
+  }, 2000));
+  check('new name shown', await ui(`document.querySelector('.tab[data-id="${third.id}"] .name').textContent`) === 'Meine Recherche zu Kosten');
+  dockApp.getWindow().webContents.send('command', 'rename', third.id);
+  check('"Umbenennen" from the menu opens the field', await waitFor(() => ui(`Boolean(document.querySelector('.rename-input'))`), 2000));
+  await ui(`(() => { const i = document.querySelector('.rename-input'); i.value = ''; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  check('empty name goes back to the page title', await waitFor(async () => {
+    const t = (await state()).tabs.find((x) => x.id === third.id);
+    return !t.customTitle && t.title && t.title !== 'Meine Recherche zu Kosten';
+  }, 2000), (await state()).tabs.find((x) => x.id === third.id));
+
+  // Per-tab switch in the sidebar.
+  const rowSwitch = (tabId) => ui(`document.querySelector('.tab[data-id="${tabId}"] .row-switch').getAttribute('aria-checked')`);
+  check('every row has a switch', await ui(`[...document.querySelectorAll('#tab-list .tab')].every((n) => n.querySelector('.row-switch'))`));
+  check('row switch shows the tab state', await rowSwitch(id) === 'true' && await rowSwitch(svcId) === 'false');
+  await ui(`document.querySelector('.tab[data-id="${svcId}"] .row-switch').click()`);
+  check('row switch turns pseudonymisation on', await waitFor(async () => (await state()).tabs.find((t) => t.id === svcId).protect === true, 2000));
+  check('tab reloads with pseudonymisation', await waitFor(async () => Boolean((await status(svcId)).shield) && (await status(svcId)).ready, 10000));
+  check('row switch on', await waitFor(async () => await rowSwitch(svcId) === 'true', 2000));
+  await ui(`document.querySelector('.tab[data-id="${svcId}"] .row-switch').click()`);
+  check('row switch turns it off again', await waitFor(async () => !(await state()).tabs.find((t) => t.id === svcId).protect && !(await status(svcId)).shield, 10000));
+  // With the keyboard: the row has the focus, P works the switch.
+  const pKey = () => ui(`(() => { const n = document.querySelector('.tab[data-id="${svcId}"]'); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true })); })()`);
+  check('the switch names its key', await ui(`document.querySelector('.tab[data-id="${svcId}"] .row-switch').getAttribute('aria-keyshortcuts') === 'P'`));
+  await pKey();
+  check('key P on a tab row switches pseudonymisation on', await waitFor(async () => (await state()).tabs.find((t) => t.id === svcId).protect === true && Boolean((await status(svcId)).shield), 10000));
+  await pKey();
+  check('and P again off', await waitFor(async () => !(await state()).tabs.find((t) => t.id === svcId).protect && !(await status(svcId)).shield, 10000));
+  check('clicking the switch does not change the active tab', (await state()).activeId === webId);
+
+  // Global switch: forces all on, locks the rows, restores them when off.
+  const own = async () => Object.fromEntries((await state()).tabs.map((t) => [t.id, Boolean(t.protect)]));
+  const before12 = await own();
+  check('global switch in the sidebar header, labelled "Pseudonymisierung"', /Pseudonymisierung/.test(await ui(`document.querySelector('.sidebar-header #pseudo-global').textContent`)));
+  check('sidebar header and top bar share one divider', await ui(`(() => { const h = document.querySelector('.sidebar-header'); const t = document.querySelector('#topbar'); const hs = getComputedStyle(h); const ts = getComputedStyle(t); return h.getBoundingClientRect().bottom === t.getBoundingClientRect().bottom && hs.borderBottomWidth === ts.borderBottomWidth && hs.borderBottomColor === ts.borderBottomColor; })()`));
+  check('the count follows the section name', await ui(`(() => { const l = document.querySelector('.tab-section[data-section="web"] .section-label').getBoundingClientRect(); const c = document.querySelector('.tab-section[data-section="web"] .section-count').getBoundingClientRect(); return c.left >= l.right && c.left - l.right < 10; })()`));
+  await ui(`document.querySelector('#pseudo-all').click()`);
+  check('global switch on', await waitFor(async () => (await state()).settings.pseudoAll === true, 2000));
+  check('global on: every row switch on', await waitFor(() => ui(`[...document.querySelectorAll('#tab-list .row-switch')].every((s) => s.getAttribute('aria-checked') === 'true' && s.classList.contains('locked'))`), 2000));
+  check('global on: unprotected tabs reload protected', await waitFor(async () => Boolean((await status(svcId)).shield) && Boolean((await status(third.id)).shield), 10000));
+  check('global on: own switches kept', JSON.stringify(await own()) === JSON.stringify(before12));
+  await ui(`document.querySelector('.tab[data-id="${svcId}"] .row-switch').click()`);
+  await wait(300);
+  check('locked row switch changes nothing', (await state()).tabs.find((t) => t.id === svcId).protect !== true && Boolean((await status(svcId)).shield));
+  check('global stored', JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).settings.pseudoAll === true);
+  await capture('shield-08-global-on');
+  await ui(`document.querySelector('#pseudo-all').click()`);
+  check('global switch off', await waitFor(async () => (await state()).settings.pseudoAll === false, 2000));
+  check('global off: individual states back', await waitFor(async () => !(await status(svcId)).shield && Boolean((await status(id)).shield), 10000));
+  check('global off: row switches restored', await waitFor(async () => await rowSwitch(id) === 'true' && await rowSwitch(svcId) === 'false', 2000));
+
+  // Unpin by dragging back into "Browser-Tabs".
+  await ui(`(() => {
+    const dt = new DataTransfer();
+    const node = document.querySelector('.tab[data-id="${webId}"]');
+    node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    const target = document.querySelector('.tab-section[data-section="web"] .section-head');
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    node.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  })()`);
+  check('drag out of "Angeheftet" unpins', await waitFor(async () => !(await state()).tabs.find((t) => t.id === webId).pinned && await sectionOfNode(webId) === 'web', 3000));
+  dockApp.actions.setPinned(svcId, true);
+  check('pin from the tab menu', await waitFor(async () => await sectionOfNode(svcId) === 'pinned', 2000));
+  await capture('shield-09-sidebar');
+
+  // Fold a section.
+  await ui(`document.querySelector('.tab-section[data-section="web"] .section-toggle').click()`);
+  check('section folds', await waitFor(() => ui(`document.querySelector('.tab-section[data-section="web"]').classList.contains('folded') && !document.querySelector('.tab-section[data-section="web"] .tab')`), 2000));
+  check('fold state stored', await waitFor(async () => (await state()).settings.sidebarSections.web === true, 2000));
+  await ui(`document.querySelector('.tab-section[data-section="web"] .section-toggle').click()`);
+  check('section unfolds', await waitFor(() => ui(`Boolean(document.querySelector('.tab-section[data-section="web"] .tab'))`), 2000));
+
+  // Collapse the sidebar to a rail and back.
+  await ui(`document.querySelector('#collapse-btn').click()`);
+  check('sidebar collapses', await waitFor(() => ui(`document.body.classList.contains('sidebar-collapsed') && document.querySelector('#sidebar').getBoundingClientRect().width <= 60`), 2000));
+  check('collapse stored', await waitFor(async () => (await state()).settings.sidebarCollapsed === true, 2000));
+  check('page view follows the narrow sidebar', await waitFor(() => {
+    const v = viewOf(webId) || viewOf(id);
+    return v && v.view.getBounds().x <= 60;
+  }, 3000));
+  check('rail shows the icons only', await ui(`getComputedStyle(document.querySelector('#tab-list .tab .name')).display === 'none' && getComputedStyle(document.querySelector('#tab-list .tab .badge')).display !== 'none'`));
+  check('rail: the global switch stays in the header, the expand button below', await ui(`!!document.querySelector('#pseudo-all').offsetParent && getComputedStyle(document.querySelector('.sidebar-header .header-actions')).display === 'none' && !!document.querySelector('#expand-btn').offsetParent`));
+  await capture('shield-10-collapsed');
+  await ui(`document.querySelector('#expand-btn').click()`);
+  check('sidebar expands again', await waitFor(() => ui(`!document.body.classList.contains('sidebar-collapsed') && document.querySelector('#sidebar').getBoundingClientRect().width > 200`), 2000));
+
+  // 13. Browser security and basics.
+  const port = server.address().port;
+  const browserSes = viewOf(webId).view.webContents.session;
+  check('local address shown as local network', (await status(webId)).security === 'local', await status(webId));
+  check('settings offer HTTPS-First and tracking protection', (await state()).settings.httpsFirst === true && (await state()).settings.trackingProtection === true);
+
+  // 13a. Tracking protection over https (third-party cookies with
+  // SameSite=None; Secure, as real trackers use them).
+  await new Promise((resolve) => tlsServer.listen(0, '127.0.0.1', resolve));
+  const tls = tlsServer.address().port;
+  const trustTest = (req, cb) => cb(/\.test$/.test(req.hostname) ? 0 : -3); // only our *.test names
+  browserSes.setCertificateVerifyProc(trustTest);
+  const trk = await ui(`window.dock.addTab({ kind: 'web', url: 'https://site-a.test:${tls}/3p' })`);
+  const trkId = trk.id;
+  check('tracker page loads over https', Boolean(await waitFor(async () => thirdParty.length >= 1 && (await status(trkId)).ready, 10000)), { thirdParty, st: await status(trkId) });
+  check('https page shows the lock', (await status(trkId)).security === 'secure'
+    && await ui(`getComputedStyle(document.querySelector('#site-security .lock')).display !== 'none'`));
+  check('requests carry Global Privacy Control', thirdParty[0] && thirdParty[0].gpc === '1', thirdParty[0]);
+  check('third-party cookie not stored', (await browserSes.cookies.get({ domain: 'tracker.test' })).length === 0);
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://tracker.test:${tls}/firstparty')`);
+  check('first-party cookie stored', Boolean(await waitFor(async () => (await browserSes.cookies.get({ domain: 'tracker.test' })).some((c) => c.name === 'own'), 8000)));
+  thirdParty.length = 0;
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://site-a.test:${tls}/3p')`);
+  await waitFor(() => thirdParty.length >= 1, 8000);
+  check('cookie not sent to a third party', thirdParty[0] && !/own=1/.test(thirdParty[0].cookie), thirdParty[0]);
+  check('still no third-party cookie stored', (await browserSes.cookies.get({ domain: 'tracker.test' })).every((c) => c.name !== 'track'));
+  dockApp.actions.setWebSetting('trackingProtection', false);
+  thirdParty.length = 0;
+  viewOf(trkId).view.webContents.reload();
+  await waitFor(() => thirdParty.length >= 1, 8000);
+  check('without tracking protection the cookie is sent (control)', thirdParty[0] && /own=1/.test(thirdParty[0].cookie) && !thirdParty[0].gpc, thirdParty[0]);
+  check('without tracking protection the tracker sets its cookie (control)', Boolean(await waitFor(async () => (await browserSes.cookies.get({ domain: 'tracker.test' })).some((c) => c.name === 'track'), 3000)));
+  dockApp.actions.setWebSetting('trackingProtection', true);
+  await browserSes.cookies.remove(`https://tracker.test:${tls}/`, 'track');
+
+  // Invalid certificate: blocked, no way around it.
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://bad.invalid:${tls}/')`);
+  const certError = await waitFor(async () => {
+    const st = await status(trkId);
+    return st.error && Number(st.error.code) <= -200 && Number(st.error.code) >= -299 ? st.error : null;
+  }, 10000);
+  check('invalid certificate blocks the page', Boolean(certError), await status(trkId));
+  check('certificate warning explains it, no bypass', await ui(`/Unsichere Verbindung blockiert/.test(document.querySelector('#error-title').textContent) && document.querySelector('#insecure-btn').hidden`));
+  await capture('shield-11b-certificate');
+
+  // 13b. HTTPS-First: plain http is tried over https first. Port 80 is used
+  // if free here; otherwise the mock's own port is treated like it.
+  const port80 = await insecureReady;
+  if (!port80) dockApp.getWebSecurity().treatPortAsHttpForTests(port);
+  const insecureUrl = port80 ? 'http://insecure.test/' : `http://insecure.test:${port}/page3`;
+  {
+    await ui(`window.dock.navigate(${JSON.stringify(trkId)}, ${JSON.stringify(insecureUrl)})`);
+    const warned = await waitFor(async () => {
+      const st = await status(trkId);
+      return st.error && st.error.code === 'https-only' ? st.error : null;
+    }, 15000);
+    check(`HTTPS-First warns before plain http (${port80 ? 'port 80' : 'test port'})`, warned && warned.url === insecureUrl, { warned, insecureUrl, st: await status(trkId) });
+    check('warning offers to load anyway', await ui(`!document.querySelector('#insecure-btn').hidden && /Keine sichere Verbindung/.test(document.querySelector('#error-title').textContent)`));
+    await capture('shield-11-https-first');
+    await ui(`document.querySelector('#insecure-btn').click()`);
+    const loaded = await waitFor(async () => {
+      const st = await status(trkId);
+      return st.ready && !st.loading && !st.error && /^http:\/\/insecure\.test/.test(st.url || '') ? st : null;
+    }, 10000);
+    check('loads over http after the user agreed', Boolean(loaded), await status(trkId));
+    check('address bar says "Nicht sicher"', loaded && loaded.security === 'insecure'
+      && await waitFor(() => ui(`getComputedStyle(document.querySelector('#site-security .insecure-label')).display !== 'none'`), 2000),
+    { loaded, dom: await ui(`document.querySelector('#site-security').dataset.state`) });
+    await capture('shield-12-not-secure');
+  }
+  dockApp.actions.setWebSetting('httpsFirst', false);
+  check('HTTPS-First can be switched off', (await state()).settings.httpsFirst === false);
+  dockApp.actions.setWebSetting('httpsFirst', true);
+
+  // 13c. Stop loading.
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'http://127.0.0.1:${port}/slow')`);
+  check('reload button turns into stop', Boolean(await waitFor(() => ui(`document.querySelector('#reload-btn').classList.contains('stopping')`), 3000)));
+  await ui(`document.querySelector('#reload-btn').click()`);
+  check('stop ends loading', Boolean(await waitFor(async () => !(await status(trkId)).loading, 3000)));
+
+  // 13d. Private tab: own in-memory session, nothing saved, gone when closed.
+  await ui(`document.querySelector('#private-btn').click()`);
+  const privId = await waitFor(async () => {
+    const st = await state();
+    const t = st.tabs.find((x) => x.private && st.activeId === x.id);
+    return t ? t.id : null;
+  }, 5000);
+  check('private tab opens', Boolean(privId));
+  check('private tab marked in the sidebar', await waitFor(() => ui(`Boolean(document.querySelector('.tab.private[data-id="${privId}"] .badge.private'))`), 2000));
+  check('new tab does not keep the previous tab\'s address', await waitFor(() => ui(`document.querySelector('#address-input').value === ''`), 2000));
+  const privSes = viewOf(privId).view.webContents.session;
+  privSes.setCertificateVerifyProc(trustTest);
+  await ui(`window.dock.navigate(${JSON.stringify(privId)}, 'https://site-b.test:${tls}/firstparty')`);
+  await waitFor(async () => (await status(privId)).ready && /site-b/.test((await status(privId)).url || ''), 8000);
+  check('private session is in memory only', privSes.isPersistent() === false && privSes !== browserSes);
+  check('cookie stays in the private session', (await privSes.cookies.get({ domain: 'site-b.test' })).length > 0
+    && (await browserSes.cookies.get({ domain: 'site-b.test' })).length === 0);
+  const savedNow = fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8');
+  check('private tab not written to disk', !savedNow.includes(privId) && !savedNow.includes('site-b'));
+  check('address bar shows the private mask', await ui(`/private/.test(document.querySelector('#site-security').dataset.state)`));
+  await capture('shield-13-private');
+  await ui(`window.dock.removeTab(${JSON.stringify(privId)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === privId), 3000);
+  check('closing the private tab clears its session', Boolean(await waitFor(async () => (await privSes.cookies.get({})).length === 0, 3000)));
+
+  // 13e. Downloads: Mark of the Web, risky files, pause/resume, list.
+  const txt = path.join(DATA, 'downloads', 'smoke-download.txt');
+  let zone = '';
+  try { zone = fs.readFileSync(`${txt}:Zone.Identifier`, 'utf8'); } catch (_) { /* none */ }
+  check('download marked as from the internet (SmartScreen)', /ZoneId=3/.test(zone), zone);
+  dialogs.length = 0;
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'http://127.0.0.1:${port}/tool.exe')`);
+  const asked = await waitFor(() => dialogs.find((d) => d && /tool\.exe/.test(d.message)), 5000);
+  check('program file: asks before keeping it', Boolean(asked), dialogs);
+  check('discarded program file is not kept', Boolean(await waitFor(async () => {
+    const d = (await state()).downloads.find((x) => x.name === 'tool.exe');
+    return d && d.state === 'discarded' && !fs.existsSync(path.join(DATA, 'downloads', 'tool.exe'));
+  }, 5000)), (await state()).downloads);
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'http://127.0.0.1:${port}/big.bin')`);
+  const big = await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin' && x.state === 'progressing' && x.received > 0), 5000);
+  check('download shows progress', Boolean(big && big.total > 0), big);
+  check('downloads button shows activity', await ui(`document.querySelector('#downloads-btn').classList.contains('active')`));
+  dockApp.getWindow().webContents.send('command', 'downloads');
+  check('downloads list opens', await waitFor(() => isOpen('#downloads'), 3000));
+  await ui(`document.querySelector('#downloads-list button[data-action="pause"]').click()`);
+  check('download can be paused', Boolean(await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin').state === 'paused', 3000)));
+  await capture('shield-14-downloads');
+  await ui(`(document.querySelector('#downloads-list button[data-action="resume"]') || {}).click?.()`);
+  check('download can be resumed and completes', Boolean(await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin').state === 'completed', 15000)), (await state()).downloads.find((x) => x.name === 'gross.bin'));
+  check('completed download can be opened or shown', await waitFor(() => ui(`Boolean(document.querySelector('#downloads-list button[data-action="show"]'))`), 2000));
+  await ui(`document.querySelector('#downloads-done').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 2000);
+
+  // 13f. Tab search.
+  dockApp.getWindow().webContents.send('command', 'tab-search');
+  check('tab search opens', await waitFor(() => isOpen('#tab-search'), 3000));
+  await ui(`(() => { const i = document.querySelector('#tab-search-input'); i.value = 'mock dienst'; i.dispatchEvent(new Event('input')); })()`);
+  check('tab search finds by name', await ui(`document.querySelectorAll('#tab-search-list .search-row').length === 1`));
+  await capture('shield-15-tab-search');
+  await ui(`document.querySelector('#tab-search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  check('Enter switches to the found tab', Boolean(await waitFor(async () => (await state()).activeId === svcId, 3000)));
+
+  // 13g. Save as PDF.
+  dockApp.actions.savePdf(webId);
+  const pdf = path.join(DATA, 'gespeichert.pdf');
+  check('page saved as PDF', Boolean(await waitFor(() => fs.existsSync(pdf) && fs.readFileSync(pdf).slice(0, 4).toString() === '%PDF', 8000)));
+
+  // 13h. Sound: speaker in the sidebar and mute (only if this PC reports audio).
+  await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
+  await viewOf(trkId).view.webContents.executeJavaScript(`(() => { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); g.gain.value = 0.002; o.connect(g).connect(c.destination); o.start(); window.__osc = o; return c.state; })()`, true).catch(() => null);
+  const audible = await waitFor(async () => (await status(trkId)).audible, 4000);
+  if (audible) {
+    check('tab playing sound shows a speaker', await waitFor(() => ui(`Boolean(document.querySelector('.tab[data-id="${trkId}"] .audio-btn'))`), 2000));
+    await ui(`document.querySelector('.tab[data-id="${trkId}"] .audio-btn').click()`);
+    check('speaker mutes the tab', Boolean(await waitFor(async () => (await status(trkId)).muted && viewOf(trkId).view.webContents.isAudioMuted(), 2000)));
+  } else {
+    check('sound check skipped: no audio output reported on this PC', true);
+  }
+  await viewOf(trkId).view.webContents.executeJavaScript('window.__osc && window.__osc.stop()', true).catch(() => null);
+
+  // 13i. Hardening: every renderer sandboxed, no <webview>.
+  check('tab renderers are sandboxed', await viewOf(trkId).view.webContents.executeJavaScript('typeof require === "undefined" && typeof process === "undefined"', true));
+
+  // 14. Post-quantum display: the key exchange of the page's own host. If
+  // this fails after an Electron update, the update changed TLS.
+  await new Promise((resolve) => pqServer.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => classicServer.listen(0, '127.0.0.1', resolve));
+  const pqPort = pqServer.address().port;
+  const classicPort = classicServer.address().port;
+  const connAt = (tabId, host) => waitFor(async () => {
+    const c = (await status(tabId)).connection;
+    return c && c.host === host ? c : null;
+  }, 10000);
+  const siteState = () => ui(`document.querySelector('#site-security').dataset.state.split(' ')`);
+  await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://pq.test:${pqPort}/page3')`);
+  const pqConn = await connAt(trkId, 'pq.test');
+  check('hybrid key exchange recognised (X25519MLKEM768)', pqConn && pqConn.level === 'hybrid' && pqConn.quantumSafe === true && /x25519mlkem768/i.test(pqConn.group.replace(/[^a-z0-9]/gi, '')), { pqConn, st: await status(trkId) });
+  check('address bar shows the PQ lock', await waitFor(async () => (await siteState()).includes('pq')
+    && await ui(`getComputedStyle(document.querySelector('#site-security .pq-label')).display !== 'none'`), 3000), await siteState());
+  check('the lock says only "Verschlüsselt"', await ui(`document.querySelector('#site-security').title === 'Verschlüsselt'`));
+  await capture('shield-16-pq');
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://classic.test:${classicPort}/page3')`);
+  const classicConn = await connAt(trkId, 'classic.test');
+  check('classical key exchange recognised (X25519 only)', classicConn && classicConn.level === 'classic' && classicConn.quantumSafe === false, { classicConn, st: await status(trkId) });
+  check('classical connection: no PQ mark', await waitFor(async () => !(await siteState()).includes('pq') && (await siteState()).includes('secure'), 3000)
+    && await ui(`document.querySelector('#site-security').title === 'Verschlüsselt'`), await siteState());
+  await capture('shield-17-classic');
+  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://pq.test:${pqPort}/')`);
+  check('detected again after changing hosts', Boolean(await waitFor(async () => {
+    const c = (await status(trkId)).connection;
+    return c && c.host === 'pq.test' && c.level === 'hybrid';
+  }, 10000)), await status(trkId));
+
+  // 14a. A protected service tab over https: the shield owns the debugger,
+  // the display only listens; the lock sits next to the title.
+  const trustNew = (ses) => ses.setCertificateVerifyProc(trustTest);
+  app.on('session-created', trustNew);
+  const pqSvc = await ui(`window.dock.addTab({ url: 'https://pq-dienst.test:${pqPort}/', title: 'PQ-Dienst', protect: true })`);
+  const pqSvcId = pqSvc.id;
+  check('protected https service tab loads', pqSvc.ok && Boolean(await waitFor(async () => (await status(pqSvcId)).ready && !(await status(pqSvcId)).error, 15000)), await status(pqSvcId));
+  const svcConn = await connAt(pqSvcId, 'pq-dienst.test');
+  check('protected tab: key exchange read alongside the shield', svcConn && svcConn.level === 'hybrid' && Boolean((await status(pqSvcId)).shield), { svcConn, st: await status(pqSvcId) });
+  check('title area shows the PQ lock for services', await waitFor(() => ui(`!document.querySelector('#title-security').hidden && document.querySelector('#title-security').dataset.state === 'pq'`), 3000));
+  await capture('shield-18-service-pq');
+  await ui(`window.dock.removeTab(${JSON.stringify(pqSvcId)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === pqSvcId), 3000);
+  app.removeListener('session-created', trustNew);
+
+  // 15. Links from service and AI tabs: system browser (default), browser
+  // tab or throwaway private tab.
+  const svcWc = viewOf(svcId).view.webContents;
+  const linkUrl = `http://127.0.0.1:${port}/page3?von=dienst`;
+  const openFromService = () => svcWc.executeJavaScript(`window.open(${JSON.stringify(linkUrl)}, '_blank'); true`, true);
+  externalOpened.length = 0;
+  await openFromService();
+  check('service link opens in the standard browser by default', Boolean(await waitFor(() => externalOpened.includes(linkUrl), 3000)), externalOpened);
+  check('settings offer three targets for links', await ui(`document.querySelectorAll('#setting-links button[data-mode]').length === 3 && document.querySelector('#setting-links button.selected').dataset.mode === 'external'`));
+  await ui(`document.querySelector('#setting-links button[data-mode="private"]').click()`);
+  check('link target can be set to throwaway tabs', Boolean(await waitFor(async () => (await state()).settings.serviceLinks === 'private', 2000)));
+  const tabsBefore = (await state()).tabs.map((t) => t.id);
+  await openFromService();
+  const throwaway = await waitFor(async () => (await state()).tabs.find((t) => !tabsBefore.includes(t.id)) || null, 5000);
+  check('service link opens in a throwaway private tab', throwaway && throwaway.kind === 'web' && Boolean(throwaway.private), throwaway);
+  if (throwaway) {
+    check('throwaway tab loads the link', Boolean(await waitFor(async () => /\/page3\?von=dienst$/.test((await status(throwaway.id)).url || '') && (await status(throwaway.id)).ready, 8000)), await status(throwaway.id));
+    check('throwaway tab not written to disk', !fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8').includes(throwaway.id));
+    await capture('shield-19-throwaway');
+    await ui(`window.dock.removeTab(${JSON.stringify(throwaway.id)})`);
+  }
+  await ui(`document.querySelector('#setting-links button[data-mode="external"]').click()`);
+  check('link target back to the standard browser', Boolean(await waitFor(async () => (await state()).settings.serviceLinks === 'external', 2000)));
+
+  // 16. Model files are checked before they are used.
+  if (recognizer.state !== 'missing') {
+    const realDir = recognizer.dir;
+    const fake = fs.mkdtempSync(path.join(DATA, 'model-'));
+    fs.mkdirSync(path.join(fake, 'runtime'));
+    fs.writeFileSync(path.join(fake, 'runtime', 'transformers.min.js'), Buffer.concat([
+      fs.readFileSync(path.join(realDir, 'runtime', 'transformers.min.js')), Buffer.from('\n// changed\n'),
+    ]));
+    recognizer.stop('idle');
+    recognizer.dir = fake;
+    recognizer.warmUp();
+    check('changed model file is refused', Boolean(await waitFor(() => recognizer.state === 'error' && /verändert/.test(recognizer.detail), 15000)), { state: recognizer.state, detail: recognizer.detail });
+    await ui(`document.querySelector('#shield-btn').click()`);
+    await waitFor(() => isOpen('#shield-panel'), 3000);
+    check('the panel says why', Boolean(await waitFor(() => ui(`/Datei verändert/.test(document.querySelector('#shield-status').textContent)`), 3000)),
+      await ui(`document.querySelector('#shield-status').textContent`));
+    await capture('shield-21-model-changed');
+    await closePage();
+    check('recognition then refuses to run', await recognizer.recognize('Elfriede Wunderlich').then(() => false, (err) => /verändert/.test(err.message)));
+    recognizer.stop('idle');
+    recognizer.tampered = null;
+    recognizer.dir = realDir;
+    recognizer.warmUp();
+    check('original model files load again', await recognizer.waitReady(), { state: recognizer.state, detail: recognizer.detail });
+  } else {
+    check('model check skipped: model not installed', true);
+  }
+
+  // 17. Windows Sandbox for downloads (the VM itself is never started here).
+  const sandbox = dockApp.getSandbox();
+  const launched = [];
+  const realLaunch = sandbox.launch;
+  sandbox.launch = (exe, args) => { launched.push({ exe, args }); };
+  dockApp.getWindow().webContents.send('command', 'downloads');
+  await waitFor(() => isOpen('#downloads'), 3000);
+  if (sandbox.available()) {
+    check('finished downloads offer the sandbox', await waitFor(() => ui(`Boolean(document.querySelector('#downloads-list button[data-action="sandbox"]'))`), 2000));
+    await capture('shield-20-sandbox');
+    await ui(`document.querySelector('#downloads-list button[data-action="sandbox"]').click()`);
+    const call = await waitFor(() => launched[0], 3000);
+    const config = call && call.args[0];
+    const folder = config ? path.dirname(config) : '';
+    const wsb = config && fs.existsSync(config) ? fs.readFileSync(config, 'utf8') : '';
+    check('sandbox: a copy, read-only, no network, no clipboard', Boolean(call) && /WindowsSandbox\.exe$/i.test(call.exe)
+      && /<Networking>Disable<\/Networking>/.test(wsb) && /<ClipboardRedirection>Disable/.test(wsb) && /<ReadOnly>true<\/ReadOnly>/.test(wsb)
+      && fs.readdirSync(path.join(folder, 'Download')).length === 1, { call, wsb });
+    if (folder && path.basename(folder).startsWith('adk-sandbox-')) fs.rmSync(folder, { recursive: true, force: true });
+  } else {
+    check('sandbox not switched on here: button hidden', await ui(`!document.querySelector('#downloads-list button[data-action="sandbox"]')`));
+  }
+  sandbox.launch = realLaunch;
+  await ui(`document.querySelector('#downloads-done').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 2000);
+
+  // 18. IPC: tabs cannot read the app state; malformed arguments are dropped.
+  const uiWc = dockApp.getWindow().webContents;
+  const tabWc = viewOf(trkId).view.webContents;
+  const stateGet = ipcMain._invokeHandlers && ipcMain._invokeHandlers.get && ipcMain._invokeHandlers.get('state:get');
+  if (stateGet) {
+    check('app state is refused to a tab', await stateGet({ sender: tabWc, senderFrame: tabWc.mainFrame }) === null);
+    check('app state is given to our UI (control)', Boolean(await stateGet({ sender: uiWc, senderFrame: uiWc.mainFrame })));
+  } else {
+    check('IPC handler table not reachable in this Electron: skipped', true);
+  }
+  const activeBefore = (await state()).activeId;
+  ipcMain.emit('tab:activate', { sender: tabWc, senderFrame: tabWc.mainFrame }, svcId);
+  ipcMain.emit('tab:activate', { sender: uiWc, senderFrame: uiWc.mainFrame }, { not: 'an id' });
+  await wait(200);
+  check('IPC from a tab or with bad arguments is ignored', (await state()).activeId === activeBefore, { activeBefore, now: (await state()).activeId });
+
+  // 19. Search with an AI answer, typed key by key (fresh account, so no
+  // known values help): suggestions while typing must not carry the name.
+  // Opt-in view "Echte Angaben einsetzen": the page can read the real
+  // name from its own text. Everything it sends must still be clean.
+  dockApp.getShield().setView(false);
+  const ks = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/ki-suche`)}, title: 'Mock-Suche', protect: true })`);
+  const ksId = ks.id;
+  await waitFor(async () => (await status(ksId)).ready && (await status(ksId)).shield, 15000);
+  const ksWc = viewOf(ksId).view.webContents;
+  await ksWc.executeJavaScript(`document.querySelector('#q').focus()`, true);
+  ksWc.focus();
+  const question = 'Was weisst du ueber Hiltrud Pfannenstiel aus Bielefeld?';
+  for (const ch of question) {
+    ksWc.sendInputEvent({ type: 'char', keyCode: ch });
+    await wait(45); // a quick typist, no pause
+  }
+  await waitFor(() => suggestions.some((s) => s.endsWith('Bielefeld?')), 5000);
+  const leakedWhileTyping = suggestions.filter((s) => /Hiltrud|Pfannenstiel/.test(s));
+  check('suggestions while typing never carry the full name', leakedWhileTyping.length === 0, { leakedWhileTyping: leakedWhileTyping.slice(-5), count: suggestions.length });
+  const partial = suggestions.filter((s) => /Hil|Pfa/.test(s) && !/\[\[PERSON_/.test(s));
+  if (process.env.SMOKE_TRACE) process.stderr.write(`  suggestions with name parts in clear: ${JSON.stringify(partial)}\n  all: ${JSON.stringify(suggestions.slice(10))}\n`);
+  ksWc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  ksWc.sendInputEvent({ type: 'char', keyCode: '\r' });
+  ksWc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  check('search: preview before sending', Boolean(await waitFor(() => isOpen('#review'), 15000)));
+  await ui(`document.querySelector('#review-send').click()`);
+  const sentQuery = await waitFor(() => searches[0], 10000);
+  check('search sent with placeholders', sentQuery && !/Hiltrud|Pfannenstiel/.test(sentQuery) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(sentQuery), sentQuery);
+  const shownQuestion = await waitFor(() => ksWc.executeJavaScript(`(document.querySelector('#frage') || {}).textContent || ''`, true), 8000);
+  check('answer page shows the question with the real name (on screen only)', /Hiltrud Pfannenstiel/.test(shownQuestion), shownQuestion);
+  // What the answer page itself sees and sends on: its address, the Referer
+  // of its image, its telemetry.
+  const loose = (s) => String(s || '').replace(/\+/g, ' ').replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch (_) { return m; } });
+  const named = (s) => /Hiltrud|Pfannenstiel/i.test(loose(loose(s)));
+  await waitFor(() => ['/ki-suche/log', '/ki-suche/bild.gif', '/ki-suche/bild2.gif', '/ki-suche/bild3.gif'].every((p) => afterSearch.some((r) => r.path === p)), 6000);
+  const swSent = await waitFor(() => afterSearch.find((r) => r.path === '/ki-suche/sw-log'), 8000);
+  check('a service worker of the page reached the server (test setup)', Boolean(swSent), afterSearch.map((r) => r.path));
+  check('service worker requests are pseudonymised too', swSent && !named(swSent.body + swSent.referer), swSent);
+  const pageHref = await ksWc.executeJavaScript('location.href', true);
+  check('the page\'s own address holds placeholders, not the name (also after pushState)', !named(pageHref) && /seite=2/.test(pageHref), pageHref);
+  check('address bar shows no real name in the URL', !named((await status(ksId)).url), (await status(ksId)).url);
+  if (process.env.SMOKE_TRACE) process.stderr.write(`  referers: ${JSON.stringify(afterSearch.map((r) => [r.path, r.referer]))}
+`);
+  await wait(500);
+  check('a name the page puts into a request path never arrives', !afterSearch.some((r) => r.path.startsWith('/ki-suche/profil/') && named(r.path)), afterSearch.map((r) => r.path));
+  check('a name the page puts into an own header never arrives', !afterSearch.some((r) => named(r.header)), afterSearch.map((r) => [r.path, r.header]));
+  check('those requests were blocked and counted', ((await status(ksId)).shield || {}).blocked >= 2, (await status(ksId)).shield);
+  check('follow-up requests: Referer and telemetry without the name', afterSearch.length >= 5 && afterSearch.every((r) => !named(r.referer + r.body)), afterSearch);
+  check('tabs.json holds no real name', !named(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')));
+  check('live count ends once the search is sent', Boolean(await waitFor(async () => !((await status(ksId)).shield || {}).live, 3000)), (await status(ksId)).shield);
+  const ksMappings = dockApp.getShieldStore().vault(`persist:tab-${ksId}`).list();
+  check('typing left no half names among the mappings', ksMappings.filter((e) => /Hil/.test(e.value)).map((e) => e.value).join('|') === 'Hiltrud Pfannenstiel', ksMappings);
+  check('real values on screen are marked (CSS highlight, no extra elements)', Boolean(await waitFor(() => ksWc.executeJavaScript(
+    `(() => { const h = window.CSS && CSS.highlights && CSS.highlights.get('adk-real'); return Boolean(h && h.size > 0) && document.querySelector('#frage').children.length === 0; })()`, true), 3000)));
+  await capture('shield-22-search-answer');
+
+  // 19a. "So sieht es der Dienst": placeholders instead of real values.
+  await ui(`document.querySelector('#shield-btn').click()`);
+  await waitFor(() => isOpen('#shield-panel'), 3000);
+  check('panel offers the service\'s view', await ui(`document.querySelectorAll('#shield-view button').length === 2 && document.querySelector('#shield-view button.selected').dataset.view === 'real'`));
+  await ui(`document.querySelector('#shield-view button[data-view="tokens"]').click()`);
+  await closePage();
+  const asService = await waitFor(async () => {
+    const t = await ksWc.executeJavaScript(`document.querySelector('#frage').textContent`, true);
+    return /\[\[PERSON_[A-Z0-9]+\]\]/.test(t) ? t : null;
+  }, 3000);
+  check('placeholder view shows what the service received', Boolean(asService) && !/Hiltrud|Pfannenstiel/.test(asService) && asService === sentQuery, { asService, sentQuery });
+  await capture('shield-23-service-view');
+  dockApp.getShield().setView(false);
+  check('the chosen view is saved', dockApp.getShieldStore().settings.display === 'real');
+  check('back to real values', Boolean(await waitFor(async () => /Hiltrud Pfannenstiel/.test(await ksWc.executeJavaScript(`document.querySelector('#frage').textContent`, true)), 3000)));
+
+  // 19b. A search typed into Alias's own address bar of a protected
+  // tab counts as the user's text: full check and preview.
+  plainSearches.length = 0;
+  const typedAddress = `${base}/suche?q=Wo wohnt Kunigunde Ochsenknecht`;
+  await ui(`window.dock.navigate(${JSON.stringify(ksId)}, ${JSON.stringify(typedAddress)})`);
+  check('address bar search: preview before sending', Boolean(await waitFor(() => isOpen('#review'), 15000)));
+  await ui(`document.querySelector('#review-send').click()`);
+  const addressSearch = await waitFor(() => plainSearches[0], 10000);
+  check('address bar search sent with placeholders', addressSearch && !/Kunigunde|Ochsenknecht/.test(addressSearch) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(addressSearch), addressSearch);
+  check('and the tab\'s address holds them too', Boolean(await waitFor(async () => /PERSON_/.test(loose((await status(ksId)).url)) && !/Kunigunde/.test(loose((await status(ksId)).url)), 5000)), (await status(ksId)).url);
+  dockApp.getShield().setView(true);
+
+  // 20. "Meine Angaben": taken from the (fictional) Windows account once,
+  // shown and edited in the panel, replaced in every spelling.
+  const shieldStore = dockApp.getShieldStore();
+  check('own name and e-mail taken from the Windows account', shieldStore.settings.accountChecked
+    && shieldStore.settings.profile.name === 'Max Mustermann'
+    && shieldStore.settings.profile.emails.includes('max.mustermann@example.org'), shieldStore.settings.profile);
+  await ui(`document.querySelector('#shield-btn').click()`);
+  await waitFor(() => isOpen('#shield-panel'), 3000);
+  check('panel shows "Meine Angaben"', await ui(`document.querySelector('#shield-profile [data-field="name"]').value === 'Max Mustermann'`));
+  await ui(`(() => { const f = document.querySelector('#shield-profile [data-field="phones"]'); f.value = '0761 123456'; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  check('a phone number added in the panel is saved', Boolean(await waitFor(() => shieldStore.settings.profile.phones.includes('0761 123456'), 2000)), shieldStore.settings.profile);
+  // Schutzstufe: "Streng" switches places, dates and web addresses on.
+  await ui(`document.querySelector('#shield-level button[data-level="strict"]').click()`);
+  check('level "Streng" replaces places, dates and web addresses', Boolean(await waitFor(() => ['LOCATION', 'DATE', 'URL'].every((k) => shieldStore.settings.kinds[k]), 2000)));
+  check('the chips follow the level', await ui(`document.querySelector('#shield-kinds [data-kind="LOCATION"]').getAttribute('aria-pressed') === 'true'`));
+  await capture('shield-24-my-data');
+  await ui(`document.querySelector('#shield-level button[data-level="balanced"]').click()`);
+  check('level "Ausgewogen" switches them off again', Boolean(await waitFor(() => ['LOCATION', 'DATE', 'URL'].every((k) => !shieldStore.settings.kinds[k]), 2000)));
+  // A chip off the level makes it "Eigene" (shown only then); the keyboard
+  // focus stays on the chip although the chips are rebuilt.
+  const levelNow = () => ui(`[...document.querySelectorAll('#shield-level [role="radio"]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.level + (b.hidden ? ':hidden' : '')).join()`);
+  check('"Eigene" is hidden while a level fits', await levelNow() === 'balanced' && await ui(`document.querySelector('#shield-level [data-level="custom"]').hidden`));
+  await ui(`(() => { const c = document.querySelector('#shield-kinds [data-kind="URL"]'); c.focus(); c.click(); })()`);
+  check('a chip of its own makes the level "Eigene"', Boolean(await waitFor(async () => await levelNow() === 'custom' && shieldStore.settings.kinds.URL === true, 2000)), await levelNow());
+  check('the focus stays on the chip', await ui(`document.activeElement && document.activeElement.dataset.kind === 'URL'`));
+  await ui(`document.activeElement.click()`);
+  check('and back to "Ausgewogen"', Boolean(await waitFor(async () => await levelNow() === 'balanced' && !shieldStore.settings.kinds.URL, 2000)), await levelNow());
+  // Radio groups: one Tab stop, the arrow keys choose.
+  check('one Tab stop per radio group', await ui(`[...document.querySelectorAll('#shield-level [role="radio"], #shield-view [role="radio"]')].filter((b) => b.tabIndex === 0).length === 2`));
+  const arrow = (key) => ui(`(() => { const b = document.activeElement; b.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); return document.activeElement.dataset.level; })()`);
+  await ui(`document.querySelector('#shield-level [data-level="balanced"]').focus()`);
+  check('arrow right chooses "Streng"', await arrow('ArrowRight') === 'strict' && Boolean(await waitFor(() => shieldStore.settings.kinds.LOCATION === true, 2000)));
+  check('arrow left back to "Ausgewogen"', await arrow('ArrowLeft') === 'balanced' && Boolean(await waitFor(() => !shieldStore.settings.kinds.LOCATION, 2000)));
+  await closePage();
+
+  const me = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/?zwei=1`)}, title: 'Mock-KI 2', protect: true })`);
+  check('second mock AI tab added (test setup)', Boolean(me && me.id), me);
+  await waitFor(async () => (await status(me.id)).ready && (await status(me.id)).shield, 15000);
+  const meWc = viewOf(me.id).view.webContents;
+  received.length = 0;
+  await typeAndSend(meWc, 'hallo, ich bin max mustermann (maxmustermann), ruf mich an unter +49 761 12 34 56');
+  if (await waitFor(() => isOpen('#review'), 5000)) {
+    check('preview marks the own data', await ui(`[...document.querySelectorAll('#review mark.pii')].some((m) => /max mustermann/i.test(m.textContent))`));
+    await ui(`document.querySelector('#review-send').click()`);
+  }
+  const mine = await waitFor(() => received.find((r) => r.path === '/api/chat'), 10000);
+  check('own name sent as placeholder even in lower case and glued together', mine && !/mustermann/i.test(mine.body) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(mine.body), mine && mine.body);
+  check('own phone number sent as placeholder in another spelling', mine && !/12 34 56|123456/.test(mine.body) && /\[\[PHONE_[A-Z0-9]+\]\]/.test(mine.body), mine && mine.body);
+  received.length = 0;
+  await meWc.executeJavaScript(`fetch('/api/kopf', { method: 'POST', headers: { 'x-user': 'max.mustermann' }, body: '{}' }).catch(() => {})`, true);
+  await meWc.executeJavaScript(`fetch('/api/profil/Max_Mustermann', { method: 'POST', body: '{}' }).catch(() => {})`, true);
+  await wait(800);
+  check('own name in a header or path never leaves', !received.some((r) => r.path === '/api/kopf' || /mustermann/i.test(r.path)), received.map((r) => r.path));
+
+  // 21. Protected browser tabs have a session of their own: cookies of
+  // unprotected browsing do not reach them.
+  const openWeb = async (url) => {
+    const before = new Set((await state()).tabs.map((t) => t.id));
+    dockApp.actions.openWebTab(url);
+    return waitFor(async () => ((await state()).tabs.find((t) => !before.has(t.id)) || {}).id, 5000);
+  };
+  const plainId = await openWeb(`${base}/page2`);
+  await waitFor(async () => (await status(plainId)).ready && !(await status(plainId)).loading, 8000);
+  await viewOf(plainId).view.webContents.executeJavaScript(`document.cookie = 'adk_sitzung=offen; path=/'`, true);
+  check('unprotected browser tab uses the shared session', viewOf(plainId).partition === 'persist:browser');
+  const guardedId = await openWeb(`${base}/page2`);
+  dockApp.actions.setProtect(guardedId, true);
+  await waitFor(async () => (await status(guardedId)).ready && (await status(guardedId)).shield, 15000);
+  check('protected browser tab gets a session of its own', viewOf(guardedId).partition === 'persist:browser-protected', viewOf(guardedId).partition);
+  const cookieThere = await viewOf(guardedId).view.webContents.executeJavaScript('document.cookie', true);
+  check('cookies of unprotected browsing do not reach it', !/adk_sitzung/.test(cookieThere), cookieThere);
+  const toastText = () => ui(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText`);
+  check('switching a browser tab on explains its own session (every time)', /Pseudonymisierung für diesen geschützten Tab eingeschaltet\. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig\./.test(await toastText()), await toastText());
+  // That notice stays until it is ticked off as read; newer ones never push it out.
+  const sessionNotice = `[...document.querySelectorAll('#toast .toast')].find((n) => /in diesem Tab nicht gültig/.test(n.textContent))`;
+  check('it stays until ticked off as read', await ui(`(() => { const n = ${sessionNotice}; return Boolean(n && n.dataset.sticky && n.querySelector('.toast-read') && !n.timer); })()`));
+  await capture('shield-24a-sticky-notice');
+  for (let i = 0; i < 4; i++) dockApp.getWindow().webContents.send('toast', { text: `Füllhinweis ${i}`, level: 'warning' });
+  await wait(200);
+  check('newer notices do not push it out', await ui(`Boolean(${sessionNotice})`));
+  await ui(`${sessionNotice}.querySelector('.toast-read').click()`);
+  check('the read tick closes it', await ui(`!${sessionNotice}`));
+  // Signing in there: a notice for every sign-in, one per burst of requests.
+  const signIn = () => viewOf(guardedId).view.webContents.executeJavaScript(`fetch('/api/auth/login', { method: 'POST', body: 'x=1' }).then(() => true, () => true)`, true);
+  await ui(`(() => { const t = document.querySelector('#toast'); t.replaceChildren(); t.hidden = true; })()`);
+  await signIn();
+  check('signing in raises the notice', Boolean(await waitFor(async () => /Anbieter weiß dann/.test(await toastText()), 3000)));
+  await ui(`(() => { const t = document.querySelector('#toast'); t.replaceChildren(); t.hidden = true; })()`);
+  await signIn();
+  await wait(400);
+  check('the same sign-in burst does not repeat it', !/Anbieter weiß dann/.test(await toastText()));
+  dockApp.getShield().tabs.get(guardedId).warned.clear(); // as if the burst window had passed
+  await signIn();
+  check('the next sign-in raises it again', Boolean(await waitFor(async () => /Anbieter weiß dann/.test(await toastText()), 3000)));
+  // A notice that arrives meanwhile stacks below; none replaces another.
+  dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis: Download gestartet.', level: 'info' });
+  await wait(200);
+  check('notices stack instead of replacing each other', await ui(`(() => { const n = [...document.querySelectorAll('#toast .toast')].map((x) => x.textContent); return n.length === 2 && /Anbieter weiß dann/.test(n[0]) && /Testhinweis/.test(n[1]); })()`),
+    await toastText());
+  await capture('shield-24b-notices');
+  for (let i = 0; i < 4; i++) dockApp.getWindow().webContents.send('toast', { text: `Testhinweis ${i}`, level: 'info' });
+  await wait(200);
+  check('at most three, the warning stays', await ui(`document.querySelectorAll('#toast .toast').length === 3 && /Anbieter weiß dann/.test(document.querySelector('#toast').textContent)`));
+  // Where they show: without the right panel (the protected input is off
+  // in these steps), over the top bar, newest only. In the panel: step 23.
+  check('without the panel, notices float over the top bar', await ui(`document.querySelector('#composer').hidden && document.querySelector('#toast').classList.contains('floating') && document.querySelector('#toast').parentElement.id === 'main'`),
+    await ui(`[document.querySelector('#composer').hidden, document.querySelector('#toast').parentElement.id]`));
+  await capture('shield-24c-notices-floating');
+
+  // 22. Microphone, camera and clipboard in a protected tab: asked every
+  // time, with a warning, never remembered.
+  const prompts = [];
+  const perms = dockApp.getPermissions();
+  perms.setPromptForTests(async (o) => { prompts.push(o); return { response: 1 }; });
+  const gWc = viewOf(guardedId).view.webContents;
+  const first = await perms.requestForTests('persist:browser-protected', gWc, 'media', { requestingUrl: 'https://suche.example/', mediaTypes: ['audio'] });
+  const second = await perms.requestForTests('persist:browser-protected', gWc, 'media', { requestingUrl: 'https://suche.example/', mediaTypes: ['audio'] });
+  check('microphone in a protected tab: asked with a warning', first === false && prompts.length >= 1
+    && /Mikrofon/.test(prompts[0].message) && /nicht pseudonymisiert/.test(prompts[0].detail), prompts[0]);
+  check('and asked again next time (nothing remembered)', second === false && prompts.length === 2);
+  const clip = await perms.requestForTests('persist:browser-protected', gWc, 'clipboard-read', { requestingUrl: 'https://suche.example/' });
+  check('clipboard reading in a protected tab: asked with a warning', clip === false && prompts.length === 3 && /Zwischenablage/.test(prompts[2].detail));
+
+  // 22b. Video conferences: screen sharing through Alias's picker (a made-up
+  // screen and window list – the test never shows the real desktop; a tab is
+  // what gets shared), fullscreen, wake lock, the red mark in the sidebar.
+  const share = dockApp.getShare();
+  share.setSourcesForTests(async () => [
+    { id: 'screen:1:0', name: 'Screen', thumbnail: nativeImage.createEmpty() },
+    { id: 'window:99:0', name: 'Testfenster', thumbnail: nativeImage.createEmpty() },
+  ]);
+  const confTab = await ui(`window.dock.addTab({ kind: 'web', url: 'https://site-a.test:${tls}/konferenz' })`);
+  const confId = confTab.id;
+  const confLoaded = Boolean(await waitFor(async () => (await status(confId)).ready, 10000));
+  check('conference page loads over https', confLoaded, await status(confId));
+  const confWc = viewOf(confId).view.webContents;
+  const wake = await within(confWc.executeJavaScript(`navigator.wakeLock.request('screen').then((l) => { l.release(); return true; }, (e) => 'ERR ' + e.name)`, true), 5000);
+  check('screen wake lock allowed (screen stays on in a call)', wake === true, wake);
+  check('fullscreen and screen sharing may be requested, over https only',
+    await perms.requestForTests('persist:browser', confWc, 'fullscreen', { requestingUrl: 'https://site-a.test/' }) === true
+    && await perms.requestForTests('persist:browser', confWc, 'display-capture', { requestingUrl: 'https://site-a.test/' }) === true
+    && await perms.requestForTests('persist:browser', confWc, 'display-capture', { requestingUrl: 'http://site-a.test/' }) === false);
+
+  await confWc.executeJavaScript(`window.__share = navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+    .then((s) => { window.__stream = s; return s.getTracks().map((t) => t.kind).sort().join(','); }, (e) => 'ERR ' + e.name); true`, true);
+  check('the share picker opens', Boolean(await waitFor(() => isOpen('#share'), 5000)));
+  const listed = await ui(`[...document.querySelectorAll('#share-list .share-item')].map((b) => b.dataset.kind + ':' + b.textContent).join(' | ')`);
+  check('picker lists tabs, windows and screens', /tab:.*dieser Tab/.test(listed) && /window:Testfenster/.test(listed) && /screen:Ganzer Bildschirm/.test(listed), listed);
+  check('nothing chosen yet: "Teilen" is off', await ui(`document.querySelector('#share-ok').disabled`));
+  const sharedId = await ui(`(() => { const b = [...document.querySelectorAll('#share-list .share-item.tab')].find((x) => x.dataset.id !== ${JSON.stringify(confId)}); b.click(); return b.dataset.id; })()`);
+  check('a tab: its sound is offered and on', await ui(`!document.querySelector('#share-audio-row').hidden && document.querySelector('#share-audio').checked`));
+  await ui(`document.querySelector('.share-item[data-kind="window"]').click()`);
+  check('a window: no sound (Windows has none per window)', await ui(`document.querySelector('#share-audio-row').hidden`));
+  await capture('shield-27-share');
+  await ui(`document.querySelector('.share-item[data-id=${JSON.stringify(sharedId)}]').click()`);
+  await ui(`document.querySelector('#share-ok').click()`);
+  const tracks = await within(confWc.executeJavaScript('window.__share', true), 8000);
+  check('the page gets the shared tab with its sound', tracks === 'audio,video', tracks);
+  check('the tab shows that it shares the screen', Boolean(await waitFor(async () => { const m = (await status(confId)).media; return m && m.screen; }, 3000)), await status(confId));
+  check('red mark in the sidebar row', Boolean(await waitFor(() => ui(`Boolean(document.querySelector('.tab.live .live-mark'))`), 3000)));
+  await capture('shield-28-live-mark');
+  await confWc.executeJavaScript(`window.__stream.getTracks().forEach((t) => t.stop()); true`, true);
+  check('the mark goes when sharing stops', Boolean(await waitFor(async () => !(await status(confId)).media, 3000)));
+  await confWc.executeJavaScript(`window.__share = navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => 'shared', (e) => e.name); true`, true);
+  await waitFor(() => isOpen('#share'), 5000);
+  await ui(`document.querySelector('#share-cancel').click()`);
+  const cancelled = await within(confWc.executeJavaScript('window.__share', true), 8000);
+  check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError', cancelled);
+  // The sheet is closing; fullscreen only works once it is gone (an open
+  // sheet ends fullscreen on purpose).
+  await waitFor(() => !dockApp.getTabs().overlayOpen, 3000);
+
+  const fsOk = await within(confWc.executeJavaScript(`document.documentElement.requestFullscreen().then(() => true, (e) => 'ERR ' + e.name)`, true), 5000);
+  const fullBounds = () => { const [w, h] = win.getContentSize(); const b = viewOf(confId).view.getBounds(); return b.x === 0 && b.y === 0 && b.width === w && b.height === h; };
+  check('fullscreen: the page covers the whole window', fsOk === true && Boolean(await waitFor(() => dockApp.getTabs().fullscreenId === confId && win.isFullScreen() && fullBounds(), 5000)),
+    { fsOk, bounds: viewOf(confId).view.getBounds(), size: win.getContentSize() });
+  await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
+  check('another tab ends fullscreen', Boolean(await waitFor(() => !dockApp.getTabs().fullscreenId && !win.isFullScreen(), 5000)));
+  check('the page has left fullscreen too', Boolean(await waitFor(() => confWc.executeJavaScript('!document.fullscreenElement'), 3000)));
+  check('the layout is back', Boolean(await waitFor(() => JSON.stringify(viewOf(confId).view.getBounds()) === JSON.stringify(dockApp.getTabs().viewport), 3000)));
+  await ui(`window.dock.removeTab(${JSON.stringify(confId)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === confId), 3000);
+
+  // 22c. Service tabs send the plain Chrome user agent of the same engine
+  // (web apps like WhatsApp Web refuse "Electron/…"); browser tabs keep
+  // Electron's own. Google is left alone (unit test: useragent.test.js).
+  const trustUa = (ses) => ses.setCertificateVerifyProc(trustTest);
+  app.on('session-created', trustUa);
+  userAgents.length = 0;
+  const uaSvc = await ui(`window.dock.addTab({ url: 'https://web-app.test:${tls}/dienst', title: 'Web-App' })`);
+  const uaSvcId = uaSvc.id;
+  check('service tab loads', uaSvc.ok && Boolean(await waitFor(async () => (await status(uaSvcId)).ready && userAgents.length > 0, 10000)), await status(uaSvcId));
+  const chromeUa = new RegExp(`^Mozilla/5\\.0 \\([^)]+\\) AppleWebKit/537\\.36 \\(KHTML, like Gecko\\) Chrome/${process.versions.chrome.split('.')[0]}\\.0\\.0\\.0 Safari/537\\.36$`);
+  check('service tab: the request carries the plain Chrome user agent', chromeUa.test(userAgents[0] || ''), userAgents[0]);
+  const pageUa = await within(viewOf(uaSvcId).view.webContents.executeJavaScript('navigator.userAgent', true), 5000);
+  check('service tab: the page sees the same', pageUa === userAgents[0], pageUa);
+  const webUa = await within(viewOf(trkId).view.webContents.executeJavaScript('navigator.userAgent', true), 5000);
+  check('browser tab: user agent unchanged', /Electron\//.test(webUa), webUa);
+  await ui(`window.dock.removeTab(${JSON.stringify(uaSvcId)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === uaSvcId), 3000);
+  app.removeListener('session-created', trustUa);
+
+  // 22d. Workers in a protected tab. A dedicated worker has no Fetch domain
+  // of its own (its requests are paused at the page): it must run and its
+  // data be pseudonymised. A shared worker is no child of the page: it is
+  // attached before its script loads, so its requests are checked too.
+  received.length = 0;
+  const wk = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/worker-test`)}, title: 'Worker', protect: true })`);
+  const wkId = wk.id;
+  check('protected page with workers loads', Boolean(await waitFor(async () => (await status(wkId)).ready && (await status(wkId)).shield, 15000)), await status(wkId));
+  const fromWorker = (p) => received.find((r) => r.path === p);
+  check('dedicated worker runs in a protected tab', Boolean(await waitFor(() => fromWorker('/from-dedicated'), 8000)), received.map((r) => r.path));
+  check('its request is pseudonymised', fromWorker('/from-dedicated') && !fromWorker('/from-dedicated').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(fromWorker('/from-dedicated').body), fromWorker('/from-dedicated'));
+  check('shared worker runs in a protected tab', Boolean(await waitFor(() => fromWorker('/from-shared'), 8000)), received.map((r) => r.path));
+  check('its request is pseudonymised too', fromWorker('/from-shared') && !fromWorker('/from-shared').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(fromWorker('/from-shared').body), fromWorker('/from-shared'));
+  check('nothing of the page was held back', (await status(wkId)).shield && !(await status(wkId)).shield.blocked, (await status(wkId)).shield);
+  await ui(`window.dock.removeTab(${JSON.stringify(wkId)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === wkId), 3000);
+
+  // 22e. Gaps a review found (0.19): a sign-in path of another site is no
+  // sign-in; a sign-in request with someone else's data is blocked, one
+  // with the user's own e-mail passes; Latin-1 forms are read; site icons
+  // and sign-in windows of protected tabs stay inside the protection.
+  const gp = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/?fuenf=1`)}, title: 'Mock-KI 5', protect: true })`);
+  check('fifth mock AI tab added (test setup)', Boolean(await waitFor(async () => (await status(gp.id)).ready && (await status(gp.id)).shield, 15000)));
+  const g5Wc = viewOf(gp.id).view.webContents;
+  const gPort = server.address().port;
+  received.length = 0;
+  await typeAndSend(g5Wc, 'Bitte schreibe an Jonas Brückner, meine IBAN ist DE89 3704 0044 0532 0130 00.');
+  if (await waitFor(() => isOpen('#review'), 5000)) await ui(`document.querySelector('#review-send').click()`);
+  check('gaps: the prompt went out with placeholders (setup)', Boolean(await waitFor(() => received.find((r) => r.path === '/api/chat' && /\[\[PERSON_/.test(r.body) && !r.body.includes('Brückner')), 10000)), received.map((r) => r.body));
+  received.length = 0;
+  const pageRun = (code) => g5Wc.executeJavaScript(`${code}; true`, true);
+  await pageRun(`fetch('http://tracker.test:${gPort}/collect/login', { method: 'POST', mode: 'no-cors', body: 'Brief an Jonas Brückner' }).catch(() => {})`);
+  await pageRun(`fetch('/api/auth/event', { method: 'POST', body: JSON.stringify({ konto: 'DE89 3704 0044 0532 0130 00' }) }).catch(() => {})`);
+  await pageRun(`fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'max.mustermann@example.org' }) }).catch(() => {})`);
+  // A name from "Immer schützen", not typed (typed text would get the preview).
+  dockApp.getShieldStore().addDictionary('Kunigunde Öchsle', 'PERSON');
+  await pageRun(`fetch('/api/formular', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'text=Kunigunde+%D6chsle' }).catch(() => {})`);
+  await waitFor(() => received.some((r) => r.path === '/api/formular') && received.some((r) => r.path === '/api/auth/login'), 6000);
+  await wait(800);
+  const at = (p) => received.find((r) => r.path === p);
+  check('a sign-in path on another site is checked like any request', !received.some((r) => r.path === '/collect/login' && r.body.includes('Brückner')), at('/collect/login'));
+  check('a sign-in request carrying someone else\'s IBAN is blocked', !at('/api/auth/event'), at('/api/auth/event'));
+  check('signing in with the own e-mail still works', at('/api/auth/login') && at('/api/auth/login').body.includes('max.mustermann@example.org'), at('/api/auth/login'));
+  check('a Latin-1 form field is read and pseudonymised', at('/api/formular') && !/%D6chsle/i.test(at('/api/formular').body) && /%5B%5BPERSON_/.test(at('/api/formular').body), { got: at('/api/formular'), paths: received.map((r) => r.path), shield: (await status(gp.id)).shield });
+  // Site icons are fetched by Alias itself, outside the interception.
+  const iconCalls = [];
+  const fakeWc = { isDestroyed: () => false, getURL: () => `${base}/?fuenf=1`, session: { fetch: async (u) => { iconCalls.push(u); throw new Error('test'); } } };
+  await dockApp.getTabs().loadIcon(gp.id, fakeWc, [`https://tracker.test:${gPort}/icon.png?d=Jonas%20Br%C3%BCckner`]);
+  await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/p/Jonas%20Br%C3%BCckner.png']);
+  check('a protected page cannot send data through its site icon', iconCalls.length === 0, iconCalls);
+  await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/favicon.ico']);
+  check('its own plain site icon is still fetched', iconCalls.length === 1, iconCalls);
+  // Sign-in windows: only sign-in pages, nothing else of a sign-in host.
+  const tm = dockApp.getTabs();
+  const opened = externalOpened.length;
+  check('a protected tab cannot open a sign-in host\'s chat as a window', tm.handleWindowOpen(gp.id, { url: 'https://claude.ai/new', disposition: 'new-window', features: '' }).action === 'deny' && externalOpened.length === opened + 1);
+  check('…but its sign-in page, and a sign-in service', tm.handleWindowOpen(gp.id, { url: 'https://claude.ai/login', disposition: 'new-window', features: '' }).action === 'allow'
+    && tm.handleWindowOpen(gp.id, { url: 'https://accounts.google.com/o/oauth2/v2/auth', disposition: 'new-window', features: '' }).action === 'allow');
+  const { BrowserWindow } = require('electron');
+  const pop = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+  tm.wirePopup(pop, `${base}/auth/anmelden`, gp.id);
+  await pop.loadURL(`${base}/auth/anmelden`).catch(() => {});
+  check('the sign-in window shows the sign-in page', !pop.isDestroyed() && pop.webContents.getURL().endsWith('/auth/anmelden'));
+  if (!pop.isDestroyed()) pop.webContents.executeJavaScript(`location.href = '/page3'; true`).catch(() => {});
+  check('…and closes when sent to another page', Boolean(await waitFor(() => pop.isDestroyed(), 5000)));
+  if (!pop.isDestroyed()) pop.destroy();
+  dockApp.getShieldStore().removeDictionary('Kunigunde Öchsle');
+  await ui(`window.dock.removeTab(${JSON.stringify(gp.id)})`);
+  await waitFor(async () => !(await state()).tabs.some((t) => t.id === gp.id), 3000);
+
+  // 23. "Geschützte Eingabe": the user types in Alias's own input; the
+  // page never sees a keystroke and only ever gets the text with placeholders.
+  const sh = dockApp.getShield();
+  sh.setComposer(true);
+  const ct = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/?drei=1`)}, title: 'Mock-KI 3', protect: true })`);
+  check('third mock AI tab added (test setup)', Boolean(ct && ct.id), ct);
+  await waitFor(async () => (await status(ct.id)).ready && (await status(ct.id)).shield, 15000);
+  await waitFor(async () => (await state()).activeId === ct.id, 3000);
+  const cWc = viewOf(ct.id).view.webContents;
+  // The page logs every key and every value it sees.
+  await cWc.executeJavaScript(`window.__keys = []; window.__values = [];
+    document.addEventListener('keydown', (e) => __keys.push(e.key), true);
+    document.addEventListener('input', (e) => __values.push(e.target.value), true);
+    document.querySelector('#prompt').focus(); true`, true);
+  cWc.focus();
+  await wait(100);
+  cWc.sendInputEvent({ type: 'keyDown', keyCode: 'M' });
+  cWc.sendInputEvent({ type: 'char', keyCode: 'M' });
+  cWc.sendInputEvent({ type: 'keyUp', keyCode: 'M' });
+  check('typing into the page opens the protected input', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value.toLowerCase() === 'm'`), 3000)),
+    await ui(`[document.querySelector('#composer').hidden, document.querySelector('#composer-text').value]`));
+  const pageSaw = JSON.parse(await cWc.executeJavaScript('JSON.stringify([window.__keys, document.querySelector("#prompt").value])', true));
+  check('the page saw neither the key nor the character', pageSaw[0].length === 0 && pageSaw[1] === '', pageSaw);
+  check('the protected input has the focus', await ui(`document.activeElement === document.querySelector('#composer-text')`));
+  // Notices now sit in the right panel, under its head.
+  dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis im Panel.', level: 'info' });
+  check('notices sit in the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#toast').parentElement.id === 'composer-notices' && !document.querySelector('#toast').classList.contains('floating') && /Testhinweis im Panel/.test(document.querySelector('#toast').innerText)`), 2000)),
+    await ui(`[document.querySelector('#toast').parentElement.id, document.querySelector('#toast').className]`));
+  dockApp.getWindow().webContents.send('toast', { text: 'Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.', level: 'info', sticky: true });
+  await wait(200);
+  await capture('shield-24d-notices-panel');
+  await ui(`[...document.querySelectorAll('#toast .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Mein Name ist Max Mustermann, bitte schreib an Kunigunde Ochsenknecht wegen Projekt Adler'; t.dispatchEvent(new Event('input')); })()`);
+  check('the protected input lists what is replaced', Boolean(await waitFor(() => ui(`document.querySelector('#composer-found').textContent.includes('Max Mustermann')`), 5000)),
+    await ui(`document.querySelector('#composer-found').textContent`));
+  check('and shows how it arrives', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('[[PERSON')`), 3000)));
+  // "Wird ersetzt" is one fold: a summary line, grouped by kind inside;
+  // open by itself for a few findings.
+  check('findings grouped by kind with a summary', await ui(`(() => {
+    const box = document.querySelector('#composer-found-box');
+    const labels = [...box.querySelectorAll('.composer-group-label')].map((n) => n.textContent);
+    return !box.hidden && box.open && labels.some((t) => t.startsWith('Personen · 2'))
+      && /^[0-9]+ · /.test(document.querySelector('#composer-found-sum').textContent);
+  })()`), await ui(`document.querySelector('#composer-found-box').innerText`));
+  await ui(`document.querySelector('#composer-found-box > summary').click()`);
+  check('the fold closes to one line and stays closed', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-found-box').open`), 2000)));
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value += ' '; t.dispatchEvent(new Event('input')); })()`);
+  await wait(500);
+  check('… also after the next check', await ui(`!document.querySelector('#composer-found-box').open`));
+  await capture('shield-24e-found-folded');
+  await ui(`document.querySelector('#composer-found-box > summary').click()`);
+  await waitFor(() => ui(`document.querySelector('#composer-found-box').open`), 2000);
+  // Tabs "Schützen" / "Zurückholen"; copy icons in both field heads.
+  check('panel tabs are called Schützen and Zurückholen', await ui(`document.querySelector('#composer-mode-send .mode-name').textContent === 'Schützen' && document.querySelector('#composer-mode-back .mode-name').textContent === 'Zurückholen' && document.querySelector('#composer-mode-back').title.includes('De-Pseudonymisierung')`));
+  await clipboard.writeText('');
+  await ui(`document.querySelector('#composer-copy-preview').click()`);
+  check('copy icon at "So kommt es an": the pseudonymised text', Boolean(await waitFor(async () => { const t = await clipboard.readText(); return t.includes('[[PERSON_') && !t.includes('Mustermann'); }, 3000)));
+  check('the icon shows it worked', await ui(`document.querySelector('#composer-copy-preview').classList.contains('done') && document.querySelector('#composer-copy-preview').getAttribute('aria-label') === 'Kopiert'`));
+  await ui(`document.querySelector('#composer-copy-text').click()`);
+  check('copy icon at "Dein Text": the text as written', Boolean(await waitFor(async () => (await clipboard.readText()).startsWith('Mein Name ist Max Mustermann'), 3000)));
+  await clipboard.writeText('');
+  // Everything is decided in the bar itself: a finding switched off …
+  const chipOf = (text) => `[...document.querySelectorAll('#composer-found .composer-chip')].find((c) => c.textContent.includes(${JSON.stringify(text)}))`;
+  await ui(`${chipOf('Ochsenknecht')}.click()`);
+  check('a finding can be switched off in the bar', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Kunigunde Ochsenknecht') && ${chipOf('Ochsenknecht')}.classList.contains('off')`), 3000)));
+  await ui(`${chipOf('Ochsenknecht')}.click()`);
+  check('and on again', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Ochsenknecht')`), 3000)));
+  // … and text marked by hand.
+  await ui(`(() => { const t = document.querySelector('#composer-text'); const i = t.value.indexOf('Projekt Adler'); t.focus(); t.setSelectionRange(i, i + 13); t.dispatchEvent(new Event('select')); })()`);
+  check('selected text can be protected', await ui(`!document.querySelector('#composer-mark').hidden && document.querySelector('#composer-mark-text').textContent.includes('Projekt Adler')`));
+  await ui(`(() => { document.querySelector('#composer-kind').value = 'ORG'; document.querySelector('#composer-mark-btn').click(); })()`);
+  check('marked text is replaced too', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Projekt Adler') && Boolean(${chipOf('Projekt Adler')})`), 3000)),
+    await ui(`document.querySelector('#composer-preview').textContent`));
+  await capture('shield-25-composer');
+  // One step: even with "Vorschau: immer" nothing else opens.
+  const previewBefore = dockApp.getShieldStore().settings.preview;
+  dockApp.getShieldStore().setPreview('always');
+  received.length = 0;
+  await ui(`document.querySelector('#composer-send').click()`);
+  const viaComposer = await waitFor(() => received.find((r) => r.path === '/api/chat'), 10000);
+  check('no second window after the bar', !(await isOpen('#review')));
+  dockApp.getShieldStore().setPreview(previewBefore);
+  check('sent through the page, with placeholders', Boolean(viaComposer) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(viaComposer.body) && /\[\[ORG_[A-Z0-9]+\]\]/.test(viaComposer.body) && !/Mustermann|Ochsenknecht|Projekt Adler/.test(viaComposer.body), viaComposer);
+  const values = await cWc.executeJavaScript('JSON.stringify(window.__values)', true);
+  check('the page field only ever held placeholders', /PERSON_/.test(values) && !/Mustermann|Ochsenknecht/.test(values), values);
+  check('after sending, the panel stays open and is empty', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value === ''`), 3000)));
+  // "Ohne Schutz einfügen" asks with a second click; leaving the button
+  // takes the question back, and nothing reached the page.
+  await cWc.executeJavaScript(`window.__values = []; true`, true);
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Gruß an Kunigunde Ochsenknecht'; t.dispatchEvent(new Event('input')); document.querySelector('#composer-raw').focus(); document.querySelector('#composer-raw').click(); })()`);
+  check('"Ohne Schutz einfügen" asks first', await ui(`document.querySelector('#composer-raw').dataset.sure === '1' && document.querySelector('#composer-raw').textContent.includes('Noch einmal klicken') && document.querySelector('#composer-text').value.includes('Ochsenknecht')`));
+  // (blur needs a focused window, which a test cannot count on: the timer)
+  check('the question goes away by itself', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-raw').dataset.sure && document.querySelector('#composer-raw').textContent === 'Ohne Schutz einfügen'`), 6000)));
+  check('nothing reached the page', !/Ochsenknecht/.test(await cWc.executeJavaScript('document.querySelector("#prompt").value + JSON.stringify(window.__values)', true)));
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+
+  // The way back: a text with placeholders (here: what the service got)
+  // pasted into "Zurückholen" comes back with the real values.
+  const sentTokens = String(viaComposer && viaComposer.body || '').match(/\[\[[A-Z]+_[A-Z0-9]+\]\]/g) || [];
+  const backInput = `Antwort: Hallo ${sentTokens[0]}, gern. Gruß an ${sentTokens[1]}. Unbekannt: [[PERSON_ZZZZZZ]].`;
+  await ui(`document.querySelector('#composer-mode-back').click()`);
+  check('Zurückholen: own view, the send view hidden', await ui(`!document.querySelector('#composer-back').hidden && document.querySelector('#composer-send-view').hidden && document.querySelector('#composer-mode-back').getAttribute('aria-selected') === 'true'`));
+  await ui(`(() => { const t = document.querySelector('#composer-back-text'); t.value = ${JSON.stringify(backInput)}; t.dispatchEvent(new Event('input')); })()`);
+  check('Zurückholen: real values back, unknown placeholder kept', Boolean(await waitFor(() => ui(`(() => {
+    const r = document.querySelector('#composer-back-result');
+    return r.textContent.includes('Max Mustermann') && r.querySelectorAll('.real-mark').length >= 2
+      && r.querySelector('.token-mark') && r.querySelector('.token-mark').textContent === '[[PERSON_ZZZZZZ]]'
+      && /zurückgeholt · 1 unbekannt/.test(document.querySelector('#composer-back-count').textContent);
+  })()`), 3000)), await ui(`[document.querySelector('#composer-back-result').textContent, document.querySelector('#composer-back-count').textContent]`));
+  await clipboard.writeText('');
+  await ui(`document.querySelector('#composer-back-copy').click()`);
+  check('Zurückholen: copied with the real values', Boolean(await waitFor(async () => {
+    const t = await clipboard.readText();
+    return t.includes('Max Mustermann') && t.includes('[[PERSON_ZZZZZZ]]');
+  }, 3000)));
+  check('the page never got the real values back', !/Mustermann/.test(await cWc.executeJavaScript('document.body.innerText + JSON.stringify(window.__values)', true)));
+  await capture('shield-25b-back');
+  // Wider panel, and back to normal.
+  const narrow = await ui(`document.querySelector('#composer').getBoundingClientRect().width`);
+  await ui(`document.querySelector('#composer-wide').click()`);
+  check('the panel can be made wider', Boolean(await waitFor(async () => (await ui(`document.querySelector('#composer').getBoundingClientRect().width`)) > narrow + 100, 2000))
+    && dockApp.getStore().getSetting('composerWide', false) === true);
+  await capture('shield-25c-wide');
+  await ui(`document.querySelector('#composer-wide').click()`);
+  check('and narrow again', Boolean(await waitFor(async () => Math.abs((await ui(`document.querySelector('#composer').getBoundingClientRect().width`)) - narrow) < 2, 2000)));
+  await ui(`document.querySelector('#composer-back-clear').click()`);
+  await ui(`document.querySelector('#composer-mode-send').click()`);
+  check('back to Senden', await ui(`!document.querySelector('#composer-send-view').hidden && document.querySelector('#composer-back').hidden && document.activeElement === document.querySelector('#composer-text')`));
+
+  // "Schützen (in diesem Tab)" keeps the mark in this tab, also after sending.
+  const setComposerText = (text) => ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); })()`);
+  await setComposerText('Neues zu Projekt Adler');
+  check('a mark made in this tab still holds after sending', Boolean(await waitFor(() => ui(`Boolean(${chipOf('Projekt Adler')}) && ${chipOf('Projekt Adler')}.title.includes('von dir geschützt')`), 3000)),
+    await ui(`document.querySelector('#composer-found').innerHTML`));
+  check('the button says it is for this tab', await ui(`document.querySelector('#composer-mark-btn').textContent === 'Schützen (in diesem Tab)'`));
+  // Places by context: where someone lives is protected with "Orte" off,
+  // a place in a general question is not.
+  check('"Orte" is off (level "Ausgewogen")', !dockApp.getShieldStore().settings.kinds.LOCATION);
+  await setComposerText('Ich wohne seit 2019 in Regensburg.');
+  check('"ich wohne in …" is found as a place', Boolean(await waitFor(() => ui(`Boolean(${chipOf('Regensburg')}) && /\\[\\[LOCATION_/.test(document.querySelector('#composer-preview').textContent)`), 3000)),
+    await ui(`document.querySelector('#composer-preview').textContent`));
+  await setComposerText('Neues aus Regensburg, bitte zusammenfassen.');
+  check('"Neues aus Regensburg" is left alone', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Neues aus Regensburg') && !${chipOf('Regensburg')}`), 3000)),
+    await ui(`document.querySelector('#composer-preview').textContent`));
+  const suggestOf = (text) => `[...document.querySelectorAll('#composer-suggest .composer-chip.suggest')].find((c) => c.textContent.includes(${JSON.stringify(text)}))`;
+  check('but offered as a suggestion', Boolean(await waitFor(() => ui(`Boolean(${suggestOf('Regensburg')})`), 3000)));
+  await ui(`${suggestOf('Regensburg')}.click()`);
+  check('a click on the suggestion replaces it', Boolean(await waitFor(() => ui(`/\\[\\[LOCATION_/.test(document.querySelector('#composer-preview').textContent) && Boolean(${chipOf('Regensburg')})`), 3000)));
+  await capture('shield-25f-suggestion');
+  await ui(`${chipOf('Regensburg')}.click()`);
+  check('and a second click leaves it again', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Neues aus Regensburg')`), 3000)));
+  // The arrow next to it: "Immer schützen (lernen)" – every tab, from now on.
+  // (text from the check above: no phrase, so only learning protects it)
+  await ui(`(() => { const t = document.querySelector('#composer-text'); const i = t.value.indexOf('Regensburg'); t.focus(); t.setSelectionRange(i, i + 10); t.dispatchEvent(new Event('select')); })()`);
+  await ui(`(() => { document.querySelector('#composer-kind').value = 'LOCATION'; document.querySelector('#composer-mark-more').click(); })()`);
+  check('the arrow opens "Immer schützen (lernen)"', await ui(`!document.querySelector('#composer-mark-menu').hidden && document.querySelector('#composer-mark-more').getAttribute('aria-expanded') === 'true'
+    && document.querySelector('#composer-mark-learn').textContent.includes('Immer schützen (lernen)')`));
+  await capture('shield-25-learn-menu');
+  await ui(`document.querySelector('#composer-mark-learn').click()`);
+  const learned = await waitFor(() => dockApp.getShieldStore().settings.dictionary.find((d) => d.value === 'Regensburg'), 3000);
+  check('it is learned for all tabs as a place', Boolean(learned) && learned.kind === 'LOCATION', dockApp.getShieldStore().settings.dictionary);
+  check('and replaced right away, the menu closed', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Regensburg') && /\\[\\[LOCATION_/.test(document.querySelector('#composer-preview').textContent)
+    && document.querySelector('#composer-mark-menu').hidden`), 3000)), await ui(`document.querySelector('#composer-preview').textContent`));
+  check('a notice says so', await ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.textContent.includes('in allen Tabs als Ort geschützt'))`));
+  dockApp.getShieldStore().removeDictionary('Regensburg');
+  await setComposerText('');
+
+  // Pasting into the page goes to the protected input as well.
+  const keptClipboard = await clipboard.readText();
+  try {
+    await clipboard.writeText('Grüße von Kunigunde Ochsenknecht');
+    await cWc.executeJavaScript(`window.__values = []; document.querySelector('#prompt').focus(); true`, true);
+    cWc.focus();
+    cWc.paste();
+    check('pasting into the page opens the protected input with the text', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value.endsWith('Kunigunde Ochsenknecht')`), 3000)));
+    check('the page did not get the pasted text', !/Ochsenknecht/.test(await cWc.executeJavaScript('document.querySelector("#prompt").value + JSON.stringify(window.__values)', true)));
+  } finally {
+    await clipboard.writeText(keptClipboard);
+  }
+  await ui(`document.querySelector('#composer-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('Esc goes back to the page, the text stays in the panel', Boolean(await waitFor(() => cWc.isFocused(), 2000))
+    && await ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value.endsWith('Kunigunde Ochsenknecht')`));
+
+  // Alias's mark at the page's field: what is written in the panel shows
+  // up right where the user looks (drawn by Alias; the page cannot read it).
+  const fieldMark = () => dockApp.getTabs().field.state();
+  const markOnField = await waitFor(() => {
+    const s = fieldMark();
+    return s && s.id === ct.id && s.mode === 'mirror' && s.text.endsWith('Kunigunde Ochsenknecht') ? s : null;
+  }, 3000);
+  check('the text of the panel shows over the page field', Boolean(markOnField), fieldMark());
+  const promptBox = await cWc.executeJavaScript(`(() => { const r = document.querySelector('#prompt').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width }; })()`, true);
+  const pageBox = viewOf(ct.id).view.getBounds();
+  check('laid right over it', Boolean(markOnField) && Math.abs(markOnField.bounds.x - (pageBox.x + promptBox.left)) <= 3
+    && Math.abs(markOnField.bounds.y - (pageBox.y + promptBox.top)) <= 3, { mark: markOnField && markOnField.bounds, promptBox, pageBox });
+  check('the page field itself stays empty', await cWc.executeJavaScript('document.querySelector("#prompt").value', true) === '');
+  await capture('shield-25a-field-mark');
+
+  // Sign-in fields: typed straight into the page. The panel pauses and says
+  // why, the field gets an amber mark, a switch protects it after all.
+  const typeKey = (c) => {
+    cWc.sendInputEvent({ type: 'keyDown', keyCode: c.toUpperCase() });
+    cWc.sendInputEvent({ type: 'char', keyCode: c });
+    cWc.sendInputEvent({ type: 'keyUp', keyCode: c.toUpperCase() });
+  };
+  const pageValue = (sel) => cWc.executeJavaScript(`document.querySelector(${JSON.stringify(sel)}).value`, true);
+  await cWc.executeJavaScript(`document.body.insertAdjacentHTML('beforeend', '<form id="login"><input id="user" autocomplete="username"><input id="pw" type="password"></form>'); document.querySelector('#user').focus(); true`, true);
+  cWc.focus();
+  typeKey('a');
+  check('a sign-in field is typed into directly', Boolean(await waitFor(async () => await pageValue('#user') === 'a', 3000)), await pageValue('#user'));
+  check('the panel pauses and says why', Boolean(await waitFor(() => ui(`document.querySelector('#composer').classList.contains('paused') && !document.querySelector('#composer-pause').hidden
+    && /Anmeldefeld/.test(document.querySelector('#composer-pause').textContent) && !document.querySelector('#composer-guard-row').hidden
+    && document.querySelector('#composer-editor').inert`), 3000)),
+    await ui(`[document.querySelector('#composer').className, document.querySelector('#composer-pause').textContent]`));
+  check('the chat draft stays in the panel', await ui(`document.querySelector('#composer-text').value.endsWith('Kunigunde Ochsenknecht')`));
+  check('the field gets the amber mark', Boolean(await waitFor(() => { const s = fieldMark(); return s && s.mode === 'direct'; }, 3000)), fieldMark());
+  await capture('shield-25b-login');
+
+  // What the user typed there passes unchanged for a while, also when the
+  // service sends it to another address than its sign-in endpoint; other
+  // values stay protected.
+  await cWc.executeJavaScript(`document.querySelector('#user').select(); true`, true);
+  await cWc.insertText('kunigunde@example.org');
+  await wait(300);
+  received.length = 0;
+  await cWc.executeJavaScript(`fetch('/api/konto/pruefen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'kunigunde@example.org', kontakt: 'hiltrud.pfannenstiel@example.org' }) }).then(() => true, () => true)`, true);
+  const lookup = await waitFor(() => received.find((r) => r.path === '/api/konto/pruefen'), 5000);
+  check('a value typed into a sign-in field passes unchanged', Boolean(lookup) && lookup.body.includes('kunigunde@example.org'), lookup && lookup.body);
+  check('other values in the same request are still replaced', Boolean(lookup) && !lookup.body.includes('hiltrud.pfannenstiel@example.org') && /\[\[EMAIL_/.test(lookup.body), lookup && lookup.body);
+  // A page cannot release a value itself with an input event of its own.
+  await cWc.executeJavaScript(`(() => { const u = document.querySelector('#user'); u.value = 'elfriede.wunderlich@example.org'; u.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`, true);
+  await wait(300);
+  received.length = 0;
+  await cWc.executeJavaScript(`fetch('/api/konto/pruefen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'elfriede.wunderlich@example.org' }) }).then(() => true, () => true)`, true);
+  const faked = await waitFor(() => received.find((r) => r.path === '/api/konto/pruefen'), 5000);
+  check('a page cannot release a value by itself', Boolean(faked) && !faked.body.includes('elfriede.wunderlich@example.org'), faked && faked.body);
+
+  // The switch: this sign-in field goes through the panel after all.
+  const guardSwitch = (on) => ui(`(() => { const s = document.querySelector('#composer-guard'); s.checked = ${on}; s.dispatchEvent(new Event('change')); })()`);
+  await guardSwitch(true);
+  check('the switch protects this field after all', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').classList.contains('paused') && !document.querySelector('#composer-editor').inert && document.querySelector('#composer-guard').checked && document.querySelector('#composer-pause').classList.contains('ok')`), 3000)),
+    await ui(`[document.querySelector('#composer').className, document.querySelector('#composer-guard').checked]`));
+  check('and the mark turns green', Boolean(await waitFor(() => { const s = fieldMark(); return s && s.mode !== 'direct'; }, 3000)), fieldMark());
+  const userBefore = await pageValue('#user');
+  cWc.focus();
+  typeKey('x');
+  check('the next keystroke goes to the panel', Boolean(await waitFor(() => ui(`document.querySelector('#composer-text').value.endsWith('x')`), 3000))
+    && await pageValue('#user') === userBefore, [await ui(`document.querySelector('#composer-text').value`), await pageValue('#user')]);
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = t.value.replace(/x$/, ''); t.dispatchEvent(new Event('input')); })()`);
+  await guardSwitch(false);
+  check('switched back, the panel pauses again', Boolean(await waitFor(() => ui(`document.querySelector('#composer').classList.contains('paused')`), 3000)));
+
+  // Password fields: always typed directly, never analysed, no switch.
+  await cWc.executeJavaScript(`document.querySelector('#pw').focus(); true`, true);
+  cWc.focus();
+  typeKey('q');
+  check('password fields are typed into directly', Boolean(await waitFor(async () => await pageValue('#pw') === 'q', 3000))
+    && await ui(`!document.querySelector('#composer-text').value.includes('q')`));
+  check('the panel pauses without a switch', Boolean(await waitFor(() => ui(`document.querySelector('#composer').classList.contains('paused') && /Passwortfeld/.test(document.querySelector('#composer-pause').textContent) && document.querySelector('#composer-guard-row').hidden`), 3000)));
+  await cWc.executeJavaScript(`document.querySelector('#prompt').focus(); true`, true);
+  cWc.focus();
+  check('back in the chat field, the panel protects again', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').classList.contains('paused') && document.querySelector('#composer-pause').hidden`), 3000))
+    && Boolean(await waitFor(() => { const s = fieldMark(); return s && s.mode === 'mirror'; }, 3000)));
+
+  // The panel folds in and out; folded, typing unfolds it again.
+  await ui(`document.querySelector('#composer-close').click()`);
+  check('the panel folds into a rail', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#composer'); return !c.hidden && c.classList.contains('folded') && Math.round(c.getBoundingClientRect().width) === 56; })()`), 2000)));
+  await capture('shield-25b-panel-rail');
+  check('folding is remembered', Boolean(await waitFor(async () => (await state()).settings.composerPanel === false, 2000)));
+  const vb = viewOf(ct.id).view.getBounds();
+  const winW = dockApp.getWindow().getContentBounds().width;
+  check('folded, the page uses all but the rail', vb.x + vb.width >= winW - 58, { vb, winW });
+  await cWc.executeJavaScript(`document.querySelector('#prompt').focus(); true`, true);
+  cWc.focus();
+  typeKey('h');
+  check('typing unfolds it again, the draft is kept', Boolean(await waitFor(() => ui(`${PANEL_OPEN} && document.querySelector('#composer-text').value.endsWith('Ochsenknechth')`), 3000)),
+    await ui(`document.querySelector('#composer-text').value`));
+  const vb2 = viewOf(ct.id).view.getBounds();
+  check('unfolded, the page makes room for the panel', vb2.x + vb2.width <= winW - 300, { vb2, winW });
+  await capture('shield-25c-panel');
+  await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+  check('an empty panel: the field says where typing goes', Boolean(await waitFor(() => { const m = dockApp.getTabs().field.state(); return m && m.mode === 'ready'; }, 3000)), dockApp.getTabs().field.state());
+  await capture('shield-25e-field-ready');
+
+  // Switched off in the panel: typing goes to the page again.
+  await ui(`document.querySelector('#shield-btn').click()`);
+  await waitFor(() => isOpen('#shield-panel'), 3000);
+  check('panel offers the protected input, on by default', await ui(`document.querySelector('#composer-toggle').checked`));
+  check('the preview setting only shows without it', await ui(`document.querySelector('#preview-section').hidden`));
+  check('settings fill the main area, topics on the left', await ui(`(() => { const p = document.querySelector('#page').getBoundingClientRect(); const m = document.querySelector('#main').getBoundingClientRect(); return Math.abs(p.left - m.left) < 2 && Math.abs(p.right - m.right) < 2 && document.querySelector('.page-nav-item[data-page="shield"]').getAttribute('aria-current') === 'page'; })()`));
+  await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
+  check('files have their own page: protected folders, and the way to "Dokumente"', await ui(`!document.querySelector('.page-sec[data-page="files"]').hidden && document.querySelector('#shield-panel').hidden && document.querySelector('#page-title').textContent.includes('Dateien') && !!document.querySelector('#folder-add').offsetParent && !!document.querySelector('.page-sec[data-page="files"] [data-open-docs]').offsetParent`),
+    await ui(`document.querySelector('#page-title').textContent`));
+  await capture('shield-25d-prefs-files');
+  await ui(`document.querySelector('.page-nav-item[data-page="files"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
+  check('arrow keys move through the pages', await ui(`!document.querySelector('.page-sec[data-page="tabs"]').hidden`));
+  check('settings › Tabs: the developer tools switch, off', await ui(`!document.querySelector('#setting-devtools').checked`));
+  await capture('shield-25g-prefs-tabs');
+  await ui(`document.querySelector('.page-nav-item[data-page="shield"]').click()`);
+  await ui(`(() => { const t = document.querySelector('#composer-toggle'); t.checked = false; t.dispatchEvent(new Event('change')); })()`);
+  check('switch saved', Boolean(await waitFor(() => dockApp.getShieldStore().settings.composer === false, 2000)));
+  await closePage();
+  await cWc.executeJavaScript(`document.querySelector('#prompt').value = ''; document.querySelector('#prompt').focus(); true`, true);
+  cWc.focus();
+  await wait(200);
+  await cWc.insertText('x');
+  await wait(300);
+  check('without it, typing goes to the page', await cWc.executeJavaScript('document.querySelector("#prompt").value', true) === 'x'
+    && await ui(`document.querySelector('#composer').hidden`));
+  sh.setComposer(true);
+  await sidebarStep(ct.id);
+  await filesStep(base);
+  await docsStep();
+
+  // Last: our UI crashes while the preview waits for an answer. It must end
+  // as "cancel" (requests blocked) instead of every later one waiting, and
+  // the window must come back.
+  const pending = sh.review(ct.id, { items: [{ id: 0, text: 'Test', spans: [], modelMissing: false }] });
+  await waitFor(() => isOpen('#review'), 5000);
+  dockApp.getWindow().webContents.forcefullyCrashRenderer();
+  const crashAnswer = await within(pending, 5000);
+  check('a preview open while our UI crashes ends as "cancel"', crashAnswer && crashAnswer.action === 'cancel', crashAnswer);
+  check('the window comes back after a crash', Boolean(await waitFor(() => ui('Boolean(window.dock)').catch(() => false), 15000)));
+}
+
+// 23a. The sidebar can be dragged wider and narrower; the width is kept, the
+// page follows, dragging far left folds it to the rail.
+async function sidebarStep(tabId) {
+  const uiWc = dockApp.getWindow().webContents;
+  const rect = await ui(`(() => { const r = document.querySelector('#sidebar-resizer').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  const drag = async (dx) => {
+    uiWc.sendInputEvent({ type: 'mouseMove', x: rect.x, y: rect.y });
+    uiWc.sendInputEvent({ type: 'mouseDown', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+    for (let i = 1; i <= 5; i++) { uiWc.sendInputEvent({ type: 'mouseMove', x: rect.x + Math.round(dx * i / 5), y: rect.y, button: 'left' }); await wait(30); }
+    uiWc.sendInputEvent({ type: 'mouseUp', x: rect.x + dx, y: rect.y, button: 'left', clickCount: 1 });
+  };
+  const before = await ui(`document.querySelector('#sidebar').getBoundingClientRect().width`);
+  check('the drag handle sits on the sidebar edge', await ui(`document.elementFromPoint(${rect.x}, ${rect.y}).id === 'sidebar-resizer'`));
+  await drag(90);
+  const wider = await waitFor(async () => { const w = (await state()).settings.sidebarWidth; return w && w > before + 60 ? w : null; }, 3000);
+  check('the sidebar can be dragged wider, the width is saved', Boolean(wider), { before, after: (await state()).settings.sidebarWidth });
+  check('the width survives a restart (tabs.json)', JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).settings.sidebarWidth === wider);
+  check('the page moves with the sidebar', Boolean(await waitFor(() => Math.abs(viewOf(tabId).view.getBounds().x - wider) <= 2, 2000)), viewOf(tabId).view.getBounds());
+  await capture('shield-25e-wide-sidebar');
+  await ui(`(() => { const r = document.querySelector('#sidebar-resizer'); r.focus(); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); })()`);
+  check('arrow keys make it narrower', Boolean(await waitFor(async () => (await state()).settings.sidebarWidth === wider - 16, 2000)));
+  await ui(`document.querySelector('#sidebar-resizer').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  check('double-click resets the width', Boolean(await waitFor(async () => (await state()).settings.sidebarWidth === 260, 2000)));
+  await drag(-250);
+  check('dragged far left, it folds to the rail', Boolean(await waitFor(async () => (await state()).settings.sidebarCollapsed === true, 3000)));
+  check('and keeps its width for later', (await state()).settings.sidebarWidth === 260);
+  await ui(`document.querySelector('#expand-btn').click()`);
+  await waitFor(async () => (await state()).settings.sidebarCollapsed === false, 3000);
+  check('no overlay left after dragging', Boolean(await waitFor(() => ui(`document.querySelector('#overlay').hidden && document.querySelector('#snapshot').hidden`), 2000))
+    && viewOf(tabId).view.getVisible(), await ui(`[document.querySelector('#overlay').hidden, document.querySelector('#snapshot').hidden, document.body.className]`));
+}
+
+// 24. Files: uploads are pseudonymised before the page gets them (file
+// dialog, drop, paste), "Geschützte Ordner" prepare copies in the
+// background, downloads get the real values back, frames get the protected
+// input. Fictional data only.
+function jpegWithGps() {
+  const seg = (marker, payload) => Buffer.concat([Buffer.from([0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255]), payload]);
+  const tiff = Buffer.alloc(8 + 2 + 24 + 4 + 2 + 4);
+  tiff.write('MM', 0, 'latin1');
+  tiff.writeUInt16BE(42, 2);
+  tiff.writeUInt32BE(8, 4);
+  tiff.writeUInt16BE(2, 8);
+  let o = 10;
+  tiff.writeUInt16BE(0x010f, o); tiff.writeUInt16BE(2, o + 2); tiff.writeUInt32BE(4, o + 4); tiff.write('Fon\0', o + 8, 'latin1');
+  o += 12;
+  tiff.writeUInt16BE(0x8825, o); tiff.writeUInt16BE(4, o + 2); tiff.writeUInt32BE(1, o + 4); tiff.writeUInt32BE(38, o + 8);
+  o += 12;
+  tiff.writeUInt32BE(0, o); o += 4;
+  tiff.writeUInt16BE(0, o); o += 2;
+  tiff.writeUInt32BE(0, o);
+  const app0 = seg(0xe0, Buffer.from([0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]));
+  const app1 = seg(0xe1, Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]));
+  const sos = seg(0xda, Buffer.from([1, 1, 0, 0, 0x3f, 0]));
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, app1, sos, Buffer.from([0x12, 0x34, 0x56, 0xff, 0xd9])]);
+}
+
+async function filesStep(base) {
+  const { writeZip, readZip } = require('../src/protect/zip');
+  const { multipartFiles } = require('../src/protect/body');
+  const sh = dockApp.getShield();
+  const store = dockApp.getShieldStore();
+  store.addDictionary('Kunigunde Ochsenknecht', 'PERSON');
+  const NAMES = /Ochsenknecht|Mustermann|kunigunde@example/i;
+  const IN = path.join(DATA, 'eingang');
+  fs.mkdirSync(IN, { recursive: true });
+  const txt = path.join(IN, 'Notiz Kunigunde Ochsenknecht.txt');
+  fs.writeFileSync(txt, 'Bewerbung von Kunigunde Ochsenknecht, Mail kunigunde@example.org\n');
+  const docx = path.join(IN, 'Bericht.docx');
+  fs.writeFileSync(docx, writeZip([
+    { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+    { name: 'word/document.xml', data: Buffer.from('<w:document><w:body><w:p><w:r><w:t>Termin mit Kunigunde </w:t></w:r><w:r><w:t>Ochsenknecht</w:t></w:r></w:p></w:body></w:document>') },
+    { name: 'docProps/core.xml', data: Buffer.from('<cp:coreProperties><dc:creator>Max Mustermann</dc:creator></cp:coreProperties>') },
+  ]));
+  const jpg = path.join(IN, 'foto.jpg');
+  fs.writeFileSync(jpg, jpegWithGps());
+  const pdf = path.join(IN, 'scan.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4 Kunigunde Ochsenknecht');
+
+  const t = await ui(`window.dock.addTab({ url: ${JSON.stringify(`${base}/upload?vier=1`)}, title: 'Mock-Upload', protect: true })`);
+  check('upload tab added (test setup)', Boolean(t && t.id), t);
+  await waitFor(async () => (await status(t.id)).ready && (await status(t.id)).shield, 15000);
+  await waitFor(async () => (await state()).activeId === t.id, 3000);
+  const wc = viewOf(t.id).view.webContents;
+  const partition = dockApp.getTabs().views.get(t.id).partition;
+  check('the page cannot open files without the file dialog', await wc.executeJavaScript('typeof window.showOpenFilePicker', true) === 'undefined');
+
+  // The page's "choose file" opens Alias's dialog.
+  const asked = dialogs.length;
+  received.length = 0;
+  picks.push([txt, docx, jpg, pdf]);
+  await wc.executeJavaScript(`document.getElementById('f').click()`, true);
+  check('the file dialog of the page is Alias\'s', Boolean(await waitFor(() => isOpen('#files'), 8000)));
+  check('every file is prepared', Boolean(await waitFor(() => ui(`!document.querySelector('#files-upload').disabled`), 60000)),
+    await ui(`document.querySelector('#files-list').innerText`));
+  const sheet = await ui(`document.querySelector('#files-list').innerText`);
+  check('the sheet shows what was replaced and removed', /Angabe/.test(sheet) && /Standort \(GPS\)/.test(sheet) && /PDF/.test(sheet), sheet);
+  check('file names get placeholders too', /Notiz \[\[PERSON_[A-Z0-9]+\]\]\.txt/.test(sheet), sheet);
+  check('nothing reached the page before "Hochladen"', !received.some((r) => r.path === '/api/upload'));
+  await capture('shield-26-files');
+  await ui(`document.querySelector('#files-upload').click()`);
+  const up = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
+  check('the page uploads the copies', Boolean(up));
+  const parts = up ? multipartFiles(up.raw, up.type) || [] : [];
+  const texts = parts.map((p) => (p[0] === 0x50 && p[1] === 0x4b
+    ? readZip(p).map((e) => e.data.toString('utf8')).join('\n')
+    : p.toString('latin1')));
+  check('three copies, the PDF left out', parts.length === 3, parts.length);
+  check('no name, e-mail or author in the uploaded files', texts.length === 3 && texts.every((x) => !NAMES.test(x)) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(texts.join('')), texts.map((x) => x.slice(0, 200)));
+  check('the photo went without its GPS and camera data', texts.length === 3 && !texts[2].includes('Exif') && !texts[2].includes('Fon'));
+  check('no name in the file names', up && !NAMES.test(up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)).join()), up && up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)));
+  check('the upload was not asked about again', !dialogs.slice(asked).some((d) => /Datei hochladen/.test(d.title || '')), dialogs.slice(asked).map((d) => d.title));
+  const token = (texts[0].match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  check('placeholders are random, not counted', Boolean(token) && /^\[\[PERSON_[A-Z2-9]{6}\]\]$/.test(token), token);
+  check('the tab knows the document\'s placeholders', token && store.vault(partition).valueOf(token) === 'Kunigunde Ochsenknecht');
+
+  // Data the page packs itself (telemetry blobs, binary bodies): checked for
+  // known values, then let go. Asking first is an extra setting, off by
+  // default ("Bei unlesbaren Daten nachfragen").
+  const blobPost = (marker) => wc.executeJavaScript(`(() => {
+    const b = new Uint8Array(20000).fill(0xff); // not UTF-8: unreadable
+    const t = new TextEncoder().encode(${JSON.stringify(marker)});
+    b.set(t, 100);
+    return fetch('/api/telemetrie', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: b }).then(() => true, () => false);
+  })()`, true);
+  check('the extra check is off by default', store.settings.askUnreadable === false);
+  let before = dialogs.length;
+  received.length = 0;
+  await blobPost('sitzung 4711');
+  check('a page\'s own binary data passes without a question', Boolean(await waitFor(() => received.find((r) => r.path === '/api/telemetrie'), 5000))
+    && !dialogs.slice(before).some((d) => /hochladen/i.test(`${d.title} ${d.message}`)), dialogs.slice(before).map((d) => d.title));
+  received.length = 0;
+  await blobPost('Gruss an Kunigunde Ochsenknecht');
+  await wait(600);
+  check('unless a protected value can be seen in it', !received.some((r) => r.path === '/api/telemetrie'));
+  store.setAskUnreadable(true);
+  before = dialogs.length;
+  received.length = 0;
+  await blobPost('sitzung 4712');
+  check('with the extra check on, it is asked about', Boolean(await waitFor(() => dialogs.slice(before).find((d) => /hochladen/i.test(`${d.title} ${d.message}`)), 5000)),
+    dialogs.slice(before).map((d) => d.title));
+  store.setAskUnreadable(false);
+
+  // Dropped and pasted files: held back, pseudonymised, then handed over.
+  received.length = 0;
+  await wc.executeJavaScript(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['Hallo Kunigunde Ochsenknecht'], 'gezogen.txt', { type: 'text/plain' }));
+    document.getElementById('zone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return true; })()`, true);
+  check('a dropped file opens the sheet', Boolean(await waitFor(() => ui(`!document.querySelector('#files').hidden && !document.querySelector('#files-upload').disabled`), 30000)));
+  check('the page did not get the dropped file', !(await wc.executeJavaScript('window.__dropped || null', true)));
+  await ui(`document.querySelector('#files-upload').click()`);
+  const dropped = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
+  check('the page gets the dropped copy', dropped && !NAMES.test(dropped.raw.toString('utf8')) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(dropped.raw.toString('utf8')), dropped && dropped.body.slice(0, 300));
+  received.length = 0;
+  await wc.executeJavaScript(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['Mail an kunigunde@example.org'], 'eingefuegt.txt', { type: 'text/plain' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+    return true; })()`, true);
+  check('a pasted file opens the sheet', Boolean(await waitFor(() => ui(`!document.querySelector('#files').hidden && !document.querySelector('#files-upload').disabled`), 30000)));
+  await ui(`document.querySelector('#files-upload').click()`);
+  const pasted = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
+  check('the page gets the pasted copy', pasted && !NAMES.test(pasted.raw.toString('utf8')) && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(pasted.raw.toString('utf8')), pasted && pasted.body.slice(0, 300));
+  // Cancel: nothing at all reaches the page.
+  received.length = 0;
+  picks.push([txt]);
+  await wc.executeJavaScript(`document.getElementById('f').click()`, true);
+  await waitFor(() => ui(`!document.querySelector('#files').hidden && !document.querySelector('#files-upload').disabled`), 30000);
+  await ui(`document.querySelector('#files-cancel').click()`);
+  await wait(600);
+  check('cancelled: nothing is uploaded', !received.some((r) => r.path === '/api/upload'));
+
+  // "Geschützte Ordner": copies ready in the background.
+  const folder = path.join(DATA, 'Projekte');
+  const sub = path.join(folder, 'Unterlagen Max Mustermann');
+  fs.mkdirSync(sub, { recursive: true });
+  const csv = path.join(sub, 'liste.csv');
+  fs.writeFileSync(csv, 'Name;Mail\nKunigunde Ochsenknecht;kunigunde@example.org\n');
+  fs.writeFileSync(path.join(folder, 'scan.pdf'), '%PDF-1.4');
+  const folders = dockApp.getFolders();
+  const added = folders.add(folder);
+  check('a folder can be protected', added.ok && added.out === `${folder} (pseudonymisiert)`, added);
+  const ready = await waitFor(() => { const f = folders.list()[0]; return f && f.ready === 1 && !f.pending ? f : null; }, 60000);
+  check('its files are prepared in the background', Boolean(ready) && ready.unsupported === 1, folders.list());
+  const outFiles = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else outFiles.push(p); } };
+  if (added.out && fs.existsSync(added.out)) walk(added.out);
+  check('one copy, with placeholders in folder and file names and content', outFiles.length === 1 && !NAMES.test(outFiles[0]) && /\[\[PERSON_/.test(outFiles[0])
+    && !NAMES.test(fs.readFileSync(outFiles[0], 'utf8')), outFiles.map((p) => path.relative(DATA, p)));
+  const copy = outFiles[0] ? fs.readFileSync(outFiles[0]) : Buffer.alloc(0);
+  // The original is picked: the ready copy goes, at once.
+  received.length = 0;
+  picks.push([csv]);
+  const started = Date.now();
+  await wc.executeJavaScript(`document.getElementById('f').click()`, true);
+  check('the ready copy is offered', Boolean(await waitFor(() => ui(`!document.querySelector('#files-upload').disabled && document.querySelector('#files-list').innerText.includes('bereit')`), 10000)));
+  const fast = Date.now() - started;
+  await ui(`document.querySelector('#files-upload').click()`);
+  const fromFolder = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
+  const sentCopy = fromFolder ? (multipartFiles(fromFolder.raw, fromFolder.type) || [])[0] : null;
+  check('exactly the prepared copy is uploaded', Boolean(sentCopy) && sentCopy.equals(copy), { fast });
+  const docToken = (copy.toString('utf8').match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  check('its mappings went into the tab', docToken && store.vault(partition).valueOf(docToken) === 'Kunigunde Ochsenknecht');
+  // A change to the original is picked up.
+  fs.appendFileSync(csv, 'Elfriede Wunderlich;elfriede@example.org\n');
+  store.addDictionary('Elfriede Wunderlich', 'PERSON');
+  const redone = await waitFor(() => {
+    const now = outFiles[0] && fs.existsSync(outFiles[0]) ? fs.readFileSync(outFiles[0], 'utf8') : '';
+    return now.split('\n').length > 3 && !/Wunderlich/.test(now) ? now : null;
+  }, 60000);
+  check('changed files are prepared again', Boolean(redone), outFiles[0] && fs.existsSync(outFiles[0]) ? fs.readFileSync(outFiles[0], 'utf8') : 'gone');
+
+  // Downloads: the answer of the service comes back with real values.
+  answerFiles['antwort.txt'] = { name: `Antwort für ${docToken}.txt`, data: Buffer.from(`Zusammenfassung für ${docToken}.\n`) };
+  answerFiles['antwort.docx'] = { name: 'Antwort.docx', data: writeZip([
+    { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+    { name: 'word/document.xml', data: Buffer.from(`<w:document><w:body><w:p><w:r><w:t>Lieber ${docToken.slice(0, 10)}</w:t></w:r><w:r><w:t>${docToken.slice(10)},</w:t></w:r></w:p></w:body></w:document>`) },
+  ]) };
+  const downloads = path.join(DATA, 'downloads');
+  wc.downloadURL(`${base}/antwort.txt`);
+  const gotTxt = await waitFor(() => fs.readdirSync(downloads).find((n) => n.startsWith('Antwort für Kunigunde')), 15000);
+  check('a downloaded answer gets the real values back (name and content)', gotTxt && fs.readFileSync(path.join(downloads, gotTxt), 'utf8').includes('Zusammenfassung für Kunigunde Ochsenknecht.'), fs.readdirSync(downloads));
+  wc.downloadURL(`${base}/antwort.docx`);
+  const gotDocx = await waitFor(async () => {
+    const p = path.join(downloads, 'Antwort.docx');
+    if (!fs.existsSync(p)) return null;
+    try { return readZip(fs.readFileSync(p)).find((e) => e.name === 'word/document.xml').data.toString('utf8'); } catch (_) { return null; }
+  }, 15000);
+  check('also in Word files, even with the placeholder split', gotDocx && gotDocx.replace(/<[^>]+>/g, '') === 'Lieber Kunigunde Ochsenknecht,', gotDocx);
+  await ui(`window.dock.getState()`);
+  check('the download list says so', (await state()).downloads.some((d) => d.restored > 0));
+
+  // "Datei zurückholen": a file with placeholders, saved with real values.
+  picks.push([outFiles[0]]);
+  const restored = await ui(`window.dock.restoreFiles()`);
+  const restoredFile = restored && restored[0] && restored[0].file;
+  check('a file is turned back into one with real values', Boolean(restoredFile) && fs.readFileSync(restoredFile, 'utf8').includes('Kunigunde Ochsenknecht;kunigunde@example.org')
+    && / \(mit echten Angaben\)\.csv$/.test(restoredFile), restored);
+
+  // The protected input also in a frame of the page.
+  const frame = wc.mainFrame.frames[0];
+  check('the page has a frame (test setup)', Boolean(frame));
+  if (frame) {
+    await frame.executeJavaScript(`document.getElementById('t').focus(); true`, true);
+    wc.focus();
+    await wait(200);
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'K' });
+    wc.sendInputEvent({ type: 'char', keyCode: 'K' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'K' });
+    check('typing in a frame opens the protected input', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden`), 3000)));
+    check('the frame saw nothing', await frame.executeJavaScript(`document.getElementById('t').value`, true) === '');
+    await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Gruß an Kunigunde Ochsenknecht'; t.dispatchEvent(new Event('input')); })()`);
+    await ui(`document.querySelector('#composer-insert').click()`);
+    if (await waitFor(() => isOpen('#review'), 3000)) await ui(`document.querySelector('#review-send').click()`);
+    const inFrame = await waitFor(async () => { const v = await frame.executeJavaScript(`document.getElementById('t').value`, true); return v ? v : null; }, 5000);
+    check('the frame gets the text with placeholders', inFrame && !NAMES.test(inFrame) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(inFrame), inFrame);
+  }
+  folders.remove(folder);
+}
+
+// "Dokumente": the library. The whole life cycle: take in (files, a folder,
+// a text), the pseudonymised version next to the original, choices per
+// document, use it (copy, export), file the answers and see them with the
+// real values, organise (folders, tags, search, sort), back up, delete.
+async function docsStep() {
+  const { writeZip } = require('../src/protect/zip');
+  const store = dockApp.getShieldStore();
+  const library = dockApp.getLibrary();
+  store.addDictionary('Hiltrud Pfannenstiel', 'PERSON');
+  const NAMES = /Pfannenstiel|Wunderlich|hiltrud@example|Mustermann/i;
+  const DIR = path.join(DATA, 'dokumente');
+  fs.mkdirSync(path.join(DIR, 'Projekte', 'Alt'), { recursive: true });
+  const letter = path.join(DIR, 'Brief an Hiltrud Pfannenstiel.txt');
+  fs.writeFileSync(letter, 'Sehr geehrte Frau Pfannenstiel,\nbitte melden Sie sich wegen Projekt Seestern unter hiltrud@example.org.\nMit freundlichen Grüßen\nElfriede Wunderlich\n');
+  const docx = path.join(DIR, 'Vertrag.docx');
+  fs.writeFileSync(docx, writeZip([
+    { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+    { name: 'word/document.xml', data: Buffer.from('<w:document><w:body><w:p><w:r><w:t>Vertrag mit Hiltrud Pfannenstiel</w:t></w:r></w:p></w:body></w:document>') },
+    { name: 'docProps/core.xml', data: Buffer.from('<cp:coreProperties><dc:creator>Max Mustermann</dc:creator></cp:coreProperties>') },
+  ]));
+  const pdf = path.join(DIR, 'Scan.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4');
+  fs.writeFileSync(path.join(DIR, 'Projekte', 'Notiz.txt'), 'Rückruf an Kunigunde Ochsenknecht.\n');
+  fs.writeFileSync(path.join(DIR, 'Projekte', 'Alt', 'Alte Notiz.txt'), 'Erledigt.\n');
+  const active = (await state()).activeId;
+  const savedClipboard = await clipboard.readText();
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const idle = () => waitFor(() => { const l = library.list(); return l.pending === 0 && l.items.every((x) => x.status !== 'queued' && x.status !== 'working') ? l : null; }, 90000);
+  const byTitle = (t) => library.data.items.find((x) => x.title === t);
+  const setValue = (sel, value) => ui(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const press = (sel, key) => ui(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
+  const listText = () => ui(`document.querySelector('#lib-items').innerText`);
+
+  // The page.
+  await ui(`document.querySelector('#docs-btn').click()`);
+  check('"Dokumente" shows instead of the tab, without the right panel', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.body.classList.contains('docs-open') && document.querySelector('#viewport').offsetParent === null && document.querySelector('#composer').hidden && document.querySelector('#docs-btn').getAttribute('aria-current') === 'page'`), 3000))
+    && dockApp.getTabs().pageOpen === true && (!active || !viewOf(active).visible));
+  check('the library is available (encrypted with the Windows account)', library.available && fs.existsSync(path.join(DATA, 'library', 'key.bin'))
+    && Boolean(await waitFor(() => ui(`document.querySelector('#lib-gate').hidden && !document.querySelector('#lib').hidden`), 3000)));
+  check('the top bar is the path back', await ui(`!document.querySelector('#crumbs').hidden && document.querySelector('#crumbs').innerText.includes('Dokumente') && document.querySelector('#address-form').offsetParent === null`));
+  check('the notice is on the page', await ui(`document.querySelector('#lib-list-view').innerText.includes('Alias kann bei der Pseudonymisierung Fehler machen')`));
+  check('empty: it says how to start', await ui(`!document.querySelector('#lib-empty').hidden && document.querySelector('#lib-empty').innerText.includes('Neuen Text')`));
+
+  // Take in: files (the PDF cannot be), then a whole folder.
+  picks.push([letter, docx, pdf]);
+  await ui(`document.querySelector('#lib-import').click()`);
+  check('files are taken in; the PDF is explained', Boolean(await toast('2 Dokumente aufgenommen')) && Boolean(await toast('Scan.pdf')), await ui(`document.querySelector('#toast').innerText`));
+  await idle();
+  const letterItem = byTitle('Brief an Hiltrud Pfannenstiel');
+  const docxItem = byTitle('Vertrag');
+  check('both are pseudonymised in the background', Boolean(letterItem && docxItem) && letterItem.status === 'ok' && docxItem.status === 'ok' && letterItem.replaced > 0,
+    library.data.items.map((x) => [x.title, x.status, x.reason]));
+  check('the originals on the PC stay as they were', fs.readFileSync(letter, 'utf8').includes('Frau Pfannenstiel') && fs.readdirSync(DIR).length === 4);
+  library.flush();
+  const stored = fs.readdirSync(path.join(DATA, 'library', 'blobs')).map((n) => fs.readFileSync(path.join(DATA, 'library', 'blobs', n)));
+  const index = fs.readFileSync(path.join(DATA, 'library', 'index.bin'));
+  check('nothing readable on disk: index and files are encrypted', stored.length >= 4 && [index, ...stored].every((b) => b.slice(0, 4).toString() === 'ADL1' && !NAMES.test(b.toString('latin1'))));
+  check('the list shows both, with what was replaced', Boolean(await waitFor(async () => { const t = await listText(); return t.includes('Brief an Hiltrud Pfannenstiel') && t.includes('Vertrag') && t.includes('ersetzt'); }, 5000)), await listText());
+  picks.push([letter]);
+  await ui(`document.querySelector('#lib-import').click()`);
+  check('the same file twice is refused', Boolean(await toast('schon in der Bibliothek')));
+  picks.push([path.join(DIR, 'Projekte')]);
+  await ui(`document.querySelector('#lib-import-folder').click()`);
+  await waitFor(() => byTitle('Alte Notiz') || null, 15000);
+  await idle();
+  const projekte = library.data.folders.find((f) => f.name === 'Projekte');
+  const alt = library.data.folders.find((f) => f.name === 'Alt');
+  check('a folder comes in with its subfolders', Boolean(projekte && alt && alt.parent === projekte.id) && byTitle('Notiz').folder === projekte.id && byTitle('Alte Notiz').folder === alt.id);
+  check('… and shows as a tree', Boolean(await waitFor(() => ui(`(() => { const t = document.querySelector('#lib-folders').innerText; return t.includes('Projekte') && t.includes('Alt'); })()`), 3000)));
+  await capture('shield-40a-library');
+
+  // Organise: a folder, a document moved into it, a tag; search and sort.
+  await ui(`document.querySelector('#lib-folder-new').click()`);
+  await setValue('#lib-ask-input', 'Verträge');
+  await ui(`document.querySelector('#lib-ask').requestSubmit()`);
+  const vertraege = await waitFor(() => library.data.folders.find((f) => f.name === 'Verträge') || null, 3000);
+  check('a new folder, and it is opened', Boolean(vertraege) && Boolean(await waitFor(() => ui(`document.querySelector('#lib-scope-title').textContent === 'Verträge' && !document.querySelector('#lib-folder-actions').hidden`), 3000)));
+  await ui(`document.querySelector('#lib-folder-sub').click()`);
+  await setValue('#lib-ask-input', '2026');
+  await ui(`document.querySelector('#lib-ask').requestSubmit()`);
+  const sub = await waitFor(() => library.data.folders.find((f) => f.name === '2026') || null, 3000);
+  check('a subfolder', Boolean(sub) && sub.parent === vertraege.id && Boolean(await waitFor(() => ui(`document.querySelector('#lib-scope-path').textContent.includes('Verträge')`), 3000)));
+  await ui(`window.dock.libraryUpdate(${JSON.stringify(docxItem.id)}, { folder: ${JSON.stringify(vertraege.id)}, tags: ['Vertrag', 'wichtig'] })`);
+  await ui(`document.querySelector('#lib .lib-nav-item[data-folder="${vertraege.id}"]').click()`);
+  check('the folder shows its document and its subfolder', Boolean(await waitFor(async () => { const t = await listText(); return t.includes('Vertrag') && t.includes('2026') && !t.includes('Brief an'); }, 3000)), await listText());
+  check('tags are offered as places', Boolean(await waitFor(() => ui(`document.querySelector('#lib-tags').innerText.includes('#wichtig')`), 3000)));
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="tag:wichtig"]').click()`);
+  check('a tag lists its documents', Boolean(await waitFor(async () => { const t = await listText(); return t.includes('Vertrag') && !t.includes('Notiz'); }, 3000)));
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  await setValue('#lib-search', 'Seestern');
+  check('search looks into the content and shows the place', Boolean(await waitFor(async () => { const t = await listText(); return t.includes('Brief an') && t.includes('Seestern') && !t.includes('Notiz'); }, 3000)), await listText());
+  await setValue('#lib-search', '');
+  await setValue('#lib-sort', 'az');
+  const az = await waitFor(() => ui(`(() => { const t = [...document.querySelectorAll('#lib-items .lib-row-title')].map((n) => n.textContent); return t.length === 4 && t[0] === 'Alte Notiz' ? t : null; })()`), 3000);
+  await setValue('#lib-sort', 'za');
+  const za = await waitFor(() => ui(`(() => { const t = [...document.querySelectorAll('#lib-items .lib-row-title')].map((n) => n.textContent); return t[0] === 'Vertrag' ? t : null; })()`), 3000);
+  check('sorted by name, both ways', Boolean(az && za), { az, za });
+  await setValue('#lib-sort', 'new');
+
+  // One document: original | pseudonymised.
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${letterItem.id}"]').click()`);
+  const opened = await waitFor(() => ui(`(() => { const o = document.querySelector('#lib-original-view').innerText; const p = document.querySelector('#lib-pseudo').innerText; return !document.querySelector('#lib-item-view').hidden && o.includes('Pfannenstiel') && p.includes('[[PERSON_') && !/Pfannenstiel|Wunderlich|hiltrud@/.test(p); })()`), 5000);
+  check('a document: the original left, the pseudonymised version right', Boolean(opened), await ui(`document.querySelector('#lib-pseudo').innerText`));
+  check('… the path back names it', await ui(`document.querySelector('#crumbs').innerText.includes('Brief an Hiltrud Pfannenstiel')`));
+  check('… what is replaced is marked in the original and listed', await ui(`document.querySelectorAll('#lib-original-view mark.lib-hit').length >= 2 && document.querySelector('#lib-found').innerText.includes('Wunderlich')`));
+  check('… a placeholder shows its real value on hover', await ui(`[...document.querySelectorAll('#lib-pseudo .token-mark')].some((n) => /Pfannenstiel|Wunderlich/.test(n.title))`));
+  check('… the notice is there', await ui(`document.querySelector('#lib-item-view').innerText.includes('Alias kann bei der Pseudonymisierung Fehler machen')`));
+  await capture('shield-40b-library-item');
+  // A finding switched off for this document: made again, the name stays.
+  await ui(`[...document.querySelectorAll('#lib-found .composer-chip')].find((c) => c.textContent.includes('Wunderlich')).click()`);
+  const kept = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && d.pseudo.includes('Elfriede Wunderlich') ? d : null; }, 60000);
+  check('a finding switched off: the version is made again with it as written', Boolean(kept) && !kept.pseudo.includes('Pfannenstiel'));
+  check('… and the page follows', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo').innerText.includes('Elfriede Wunderlich')`), 5000)));
+  // Something marked by hand: every occurrence is replaced.
+  await ui(`(() => { const pre = document.querySelector('#lib-original-view'); const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT); let n; while ((n = walker.nextNode())) { const at = n.data.indexOf('Seestern'); if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 8); const s = getSelection(); s.removeAllRanges(); s.addRange(r); break; } } pre.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); })()`);
+  check('selected text can be protected', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-mark').hidden && document.querySelector('#lib-mark-text').textContent.includes('Seestern')`), 3000)));
+  await ui(`document.querySelector('#lib-mark-kind').value = 'ORG'; document.querySelector('#lib-mark-btn').click()`);
+  const marked = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && !d.pseudo.includes('Seestern') && d.choices.manual.length ? d : null; }, 60000);
+  check('… and is replaced in the new version', Boolean(marked) && /\[\[ORG_[A-Z0-9]+\]\]/.test(marked.pseudo), marked && marked.pseudo);
+  // Back to protecting the name.
+  await waitFor(() => ui(`!!document.querySelector('#lib-found .composer-chip.off')`), 5000);
+  await ui(`document.querySelector('#lib-found .composer-chip.off').click()`);
+  const again = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && !NAMES.test(d.pseudo) ? d : null; }, 60000);
+  check('switched on again: replaced again', Boolean(again));
+  await waitFor(() => ui(`!/Wunderlich/.test(document.querySelector('#lib-pseudo').innerText) && document.querySelector('#lib-pseudo').innerText.includes('[[PERSON_')`), 10000);
+  // Tags on the document's page.
+  await ui(`(() => { const i = document.querySelector('#lib-tag-input'); i.value = 'Brief'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`);
+  check('a tag added on the page', Boolean(await waitFor(() => (library.item(letterItem.id).tags.includes('Brief') ? true : null), 3000)));
+
+  // Use it: copy and export the pseudonymised version.
+  await clipboard.writeText('');
+  check('the page shows the new version, ready to use', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-copy').disabled && document.querySelector('#lib-pseudo').innerText.includes('[[PERSON_')`), 10000)));
+  await ui(`document.querySelector('#lib-copy').click()`);
+  const copied = await waitFor(async () => (await clipboard.readText()) || null, 5000);
+  check('"Pseudonymisiert kopieren": placeholders on the clipboard', Boolean(copied) && copied.includes('[[PERSON_') && !NAMES.test(copied), copied);
+  const saveDialog = dialog.showSaveDialog;
+  const out = path.join(DATA, 'export');
+  fs.mkdirSync(out, { recursive: true });
+  dialog.showSaveDialog = async (_w, opts) => ({ canceled: false, filePath: path.join(out, path.basename(opts.defaultPath)) });
+  await ui(`document.querySelector('#lib-export').click()`);
+  const exported = await waitFor(() => fs.readdirSync(out).find((n) => n.endsWith('(pseudonymisiert).txt')) || null, 5000);
+  const exportedText = exported ? fs.readFileSync(path.join(out, exported), 'utf8') : '';
+  check('exported: name and content with placeholders only', Boolean(exported) && !NAMES.test(exported) && exportedText.includes('[[PERSON_') && !NAMES.test(exportedText), { exported, exportedText });
+
+  // The way back: an answer with the document's placeholders.
+  const token = (copied.match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  const answer = `Entwurf einer Antwort an ${token}: Vielen Dank für Ihre Nachricht.`;
+  await setValue('#lib-answer-text', answer);
+  await ui(`document.querySelector('#lib-answer-add').click()`);
+  check('an answer filed with the document, shown with the real values', Boolean(await waitFor(() => ui(`(() => { const a = document.querySelector('#lib-answers .lib-answer'); return a && a.querySelector('.real-mark') && a.innerText.includes('Pfannenstiel') && !a.innerText.includes('[[PERSON_'); })()`), 5000)),
+    await ui(`document.querySelector('#lib-answers').innerText`));
+  await clipboard.writeText('');
+  await ui(`document.querySelector('#lib-answers .lib-answer .btn.primary').click()`);
+  const real = await waitFor(async () => (await clipboard.readText()) || null, 5000);
+  check('the answer copied with the real values', Boolean(real) && real.includes('Pfannenstiel') && !real.includes('[['), real);
+  await capture('shield-40c-library-answers');
+  // A file with the document's placeholders becomes its answer by itself.
+  const answerFile = path.join(DIR, 'Antwort vom Dienst.txt');
+  fs.writeFileSync(answerFile, `Zusammenfassung: ${token} bittet um Rückruf.\n`);
+  await ui(`window.dock.libraryImport(${JSON.stringify([answerFile])}, null).then((r) => { window.__imported = r; })`);
+  check('a dropped answer file goes to its document', Boolean(await waitFor(() => ui(`window.__imported && window.__imported.answers.length === 1 && window.__imported.added === 0`), 5000))
+    && library.item(letterItem.id).answers.length === 2);
+  check('… and shows there', Boolean(await waitFor(() => ui(`document.querySelectorAll('#lib-answers .lib-answer').length === 2`), 5000)));
+  // "Antwort zurückholen": from anywhere, the document is found.
+  await ui(`document.querySelector('#lib [data-lib-view="back"]').click()`);
+  await setValue('#lib-back-text', `Notiz: ${token} hat angerufen.`);
+  check('"Antwort zurückholen": real values and the document it belongs to', Boolean(await waitFor(() => ui(`document.querySelector('#lib-back-result').innerText.includes('Pfannenstiel') && !document.querySelector('#lib-back-match').hidden && document.querySelector('#lib-back-match').innerText.includes('Brief an Hiltrud Pfannenstiel')`), 5000)),
+    await ui(`document.querySelector('#lib-back-view').innerText`));
+  await ui(`document.querySelector('#lib-back-file').click()`);
+  check('… filed there, and the document opens', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && document.querySelectorAll('#lib-answers .lib-answer').length === 3`), 5000))
+    && library.item(letterItem.id).answers.length === 3);
+
+  // A text written here: left as written, right pseudonymised, live.
+  await press('#docs', 'Escape');
+  await ui(`document.querySelector('#lib-new-text').click()`);
+  check('"Neuer Text": the editor, nothing stored yet', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && !document.querySelector('#lib-original').hidden && document.activeElement === document.querySelector('#lib-original')`), 3000))
+    && !library.data.items.some((x) => x.kind === 'text'));
+  await setValue('#lib-original', 'Termin mit Hiltrud Pfannenstiel am Montag.');
+  check('… the right side follows while typing', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo').innerText.includes('[[PERSON_') && !document.querySelector('#lib-pseudo').innerText.includes('Pfannenstiel')`), 15000)));
+  const note = await waitFor(() => library.data.items.find((x) => x.kind === 'text' && x.text.includes('Montag')) || null, 5000);
+  check('… and the text is kept (encrypted) shortly after', Boolean(note));
+  await setValue('#lib-item-title', 'Termin');
+  check('… with its own title', Boolean(await waitFor(() => (note && library.item(note.id).title === 'Termin' ? true : null), 3000)));
+  await clipboard.writeText('');
+  await ui(`document.querySelector('#lib-copy').click()`);
+  const noteCopy = await waitFor(async () => (await clipboard.readText()) || null, 5000);
+  const noteToken = ((noteCopy || '').match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  check('… copied pseudonymised, its mappings kept for the way back', Boolean(noteToken) && !NAMES.test(noteCopy) && store.documents().valueOf(noteToken) !== null, noteCopy);
+  check('… and the library shows it: count, kind, saved', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types').innerText.includes('Texte') && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
+    await ui(`[document.querySelector('#lib-total').textContent, document.querySelector('#lib-item-meta').textContent]`));
+  await capture('shield-40d-library-text');
+
+  // A long text and a name recognition that takes its time: the right side
+  // says what is going on, shows a quick first version meanwhile, and the
+  // result still arrives although the new text is saved (and reloaded) in
+  // between – it used to be dropped then.
+  const recognizer = dockApp.getRecognizer();
+  if (recognizer.available) {
+    const realRecognize = recognizer.recognize;
+    recognizer.recognize = async function slowRecognize(t, o = {}) {
+      if (o.key) {
+        if (o.onProgress) o.onProgress({ phase: 'loading' });
+        await new Promise((r) => { setTimeout(r, 2500); });
+      }
+      return realRecognize.call(this, t, o);
+    };
+    const longText = Array.from({ length: 40 }, (_, i) => `Absatz ${i + 1}: Elfriede Wunderlich hat mit Kunigunde Ochsenknecht über den Garten gesprochen. Die Rechnung ging an hiltrud@example.org, der Rückruf kam am Freitag.`).join('\n\n');
+    await press('#docs', 'Escape');
+    await ui(`document.querySelector('#lib-new-text').click()`);
+    await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && document.querySelector('#lib-original').value === ''`), 3000);
+    await ui(`(() => {
+      window.__pstatusSeen = [];
+      const card = document.querySelector('#lib-pstatus');
+      const note = () => { if (!card.hidden) window.__pstatusSeen.push(card.innerText.replace(/\\s+/g, ' ')); };
+      new MutationObserver(note).observe(card, { attributes: true, childList: true, subtree: true, characterData: true });
+    })()`);
+    await setValue('#lib-original', longText);
+    check('a long text: the right side says at once that its version is being made', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-pstatus').hidden`), 2000)));
+    check('… with a quick first version (marked as such) while names are still being found', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo-sum').textContent === 'vorläufig' && document.querySelector('#lib-pseudo').innerText.includes('[[EMAIL_') && document.querySelector('#lib-pseudo').classList.contains('pending')`), 3000)));
+    const longItem = await waitFor(() => library.data.items.find((x) => x.kind === 'text' && x.text.includes('Absatz 40')) || null, 3000);
+    check('… the text is saved meanwhile, the card still there', Boolean(longItem) && await ui(`!document.querySelector('#lib-pstatus').hidden`));
+    await capture('shield-40e-library-text-working');
+    const finished = await waitFor(() => ui(`(() => { const p = document.querySelector('#lib-pseudo'); const t = p.innerText; return document.querySelector('#lib-pstatus').hidden && !p.classList.contains('pending') && t.includes('[[PERSON_') && !/Wunderlich|Ochsenknecht|hiltrud@/.test(t) && document.querySelector('#lib-pseudo-sum').textContent.includes('Platzhalter'); })()`), 90000);
+    const seen = await ui('window.__pstatusSeen');
+    check('… and the finished version arrives after the save (not dropped)', Boolean(finished), seen.slice(-3));
+    check('… the card told the steps: starting, then names being found by section', seen.some((x) => x.includes('Die Namenserkennung startet')) && seen.some((x) => /Namen werden erkannt … \d+ %/.test(x) && x.includes('Abschnitt')), seen.filter((x, i) => seen.indexOf(x) === i).slice(0, 12));
+
+    // A check that fails says so on the right, with a way to try again.
+    const shield = dockApp.getShield();
+    const realCheck = shield.composeCheck;
+    shield.composeCheck = async () => { throw new Error('Testfehler'); };
+    await ui(`(() => { const t = document.querySelector('#lib-original'); t.value += '\\n\\nNachtrag.'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && c.innerText.includes('Testfehler'); })()`), 15000)));
+    shield.composeCheck = realCheck;
+    recognizer.recognize = realRecognize;
+    await ui(`document.querySelector('#lib-pstatus-retry').click()`);
+    check('… and trying again works', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pstatus').hidden && document.querySelector('#lib-pseudo').innerText.includes('Nachtrag') && document.querySelector('#lib-pseudo').innerText.includes('[[PERSON_')`), 60000)));
+    await clipboard.writeText('');
+    await ui(`document.querySelector('#lib-copy').click()`);
+    const longCopy = await waitFor(async () => (await clipboard.readText()) || null, 60000);
+    check('… and copying gives the whole text pseudonymised', Boolean(longCopy) && longCopy.includes('Absatz 40') && !/Wunderlich|Ochsenknecht|hiltrud@/.test(longCopy));
+  } else {
+    check('long text check skipped: model not installed', true);
+  }
+
+  // Backup with a password of the user's; loading it again adds nothing twice.
+  await ui(`document.querySelector('#lib [data-lib-view="backup"]').click()`);
+  await setValue('#lib-backup-pw', 'kurz');
+  await setValue('#lib-backup-pw2', 'kurz');
+  await ui(`document.querySelector('#lib-backup-form').requestSubmit()`);
+  check('a backup needs a password of at least 8 characters', Boolean(await toast('mindestens 8 Zeichen')));
+  await setValue('#lib-backup-pw', 'Testpasswort-Smoke-1');
+  await setValue('#lib-backup-pw2', 'Testpasswort-Smoke-1');
+  await ui(`document.querySelector('#lib-backup-form').requestSubmit()`);
+  const backupFile = await waitFor(() => { const n = fs.readdirSync(out).find((x) => x.endsWith('.aliasbackup')); return n ? path.join(out, n) : null; }, 15000);
+  const backupData = backupFile ? fs.readFileSync(backupFile) : Buffer.alloc(0);
+  check('the backup: one encrypted file', Boolean(backupFile) && backupData.slice(0, 5).toString() === 'ADLB1' && !NAMES.test(backupData.toString('latin1')));
+  check('… and the password fields are emptied', await ui(`document.querySelector('#lib-backup-pw').value === '' && document.querySelector('#lib-backup-pw2').value === ''`));
+  dialog.showSaveDialog = saveDialog;
+  picks.push([backupFile]);
+  await setValue('#lib-restore-pw', 'Testpasswort-Smoke-1');
+  await ui(`document.querySelector('#lib-restore-form').requestSubmit()`);
+  check('loading it again: nothing twice', Boolean(await toast('Nichts Neues')));
+
+  // Delete (asks first); the file on the PC stays.
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${docxItem.id}"]')`), 3000);
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${docxItem.id}"]').click()`);
+  await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden`), 3000);
+  const asked = dialogs.length;
+  await ui(`document.querySelector('#lib-delete').click()`);
+  check('deleting asks first, then the document is gone', Boolean(await waitFor(() => (!library.item(docxItem.id) ? true : null), 5000)) && dialogs.length === asked + 1
+    && fs.existsSync(docx) && Boolean(await waitFor(() => ui(`!document.querySelector('#lib-list-view').hidden`), 3000)));
+  await ui(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); document.querySelector('#docs').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
+  check('a dropped file without a place on the PC is explained', Boolean(await toast('keinen Ort')));
+  await clipboard.writeText(savedClipboard || '');
+
+  // Settings › Dateien und Ordner: protected folders and restoring, and the way here.
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, metaKey: true, bubbles: true }))`);
+  await ui(`document.querySelector('.page-nav-item[data-page="files"]') && document.querySelector('.page-nav-item[data-page="files"]').click()`);
+  const fromSettings = await waitFor(() => ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open') && !document.body.classList.contains('docs-open')`), 3000);
+  check('settings replace "Dokumente" (the tab stays hidden)', Boolean(fromSettings) && dockApp.getTabs().pageOpen === true);
+  check('protected folders and "Datei zurückholen" are in the settings', await ui(`!!document.querySelector('#page #folder-add').offsetParent && !!document.querySelector('#page #files-restore').offsetParent`));
+  await ui(`document.querySelector('.page-sec[data-page="files"] [data-open-docs]').click()`);
+  check('… and link to "Dokumente"', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
+
+  // Esc: from a document to the list, then back to the tab.
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id]').click()`);
+  await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden`), 3000);
+  await ui(`document.body.focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('Esc goes from a document back to the list', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-list-view').hidden && !document.querySelector('#docs').hidden`), 3000)));
+  await ui(`document.body.focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  const left = await waitFor(() => ui(`document.querySelector('#docs').hidden && !document.body.classList.contains('docs-open') && document.querySelector('#docs-btn').getAttribute('aria-current') === null`), 3000);
+  check('… and from the list back to the tab', Boolean(left) && dockApp.getTabs().pageOpen === false && (!active || Boolean(await waitFor(() => viewOf(active).visible, 3000))));
+}
+
+run()
+  .catch((err) => check('shield smoke run', false, String((err && err.stack) || err)))
+  .finally(async () => {
+    check('no UI console errors', consoleErrors.length === 0, consoleErrors.length ? consoleErrors : undefined);
+    const failed = results.filter((r) => !r.ok);
+    console.log(JSON.stringify({ passed: results.length - failed.length, failed: failed.length, results: failed.length ? failed : results.map((r) => r.name), screenshots: OUT }, null, 2));
+    server.close();
+    insecureServer.close();
+    tlsServer.close();
+    pqServer.close();
+    classicServer.close();
+    try { dockApp.getShieldStore().flush(); } catch (_) { /* ignore */ }
+    setTimeout(() => {
+      try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      app.exit(failed.length ? 1 : 0);
+    }, 300);
+  });

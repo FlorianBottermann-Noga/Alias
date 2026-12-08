@@ -1,0 +1,285 @@
+# Test corpus for the shield's detection (scripts/eval.js, test/eval.test.js).
+#
+# Every person, address, number and account here is made up. Names: invented
+# combinations; e-mail domains example.org/.com/.net; IBANs and card numbers
+# are checksum-valid test values that belong to no one.
+#
+# Markup: [text|KIND] is a finding the shield should replace.
+#         [text|LOCATION~] is a place that is not personal ("Wetter in Berlin"):
+#         replaced only in the strict level, unneeded otherwise.
+# A line without markup must stay unchanged (default level).
+# "## name" starts a group; groups are reported separately.
+
+## Personen
+Sehr geehrte Frau [Pfannenstiel|PERSON], vielen Dank für Ihre schnelle Antwort.
+Sehr geehrter Herr [Ochsenknecht|PERSON], anbei die Unterlagen.
+Hallo [Kunigunde|PERSON], kannst du mir morgen helfen?
+Liebe [Elfriede|PERSON], herzlichen Glückwunsch zum Geburtstag!
+Mein Name ist [Max Mustermann|PERSON] und ich brauche Hilfe bei einer Bewerbung.
+Ich heiße [Hiltrud Pfannenstiel|PERSON] und schreibe gerade meine Masterarbeit.
+Ich bin [Bertram Quellenbach|PERSON], Projektleiter im Einkauf.
+Gestern hat [Kunigunde Ochsenknecht|PERSON] angerufen und nach dem Termin gefragt.
+Kannst du eine Mail an [Elfriede Wunderlich|PERSON] formulieren, dass ich krank bin?
+[Ottilie Sauerbrey|PERSON] hat mir den Vertrag noch nicht zurückgeschickt.
+Schreib eine Absage an Herrn [Jonas Feldhuber|PERSON] wegen des Vorstellungsgesprächs.
+Frau Dr. [Leni Wackerbarth|PERSON] hat die Diagnose bestätigt.
+Prof. [Rüdiger Kaltwasser|PERSON] betreut meine Abschlussarbeit.
+Mein Kollege [Emre Kalkbrenner|PERSON] ist diese Woche im Urlaub.
+Meine Nachbarin [Amira Brennecke|PERSON] hat einen Schlüssel für die Wohnung.
+Bitte fasse das Gespräch mit [Max Mustermann|PERSON] und [Erika Mustermann|PERSON] zusammen.
+Viele Grüße\n[Hiltrud Pfannenstiel|PERSON]
+Beste Grüße\n[Bertram Quellenbach|PERSON]
+Name: [Ottilie Sauerbrey|PERSON]
+Patientin: [Elfriede Wunderlich|PERSON], geboren 1962
+Ansprechpartner: [Jonas Feldhuber|PERSON]
+Dear Mr. [Quellenbach|PERSON], thank you for your message.
+My name is [Leni Wackerbarth|PERSON] and I need a cover letter.
+Ich habe mit [Gisbert von Hohenlinden|PERSON] über das Angebot gesprochen.
+[Anna-Lena Mustermann-Schulz|PERSON] übernimmt ab Montag die Vertretung.
+Hi [Amira|PERSON], hast du die Folien schon gesehen?
+Der Antrag von [Rüdiger Kaltwasser|PERSON] wurde abgelehnt.
+Frau [Brennecke|PERSON] hat sich über den Lärm beschwert.
+Herr [Kalkbrenner|PERSON] möchte einen Rückruf.
+Ich bin [Kunigunde|PERSON], 34, und suche einen neuen Job.
+Schreibe eine Einladung für [Gisela Murmelstein|PERSON] zu ihrem Abschied.
+Kannst du den Brief an [Theodor Pumpernickel|PERSON] freundlicher formulieren?
+Sag [Bertram|PERSON] bitte, dass das Meeting ausfällt.
+Mein Sohn [Lukas Mustermann|PERSON] hat morgen eine Mathearbeit.
+Unsere Tochter [Mia|PERSON] ist allergisch gegen Nüsse.
+Mein Mann [Holger Sauerbrey|PERSON] ist Diabetiker.
+Mandantin: [Edeltraud Kesselring|PERSON]
+Hallo Herr [Feldhuber|PERSON], wie besprochen sende ich Ihnen die Zahlen.
+Lieber [Theodor|PERSON], danke für die Einladung!
+Sehr geehrte Frau Dr. [Wackerbarth|PERSON], ich bitte um einen Termin.
+Ihr Ehemann, Herr Dipl.-Ing. [Gerold Kesselring|PERSON], prüft die Statik.
+Frau Dr. med. [Wiebke Hollerbach|PERSON]\nFachärztin für Allgemeinmedizin
+Gestern rief Frau [Kunigunde Ochsenknecht|PERSON] an. Laut [Ochsenknecht|PERSON]s Notiz fehlt noch die Unterschrift.
+Herr [Gernot van der Wehlen|PERSON] kam vorbei; es geht um die Akte des [van der Wehlen|PERSON]schen Hofes.
+Mit Frau [Sarah O’Connor-Lindqvist|PERSON] und Herrn [Clemens von und zu Hohenstein-Bergner|PERSON] ist der Termin abgestimmt.
+Frau [Elfriede Wunderlich|PERSON] fragt, ob Wörter wie „Berlin“ oder „Dienstag“ dabei ersetzt werden.
+
+## Orte (persönlich)
+Ich wohne in [Regensburg|LOCATION].
+Ich wohne seit 2019 mit meiner Frau in [Regensburg|LOCATION].
+ich wohne in [regensburg|LOCATION] und arbeite in [bochum|LOCATION].
+Ich bin in [Regensburg|LOCATION] geboren und aufgewachsen.
+Wir sind 2021 nach [Augsburg|LOCATION] gezogen.
+Wir sind von [Kassel|LOCATION] nach [Regensburg|LOCATION] gezogen.
+Ich komme ursprünglich aus [Frankfurt am Main|LOCATION].
+Ich stamme aus [Wanne-Eickel|LOCATION].
+Meine Eltern leben in [Bad Homburg|LOCATION].
+Meine Schwester lebt in [Halle (Saale)|LOCATION].
+Ich arbeite in [Düsseldorf|LOCATION] als Krankenpfleger.
+Ich studiere in [Münster|LOCATION] Jura.
+Wohnort: [Regensburg|LOCATION]
+Geburtsort: [Ulm|LOCATION]
+Heimatstadt: [Bietigheim-Bissingen|LOCATION]
+[Regensburg|LOCATION], den [3. März 2025|DATE]
+[Wien|LOCATION], [12.04.2025|DATE]
+Ich lebe in [Graz|LOCATION] und pendle nach [Wien|LOCATION].
+Ich wohne in [St. Gallen|LOCATION].
+Ich komme aus [Zürich|LOCATION], wohne aber jetzt in [Basel|LOCATION].
+Wir wohnen in [Muenchen|LOCATION] in einer kleinen Wohnung.
+Ich wohne in [Gersthofen|LOCATION] bei [Augsburg|LOCATION].
+Ich wohne in der Nähe von [Heilbronn|LOCATION].
+Wir wohnen im Raum [Stuttgart|LOCATION].
+Meine Heimatstadt [Landshut|LOCATION] hat ein schönes Freibad.
+Bei uns in [Koblenz|LOCATION] gibt es keinen Kinderarzt mehr.
+Hier in [Erding|LOCATION] ist das Bürgeramt immer voll.
+[Max Mustermann|PERSON] aus [Regensburg|LOCATION] hat sich beworben.
+Frau [Pfannenstiel|PERSON] aus [Kempten|LOCATION] hat angerufen.
+Ich bin in [Regensburg-Kumpfmühl|LOCATION] aufgewachsen.
+In [Wiesbaden|LOCATION] wohne ich seit zehn Jahren.
+Ich ziehe im Mai nach [Leipzig|LOCATION] um.
+Ich lebe seit drei Jahren in [Kiel|LOCATION].
+Mein Bruder wohnt in [Neustadt an der Weinstraße|LOCATION].
+Ich bin gebürtig aus [Sankt Augustin|LOCATION].
+Meine Oma lebt in einem Pflegeheim in [Lüdenscheid|LOCATION].
+Ich arbeite seit 2015 bei einer Bank in [Frankfurt|LOCATION].
+Ich wohne in [Haunstetten|LOCATION].
+Ich bin aus [Bielefeld|LOCATION].
+Geboren am [12.03.1985|DATE] in [Regensburg|LOCATION].
+Ich bin in [Linz|LOCATION] zur Schule gegangen.
+Unsere Familie wohnt in [Sonthofen|LOCATION] am Stadtrand.
+I live in [Munich|LOCATION] and work from home.
+I grew up in [Vienna|LOCATION].
+I'm from [Cologne|LOCATION], but I moved to [Hamburg|LOCATION] last year.
+We moved to [Dresden|LOCATION] in 2020.
+Ich wohne in [Hof|LOCATION].
+Ich wohne in [Kassel|LOCATION] und arbeite in [Neustadt an der Weinstraße|LOCATION].
+Ich wohne in [Kamp-Lintfort|LOCATION].
+Ich lebe in [Rheda-Wiedenbrück|LOCATION].
+Meine Mutter wohnt in [Murnau|LOCATION], mein Vater in [Erlangen|LOCATION].
+Ich bin in [Frankfurt (Oder)|LOCATION] geboren.
+Ich arbeite in [Eschborn|LOCATION] und wohne in [Kronberg im Taunus|LOCATION].
+Wir haben ein Haus in [Bobingen|LOCATION] gekauft.
+Seit der Trennung wohne ich in [Freising|LOCATION].
+Ich wohne in [Innsbruck|LOCATION], [Österreich|LOCATION~].
+Ich wohne in [Velbert|LOCATION] und suche einen Hausarzt.
+Mein Wohnort ist [Prien am Chiemsee|LOCATION].
+Ich lebe zusammen mit meinem Partner in [Ratingen|LOCATION].
+
+## Orte (allgemein)
+Wie wird das Wetter morgen in [Berlin|LOCATION~]?
+Was kann man in [Hamburg|LOCATION~] am Wochenende unternehmen?
+Wie viele Einwohner hat [München|LOCATION~]?
+[Wien|LOCATION~] ist die Hauptstadt von [Österreich|LOCATION~].
+Wann wurde der [Kölner Dom|LOCATION~] in [Köln|LOCATION~] fertiggestellt?
+Welche Sehenswürdigkeiten gibt es in [Dresden|LOCATION~]?
+Wie komme ich am schnellsten von [Augsburg|LOCATION~] nach [Ingolstadt|LOCATION~]?
+Schreib einen Reiseplan für drei Tage in [Rom|LOCATION~].
+Die Konferenz findet dieses Jahr in [Leipzig|LOCATION~] statt.
+Wie hoch ist die Miete in [Frankfurt|LOCATION~] im Durchschnitt?
+Erkläre die Geschichte von [Nürnberg|LOCATION~] im Mittelalter.
+Welche Universität in [Heidelberg|LOCATION~] ist die älteste?
+Gibt es in [Zürich|LOCATION~] gute vegetarische Restaurants?
+Der [Rhein|LOCATION~] fließt durch [Basel|LOCATION~] und [Köln|LOCATION~].
+Wie spät ist es gerade in [Tokio|LOCATION~]?
+Vergleiche die Lebenshaltungskosten in [Stuttgart|LOCATION~] und [Hannover|LOCATION~].
+Wer hat das Schloss in [Potsdam|LOCATION~] gebaut?
+Wie weit ist es von [Bremen|LOCATION~] bis [Kiel|LOCATION~]?
+Welche Fußballvereine spielen in [Regensburg|LOCATION~]?
+What is the population of [Berlin|LOCATION~]?
+
+## Kontakt
+Meine E-Mail-Adresse ist [hiltrud.pfannenstiel@example.org|EMAIL].
+Schreib bitte an [max.mustermann@example.com|EMAIL] zurück.
+Kontakt: [kunigunde.ochsenknecht@example.net|EMAIL]
+Erreichbar unter [e.wunderlich+arzt@example.org|EMAIL] oder telefonisch.
+Meine Handynummer ist [0151 23456789|PHONE].
+Ruf mich unter [+49 30 1234567|PHONE] an.
+Tel.: [0941 1234567|PHONE]
+Telefon: [+49 (0)209 98765-43|PHONE]
+Du erreichst mich unter [0171/9876543|PHONE].
+Meine Festnetznummer: [030 12345678|PHONE]
+Phone: [+41 44 123 45 67|PHONE]
+Mobil: [+43 664 1234567|PHONE]
+Ich wohne im [Kastanienweg 7|ADDRESS], [93065 Regensburg|ADDRESS].
+Lieferadresse: [Musterstraße 12|ADDRESS], [10115 Berlin|ADDRESS]
+Bitte schick das Paket an [Lindenallee 23a|ADDRESS].
+Meine Adresse ist [Am Rosenhang 4|ADDRESS].
+Die Praxis ist in der [Hauptstr. 101|ADDRESS].
+Die Klinik liegt in [34117 Kassel|ADDRESS], [Lindenberger Höhe 17|ADDRESS].
+Der Patient ist wohnhaft [Am Alten Fährhaus 3a|ADDRESS], [26721 Emden|ADDRESS].
+Neue Anschrift: [Bahnhofstraße 3|ADDRESS], [86164 Augsburg|ADDRESS]
+Wir treffen uns am [Marktplatz 1|ADDRESS].
+Ich bin umgezogen: [Ginsterweg 15|ADDRESS], [87439 Kempten|ADDRESS].
+Absender: [Max Mustermann|PERSON], [Musterweg 5|ADDRESS], [12345 Musterstadt|ADDRESS]
+Mein Profil: [https://example.org/u/kochsenknecht|URL]
+Meine Website ist [www.pfannenstiel-example.de|URL].
+
+## Konto und Karte
+Meine IBAN ist [DE89 3704 0044 0532 0130 00|IBAN].
+Bitte überweise das Geld auf [DE77100100100123456789|IBAN].
+IBAN: [DE18 4306 0967 1234 5678 00|IBAN]
+Kontoverbindung: [AT61 1904 3002 3457 3201|IBAN]
+Die Rückzahlung geht an [CH93 0076 2011 6238 5295 7|IBAN].
+Mein Gehalt kommt auf [DE44 5001 0517 5407 3249 31|IBAN].
+Lastschrift von [DE18120300000012345678|IBAN] wurde zurückgebucht.
+Neue Bankverbindung: [DE44 7015 0000 0011 2233 44|IBAN]
+Meine Kreditkarte: [4111 1111 1111 1111|CARD]
+Karte [5555 5555 5555 4444|CARD] wurde gesperrt.
+Die Abbuchung lief über [4012888888881881|CARD].
+Amex [3782 822463 10005|CARD] bitte nicht mehr belasten.
+
+## Kennnummern und Zugang
+Meine Steuer-ID: [12345678901|ID]
+Versicherungsnummer: [12 150362 W 012|ID]
+Kundennummer [KD-4711-0815|ID]
+Aktenzeichen: [3 O 123/24|ID]
+Mein Führerschein [B072-QX19-4|ID] läuft bald ab.
+Unser Kater ist gechipt unter [276 098100223344|ID].
+Matrikelnummer [4567890|ID]
+Vertragsnummer: [V2024-118833|ID]
+Passwort: [Sonnenblume!2024|SECRET]
+Mein API-Key: [sk-ant-api03-EXAMPLEexampleEXAMPLE0000|SECRET]
+token=[ghp_EXAMPLEexampleEXAMPLE0123456789ab|SECRET]
+Mein Router hat die IP [192.168.178.23|IP].
+Der Server läuft unter [203.0.113.42|IP].
+IPv6: [2001:db8:85a3::8a2e:370:7334|IP]
+
+## Gesundheit und Weiteres
+Diagnose: [Diabetes mellitus Typ 2|OTHER]
+Befund: [leichte Skoliose im Lendenbereich|OTHER]
+Konfession: [römisch-katholisch|OTHER]
+Behinderung: [Grad 50, Merkzeichen G|OTHER]
+Erkrankung: [Morbus Crohn|OTHER]
+
+## Datum
+Ich bin am [12.03.1985|DATE] geboren.
+Der Termin ist am [04.11.2025|DATE].
+Geburtsdatum: [1.2.1979|DATE]
+Herr [Ottokar Pfannenstiel|PERSON], geb. am [12.04.1979|DATE] in [Emden|LOCATION], hat angerufen.
+
+## Organisationen
+Ich arbeite bei der [Quellwerk GmbH|ORG].
+Meine Krankenkasse ist die [Techniker Krankenkasse|ORG].
+Der Vertrag mit der [Stadtwerke Augsburg GmbH|ORG] läuft aus.
+Ich habe ein Konto bei der [Sparkasse Regensburg|ORG].
+
+## Namenslisten und Schreibweisen
+frag mal [petra müller|PERSON] ob sie morgen kommt
+[jannik|PERSON] hat gesagt, das Meeting ist verschoben.
+Kannst du [Ernst Schulz|PERSON] eine kurze Antwort schreiben?
+Die Mark war früher die Währung in Deutschland.
+Max. 5 Personen pro Tisch, bitte.
+Ich bin bei der [Barmer|ORG] versichert und brauche einen Antrag.
+Meine Homepage ist [mustermann-bau.de|URL], kannst du den Text verbessern?
+Wie ist das Wetter in [regensburg|LOCATION~]?
+Ich wohne in [regensburg|LOCATION] und suche einen Sportverein.
+Wir kamen spät an und singen trotzdem im Chor.
+Mein Hund heißt Bruno und frisst zu viel.
+Woher kommt der Vorname Mathilda?
+Schau mal auf [musterseite.de|URL~], da steht alles.
+
+## Ohne persönliche Angaben
+Wie funktioniert die Photosynthese?
+Schreib mir ein Gedicht über den Herbst.
+Erkläre den Unterschied zwischen Wetter und Klima.
+Was ist der Unterschied zwischen einer GmbH und einer AG?
+Wie koche ich einen Risotto?
+Fasse diesen Artikel in drei Sätzen zusammen.
+Ich arbeite in Teilzeit und suche eine bessere Planung.
+Ich wohne in einer WG und wir streiten über den Putzplan.
+Ich lebe in Armut und weiß nicht, welche Hilfe es gibt.
+Ich arbeite in Schichten und schlafe schlecht.
+Wir leben in Frieden mit den Nachbarn.
+Ich wohne zur Miete und der Vermieter erhöht die Miete.
+Ich arbeite im Homeoffice und brauche einen besseren Stuhl.
+Die Daten kommen aus Excel und müssen bereinigt werden.
+Ich komme aus dem Staunen nicht heraus.
+Ich bin in Elternzeit und möchte nebenbei lernen.
+Das Projekt läuft in Python, das Frontend in React.
+Ich wohne im Erdgeschoss und habe Schimmel im Bad.
+Ich lebe in [Deutschland|LOCATION~] und möchte meine Steuererklärung machen.
+Ich arbeite in der Pflege und verdiene zu wenig.
+Wir wohnen in einem Altbau mit hohen Decken.
+Ich arbeite in Vollzeit und habe zwei Kinder.
+Ich bin gerade aus dem Urlaub zurück.
+Kannst du mir eine Excel-Formel für die Summe schreiben?
+Wie schreibe ich eine Kündigung für meinen Handyvertrag?
+Welche Unterlagen brauche ich für einen Bauantrag?
+Was bedeutet der Begriff Inflation?
+Erstelle eine Einkaufsliste für ein Grillfest.
+Gib mir Tipps für ein Vorstellungsgespräch.
+Wie lange muss ein Ei kochen?
+Wie erstelle ich eine Pivot-Tabelle?
+Übersetze bitte: Der Zug hat Verspätung.
+Wir treffen uns um 15 Uhr im Büro.
+Bitte prüfe meinen Text auf Rechtschreibung.
+Ist Kaffee gesund?
+Die Stelle ist ab sofort zu besetzen.
+Ich lese gerade ein Buch über Geschichte.
+Hast du eine Idee für ein Geburtstagsgeschenk?
+Das Essen war gestern sehr gut.
+Die Halle ist für das Turnier reserviert.
+Der Hof muss noch gefegt werden.
+Am Ende hat alles geklappt.
+Im Norden ist es kälter als im Süden.
+Wie funktioniert ein Wärmetauscher?
+I work in sales and need a better email template.
+I live in a small flat and need storage ideas.
+We moved to a new office last week.
+How do I bake sourdough bread?
+Explain quantum computing in simple terms.
+What is the capital of [France|LOCATION~]?

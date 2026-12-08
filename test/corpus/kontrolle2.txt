@@ -1,0 +1,327 @@
+# Control corpus 2: written blind (the author did not see the code or the
+# other corpora; the project notes reached it only after the text was
+# written) and never used to tune the rules. Everything here is made up.
+
+## Personen
+Kannst du mir helfen, eine Geburtstagskarte für meine Oma [Irmgard Spillecke|PERSON] zu schreiben? Sie wird am [14. Februar|DATE] 90.
+mein kollege [jannik|PERSON] hat schon wieder meine idee im meeting als seine verkauft, wie spreche ich das an ohne dass es eskaliert
+Formuliere eine höfliche Absage an Herrn [Quirin Albersmeyer|PERSON], der sich bei uns als Werkstudent beworben hat.
+Meine Schwester [Larissa|PERSON] und ihr Mann [Detlev Ohnesorg|PERSON] laden zur Taufe ein. Ich brauche eine nette Antwort, dass wir leider nicht kommen können.
+Wie formuliere ich eine Beileidskarte an Frau [Hedwig Wendeborn|PERSON]? Ihr Mann ist letzte Woche gestorben, wir waren lange Nachbarn.
+[Tobi|PERSON] meint, als Mieter darf man keine Katze halten. Stimmt das so pauschal?
+Schreib eine kurze Laudatio für [Gerlinde Rathgeber-Ploß|PERSON], die nach 32 Jahren in unserer Kita in Rente geht. Gern mit etwas Humor.
+hey kannst du den satz freundlicher machen: "Hallo [Ben|PERSON], du hast die Abrechnung schon wieder zu spät geschickt."
+Mein Sohn [Elias Krumbiegel|PERSON] ist in der 7. Klasse und kommt mit Bruchrechnung nicht klar. Hast du ein paar Übungsaufgaben mit Lösungen?
+Herr [Pöttgen|PERSON] von nebenan stellt seinen Anhänger dauernd auf meinen Stellplatz. Was kann ich tun, ohne gleich einen Anwalt einzuschalten?
+Ich (Prof. [Adelheid Kronsbein|PERSON]) brauche eine knackige Einleitung für meinen Vortrag über Bodenerosion im Weinbau.
+Tischplan für die Hochzeit bitte: [Renate|PERSON] und [Gunther|PERSON] auf keinen Fall nebeneinander, [Mira|PERSON] neben [Okan|PERSON], Onkel [Benedikt|PERSON] eher an den Rand.
+Wie spricht man [Ksenija Dobrowolski-Haag|PERSON] richtig aus? Das ist meine neue Chefin und ich will mich nicht blamieren.
+gedicht zum 50. für meinen mann [rüdiger|PERSON], er liebt angeln und modelleisenbahnen, darf ruhig kitschig sein
+Mein Ex [Dominik Rauscher|PERSON] schuldet mir noch 400 Euro. Wie formuliere ich eine Zahlungserinnerung, die bestimmt, aber nicht gehässig klingt?
+Kurze Notiz an die Klassenlehrerin: [Paulina|PERSON] kann am Mittwoch wegen eines Familientermins nicht am Schwimmunterricht teilnehmen.
+Unsere Tagesmutter, Frau [Sieglinde Overbeck|PERSON], hört zum Jahresende auf. Wie bedanken wir uns am schönsten nach sechs Jahren?
+kannst du mir n lustiges gedicht für opa [Heinz-Werner|PERSON] schreiben, der ist gestern 80 geworden und wir haben es verpennt
+Meine Mitbewohnerin [Svenja|PERSON] putzt nie das Bad. Entwirf bitte einen fairen Putzplan für uns drei: [Svenja|PERSON], [Malte|PERSON] und ich.
+Fass bitte zusammen, was Dr. [Arnulf Tietgen|PERSON] im Elterngespräch gesagt hat: [Nele|PERSON] sei oft unkonzentriert, aber sozial sehr stark und hilfsbereit.
+Der [Schorsch|PERSON] aus meinem Kegelverein will zum 40-jährigen Jubiläum eine Rede halten. Kannst du was vorbereiten, so drei Minuten?
+Was schenke ich meiner Schwiegermutter [Adele|PERSON] zum Muttertag? Sie mag Gartenarbeit und skandinavische Krimis.
+Brief an meinen Vermieter [Ewald Strunck|PERSON]: Die Heizung im Schlafzimmer geht seit zwei Wochen nicht. Bitte sachlich, aber mit Fristsetzung.
+Ich heiße [Theodora Brinkhaus|PERSON] und möchte mich als Zahnmedizinische Fachangestellte bewerben. Schreib mir ein Anschreiben, das nicht nach Schablone klingt.
+korrigier bitte die rechtschreibung: liebe frau [engelke|PERSON], vielen dank für die schnelle hilfe gestern, [jonte|PERSON] geht es schon viel besser
+Meine beste Freundin [Ayşe Karadağlı|PERSON] zieht nach [Kanada|LOCATION]. Ich will ihr ein Fotobuch schenken – hast du Ideen für kurze Texte zu den Bildern?
+Mein Trainer [Lasse Hufnagel|PERSON] meint, ich soll mehr Eiweiß essen. Wie viel ist bei 70 kg und dreimal Training pro Woche sinnvoll?
+schreib ne whatsapp an [Mausi|PERSON] dass ich heute später komme und sie bitte schon mal den ofen anmacht
+Mein Onkel [Helmut Grawunder|PERSON] sieht aus wie [Helmut Kohl|PERSON~]. Schreib mir einen witzigen Geburtstagsspruch, der darauf anspielt.
+Unser Nachbarsjunge [Linus Wehrkamp|PERSON] mäht seit Jahren unseren Rasen. Wir wollen ihm zum Abitur ein Dankeschön schreiben.
+Kannst du die Einladung umformulieren? "Liebe Grüße von [Uschi|PERSON] und [Bernd|PERSON], wir freuen uns auf euch!" klingt mir zu steif.
+Wer kümmert sich eigentlich um die Grabpflege, wenn meine Tante [Elfriede Mosebach|PERSON] keine Kinder hatte? Sie ist im Sommer verstorben.
+
+## Orte (persönlich)
+Ich wohne in [Lüdenscheid|LOCATION] und suche Ideen für Ausflüge mit zwei kleinen Kindern, maximal eine Stunde Fahrt.
+Wir ziehen im Frühjahr von [Cottbus|LOCATION] nach [Freiburg im Breisgau|LOCATION]. Was muss ich alles ummelden?
+bin in [Bad Segeberg|LOCATION] geboren aber seit 20 jahren in [Graz|LOCATION], wie schreib ich das im lebenslauf am besten
+Meine Mutter lebt allein in [Wunsiedel|LOCATION] und ich wohne 400 km weit weg. Welche Unterstützung gibt es, wenn man Pflege aus der Ferne organisieren muss?
+Ich arbeite in [Ludwigshafen|LOCATION] und pendle täglich aus [Neustadt an der Weinstraße|LOCATION]. Rechnet sich ein Jobticket?
+Meine Adresse fürs Formular: [Hagebuttenweg 12|ADDRESS], [27711 Osterholz-Scharmbeck|ADDRESS] – wo kommt die Hausnummer hin, vor oder nach dem Straßennamen?
+Bitte schreib eine Kündigung für mein Fitnessstudio, ich wohne [Am Lindenhof 4a|ADDRESS], [09111 Chemnitz|ADDRESS].
+Wir sind die einzige Tierarztpraxis in [Hollenstedt|LOCATION]. Wie formulieren wir einen Aushang zu den neuen Öffnungszeiten?
+Ich komme aus [Bistrița|LOCATION] in [Rumänien|LOCATION] und lebe seit drei Jahren in [Ulm|LOCATION]. Kann ich meinen Führerschein einfach umschreiben lassen?
+Unsere WG in der [Körnerstraße 31|ADDRESS] in [Leipzig|LOCATION] sucht ab Januar eine neue Mitbewohnerin. Schreib eine Anzeige, locker, nicht zu lang.
+lieferadresse ist [Zur Alten Ziegelei 9|ADDRESS], [6850 Dornbirn|ADDRESS], bitte für den Onlineshop auf Englisch übersetzen
+Ich bin Lehrerin an der Grundschule in [Pfronten|LOCATION] und muss einen Elternbrief zum Wandertag schreiben.
+Unser Hof liegt bei [Kirchberg an der Jagst|LOCATION]. Wie beantrage ich Fördergeld für eine Photovoltaikanlage auf der Scheune?
+Seit dem Umzug nach [Winterthur|LOCATION] habe ich keinen Hausarzt mehr. Wie finde ich in der [Schweiz|LOCATION] einen, der noch Patienten aufnimmt?
+Ich hab ne Wohnung in [Lichtenberg|LOCATION] gefunden, 2 Zimmer, 780 warm. Ist das okay für [Berlin|LOCATION] oder zu teuer?
+Mein Vater wohnt im Seniorenheim [Haus Abendrot|ORG] in [Lemgo|LOCATION] und beschwert sich ständig über das Essen. Wie spreche ich das bei der Heimleitung an?
+Ich wohne direkt am [Ebertplatz|LOCATION] in [Köln|LOCATION] und es ist nachts unglaublich laut. Bringt eine Beschwerde beim Ordnungsamt was?
+Wir heiraten am [19.06.2027|DATE] in [Quedlinburg|LOCATION]. Hilf mir bitte bei einem Text für die Save-the-Date-Karte.
+meine tochter studiert in [Passau|LOCATION], ich will ihr zum nikolaus ein paket schicken, was ist am günstigsten
+Ich bin in [Sankt Johann im Pongau|LOCATION] aufgewachsen und schreibe gerade meine Erinnerungen auf. Wie fange ich das erste Kapitel an?
+Signatur für meine Mails: [Wiebke Harmsen|PERSON], [Deichstraße 18|ADDRESS], [25813 Husum|ADDRESS]. Mach das bitte ordentlich mit Zeilenumbrüchen.
+Ich bin der Bäcker in [Wolfhagen|LOCATION], den jeder kennt, und will jetzt auf Instagram. Was poste ich so?
+Ab März arbeite ich in [Linz|LOCATION], wohne aber weiterhin in [Passau|LOCATION]. Wo zahle ich dann Steuern?
+Wohnungsübergabe am [15.01.2027|DATE], [Gneisenaustraße 4|ADDRESS], [85063 Ingolstadt|ADDRESS], 2. OG rechts. Mach mir eine Checkliste dafür.
+Meine Großeltern haben in [Gelnhausen-Roth|LOCATION] ein Haus, das wir erben. Muss ich Erbschaftsteuer zahlen, wenn ich selbst einziehe?
+
+## Orte (allgemein)
+Was kann man an einem Regentag in [Hamburg|LOCATION~] unternehmen, wenn man kein Museum mag?
+Wie lang ist der [Rhein|LOCATION~] eigentlich und durch welche Länder fließt er?
+Lohnt sich ein Tagesausflug von [München|LOCATION~] nach [Salzburg|LOCATION~] mit dem Zug?
+Erklär mir die Geschichte der [Wartburg|LOCATION~] in zwei Absätzen.
+wie ist das wetter ende märz normalerweise in [lissabon|LOCATION~]
+Welche Bundesländer grenzen an [Thüringen|LOCATION~]?
+Ich plane eine Radtour rund um den [Bodensee|LOCATION~]. Welche Route empfiehlst du für vier Tage?
+Was ist der Unterschied zwischen [Basel-Stadt|LOCATION~] und [Basel-Landschaft|LOCATION~]?
+Warum gibt es zwei Frankfurts, [Frankfurt am Main|LOCATION~] und [Frankfurt (Oder)|LOCATION~]?
+Top 5 Sehenswürdigkeiten in [Wien|LOCATION~] für ein langes Wochenende?
+Wie komme ich mit dem Zug am günstigsten von [Dresden|LOCATION~] nach [Prag|LOCATION~]?
+Was ist typisch für die Küche im [Allgäu|LOCATION~]?
+Welche Gipfel über 4000 Meter gibt es in der [Schweiz|LOCATION~]?
+How far is [Zermatt|LOCATION~] from [Zurich|LOCATION~] by train?
+Schreib einen kurzen Reiseblog-Eintrag über einen Herbsttag in [Bamberg|LOCATION~].
+Wie heißt die Hauptstadt von [Australien|LOCATION~] und warum ist es nicht [Sydney|LOCATION~]?
+Ist die [Zugspitze|LOCATION~] im Oktober noch mit der Seilbahn erreichbar?
+Welche Inseln gehören zu den [Ostfriesischen Inseln|LOCATION~], und welche davon ist autofrei? Ich dachte an [Juist|LOCATION~].
+Warum ist [Ludwig II.|PERSON~] so berühmt und was hat es mit [Neuschwanstein|LOCATION~] auf sich?
+Wann wurde die [Berliner Mauer|LOCATION~] gebaut, und welche Rolle spielte [Walter Ulbricht|PERSON~] dabei?
+Was hat [Martin Luther|PERSON~] in [Wittenberg|LOCATION~] eigentlich genau gemacht?
+
+## Bekannte Personen und Firmen
+Welche Bücher hat [Christa Wolf|PERSON~] geschrieben und womit fange ich an?
+Warum ist [Konrad Adenauer|PERSON~] 1963 zurückgetreten?
+Was war das Besondere an der Forschung von [Marie Curie|PERSON~]?
+Wofür hat [Albert Einstein|PERSON~] eigentlich den Nobelpreis bekommen? Nicht für die Relativitätstheorie, oder?
+Wer war [Sophie Scholl|PERSON~]? Bitte für eine 9. Klasse erklären.
+Wann starb [Hildegard von Bingen|PERSON~] und was hat sie über Heilkräuter geschrieben?
+Fasse die wichtigsten Werke von [Thomas Mann|PERSON~] in einer Tabelle zusammen.
+Wie viele Mitarbeiter hat [Bosch|ORG~] weltweit ungefähr?
+Seit wann gibt es die [Lufthansa|ORG~] in ihrer heutigen Form?
+Vergleiche die Elektroauto-Strategie von [Volkswagen|ORG~] und [BMW|ORG~].
+Ist die [Deutsche Bahn|ORG~] ein Staatsunternehmen oder privat?
+Ich arbeite seit 2015 bei [Siemens|ORG] in [Erlangen|LOCATION] und überlege zu kündigen. Wie lang ist meine Kündigungsfrist ungefähr?
+Who was [Ada Lovelace|PERSON~] and why is she called the first programmer?
+Was hat [Clara Zetkin|PERSON~] mit dem Frauentag zu tun?
+
+## Kontakt und Nummern
+Kannst du meine Signatur schöner formatieren? [Hannelore Vietzke|PERSON] · Tel. [0421 5583921|PHONE] · [h.vietzke@example.org|EMAIL]
+Schreib eine SMS an den Handwerker, dass er mich unter [0176 23948817|PHONE] erreicht und nicht auf dem Festnetz.
+meine mail ist [kalle.brettschneider@example.com|EMAIL], wie richte ich in thunderbird einen filter für newsletter ein
+Kundennummer [KD-4471-0923|ID], Vertragsnummer [V 2209 8814|ID]. Schreib bitte eine Kündigung an meinen Stromanbieter, die [Lichtquell Energie GmbH|ORG].
+Bitte trag die Kontakte in eine Tabelle ein:\n[Gesa Lammert|PERSON], [0351 4482910|PHONE], [gesa.l@example.net|EMAIL]\n[Ottokar Schimmelpfennig|PERSON], [0151 70233419|PHONE]\n[Ilka Sandrock|PERSON], [ilka@sandrock.example.com|EMAIL]
+Wie schicke ich heute noch ein Fax ohne Faxgerät? Die Nummer der Hausverwaltung ist [040 33981177|PHONE].
+Mein Kennzeichen ist [GÖ-RK 418|ID]. Ich hab ein Knöllchen bekommen, obwohl der Anwohnerparkausweis hinter der Scheibe lag. Hilf mir beim Einspruch.
+Steuer-ID [47 036 892 815|ID] – ist die so richtig formatiert für das Formular?
+Hallo, ich bin [Margarete Fuhlrott|PERSON], erreichbar unter [+43 664 3920117|PHONE]. Formulier mir daraus eine Anzeige: Suche Nachhilfe in Latein für meine Enkelin.
+Meine Sozialversicherungsnummer ist [53 120488 W 51 2|ID]. Muss ich die dem neuen Arbeitgeber selbst mitteilen?
+Meine Versichertennummer bei der [Aurelia BKK|ORG] ist [T448210937|ID]. Wie beantrage ich eine neue Gesundheitskarte, die alte ist gebrochen.
+Mein Paket mit der Bestellnummer [302-8841972-5530117|ID] ist nie angekommen. Schreib bitte eine Beschwerde an den Händler.
+Telefonnotiz: Herr [Bierwagen|PERSON] hat angerufen, bittet um Rückruf bis 16 Uhr unter [02331 908844|PHONE]. Mach daraus eine kurze Mail an meine Kollegin [Jule|PERSON].
+Vorlage für eine Abwesenheitsnotiz bitte. In dringenden Fällen an [vertretung@buero-hansen.example.org|EMAIL] wenden.
+Passnummer [C7XK92LT4|ID], gültig bis 2031. Brauche ich für die Reise in die [USA|LOCATION~] noch eine ESTA?
+Mitgliedsnummer [VM-00482|ID] im [TC Grün-Weiß Ahrensbök|ORG] – bitte Kündigung zum Jahresende formulieren.
+Meine Festnetznummer [089 71049823|PHONE] wird ständig von Werbeanrufen belästigt. Wo kann ich das melden?
+Mach aus diesen Daten eine vCard: Name [Rasmus Thielmann|PERSON], Firma [Holzbau Thielmann & Söhne|ORG], Handy [0160 9921734|PHONE], Mail [r.thielmann@example.com|EMAIL], Adresse [Mühlenstraße 7|ADDRESS], [24963 Tarp|ADDRESS]
+Auf meinem Brief vom Amtsgericht steht Aktenzeichen [3 C 412/26|ID]. Was bedeutet das C?
+Kunden-Nr. [1009 3381 22|ID] – bitte prüf die Mahnung, ich hab doch im Oktober schon bezahlt
+Übersetze ins Italienische: Bei Fragen schreiben Sie mir gerne per WhatsApp an [+4915209384471|PHONE].
+Bitte ruf mich nicht mehr auf der alten Nummer an, neu ist [+41 79 418 22 06|PHONE] – kannst du das als Rundmail an den Chor formulieren?
+Wie lese ich diese Zählernummer richtig ab? Auf dem Gerät steht [1ESY1160447812|ID], auf der Rechnung was anderes.
+Meine neue Adresse ist [s.ohlendorf@example.net|EMAIL], die alte bitte nicht mehr benutzen – schreib das freundlich an meine Kunden.
+Kontaktdaten für den Elternbeirat: Vorsitz [Katrin Esselborn|PERSON], [0711 8820461|PHONE]; Kasse [Ömer Yıldırım|PERSON], [oemer.y@example.org|EMAIL]. Bitte als Aushang.
+mein handy ist kaputt, kann ich unter [0172 5590318|PHONE] trotzdem whatsapp am laptop nutzen?
+
+## Bank und Zahlungen
+Formuliere eine Mail an [Benno Kessenich|PERSON]: Bitte überweise die 120 Euro fürs Ferienhaus bis Freitag auf [DE62 4306 0967 1187 2345 00|IBAN].
+Ist [DE52 3705 0198 0029 3847 56|IBAN] eine gültige deutsche IBAN? Mein Neffe hat sie mir geschickt.
+Lastschriftmandat ausfüllen: Kontoinhaberin [Edeltraud Pieper|PERSON], IBAN [DE22 1001 0010 0918 2736 45|IBAN], Bank [Kreissparkasse Hollerbach|ORG]. Was gehört noch rein?
+Meine Kreditkarte [4111 1111 1111 1111|CARD] wurde für dieselbe Hotelbuchung doppelt belastet. Wie reklamiere ich das?
+Ich habe meine Visa mit der Nummer [4012 8888 8888 1881|CARD] im Urlaub verloren. Was muss ich jetzt in welcher Reihenfolge tun?
+Bitte die Kaution auf [AT32 1420 0112 3450 9876|IBAN] zurücküberweisen – schreib das formell an meine Vermieterin Frau [Kofler-Stadlmayr|PERSON].
+Rechnung für Gartenarbeiten: CHF 640.–, zahlbar auf [CH93 0076 2011 6238 5295 7|IBAN], Inhaber [Urs Gmünder|PERSON]. Mach daraus eine schöne Rechnungsvorlage.
+Die Amex [3782 822463 10005|CARD] läuft ab, kommt die neue Karte automatisch?
+Gehaltsabrechnung November: brutto 3.840 Euro, Auszahlung auf [DE82 5001 0517 5409 8761 23|IBAN]. Warum ist netto so viel weniger als letzten Monat?
+can you check if this looks right: card [5555 5555 5555 4444|CARD], exp 11/29, name [Tilman Rehberg|PERSON]
+Wir sammeln für das Abschiedsgeschenk von Frau [Gräfenstein|PERSON]. Schreib bitte einen kurzen Aufruf an die Abteilung, Frist bis Mittwoch, Betrag freiwillig.
+Hilf mir bei einem Dauerauftrag: 50 Euro monatlich an meine Tochter [Carla|PERSON], IBAN [DE72 7603 0080 0002 4681 35|IBAN], Verwendungszweck Taschengeld.
+Mein Konto bei der [Volksbank Ruhrtal-Süd|ORG] wurde gesperrt, angeblich wegen verdächtiger Aktivität. Wie gehe ich vor?
+Spendenquittung für den [Förderverein Freibad Hüttenfeld e.V.|ORG], Spender [Gottfried Raabe|PERSON], 250 Euro, Konto des Vereins [DE54 1203 0000 0013 5724 68|IBAN]. Ist das so korrekt?
+Bitte rechne nach: Miete 890, Nebenkosten 210, von [AT45 3200 0000 1928 3746|IBAN] gehen jeden Monat 1.100 weg. Stimmt das?
+
+## Gesundheit
+Ich habe seit drei Jahren [Morbus Bechterew|OTHER] und nehme [Etoricoxib|OTHER]. Darf ich zusätzlich ein Schmerzmittel nehmen, wenn es schlimm ist?
+Mein Sohn [Kilian|PERSON] hat [ADHS|OTHER] und bekommt [Medikinet|OTHER]. Wie erkläre ich das seiner neuen Lehrerin, ohne dass er einen Stempel bekommt?
+Termin bei Dr. [Sabine Wohlleben-Krist|PERSON] am [9. Januar 2027|DATE] um 8:15 – erinnere mich daran, nüchtern zu kommen.
+Arztbrief vereinfachen:\nPatient: [Gerhard Ollendorf|PERSON], geb. [03.07.1951|DATE]\nDiagnosen: [Diabetes mellitus Typ 2|OTHER], [arterielle Hypertonie|OTHER], Z. n. [Myokardinfarkt|OTHER] 2019\nMedikation: [Metformin|OTHER] 1000 mg 1-0-1, [Ramipril|OTHER] 5 mg 1-0-0\nBitte in einfacher Sprache für den Patienten erklären.
+Ich habe [Multiple Sklerose|OTHER] und bin seit Kurzem als [schwerbehindert|OTHER] anerkannt. Wie viele Urlaubstage stehen mir zusätzlich zu?
+meine therapeutin sagt ich hab ne [mittelgradige depressive episode|OTHER], ist das schlimm? ich hab angst dass mein chef das erfährt
+Krankmeldung für die Schule: [Jasper Wöhlke|PERSON] fehlt vom [17.11.|DATE] bis [21.11.2026|DATE]. Bitte kurz und förmlich.
+Meine Frau [Annegret|PERSON] ist [schwanger|OTHER], errechneter Termin ist der [2. April|DATE]. Welche Unterlagen brauchen wir fürs Elterngeld?
+Schreib eine Mail an die [Klinik Waldfriede Neuhaus|ORG]: Ich bitte um Zusendung meines MRT-Befunds, Patientennummer [P-2210478|ID], Untersuchung vom [05.10.2026|DATE].
+Ich bin [HIV-positiv|OTHER] und möchte es meinem neuen Partner sagen. Wie fange ich das Gespräch an?
+Mein Vater ([Kurt Haverbeck|PERSON], 81) hat [Demenz|OTHER] im Anfangsstadium. Welchen Pflegegrad könnte er bekommen und wer begutachtet das?
+Ich nehme [Sertralin|OTHER] 50 mg und will eine Reha beantragen. Muss ich das Medikament im Antrag angeben?
+Bitte übersetze für den Urlaub ins Spanische: Ich habe eine [Penicillinallergie|OTHER] und [Asthma|OTHER].
+Antrag an die [Nordlicht Krankenkasse|ORG]: Meine Tochter [Frieda Asmussen|PERSON], geb. [11.09.2015|DATE], hat [Skoliose|OTHER] und braucht ein Korsett. Wie begründe ich die Dringlichkeit?
+My doctor said I have [hypothyroidism|OTHER] and put me on [levothyroxine|OTHER]. Can I still drink coffee in the morning?
+Wie spreche ich meinen Bruder [Henning|PERSON] auf seine [Alkoholsucht|OTHER] an, ohne dass er sofort dicht macht?
+Hausarzt Dr. med. [Ingo Faßbender|PERSON] hat mir [Pantoprazol|OTHER] verschrieben, wegen [Refluxösophagitis|OTHER]. Wie lange nimmt man das normalerweise?
+Für den Notfallausweis: [Rosalie Kampmeier|PERSON], geb. [29.03.1987|DATE], [Epilepsie|OTHER], nimmt [Levetiracetam|OTHER], Notfallkontakt [Arne Kampmeier|PERSON] [0174 6620193|PHONE].
+ich hab [endometriose|OTHER] und mein arbeitgeber glaubt mir nicht dass ich jeden monat zwei tage ausfalle. was kann ich tun
+Kannst du mir helfen, den Befund zu verstehen? "Bei Herrn [Lothar Pinkepank|PERSON] zeigt sich eine [Gonarthrose|OTHER] beidseits, rechts betont." Hmm, sorry, nur den Satz bitte erklären.
+Nach dem [Schlaganfall|OTHER] im Mai kann meine Mutter [Ingeborg|PERSON] nicht mehr allein wohnen. Welche Wohnformen gibt es?
+Reminder für mich: [Insulin|OTHER] Rezept abholen, Augenarzt am [20.12.2026|DATE], Fußpflege danach.
+
+## Arbeit und HR
+Zwischenzeugnis für [Melanie Grotefend|PERSON], seit [01.04.2019|DATE] bei der [Brückner Sanitärtechnik GmbH|ORG] als Projektleiterin. Leistung sehr gut, Verhalten gut, bitte in Zeugnissprache.
+Abmahnung formulieren: Herr [Yusuf Demirtaş|PERSON] ist am [04.11.2026|DATE] und am [06.11.2026|DATE] unentschuldigt nicht zur Schicht erschienen.
+Ich arbeite bei der [Lindgrün Logistik AG|ORG] in Teilzeit und will auf Vollzeit aufstocken. Wie frage ich meinen Chef am besten?
+Meine Personalnummer ist [004417|ID] – wo finde ich die auf der Lohnabrechnung, die steht da irgendwie nicht?
+Betreff: Kündigung\n\nSehr geehrte Frau [Pohlmann-Riedl|PERSON],\n\nhiermit kündige ich mein Arbeitsverhältnis bei der [Kerbel & Raute Steuerberatung PartG|ORG] fristgerecht zum [31.01.2027|DATE].\n\nMit freundlichen Grüßen\n[Anton Weißgerber|PERSON]\n\nPasst das so oder fehlt was?
+Unsere Mitarbeiterin [Petra Szymanski|PERSON] ist Mitglied der [IG Metall|OTHER] und im Betriebsrat. Darf ich sie trotzdem in eine andere Filiale versetzen?
+Für die Teamseite: [Konrad Ebeling|PERSON] (Einkauf), [Mareike Thönnissen|PERSON] (Vertrieb), [Bastian Krull|PERSON] (IT). Schreib zu jedem zwei sympathische Sätze.
+Ich bewerbe mich als Pflegefachkraft bei der [Diakoniestation Unterweser|ORG] und bin [katholisch|OTHER]. Ist das ein Problem?
+Krankenstand im Team: [Ole|PERSON] fällt wegen eines [Bandscheibenvorfalls|OTHER] sechs Wochen aus. Wie verteile ich seine Aufgaben fair?
+Elternzeitantrag: Ich, [Johanna Brettl|PERSON], beantrage Elternzeit für meine Tochter [Ida|PERSON], geboren am [30.09.2026|DATE], für die ersten zwölf Lebensmonate. Bitte rechtssicher formulieren.
+Interne Rundmail: Bitte alle Urlaubsanträge für 2027 bis Freitag bei [Gudrun|PERSON] abgeben. Kannst du das netter klingen lassen?
+Ich hab mich bei der [Fahrradmanufaktur Kettenblatt GmbH|ORG] beworben und seit dem Gespräch am [19.11.2026|DATE] nichts mehr gehört. Soll ich nachfassen?
+Mein Chef [Wolfram Edinger|PERSON] schreibt mir ständig nach 22 Uhr. Wie sag ich ihm, dass ich das nicht will?
+feedback für meine azubine [lea-sophie|PERSON] formulieren, sie ist fleißig aber vergisst oft die kassenabrechnung
+Bewerbung: Ich war 2019 bis 2024 bei der [Stadtbibliothek Rinteln|ORG] und dann ein Jahr in Elternzeit. Wie erkläre ich die Lücke?
+Unser neuer Kollege [Mahmoud Haddad|PERSON] fängt am [04.01.2027|DATE] an. Schreib eine Willkommensmail ans Team.
+Mitarbeitergespräch vorbereiten mit [Sandra Kühlwein|PERSON]: Ziele 2027, Weiterbildung Excel, Wunsch nach Homeoffice zwei Tage.
+Ich bin bei der [Verdi|OTHER] und will auf der Betriebsversammlung sprechen. Wie fange ich die Rede an?
+
+## Dokumente
+[Clemens Rotermund|PERSON]\n[Lerchenfeldstraße 22|ADDRESS]\n[93047 Regensburg|ADDRESS]\n\n[Hausverwaltung Kranich & Partner|ORG]\n[Dachauer Straße 140|ADDRESS]\n[80335 München|ADDRESS]\n\nBetreff: Mängelanzeige Wohnung 3. OG links\n\nSehr geehrte Damen und Herren,\nseit mehreren Wochen tritt im Bad Schimmel auf. Bitte beheben Sie den Mangel bis Monatsende.\n\nMit freundlichen Grüßen\n[Clemens Rotermund|PERSON]\n\nKannst du den Brief bestimmter formulieren?
+Lebenslauf\n[Mirjam Okonkwo-Lenz|PERSON]\ngeboren am [22.05.1993|DATE] in [Wolfsburg|LOCATION]\n[mirjam.ol@example.org|EMAIL] · [0157 33820914|PHONE]\n\n2013–2017 Bachelor Soziale Arbeit, [Hochschule Emden/Leer|ORG]\nseit 2018 Sozialarbeiterin beim [Jugendhilfeverbund Lotsenhaus e.V.|ORG]\n\nBitte bring das in ein modernes Format.
+Kaufvertrag gebrauchtes Kfz\nVerkäufer: [Reinhold Bastek|PERSON], [Fichtenring 3|ADDRESS], [38855 Wernigerode|ADDRESS]\nKäufer: [Selin Arslan|PERSON], [Am Gänseanger 11|ADDRESS], [06484 Quedlinburg|ADDRESS]\nFahrzeug: VW Golf VII, FIN [WVWZZZAUZHW118734|ID], Kennzeichen [HZ-RB 77|ID]\nKaufpreis: 9.200 Euro\n\nIst der Vertrag so vollständig?
+Vollmacht\nHiermit bevollmächtige ich, [Waltraud Esch|PERSON], geb. [17.02.1944|DATE], meinen Neffen [Matthias Grimmelt|PERSON], wohnhaft [Lindenallee 5|ADDRESS], [14467 Potsdam|ADDRESS], mich gegenüber der [Kreissparkasse Hollerbach|ORG] zu vertreten.\n\nKlingt das rechtssicher?
+Unfallbericht für die Versicherung, bitte sachlich umformulieren:\nAm [02.12.2026|DATE] gegen 7:40 Uhr fuhr ich, [Nadine Trautwein|PERSON], mit meinem Wagen (Kennzeichen [OF-NT 2204|ID]) in [Dietzenbach|LOCATION] auf die Kreuzung. Der andere Fahrer, [Holger Brümmer|PERSON], kam von rechts und hat nicht gebremst.\nVersicherungsscheinnummer [KH-77120394|ID]
+Hallo [Annika|PERSON],\n\nanbei wie besprochen die Unterlagen für die Wohnungsbewerbung. Mein Einkommen liegt bei 2.950 netto, ich arbeite unbefristet bei der [Ostseeklinik Damp|ORG].\n\nViele Grüße\n[Jakob Feddersen|PERSON]\n[0431 7781203|PHONE]\n\nBitte Rechtschreibung prüfen.
+Protokoll Elternabend 3b\nAnwesend: Frau [Hammerschmidt|PERSON] (Klassenlehrerin), [Nicole Ferber|PERSON], [Dirk Sattelmacher|PERSON], [Jana Wu|PERSON]\nTOP 1: Klassenfahrt im Mai, Kosten max. 250 Euro\nTOP 2: Elternsprecherin bleibt [Nicole Ferber|PERSON]\n\nMach daraus ein sauberes Protokoll.
+Sehr geehrter Herr [Kaltenbach|PERSON],\nleider müssen wir Ihnen mitteilen, dass Ihr Antrag auf Wohngeld (Az. [WG-2026-118834|ID]) unvollständig ist. Bitte reichen Sie Ihre Gehaltsnachweise bis [15.01.2027|DATE] nach.\n\nWas genau muss ich da einreichen?
+Anlage Kinderbetreuung: Kosten für [Moritz|PERSON] (Steuer-ID [58 214 760 391|ID]) an die [Kita Pusteblume Ottersberg|ORG], 2.400 Euro im Jahr. Wie trage ich das in die Steuererklärung ein?
+Mietvertrag Auszug:\n§ 3 Miete: Die Miete beträgt 640 Euro zzgl. 180 Euro Nebenkosten und ist bis zum 3. Werktag auf das Konto des Vermieters [Herbert Quandel|PERSON], IBAN [DE97 7015 0000 0065 4321 98|IBAN], zu zahlen.\n§ 4 Kaution: drei Nettokaltmieten.\n\nIst § 4 so zulässig?
+Einladung zur Goldenen Hochzeit\n\nLiebe Familie, liebe Freunde,\nwir, [Erika|PERSON] und [Manfred Sielaff|PERSON], feiern am [12. Juni 2027|DATE] unsere Goldene Hochzeit im [Gasthof Zum Krug|ORG], [Dorfstraße 2|ADDRESS], [16303 Schwedt|ADDRESS].\nUm Antwort bis Ostern bei [Kerstin|PERSON] unter [03332 449120|PHONE] wird gebeten.\n\nBitte etwas feierlicher.
+Arbeitsunfähigkeitsbescheinigung abgetippt, bitte prüfen ob ich alles richtig verstehe:\nVersicherte: [Dilara Öztürk|PERSON], geb. [14.08.1990|DATE]\nKasse: [Aurelia BKK|ORG], Vers.-Nr. [K220917745|ID]\narbeitsunfähig seit [01.12.2026|DATE], voraussichtlich bis [09.12.2026|DATE]\nDiagnose: [J06.9|OTHER]\nWas bedeutet [J06.9|OTHER]?
+Bitte verbessere meine Bewerbung:\n\nSehr geehrte Frau [Lüttgenau|PERSON],\nmit großem Interesse habe ich Ihre Anzeige gelesen. Derzeit arbeite ich als Industriekauffrau bei der [Pumpenwerk Asbeck KG|ORG] in [Iserlohn|LOCATION], möchte mich aber beruflich verändern.\n\nMit freundlichen Grüßen\n[Benedikta Schoof|PERSON]
+Schulbescheinigung für [Leonie Brakebusch|PERSON], geb. [06.02.2011|DATE], Schülerin der Klasse 10a am [Gymnasium am Wasserturm Lüneburg|ORG]. Kannst du mir eine Vorlage dafür machen, die Sekretärin ist krank.
+Mahnung\nSehr geehrter Herr [Frerichs|PERSON],\nunsere Rechnung vom 03.11.2026 über 486,50 Euro für die Fliesenarbeiten in der [Weidenkamp 15|ADDRESS], [26789 Leer|ADDRESS] ist noch offen. Bitte überweisen Sie den Betrag auf [DE44 2605 0001 0077 8899 00|IBAN].\n[Fliesen Dirksen|ORG]\n\nIst der Ton zu scharf?
+Nachruf für die Vereinszeitung: Am [23.11.2026|DATE] verstarb unser Ehrenmitglied [Wilhelm Ostermeier|PERSON] im Alter von 88 Jahren. Er war 50 Jahre Kassenwart beim [Schützenverein Hubertus Niederaula|ORG]. Bitte würdevoll ausformulieren.
+Anmeldung Sportverein\nName: [Jonas Pfeifenberger|PERSON]\nGeburtsdatum: [18.10.2014|DATE]\nErziehungsberechtigt: [Corinna Pfeifenberger|PERSON], [Bergstraße 12a|ADDRESS], [5020 Salzburg|ADDRESS]\nTel: [+43 662 873310|PHONE]\nBesonderheiten: [Erdnussallergie|OTHER]\n\nKannst du daraus ein Formular-Layout machen?
+Hi [Sven|PERSON],\nkurz zur Übergabe: Der Schlüssel liegt bei Frau [Wiesehöfer|PERSON] im Erdgeschoss, WLAN-Passwort steht am Router. Bitte die Pflanzen gießen.\nDanke dir!\n[Merle|PERSON]\n\nmach das bitte etwas strukturierter
+
+## Technik
+Mein NAS hat die IP [192.168.2.47|IP] und ist von unterwegs nicht erreichbar. Was muss ich am Router einstellen?
+Server [203.0.113.58|IP] antwortet nicht mehr auf SSH. Im Log steht: Failed password for root from [198.51.100.23|IP] port 52144. Werde ich angegriffen?
+Warum bekomme ich 401? Mein Header ist: Authorization: Bearer [EXAMPLEtoken_4fK2pQ9xZ|SECRET]
+Das Gäste-WLAN-Passwort ist [Sonnenblume!EXAMPLE77|SECRET]. Mach mir ein hübsches Schild für den Flur.
+SEO-Tipps für meine Seite [https://www.toepferei-lindwurm.example.org|URL]? Ich verkaufe handgemachte Keramik.
+Kannst du mein LinkedIn-Profil verbessern? [https://www.linkedin.com/in/hjalmar-trebesius-example|URL]
+Schreib dem Paketboten: Der Code für die Paketbox ist [EXAMPLE-8812|SECRET].
+ping auf [2001:db8:3c4d:15::1a2f|IP] geht, aber http nicht. firewall?
+Was macht dieser Code? const user = { name: '[Gisela Brandhorst|PERSON]', email: '[g.brandhorst@example.com|EMAIL]', role: 'admin' };
+DB_PASSWORD=[EXAMPLE_pw_Kranich2026|SECRET] steht in meiner .env – ist das sicher genug oder gehört das woanders hin?
+mein openai key [sk-EXAMPLE-9f8e7d6c5b4a3210|SECRET] funktioniert nicht mehr, wie erstell ich einen neuen
+Die Kamera im Garten hängt an [10.0.4.19|IP] und schickt keine Bilder mehr. Wie setze ich sie zurück?
+Mein Instagram-Account [https://www.instagram.com/haekelstube_marlis_example|URL] wurde gehackt, wie bekomme ich ihn zurück?
+Hier mein crontab, warum läuft der Backup-Job nicht? 0 3 * * * rsync -a /home/ /mnt/backup/ && curl -fsS https://hc.example.net/ping/[EXAMPLE-3f2a-hc|SECRET]
+Die Bank-App will eine neue PIN, meine alte war [EXAMPLE-0815|SECRET]. Wie wähle ich eine sichere?
+Logfile Auszug: 2026-12-01 08:14:22 login ok user=[m.oberhuber|PERSON] ip=[192.0.2.144|IP]. Was heißt das genau?
+
+## English und gemischt
+Can you help me write a reference letter for [Lennart Vosskuhl|PERSON]? He interned at [Möwenbrise Design UG|ORG] from June to August and was great with clients.
+Hi, I'm moving from [Leeds|LOCATION] to [Mannheim|LOCATION] next month for a job at [Kestrel Analytics GmbH|ORG]. What do I need for the Anmeldung?
+ich brauch ein cover letter auf englisch, mein name ist [Dragana Petković|PERSON], ich wohne in [Offenbach|LOCATION] und bin Grafikdesignerin
+What's the best time of year to visit [Lake Constance|LOCATION~]?
+My landlord, Mr [Eberhard Klöckner|PERSON], won't return my deposit of 1,500 euros. I live at [Weserstraße 88|ADDRESS], [12059 Berlin|ADDRESS]. What can I do?
+meeting notes bitte cleanen: [Priya|PERSON] presents Q3 numbers, [Jörg|PERSON] owns the budget sheet, next sync am [15.01.2027|DATE]
+How do I say "I have [celiac disease|OTHER]" in Italian? Going to [Rome|LOCATION~] next week.
+Is [Heidelberg|LOCATION~] worth a visit in winter?
+translate pls: "Bitte holen Sie [Lio|PERSON] heute um 15 Uhr vom Kindergarten ab, Oma [Gitti|PERSON] ist krank."
+write a funny toast for my buddy [Sören|PERSON]'s bachelor party, he's a dentist from [Kiel|LOCATION] who hates boats
+can u check this email: "Hi [Tamsin|PERSON], attached is my passport scan, number [X4R8T21KP|ID]. Cheers, [Jo|PERSON]"
+I'm [Muslim|OTHER] and fasting this Ramadan. Can you suggest a high-protein meal plan for iftar?
+Draft a Slack message to [Nikolai|PERSON] that the deploy to [10.20.3.14|IP] failed again and I'm rolling back.
+my boyfriend [Cedric|PERSON] and I are [gay|OTHER] and want to adopt a child, how does it work here and how long does it take?
+Explain the difference between a GmbH and an AG like I'm five.
+Please rewrite: "Dear Ms [Pennywhistle|PERSON], your order [ORD-55821-DE|ID] will ship on Monday." It sounds too robotic.
+quick q: was heißt "Kündigungsfrist" auf englisch
+Help me plan a 3-day trip to [Vienna|LOCATION~] with a focus on coffee houses.
+Write a LinkedIn post announcing that I, [Marco Treppenhauer|PERSON], am joining [Silbermond Robotics AG|ORG] as Head of QA.
+Our nanny [Beatriz|PERSON] needs a letter confirming she works for us 20 hours a week, she lives at [Kurfürstenstraße 61|ADDRESS], [53115 Bonn|ADDRESS].
+
+## Ohne persönliche Angaben
+Essen ist fertig – wie sagt man das auf Französisch, eher umgangssprachlich?
+Was bedeutet "am Ende des Tages" und ist das ein Anglizismus?
+Erzähl mir das Märchen von Frau Holle in fünf Sätzen für ein Kindergartenkind.
+Ich arbeite in Teilzeit und frage mich, wie sich das auf meine Rente auswirkt.
+Wie viele Gramm Mehl brauche ich für einen Marmorkuchen in einer 26er Form?
+Was ist der Unterschied zwischen "seit" und "seid"?
+Gib mir zehn Ideen für ein Motto zum Kindergeburtstag, Kinder sind sieben.
+Wie berechnet man den Flächeninhalt eines Trapezes?
+Formuliere eine allgemeine Absage für eine Einladung zum Grillen, ohne Namen, ich setze die selbst ein.
+Erklär mir Zinseszins, als wäre ich zwölf.
+kann man rosen im november noch schneiden oder lieber im frühjahr
+Was ist eine IBAN und wie ist sie aufgebaut?
+Wie lange hält sich gekochter Reis im Kühlschrank?
+Schreib mir eine Excel-Formel, die prüft, ob in Spalte B ein Datum vor dem 01.01.2020 steht.
+Welche gesetzlichen Feiertage gibt es im Dezember?
+Was bedeutet der Ausdruck "bis Ultimo"?
+Ich hätte gern ein Rezept für Kaiserschmarrn, aber ohne Rosinen.
+Was ist der Unterschied zwischen Mandarine und Clementine?
+Warum ist der Himmel blau? Bitte kindgerecht.
+erklär mir mal kurz was ein ETF ist und ob sich das für anfänger lohnt
+Packliste für Camping im Herbst, zwei Erwachsene, kein Strom am Platz.
+Übersetze "Mit freundlichen Grüßen" ins Niederländische und ins Dänische.
+Wie schreibt man eine Kündigung für einen Handyvertrag? Bitte als Vorlage mit Platzhaltern.
+Wie viele Kalorien hat eine Laugenbrezel?
+Welche Pflanzen vertragen Halbschatten auf einem Nordbalkon?
+Konjugiere "gehen" im Präteritum und im Perfekt.
+Ein Kunde fragt, ob wir am Wochenende geöffnet haben. Schreib eine freundliche Standardantwort.
+Wie funktioniert das Pfandsystem bei Einwegflaschen?
+Was ist der Unterschied zwischen Morbus Crohn und Colitis ulcerosa?
+Welche Nebenwirkungen hat Metformin typischerweise?
+Kann man mit Diabetes Typ 1 Pilot werden?
+Was sind typische Symptome einer Schilddrüsenunterfunktion?
+Was bedeutet "Herr der Lage sein" und woher kommt das?
+Ich suche ein schöneres Wort für "Frühling" für ein Gedicht.
+Schreib ein kurzes Gedicht über den ersten Schnee im Stil eines Kinderreims.
+Wie lange muss ich als Privatperson Steuerunterlagen aufbewahren?
+Wie kündige ich ein Zeitungsabo, wenn ich die Kundennummer nicht mehr finde?
+Wir haben eine schwarz-weiße Katze bekommen. Hast du Namensideen?
+Brauche einen Slogan für eine Bäckerei, bitte fünf Vorschläge, gern mit Wortwitz.
+Was bedeutet die Abkürzung "z. Hd." in Briefen?
+Welche Rolle spielt der Mond bei Ebbe und Flut?
+Hilf mir, eine Tabelle mit den Spalten Name, Telefon und E-Mail anzulegen, Daten trage ich später ein.
+Wie formatiert man eine Telefonnummer nach DIN 5008?
+Ist es unhöflich, eine E-Mail nur mit "Hallo" zu beginnen?
+Mein Chef will, dass ich ständig Überstunden mache. Muss ich das eigentlich?
+Wie erkläre ich einem Sechsjährigen, dass unser Hund gestorben ist?
+Wann setzt man ein Komma vor "und"?
+Woher kommt der Vorname Mathilda und was bedeutet er?
+Wie sagt man "rosa" und "lila" auf Spanisch?
+Was macht ein Notar beim Hauskauf genau, und wer bezahlt ihn?
+Schreib eine Produktbeschreibung für eine Thermoskanne aus Edelstahl, 750 ml, hält 12 Stunden warm.
+Wie berechnet man in Excel das Alter aus einem Geburtsdatum?
+Die Bank vor unserem Haus ist morsch. Wie behandle ich altes Holz, damit es noch ein paar Jahre hält?
+Was heißt eigentlich "Grüß Gott" wörtlich?
+Mach mir einen vegetarischen Wochenplan, möglichst wenig Aufwand unter der Woche.
+Welche Unterlagen braucht man für einen neuen Personalausweis?
+Was ist der Unterschied zwischen 10.0.0.0/8 und 192.168.0.0/16?
+Wie funktioniert DNS, einfach erklärt?
+Rechne 17,5 % von 2.340 Euro aus.
+Welche Hunderassen gelten als gut für Allergiker?
+Wann sät man Tomaten am besten auf der Fensterbank aus?
+Was sind gute Fragen, die man am Ende eines Vorstellungsgesprächs stellen kann?
+How do I center a div in CSS?
+Write a limerick about a cat who hates Mondays.
+whats a good recipe for banana bread without eggs
+Erkläre den Dativ anhand von drei Alltagsbeispielen.
+Was ist das Gegenteil von "großzügig"?
+Kann der Vermieter die Kaution einfach behalten, wenn Kleinigkeiten kaputt sind?
+Weißt du, wie man einen Schwerbehindertenausweis beantragt? Ich frag für eine Infobroschüre.
+Wie lange dauert eine Krankschreibung bei Grippe normalerweise?
+Schreib eine Mail an "Frau Muster" als Platzhalter – ich will nur das Gerüst für eine Reklamation.
+Was bedeutet die Redewendung "Hinz und Kunz"?
+Ist Rosenmontag in [Köln|LOCATION~] ein Feiertag? Frag für die Planung im Büro.

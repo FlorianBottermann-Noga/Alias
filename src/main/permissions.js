@@ -1,0 +1,160 @@
+'use strict';
+
+// Site permissions, handled like a browser: a page asks, the user decides
+// once per site (origin), the decision is stored. Only the permissions in
+// ASKABLE_PERMISSIONS can be granted at all; a few harmless ones are always
+// allowed, everything else is denied.
+
+const { session, dialog } = require('electron');
+const { ASKABLE_PERMISSIONS, ALWAYS_ALLOWED_PERMISSIONS, isPersistentPartition } = require('./config');
+const { originOf, hostOf } = require('./urls');
+
+const ALWAYS_ALLOWED = new Set(ALWAYS_ALLOWED_PERMISSIONS);
+
+// In tabs with pseudonymisation these bypass it: sound and pictures are sent
+// as they are, the clipboard may hold real values (copied answers). They are
+// asked for every time and never remembered.
+const BYPASSING = {
+  media: 'Ton und Bild (z. B. Spracheingabe, Kamera, Bildsuche) werden nicht pseudonymisiert: Was du sagst oder zeigst, kommt so beim Anbieter an – auch dein Name.',
+  'clipboard-read': 'Die Zwischenablage kann echte Angaben enthalten (z. B. eine kopierte Antwort mit Namen). Die Seite würde sie lesen.',
+};
+
+/**
+ * @param {object} deps
+ * @param {(request, callback) => void} [deps.onDisplayMedia] screen sharing
+ *   (getDisplayMedia): Alias's picker decides, see screenshare.js
+ */
+function createPermissions({ store, getWindow, isProtected = () => false, onDisplayMedia = null }) {
+  const configured = new Set();
+  let prompt = (options) => {
+    const win = getWindow();
+    return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
+  };
+  const pending = new Map(); // "origin|permission" -> [resolve]
+  // Decisions in private tabs are kept in memory only (per session), so the
+  // visited sites never reach tabs.json.
+  const memory = new Map(); // partition -> Map("origin|permission" -> boolean)
+  const remembered = (partition) => {
+    if (isPersistentPartition(partition)) {
+      return {
+        get: (origin, permission) => store.getPermission(origin, permission),
+        set: (origin, permission, value) => store.setPermission(origin, permission, value),
+      };
+    }
+    if (!memory.has(partition)) memory.set(partition, new Map());
+    const map = memory.get(partition);
+    return {
+      get: (origin, permission) => map.get(`${origin}|${permission}`),
+      set: (origin, permission, value) => map.set(`${origin}|${permission}`, Boolean(value)),
+    };
+  };
+
+  async function ask(origin, permission, decisions, scope) {
+    const known = decisions.get(origin, permission);
+    if (known !== undefined) return known;
+
+    // Several requests for the same thing share one prompt.
+    const key = `${scope}|${origin}|${permission}`;
+    if (pending.has(key)) return new Promise((resolve) => pending.get(key).push(resolve));
+    pending.set(key, []);
+
+    const tab = store.tabs.find((t) => originOf(t.url) === origin);
+    const name = (tab && tab.title) || hostOf(origin);
+    const options = {
+      type: 'question',
+      buttons: ['Erlauben', 'Blockieren'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+      title: 'Berechtigung',
+      message: `„${name}“ möchte ${ASKABLE_PERMISSIONS[permission]}.`,
+      detail: `${origin}\n\nDu kannst das später per Rechtsklick auf den Tab → „Freigaben zurücksetzen“ ändern.`,
+    };
+    let allowed = false;
+    try {
+      const win = getWindow();
+      const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      allowed = response === 0;
+      decisions.set(origin, permission, allowed);
+    } finally {
+      for (const resolve of pending.get(key)) resolve(allowed);
+      pending.delete(key);
+    }
+    return allowed;
+  }
+
+  /** A protected tab wants something that bypasses the pseudonymisation: ask now, keep nothing. */
+  async function askProtected(origin, permission, details) {
+    const what = permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.length
+      ? (details.mediaTypes.includes('video') && details.mediaTypes.includes('audio') ? 'dein Mikrofon und deine Kamera verwenden'
+        : details.mediaTypes.includes('video') ? 'deine Kamera verwenden' : 'dein Mikrofon verwenden')
+      : ASKABLE_PERMISSIONS[permission];
+    const options = {
+      type: 'warning',
+      buttons: ['Nur dieses Mal erlauben', 'Blockieren'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: 'Berechtigung im geschützten Tab',
+      message: `„${hostOf(origin)}“ möchte ${what}.`,
+      detail: `${BYPASSING[permission]}
+
+Diese Entscheidung gilt nur für diese eine Anfrage.`,
+    };
+    const { response } = await prompt(options);
+    return response === 0;
+  }
+
+  /** The answer to one permission request of a page. */
+  async function decide(partition, decisions, wc, permission, details = {}) {
+    if (ALWAYS_ALLOWED.has(permission)) return true;
+    const origin = originOf(details.requestingUrl || (wc && wc.getURL()) || '');
+    // Screen sharing: the user picks what to share in Alias's sheet (or
+    // cancels), so the request itself may go on, over https only.
+    if (permission === 'display-capture') return Boolean(onDisplayMedia) && origin.startsWith('https://');
+    if (!ASKABLE_PERMISSIONS[permission]) return false;
+    if (!origin.startsWith('https://')) return false;
+    if (BYPASSING[permission] && isProtected(wc)) return askProtected(origin, permission, details);
+    return ask(origin, permission, decisions, isPersistentPartition(partition) ? 'saved' : partition);
+  }
+
+  /** Installs the handlers on a session partition (once). */
+  function configure(partition) {
+    if (configured.has(partition)) return;
+    configured.add(partition);
+    const ses = session.fromPartition(partition);
+    const decisions = remembered(partition);
+
+    ses.setPermissionRequestHandler((wc, permission, callback, details = {}) => {
+      decide(partition, decisions, wc, permission, details).then(callback, () => callback(false));
+    });
+
+    if (onDisplayMedia) ses.setDisplayMediaRequestHandler((request, callback) => onDisplayMedia(request, callback));
+
+    ses.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+      if (ALWAYS_ALLOWED.has(permission)) return true;
+      if (permission === 'display-capture') return Boolean(onDisplayMedia) && originOf(requestingOrigin).startsWith('https://');
+      if (!ASKABLE_PERMISSIONS[permission]) return false;
+      // Never granted in advance in a protected tab: the page has to ask.
+      if (BYPASSING[permission] && wc && isProtected(wc)) return false;
+      return decisions.get(originOf(requestingOrigin), permission) === true;
+    });
+  }
+
+  /** Forgets a private session's decisions (its last tab closed). */
+  function forget(partition) {
+    memory.delete(partition);
+    configured.delete(partition);
+  }
+
+  /** Tests: answer the prompts of protected tabs without a dialog. */
+  function setPromptForTests(fn) { prompt = fn; }
+  /** Tests: run a request as if a page of wc had made it. */
+  function requestForTests(partition, wc, permission, details) {
+    return decide(partition, remembered(partition), wc, permission, details);
+  }
+
+  return { configure, forget, setPromptForTests, requestForTests };
+}
+
+module.exports = { createPermissions, BYPASSING };

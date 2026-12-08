@@ -1,0 +1,844 @@
+'use strict';
+
+// IPC between our UI (src/preload/ui.js), the tabs (src/preload/tab.js) and
+// the main process.
+
+const fs = require('fs');
+const path = require('path');
+const { ipcMain, clipboard, ClipboardItem, nativeImage, app, dialog, shell } = require('electron');
+const { IS_MAC, SEARCH_ENGINES, BLANK_URL, SIDEBAR_MIN, SIDEBAR_MAX } = require('./config');
+const { normalizeUrl, cleanInputTitle, kindForUrl, addressToUrl, normalizeSearchTemplate } = require('./urls');
+const menus = require('./menus');
+const { TabManager } = require('./tabs');
+const { restoreParts } = require('../protect/vault');
+const { DOCUMENTS_TAB } = require('./shield');
+const { DOCUMENTS } = require('./shield-store');
+
+// Argument checks. A tab's renderer is untrusted: if a page ever broke out of
+// its sandboxed world, it could send any message on any channel. So every
+// channel checks who sent it, and every argument is checked before use.
+const isId = (x) => typeof x === 'string' && x.length > 0 && x.length <= 80;
+const isText = (max) => (x) => typeof x === 'string' && x.length <= max;
+const isBool = (x) => typeof x === 'boolean';
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+const opt = (check) => (x) => x === undefined || x === null || check(x);
+const MAX_TEXT = 200000; // typed text, copy payloads
+
+function registerIpc(ctx) {
+  const { store, tabs, shield, shieldStore } = ctx;
+  /** Only the main frame of our own window (src/renderer) counts as our UI. */
+  const fromUi = (e) => {
+    const win = ctx.getWindow();
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return false;
+    return !e.senderFrame || e.senderFrame === win.webContents.mainFrame;
+  };
+
+  // Until the terms of use are accepted (main.js, "terms") only these
+  // channels work: they read state or lay out our own UI. Every other
+  // message is dropped and every other request answers null.
+  const BEFORE_TERMS = new Set([
+    'state:get', 'shield:get', 'lists:get', 'app:permissions',
+    'layout:viewport', 'page:set', 'overlay:enter', 'overlay:exit', 'badge:set',
+  ]);
+  const allowed = (channel) => BEFORE_TERMS.has(channel) || ctx.termsAccepted();
+  const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => (allowed(channel) ? fn(e, ...args) : null));
+  const listen = (channel, fn) => ipcMain.on(channel, (e, ...args) => { if (allowed(channel)) fn(e, ...args); });
+
+  ipcMain.on('terms:accept', (e) => { if (fromUi(e)) ctx.acceptTerms(); });
+  ipcMain.on('terms:decline', (e) => { if (fromUi(e)) ctx.declineTerms(); });
+
+  handle('state:get', (e) => (fromUi(e) ? ctx.snapshot() : null));
+
+  // ------------------------------------------------------------- tabs ---
+
+  handle('tab:add', (e, data = {}) => {
+    if (!fromUi(e)) return { ok: false };
+    if (data.kind === 'web' && data.private) {
+      const before = store.activeId;
+      ctx.actions.openPrivateTab(typeof data.url === 'string' ? data.url : '');
+      return store.activeId !== before ? { ok: true, id: store.activeId } : { ok: false };
+    }
+    if (data.kind === 'web') {
+      let url;
+      try { url = data.url ? addressToUrl(data.url, ctx.searchEngine().search) : BLANK_URL; } catch (err) {
+        return { ok: false, error: err.message };
+      }
+      const protect = Boolean(data.protect);
+      const guarded = Boolean(data.url) && ctx.protectOf({ kind: 'web', protect });
+      const tab = store.add({ url, kind: 'web', title: cleanInputTitle(data.title), protect, unsettled: guarded });
+      // A search typed here is the user's own text, sent now (as in the
+      // address bar): full check and preview once the tab is protected.
+      if (guarded && typeof data.url === 'string') shield.onSubmit(tab.id, data.url.slice(0, MAX_TEXT));
+      tabs.activate(tab.id, { focus: false });
+      return { ok: true, id: tab.id };
+    }
+
+    let url;
+    try { url = normalizeUrl(data.url); } catch (err) { return { ok: false, error: err.message }; }
+    const kind = kindForUrl(url);
+    const existing = store.findByUrl(url);
+
+    if (existing && kind === 'artifact' && Boolean(data.protect) === Boolean(existing.protect)) {
+      // Artifacts share one session: a second tab would show the same thing.
+      tabs.activate(existing.id, { focus: false });
+      return { ok: true, id: existing.id, switched: true };
+    }
+    if (existing && !data.allowDuplicate) {
+      return {
+        ok: false,
+        duplicateOf: existing.id,
+        error: kind === 'service'
+          ? `„${existing.title || 'Dieser Dienst'}“ ist schon in der Liste. Ein zweiter Tab bekommt eine eigene Anmeldung, z. B. für ein zweites Konto.`
+          : `„${existing.title || 'Diese Seite'}“ ist schon in der Liste.`,
+      };
+    }
+
+    let title = cleanInputTitle(data.title) || (existing ? existing.title : '');
+    if (title) title = store.uniqueTitle(title);
+    const hue = Number.isFinite(data.hue) ? data.hue : existing && Number.isFinite(existing.hue) ? existing.hue : null;
+    const tab = store.add({ url, title, kind, hue, protect: Boolean(data.protect) });
+    tabs.activate(tab.id, { focus: false });
+    return { ok: true, id: tab.id };
+  });
+
+  handle('tab:update', async (e, id, data = {}) => {
+    if (!fromUi(e)) return { ok: false };
+    const tab = store.find(id);
+    if (!tab) return { ok: false, error: 'Dieser Tab existiert nicht mehr.' };
+    let url;
+    try {
+      url = tab.kind === 'web' ? addressToUrl(data.url, ctx.searchEngine().search) : normalizeUrl(data.url);
+    } catch (err) { return { ok: false, error: err.message }; }
+    const kind = tab.kind === 'web' ? 'web' : kindForUrl(url);
+    const other = store.findByUrl(url);
+    if (other && other.id !== id && kind === 'artifact') {
+      return { ok: false, error: 'Dieses Artefakt ist bereits in der Liste.' };
+    }
+
+    const urlChanged = url !== tab.url;
+    const oldKind = tab.kind;
+    const oldPartition = TabManager.partitionOf(tab);
+    const title = cleanInputTitle(data.title);
+    const entry = tabs.entry(id);
+    const pageTitle = !urlChanged && entry ? entry.status.pageTitle : '';
+    store.update(id, { url, kind, title: title || pageTitle || '', customTitle: Boolean(title), icon: urlChanged ? null : tab.icon });
+
+    if (kind !== oldKind) {
+      // Switched between artifact and web app: the tab needs another session.
+      tabs.destroy(id);
+      if (oldKind === 'service') {
+        await TabManager.clearPartition(oldPartition).catch(() => {});
+        shieldStore.deleteVault(oldPartition);
+      }
+      if (store.activeId === id) tabs.activate(id, { focus: false });
+    } else if (urlChanged) {
+      tabs.load(id, url);
+    }
+    ctx.broadcast();
+    return { ok: true };
+  });
+
+  handle('tab:navigate', (e, id, input) => {
+    if (!fromUi(e)) return { ok: false };
+    const tab = store.find(id);
+    if (!tab) return { ok: false };
+    let url;
+    try { url = addressToUrl(input, ctx.searchEngine().search); } catch (err) { return { ok: false, error: err.message }; }
+    // A search typed into our address bar is the user's own text, sent now:
+    // full check and preview, as if typed into the page.
+    if (ctx.protectOf(tab) && typeof input === 'string') shield.onSubmit(id, input.slice(0, MAX_TEXT));
+    tabs.load(id, url);
+    tabs.focusActive();
+    return { ok: true, url };
+  });
+
+  /**
+   * A message from our UI. checks: one test per argument; the message is
+   * dropped if the sender is not our UI or any argument fails its test.
+   */
+  const on = (channel, checks, handler) => listen(channel, (e, ...args) => {
+    if (!fromUi(e)) return;
+    if (checks.some((check, i) => !check(args[i]))) return;
+    handler(...args);
+  });
+
+  on('tab:activate', [isId], (id) => tabs.activate(id, { focus: false }));
+  on('tab:remove', [isId], (id) => ctx.actions.removeTab(id));
+  on('tab:reorder', [Array.isArray], (ids) => {
+    store.reorder(ids.filter(isId).slice(0, 1000));
+    ctx.broadcast();
+  });
+  on('tab:reload', [isId], (id) => tabs.reload(id));
+  on('tab:back', [isId], (id) => tabs.goBack(id));
+  on('tab:forward', [isId], (id) => tabs.goForward(id));
+  on('tab:zoom', [isId, isNum], (id, step) => tabs.zoom(id, Math.sign(step)));
+  on('tab:open-external', [isId], (id) => ctx.openExternal(tabs.currentUrl(id)));
+  on('tab:menu', [isId], (id) => menus.showTabMenu(ctx, id));
+  on('tab:stop', [isId], (id) => tabs.stop(id));
+  on('tab:mute', [isId, isBool], (id, muted) => ctx.actions.setMuted(id, muted));
+  on('tab:print', [isId], (id) => ctx.actions.print(id));
+  on('tab:pdf', [isId], (id) => ctx.actions.savePdf(id));
+  on('tab:load-insecure', [isId], (id) => ctx.actions.loadInsecure(id));
+  on('downloads:act', [isId, (a) => ['pause', 'resume', 'cancel', 'open', 'show', 'remove', 'sandbox'].includes(a)],
+    (id, action) => ctx.downloads.act(id, action));
+  on('downloads:clear', [], () => ctx.downloads.clearFinished());
+  on('tab:set-protect', [isId, isBool], (id, protect) => ctx.actions.setProtect(id, protect));
+  on('tab:set-pinned', [isId, isBool], (id, pinned) => ctx.actions.setPinned(id, pinned));
+  on('tab:rename', [isId, isText(500)], (id, name) => ctx.actions.renameTab(id, name));
+  on('app:menu', [], () => menus.showAppMenu(ctx));
+  // Settings and help are pages of our own UI in the main area: the active
+  // tab's view is hidden meanwhile (not closed, nothing is lost).
+  on('page:set', [isBool], (open) => {
+    tabs.setPage(open);
+    if (!open) tabs.focusActive();
+  });
+  on('app:data-folder', [], () => ctx.actions.openDataFolder());
+  on('app:clear-sessions', [], () => ctx.actions.clearAllSessions());
+  handle('app:permissions', (e) => (fromUi(e) ? store.permissionOrigins() : []));
+  on('app:permissions-clear', [isText(300)], (origin) => { store.clearPermissions(origin); ctx.broadcast(); });
+  on('find:start', [isId, isText(1000), opt(isObj)], (id, text, opts) => tabs.find(id, text, opts || {}));
+  on('find:stop', [isId], (id) => tabs.stopFind(id));
+  on('toast:action', [isText(200)], (id) => ctx.runToastAction(id));
+
+  // From src/preload/tab.js: the user clicked a notification of that tab.
+  listen('tab:notification-click', (e) => {
+    const id = tabs.idForWebContents(e.sender);
+    if (id) ctx.actions.showTab(id);
+  });
+  // Camera, microphone, screen sharing in use (main frame of a tab only):
+  // shown in the sidebar, like the recording dot of a browser tab.
+  listen('tab:media', (e, camera, mic, screen) => {
+    const id = tabs.idForWebContents(e.sender);
+    if (!id || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return;
+    if (![camera, mic, screen].every((v) => typeof v === 'boolean')) return;
+    tabs.setMedia(id, { camera, mic, screen });
+  });
+
+  // ------------------------------------------------------------ shield ---
+
+  const tabOfSender = (e) => tabs.idForWebContents(e.sender);
+
+  listen('shield:typed', (e, text) => {
+    const id = tabOfSender(e);
+    if (id && isText(MAX_TEXT)(text)) shield.onTyped(id, text);
+  });
+  listen('shield:submit', (e, text) => {
+    const id = tabOfSender(e);
+    if (id && isText(MAX_TEXT)(text)) shield.onSubmit(id, text);
+  });
+  // Pointer over a placeholder of a protected tab: show its real value in
+  // our own tip above the page (never sent to the page).
+  const isRect = (r) => r && typeof r === 'object'
+    && ['left', 'top', 'right', 'bottom'].every((k) => Number.isFinite(r[k]) && Math.abs(r[k]) < 1e6);
+  listen('shield:tip', (e, token, rect) => {
+    const id = tabOfSender(e);
+    if (!id) return;
+    if (token === null) { tabs.hideTip(); return; }
+    if (!isText(40)(token) || !/^\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]$/.test(token) || !isRect(rect)) return;
+    const tab = store.find(id);
+    const value = tab && ctx.protectOf(tab) ? shield.valueOf(id, token) : null;
+    if (!value) { tabs.hideTip(); return; }
+    const note = shield.showTokens
+      ? `Nur bei dir sichtbar – der Dienst hat ${token}`
+      : `Nur bei dir eingesetzt – der Dienst hat ${token}`;
+    tabs.showTip(id, rect, value, note).catch(() => {});
+  });
+  // ------------------------------------------------- "Geschützte Eingabe" ---
+
+  // The user started typing into a field of a protected tab: the preload held
+  // the keystroke back; Alias's own input opens with the field's text.
+  listen('shield:compose-open', (e, text, extra) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    if (!tab || !ctx.protectOf(tab) || !shield.composerOn) return;
+    if (!isText(MAX_TEXT)(text) || !isText(MAX_TEXT)(extra)) return;
+    if (store.activeId !== id) return;
+    // The field may be in a frame of the page (chat widgets): the text goes
+    // back to that frame.
+    composeFrames.set(id, e.senderFrame || null);
+    // Placeholders already in the field come back as real text (frames
+    // do not have the table).
+    ctx.openComposer(id, shield.restore(TabManager.partitionOf(tab), text), extra);
+  });
+  const composeFrames = new Map(); // tab id -> WebFrameMain of the field
+
+  // The field the user is in (kind and position only, never its text): for
+  // Alias's mark at the field and the panel's state (paused in sign-in
+  // and password fields). Frames send no position: no mark there.
+  const fieldFrames = new Map(); // tab id -> WebFrameMain that reported it
+  const isFieldRect = (r) => r === null || (isRect(r) && ['width', 'height'].every((k) => Number.isFinite(r[k]) && r[k] >= 0 && r[k] < 1e5));
+  listen('shield:field', (e, field) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    if (!tab || !ctx.protectOf(tab)) return;
+    if (field !== null && (typeof field !== 'object' || !['', 'login', 'secret'].includes(field.kind)
+      || typeof field.guarded !== 'boolean' || !isFieldRect(field.rect))) return;
+    const frame = e.senderFrame || null;
+    // A frame without a field does not clear the field of another frame.
+    if (field === null && fieldFrames.has(id) && fieldFrames.get(id) !== frame) return;
+    if (field === null) fieldFrames.delete(id); else fieldFrames.set(id, frame);
+    const value = field && { kind: field.kind, guarded: field.guarded, rect: field.rect };
+    tabs.field.setField(id, value);
+    ctx.composerField(id, value && { kind: value.kind, guarded: value.guarded });
+  });
+  // Typed straight into a sign-in field: the provider gets it as it is.
+  listen('shield:login-typed', (e, text) => {
+    const id = tabOfSender(e);
+    if (id && isText(200)(text)) shield.onLoginTyped(id, text);
+  });
+  // The panel's switch: protect this sign-in field after all (or not).
+  on('composer:guard', [isId, isBool], (id, on) => {
+    const entry = tabs.entry(id);
+    const frame = fieldFrames.get(id);
+    if (!entry || entry.view.webContents.isDestroyed()) return;
+    entry.view.webContents.focus();
+    try {
+      if (frame && frame !== entry.view.webContents.mainFrame && !frame.detached) { frame.send('shield:field-guard', on); return; }
+    } catch (_) { /* gone: the page then */ }
+    entry.view.webContents.send('shield:field-guard', on);
+  });
+  // What the panel holds, drawn by Alias over the page's field.
+  const isMirror = (m) => m && typeof m === 'object' && isText(MAX_TEXT)(m.text)
+    && Number.isInteger(m.start) && Number.isInteger(m.end) && m.start >= 0 && m.end >= m.start && m.end <= m.text.length
+    && Array.isArray(m.marks) && m.marks.length <= 400
+    && m.marks.every((x) => x && Number.isInteger(x.start) && Number.isInteger(x.end) && x.start >= 0 && x.end > x.start && x.end <= m.text.length);
+  on('composer:mirror', [isId, isMirror], (id, m) => {
+    tabs.field.setMirror(id, { text: m.text, start: m.start, end: m.end, marks: m.marks.map((x) => ({ start: x.start, end: x.end })) });
+  });
+  // Frames of a protected page ask whether the protected input is on.
+  handle('shield:composer-state', (e) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    return tab && ctx.protectOf(tab) ? shield.composerOn : null;
+  });
+  /** Sends to the frame with the field, or to the page if it is gone. */
+  const toField = (id, wc, channel, ...args) => {
+    const frame = composeFrames.get(id);
+    if (frame && frame !== wc.mainFrame) {
+      try {
+        if (!frame.detached) { frame.send(channel, ...args); return; }
+      } catch (_) { /* gone: the page then */ }
+    }
+    wc.send(channel, ...args);
+  };
+
+  const insertions = new Map(); // nonce -> resolve
+  let nonceSeq = 0;
+  listen('shield:compose-inserted', (e, nonce, ok) => {
+    const pending = insertions.get(nonce);
+    if (!pending || pending.wc !== e.sender) return;
+    insertions.delete(nonce);
+    pending.resolve(Boolean(ok));
+  });
+  const insertIntoPage = (id, wc, text) => new Promise((resolve) => {
+    const nonce = `c${++nonceSeq}`;
+    const timer = setTimeout(() => { insertions.delete(nonce); resolve(false); }, 3000);
+    insertions.set(nonce, { wc, resolve: (ok) => { clearTimeout(timer); resolve(ok); } });
+    toField(id, wc, 'shield:compose-insert', nonce, text);
+  });
+
+  // The user's choices in the composer: findings switched off, suggestions
+  // switched on, text marked by hand, "Ohne Schutz einfügen".
+  const choicesOf = (c) => {
+    if (!c || typeof c !== 'object') return {};
+    return {
+      off: Array.isArray(c.off) ? c.off.filter(isText(300)).slice(0, 200) : [],
+      on: Array.isArray(c.on) ? c.on.filter(isText(300)).slice(0, 200) : [], // suggestions taken
+      manual: Array.isArray(c.manual)
+        ? c.manual.filter((m) => m && isText(300)(m.value) && isText(20)(m.kind)).slice(0, 100).map((m) => ({ value: m.value, kind: m.kind }))
+        : [],
+      raw: c.raw === true,
+    };
+  };
+
+  // opts: { quick } – a first look without the name recognition;
+  // { ticket } – a number of the UI's: what the recognition is doing comes
+  // back as 'composer-progress' (id, ticket, { phase, done, total }).
+  handle('composer:check', async (e, id, text, choices, opts) => {
+    if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text)) return null;
+    if (id !== DOCUMENTS_TAB) {
+      const tab = store.find(id);
+      if (!tab || !ctx.protectOf(tab)) return null;
+    }
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const ticket = Number.isSafeInteger(o.ticket) && o.ticket > 0 ? o.ticket : null;
+    const sender = e.sender;
+    const onProgress = ticket === null ? undefined : (p) => {
+      if (sender.isDestroyed()) return;
+      sender.send('composer-progress', id, ticket, {
+        phase: String(p.phase),
+        done: Number.isInteger(p.done) ? p.done : null,
+        total: Number.isInteger(p.total) ? p.total : null,
+      });
+    };
+    return shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress });
+  });
+
+  // "Zurückholen" in the panel: text with placeholders (pasted by the
+  // user) back with the real values, first from this tab's mappings, then
+  // from every saved one (as files are). Only in our UI; the page never
+  // sees it. copy: also put the result on the clipboard.
+  handle('composer:restore', async (e, id, text, copy) => {
+    if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text)) return null;
+    const tab = id === DOCUMENTS_TAB ? null : store.find(id);
+    if (!tab && id !== DOCUMENTS_TAB) return null;
+    const partition = tab ? TabManager.partitionOf(tab) : DOCUMENTS;
+    const result = restoreParts(text, (token) => shieldStore.lookup(token, partition));
+    if (copy === true) {
+      try { await clipboard.writeText(result.text); } catch (_) { return null; }
+    }
+    // An answer to a document of the library? ("Als Antwort ablegen")
+    const match = ctx.library && ctx.library.available ? ctx.library.matchText(text) : null;
+    return { ...result, match };
+  });
+
+  // "Einfügen" / "Einfügen und senden" / "Ohne Schutz einfügen": the text
+  // as the composer showed it goes into the page – one step, no second
+  // preview. Sending is the user's own Enter, passed on to the page's field.
+  handle('composer:submit', async (e, id, text, send, choices) => {
+    if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text) || typeof send !== 'boolean') return { ok: false };
+    const tab = store.find(id);
+    const entry = tabs.entry(id);
+    if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: 'Dieser Tab ist nicht pseudonymisiert.' };
+    const result = await shield.composeSubmit(id, text, choicesOf(choices));
+    if (result.cancelled) return { ok: false, cancelled: true };
+    const wc = entry.view.webContents;
+    if (wc.isDestroyed()) return { ok: false };
+    const inserted = await insertIntoPage(id, wc, result.text);
+    if (!inserted) return { ok: false, error: 'Das Eingabefeld der Seite ist nicht mehr da. Klick hinein und versuch es noch einmal.' };
+    wc.focus();
+    if (send) {
+      if (result.text.trim()) shield.onSubmit(id, result.text);
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+      wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    }
+    return { ok: true, replaced: result.replaced || 0, raw: Boolean(result.raw) };
+  });
+
+  // Closed without inserting: back to the page's field.
+  on('composer:closed', [isId], (id) => {
+    const entry = tabs.entry(id);
+    if (!entry || entry.view.webContents.isDestroyed()) return;
+    entry.view.webContents.focus();
+    toField(id, entry.view.webContents, 'shield:compose-focus');
+  });
+  on('shield:set-composer', [isBool], (value) => { shield.setComposer(value); ctx.broadcast(); });
+
+  // Copy buttons in protected tabs: write the real values ourselves.
+  handle('shield:copy', async (e, text, html) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    if (!tab || !ctx.protectOf(tab)) return false;
+    if (!opt(isText(MAX_TEXT))(text) || !opt(isText(MAX_TEXT * 5))(html)) return false;
+    const partition = TabManager.partitionOf(tab);
+    const data = {};
+    if (typeof text === 'string' && text) data['text/plain'] = shield.restore(partition, text);
+    if (typeof html === 'string' && html) data['text/html'] = shield.restore(partition, html);
+    if (!Object.keys(data).length) return false;
+    try {
+      await clipboard.write([new ClipboardItem(data)]);
+      return true;
+    } catch (_) {
+      return false; // the page falls back to its own (placeholder) copy
+    }
+  });
+
+  // After a real copy in a protected page (see the preload): placeholders
+  // on the clipboard become the real values, written by us, not the page.
+  /** The HTML on the clipboard ('' if none); Electron 45 has only read(). */
+  const clipboardHtml = async () => {
+    for (const item of await clipboard.read()) {
+      if (item.types.includes('text/html')) return String(await (await item.getType('text/html')).text());
+    }
+    return '';
+  };
+  listen('shield:copied', async (e) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    if (!tab || !ctx.protectOf(tab) || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return;
+    const partition = TabManager.partitionOf(tab);
+    try {
+      // The browser writes the clipboard asynchronously after the event:
+      // look a few times before deciding there is nothing to restore.
+      let text = '';
+      let html = '';
+      for (let i = 0; i < 10; i++) {
+        text = String((await clipboard.readText()) || '');
+        html = await clipboardHtml();
+        if (text.indexOf('[[') >= 0 || html.indexOf('[[') >= 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (text.indexOf('[[') < 0 && html.indexOf('[[') < 0) return;
+      if (text.length > MAX_TEXT || html.length > MAX_TEXT * 5) return;
+      const data = {};
+      if (text) data['text/plain'] = shield.restore(partition, text);
+      if (html) data['text/html'] = shield.restore(partition, html);
+      await clipboard.write([new ClipboardItem(data)]);
+    } catch (_) { /* the clipboard keeps the placeholders */ }
+  });
+
+  handle('shield:get', (e) => (fromUi(e) ? ctx.shieldSnapshot() : null));
+  on('shield:review-result', [isNum, opt(isObj)], (requestId, answer) => ctx.resolveReview(requestId, answer));
+  on('shield:set-kind', [isText(40), isBool], (kind, value) => { shieldStore.setKind(kind, value); ctx.broadcast(); });
+  on('shield:set-preview', [isText(20)], (mode) => { shieldStore.setPreview(mode); ctx.broadcast(); });
+  on('shield:set-view', [isBool], (tokens) => { shield.setView(tokens); ctx.broadcast(); });
+  on('shield:set-profile', [isObj], (profile) => { shieldStore.setProfile(profile); ctx.broadcast(); });
+  // "Immer schützen (lernen)" in the panel: into "always protect", for every
+  // tab and from now on (analyze applies it whatever kinds are switched on).
+  handle('shield:learn', (e, value, kind) => {
+    if (!fromUi(e) || !isText(300)(value) || !isText(20)(kind)) return false;
+    shieldStore.addDictionary(value, kind);
+    ctx.broadcast();
+    return true;
+  });
+
+  // Settings › Pseudonymisierung › Listen. kind 'NEVER' is "Nie ersetzen".
+  handle('lists:get', (e) => (fromUi(e) ? ctx.listsSnapshot() : null));
+  handle('lists:add', (e, kind, value) => {
+    if (!fromUi(e) || !isText(20)(kind) || !isText(200)(value)) return false;
+    const ok = kind === 'NEVER' ? shieldStore.addException(value) : shieldStore.addDictionary(value, kind);
+    ctx.broadcast();
+    return ok;
+  });
+  on('lists:remove', [isText(20), isText(200)], (kind, value) => {
+    if (kind === 'NEVER') shieldStore.removeException(value);
+    else shieldStore.removeDictionary(value);
+    ctx.broadcast();
+  });
+  handle('lists:category-add', (e, label) => {
+    if (!fromUi(e) || !isText(40)(label)) return { error: 'Ungültiger Name.' };
+    const r = shieldStore.addCustomKind(label);
+    ctx.broadcast();
+    return r;
+  });
+  on('lists:category-remove', [isText(20)], (id) => { shieldStore.removeCustomKind(id); ctx.broadcast(); });
+  on('lists:preset', [isText(20), isBool], (id, value) => { shieldStore.setPreset(id, value); ctx.broadcast(); });
+  handle('lists:preset-entries', (e, id, query) => {
+    if (!fromUi(e) || !isText(20)(id) || !(query === undefined || isText(60)(query))) return null;
+    return ctx.presetEntries(id, query || '');
+  });
+  on('shield:clear-vault', [isId], (id) => ctx.actions.clearVault(id));
+  on('shield:set-restore-downloads', [isBool], (on) => { shieldStore.setRestoreDownloads(on); ctx.broadcast(); });
+  on('shield:set-ask-unreadable', [isBool], (on) => { shieldStore.setAskUnreadable(on); ctx.broadcast(); });
+
+  // ------------------------------------------------------------- files ---
+
+  // Files dropped or pasted into a protected tab: held back by the preload,
+  // pseudonymised and shown in the sheet; only the copies go back.
+  const MAX_BYTES = 200 * 1024 * 1024;
+  const isInput = (x) => isObj(x) && isText(255)(x.name) && x.name.length > 0 && opt(isText(100))(x.type)
+    && (typeof x.path === 'string' ? x.path.length < 1000 && path.isAbsolute(x.path) : x.bytes instanceof Uint8Array && x.bytes.length <= MAX_BYTES);
+  handle('shield:files-in', async (e, items) => {
+    const id = tabOfSender(e);
+    const tab = id && store.find(id);
+    if (!tab || !ctx.protectOf(tab) || !shield.isProtected(id) || store.activeId !== id) return null;
+    if (!Array.isArray(items) || !items.length || items.length > 50 || !items.every(isInput)) return null;
+    const inputs = [];
+    for (const x of items) {
+      if (typeof x.path === 'string') {
+        // Only regular files the user dragged in (the preload names them).
+        try { if (!fs.statSync(x.path).isFile()) return null; } catch (_) { return null; }
+        inputs.push({ name: path.basename(x.path), path: x.path, type: x.type || '' });
+      } else {
+        inputs.push({ name: x.name, data: Buffer.from(x.bytes.buffer, x.bytes.byteOffset, x.bytes.length), type: x.type || '' });
+      }
+    }
+    const out = await ctx.uploads.fromPage(id, inputs);
+    return out ? out.map((f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(f.data) })) : null;
+  });
+  // Screen sharing: what the user picked in the sheet (or null: cancelled).
+  const isChoice = (c) => c === null || (isObj(c) && ['tab', 'window', 'screen'].includes(c.kind) && isText(200)(c.id));
+  on('share:answer', [isNum, isChoice], (requestId, c) => ctx.share.answer(requestId, c && {
+    kind: c.kind, id: c.id, audio: c.audio === true,
+  }));
+  on('files:answer', [isNum, isObj], (requestId, a) => ctx.uploads.answer(requestId, {
+    action: a.action === 'upload' ? 'upload' : 'cancel',
+    include: Array.isArray(a.include) ? a.include.filter((i) => Number.isInteger(i) && i >= 0 && i < 50) : [],
+  }));
+
+  // "Geschützte Ordner"
+  handle('folders:add', async (e) => {
+    if (!fromUi(e)) return { ok: false };
+    const res = await dialog.showOpenDialog(ctx.getWindow(), {
+      title: 'Ordner wählen, der im Hintergrund pseudonymisiert wird',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
+    const r = ctx.folders.add(res.filePaths[0]);
+    ctx.broadcast();
+    return r;
+  });
+  on('folders:remove', [isText(1000)], (p) => { ctx.folders.remove(p); ctx.broadcast(); });
+  on('folders:open', [isText(1000)], (p) => {
+    const f = shieldStore.settings.folders.find((x) => x.out === p || x.path === p);
+    if (f) shell.openPath(p === f.out ? f.out : f.path);
+  });
+
+  // ---------------------------------------------------------- "Dokumente" ---
+  // The library (src/main/library.js): documents and texts kept encrypted
+  // with their pseudonymised versions and the answers that came back.
+  const lib = () => (ctx.library && ctx.library.available ? ctx.library : null);
+  const isQuery = (q) => isObj(q) && opt(isText(200))(q.scope) && opt(isText(200))(q.query) && opt(isText(20))(q.sort);
+  const isFolderId = opt(isId);
+  const DOC_TYPES = ['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'vcf', 'ics', 'srt', 'vtt',
+    'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'jpg', 'jpeg', 'png', 'webp'];
+  const startDir = () => ctx.folders.defaultPath() || app.getPath('documents');
+  /** A save dialog, then the file. Returns { ok, file } or { cancelled }. */
+  const saveAs = async (title, name, data) => {
+    const ext = path.extname(name).slice(1);
+    const res = await dialog.showSaveDialog(ctx.getWindow(), {
+      title,
+      defaultPath: path.join(app.getPath('documents'), name),
+      filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: 'Alle Dateien', extensions: ['*'] }] : [],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
+    try { fs.writeFileSync(res.filePath, data); } catch (_) { return { ok: false, error: 'Die Datei konnte dort nicht gespeichert werden.' }; }
+    return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
+  };
+  const confirm = async (message, detail, yes) => {
+    const r = await dialog.showMessageBox(ctx.getWindow(), {
+      type: 'warning', message, detail, buttons: [yes, 'Abbrechen'], defaultId: 1, cancelId: 1, noLink: true,
+    });
+    return r.response === 0;
+  };
+
+  handle('library:list', (e, q) => (fromUi(e) && ctx.library ? ctx.library.list(isQuery(q) ? q : {}) : null));
+  handle('library:get', (e, id) => (fromUi(e) && isId(id) && lib() ? lib().detail(id) : null));
+  handle('library:import-pick', async (e, folder, folders) => {
+    if (!fromUi(e) || !isFolderId(folder) || !lib()) return null;
+    const res = await dialog.showOpenDialog(ctx.getWindow(), folders === true
+      ? { title: 'Ordner in die Bibliothek übernehmen (mit Unterordnern)', defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
+      : {
+        title: 'Dateien in die Bibliothek übernehmen',
+        defaultPath: startDir(),
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Text, Office und Fotos', extensions: DOC_TYPES }, { name: 'Alle Dateien', extensions: ['*'] }],
+      });
+    if (res.canceled || !res.filePaths.length) return null;
+    return lib().importPaths(res.filePaths, folder || null);
+  });
+  // Dropped onto the page: the paths come from our own UI (webUtils).
+  const isPaths = (x) => Array.isArray(x) && x.length > 0 && x.length <= 200
+    && x.every((p) => isText(1000)(p) && p && path.isAbsolute(p));
+  handle('library:import', async (e, paths, folder) => {
+    if (!fromUi(e) || !isPaths(paths) || !isFolderId(folder) || !lib()) return null;
+    return lib().importPaths(paths.map((p) => path.resolve(p)), folder || null);
+  });
+  handle('library:new-text', (e, folder) => (fromUi(e) && isFolderId(folder) && lib() ? lib().addText({ folder: folder || null }) : null));
+  const isPatch = (p) => isObj(p) && opt(isText(400))(p.title) && (p.folder === undefined || p.folder === null || isId(p.folder))
+    && (p.tags === undefined || (Array.isArray(p.tags) && p.tags.length <= 60 && p.tags.every(isText(80))))
+    && opt(isText(MAX_TEXT))(p.text) && (p.choices === undefined || isObj(p.choices));
+  handle('library:update', (e, id, patch) => (fromUi(e) && isId(id) && isPatch(patch) && lib() ? lib().update(id, patch) : null));
+  handle('library:delete', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return false;
+    const it = lib().item(id);
+    if (!it) return false;
+    const ok = await confirm(`„${it.title}“ löschen?`, 'Das Original in der Bibliothek, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.', 'Löschen');
+    if (ok) lib().remove(id);
+    return ok;
+  });
+  handle('library:folder-add', (e, name, parent) => (fromUi(e) && isText(200)(name) && isFolderId(parent) && lib() ? lib().addFolder(name, parent || null) : null));
+  handle('library:folder-rename', (e, id, name) => (fromUi(e) && isId(id) && isText(200)(name) && lib() ? lib().renameFolder(id, name) : null));
+  handle('library:folder-move', (e, id, parent) => (fromUi(e) && isId(id) && isFolderId(parent) && lib() ? lib().moveFolder(id, parent || null) : null));
+  handle('library:folder-delete', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib() || !lib().folder(id)) return null;
+    const f = lib().folder(id);
+    const ok = await confirm(`Ordner „${f.name}“ löschen?`, 'Was darin liegt, wandert eine Ebene nach oben – gelöscht wird kein Dokument.', 'Ordner löschen');
+    return ok ? lib().removeFolder(id) : null;
+  });
+  handle('library:export', async (e, id, which) => {
+    if (!fromUi(e) || !isId(id) || !['pseudo', 'original'].includes(which) || !lib()) return null;
+    const out = which === 'pseudo' ? await lib().pseudonymised(id) : lib().original(id);
+    if (!out) return { ok: false, error: 'Die pseudonymisierte Fassung ist noch nicht fertig.' };
+    return saveAs(which === 'pseudo' ? 'Pseudonymisierte Fassung speichern' : 'Original speichern (mit allen echten Angaben)', out.name, out.data);
+  });
+  handle('library:copy', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return null;
+    const out = await lib().pseudonymised(id);
+    if (!out || !out.text) return { ok: false, error: out ? 'Diese Datei hat keinen Text zum Kopieren – exportier sie.' : 'Die pseudonymisierte Fassung ist noch nicht fertig.' };
+    try { await clipboard.writeText(out.text); } catch (_) { return { ok: false, error: 'Das konnte nicht kopiert werden.' }; }
+    return { ok: true };
+  });
+  handle('library:answer-text', (e, id, text) => (fromUi(e) && isId(id) && isText(MAX_TEXT)(text) && lib() ? lib().addAnswerText(id, text) : null));
+  handle('library:answer-pick', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return null;
+    const res = await dialog.showOpenDialog(ctx.getWindow(), {
+      title: 'Antwort mit Platzhaltern wählen',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [{ name: 'Text und Office', extensions: DOC_TYPES.filter((x) => !['jpg', 'jpeg', 'png', 'webp'].includes(x)) }, { name: 'Alle Dateien', extensions: ['*'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    try { return await lib().addAnswerFile(id, res.filePaths[0]); } catch (_) { return { error: 'Die Datei ließ sich nicht lesen.' }; }
+  });
+  handle('library:answer-delete', (e, id, aid) => { if (fromUi(e) && isId(id) && isId(aid) && lib()) lib().removeAnswer(id, aid); return true; });
+  handle('library:answer-export', async (e, id, aid) => {
+    if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return null;
+    const out = await lib().answerRestored(id, aid);
+    if (!out) return { ok: false, error: 'Diese Antwort lässt sich nicht zurückholen.' };
+    return saveAs('Antwort mit echten Angaben speichern', out.name, out.data);
+  });
+  handle('library:answer-copy', async (e, id, aid) => {
+    if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return null;
+    const out = await lib().answerRestored(id, aid);
+    if (!out || !out.text) return { ok: false };
+    try { await clipboard.writeText(out.text); } catch (_) { return { ok: false }; }
+    return { ok: true };
+  });
+  // Backups: one file, encrypted with the user's password.
+  handle('library:backup', async (e, password) => {
+    if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
+    let data;
+    try { data = lib().backup(password); } catch (err) { return { ok: false, error: err.message }; }
+    const day = new Date().toISOString().slice(0, 10);
+    return saveAs('Sicherung der Bibliothek speichern', `Alias-Bibliothek ${day}.aliasbackup`, data);
+  });
+  handle('library:restore', async (e, password) => {
+    if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
+    const res = await dialog.showOpenDialog(ctx.getWindow(), {
+      title: 'Sicherung der Bibliothek laden',
+      properties: ['openFile'],
+      filters: [{ name: 'Sicherung der Alias-Bibliothek', extensions: ['aliasbackup'] }, { name: 'Alle Dateien', extensions: ['*'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
+    try {
+      if (fs.statSync(res.filePaths[0]).size > 2 * 1024 * 1024 * 1024) return { ok: false, error: 'Die Datei ist zu groß.' };
+      return { ok: true, ...lib().restoreBackup(fs.readFileSync(res.filePaths[0]), password) };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Die Sicherung ließ sich nicht laden.' };
+    }
+  });
+  // A library this Windows account cannot open: set aside, start anew.
+  handle('library:reset', async (e) => {
+    if (!fromUi(e) || !ctx.library || !ctx.library.unreadable) return false;
+    const ok = await confirm('Neue Bibliothek anlegen?', 'Die alte wird nicht gelöscht: Sie bleibt im Datenordner liegen („library.nicht-lesbar-…“). Eine Sicherung kannst du danach laden.', 'Neue Bibliothek anlegen');
+    return ok ? ctx.library.resetUnreadable() : false;
+  });
+
+  // "Datei zurückholen": placeholders in a file back to real values,
+  // saved next to it as a new file.
+  handle('files:restore-pick', async (e) => {
+    if (!fromUi(e)) return null;
+    const res = await dialog.showOpenDialog(ctx.getWindow(), {
+      title: 'Datei mit Platzhaltern wählen',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Text und Office', extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm'] }, { name: 'Alle Dateien', extensions: ['*'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    const results = [];
+    for (const file of res.filePaths.slice(0, 50)) {
+      try {
+        const data = fs.readFileSync(file);
+        const r = await ctx.guard.restore({ name: path.basename(file), data }, (t) => shieldStore.lookup(t));
+        if (!r) { results.push({ name: path.basename(file), error: 'Dieser Dateityp wird nicht unterstützt.' }); continue; }
+        if (!r.restored) { results.push({ name: path.basename(file), restored: 0 }); continue; }
+        const ext = path.extname(r.name);
+        const base = r.name.slice(0, r.name.length - ext.length).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+        let target = path.join(path.dirname(file), `${base} (mit echten Angaben)${ext}`);
+        for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), `${base} (mit echten Angaben ${n})${ext}`);
+        fs.writeFileSync(target, r.data);
+        results.push({ name: path.basename(file), restored: r.restored, file: target, copy: path.basename(target) });
+      } catch (err) {
+        results.push({ name: path.basename(file), error: (err && err.message) || 'Fehler' });
+      }
+    }
+    const first = results.find((r) => r.file);
+    if (first) shell.showItemInFolder(first.file);
+    return results;
+  });
+
+  // ---------------------------------------------------------- settings ---
+
+  on('settings:search-engine', [isText(40)], (key) => {
+    const ownSaved = key === 'custom' && store.getSetting('customSearch', null);
+    if (SEARCH_ENGINES[key] || ownSaved) { store.setSetting('searchEngine', key); ctx.broadcast(); }
+  });
+
+  on('settings:pseudo-all', [isBool], (value) => ctx.actions.setPseudoAll(value));
+  on('settings:web', [isText(40), (v) => ['boolean', 'string'].includes(typeof v) && String(v).length <= 40],
+    (key, value) => ctx.actions.setWebSetting(key, value));
+  on('settings:sidebar', [isObj], (data) => {
+    if (typeof data.collapsed === 'boolean') store.setSetting('sidebarCollapsed', data.collapsed);
+    if (typeof data.composerPanel === 'boolean') store.setSetting('composerPanel', data.composerPanel);
+    if (typeof data.composerWide === 'boolean') store.setSetting('composerWide', data.composerWide);
+    if (Number.isFinite(data.width)) store.setSetting('sidebarWidth', Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, data.width))));
+    if (data.sections && typeof data.sections === 'object') {
+      const sections = {};
+      for (const key of ['pinned', 'services', 'web']) if (data.sections[key] === true) sections[key] = true;
+      store.setSetting('sidebarSections', sections); // true = folded
+    }
+    ctx.broadcast();
+  });
+
+  // The user's own search engine: checked here, then used right away.
+  handle('settings:custom-search', (e, data = {}) => {
+    if (!fromUi(e)) return { ok: false };
+    let search;
+    try { search = normalizeSearchTemplate(data.url); } catch (err) { return { ok: false, error: err.message }; }
+    store.setSetting('customSearch', { name: cleanInputTitle(data.name), search });
+    store.setSetting('searchEngine', 'custom');
+    ctx.broadcast();
+    return { ok: true };
+  });
+
+  // ---------------------------------------------------- layout, popover ---
+
+  on('layout:viewport', [(r) => isObj(r) && ['x', 'y', 'width', 'height'].every((k) => isNum(r[k]))], (rect) => tabs.setViewport(rect));
+
+  // While the popover is open the views are hidden (they would cover it);
+  // a snapshot of the current page keeps the background looking unchanged.
+  // quiet: only while the user drags a panel edge – the window buttons stay
+  // as they are.
+  handle('overlay:enter', async (e, quiet) => {
+    if (!fromUi(e)) return null;
+    const snapshot = await tabs.snapshotActive();
+    tabs.overlayQuiet = quiet === true;
+    tabs.setOverlay(true);
+    ctx.updateTitleBar();
+    return snapshot;
+  });
+
+  on('overlay:exit', [], () => {
+    tabs.overlayQuiet = false;
+    tabs.setOverlay(false);
+    ctx.updateTitleBar();
+    tabs.focusActive();
+  });
+
+  // ------------------------------------------------------------- misc ---
+
+  // The panel's copy icons (our UI only): plain text.
+  handle('clipboard:write-text', async (e, text) => {
+    if (!fromUi(e) || !isText(MAX_TEXT)(text) || !text) return false;
+    try { await clipboard.writeText(text); return true; } catch (_) { return false; }
+  });
+
+  handle('clipboard:read-url', async (e) => {
+    if (!fromUi(e)) return '';
+    // Newer Electron versions may return a promise here; await covers both.
+    const text = String((await clipboard.readText()) || '').trim();
+    if (!text || text.length > 2048 || /\s/.test(text)) return '';
+    try {
+      const url = new URL(text);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+      return store.findByUrl(url.toString()) ? '' : text;
+    } catch (_) {
+      return '';
+    }
+  });
+
+  // Total of unread messages, drawn by the UI, shown on the taskbar button.
+  on('badge:set', [isNum, opt(isText(200000))], (count, dataUrl) => {
+    const win = ctx.getWindow();
+    if (!win) return;
+    const n = Math.max(0, Math.min(99999, Math.floor(count)));
+    if (IS_MAC) { app.setBadgeCount(n); return; }
+    const image = n && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')
+      ? nativeImage.createFromDataURL(dataUrl) : null;
+    win.setOverlayIcon(image, n ? `${n} ungelesen` : '');
+  });
+}
+
+module.exports = { registerIpc, isId, isText };

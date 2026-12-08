@@ -1,0 +1,110 @@
+'use strict';
+
+// "Meine Angaben" (src/protect/profile.js) and the Windows account parser.
+// Fictional data only.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { cleanProfile, isEmpty, buildMatchers, findProfile } = require('../src/protect/profile');
+const { analyze, apply } = require('../src/protect/engine');
+const { Vault } = require('../src/protect/vault');
+const { defaultKinds } = require('../src/protect/kinds');
+const { parseAccount } = require('../src/main/account');
+
+const PROFILE = {
+  name: 'Max Mustermann-Müller',
+  emails: ['max.mustermann@example.org'],
+  phones: ['0761 123456'],
+  street: 'Musterstraße 12a',
+  place: '93065 Musterstadt',
+  birthday: '07.03.1985',
+  employer: 'Muster GmbH',
+};
+const matchers = buildMatchers(PROFILE);
+const found = (text, mode = 'text') => findProfile(text, matchers, mode).map((x) => text.slice(x.start, x.end));
+
+test('cleanProfile accepts lists as text and drops junk', () => {
+  const p = cleanProfile({ name: '  Max   Mustermann ', emails: 'a@b.de\nc@d.de; x', phones: null, extra: 1 });
+  assert.equal(p.name, 'Max Mustermann');
+  assert.deepEqual(p.emails, ['a@b.de', 'c@d.de']);
+  assert.deepEqual(p.phones, []);
+  assert.equal('extra' in p, false);
+  assert.equal(isEmpty({}), true);
+  assert.equal(isEmpty(p), false);
+});
+
+test('the name is found in every spelling', () => {
+  assert.ok(found('hallo, ich bin max mustermann-mueller').includes('max mustermann-mueller'));
+  assert.ok(found('Mustermann-Müller, Max schrieb').includes('Mustermann-Müller, Max'));
+  assert.ok(found('M. Mustermann-Müller').includes('M. Mustermann-Müller'));
+  assert.deepEqual(found('id=max_mustermann_mueller', 'token').slice(0, 1), ['max_mustermann_mueller']);
+  assert.deepEqual(found('maxmustermannmüller', 'token'), ['maxmustermannmüller']);
+  assert.ok(found('Herr Mustermann rief an').includes('Mustermann'));
+});
+
+test('other people and technical words are left alone', () => {
+  assert.deepEqual(found('Maximilian setzt max-age=3600'), []);
+  assert.deepEqual(found('Musterhaus und Mustermannschaft'), []);
+});
+
+test('phone numbers with and without +49 and separators', () => {
+  const t = 'ruf an: +49 (0)761 / 12 34 56 oder 0761-123456 oder 0049761123456';
+  assert.deepEqual(found(t), ['+49 (0)761 / 12 34 56', '0761-123456', '0049761123456']);
+  assert.deepEqual(found('Bestellnummer 99076112345678'), []);
+});
+
+test('street, place, birthday and employer', () => {
+  assert.deepEqual(found('wohne in der musterstr. 12 a'), ['musterstr. 12 a']);
+  assert.deepEqual(found('Musterstrasse 12a', 'token'), ['Musterstrasse 12a']);
+  assert.deepEqual(found('93065 Musterstadt'), ['93065 Musterstadt']);
+  assert.deepEqual(found('Musterstadt allein'), []);
+  assert.deepEqual(found('geboren 7.3.1985, 1985-03-07, 7. März 1985'), ['7.3.1985', '1985-03-07', '7. März 1985']);
+  assert.deepEqual(found('bei der Muster GmbH'), ['Muster GmbH']);
+  // Place, birthday and employer only in prose, not in single values.
+  assert.deepEqual(found('1985-03-07', 'token'), []);
+});
+
+test('guard marks what may block a request', () => {
+  const guard = (t) => findProfile(t, matchers).filter((x) => x.guard).map((x) => t.slice(x.start, x.end));
+  assert.ok(guard('x-user: max.mustermann-mueller').length > 0);
+  assert.ok(guard('mail max.mustermann@example.org').includes('max.mustermann@example.org'));
+  assert.deepEqual(guard('am 7.3.1985 bei der Muster GmbH in 93065 Musterstadt'), []);
+});
+
+test('analyze replaces all spellings by one placeholder', () => {
+  const vault = new Vault();
+  const text = 'ich bin max mustermann-mueller (Mustermann-Müller, Max), mail max.mustermann@example.org, tel +49 761 123456';
+  const spans = analyze(text, { mode: 'text', vault, kinds: defaultKinds(), profile: matchers });
+  const r = apply(text, spans, vault);
+  assert.doesNotMatch(r.text, /muster|123456/i);
+  const persons = [...new Set(r.text.match(/\[\[PERSON_\w+\]\]/g))];
+  assert.equal(persons.length, 1);
+  assert.equal(vault.restore(persons[0]), 'Max Mustermann-Müller');
+  assert.match(r.text, /\[\[EMAIL_\w+\]\]/);
+  assert.match(r.text, /\[\[PHONE_\w+\]\]/);
+});
+
+test('"Nie ersetzen" does not apply to the own data', () => {
+  const spans = analyze('Max Mustermann-Müller', { mode: 'text', kinds: defaultKinds(), profile: matchers, exceptions: ['Max Mustermann-Müller'] });
+  assert.equal(spans.length, 1);
+});
+
+test('values typed into a sign-in field pass, even the own e-mail; others stay protected', () => {
+  const text = 'Anmeldung als max.mustermann@example.org, Kontakt elfriede.w@example.org';
+  const spans = analyze(text, { mode: 'text', kinds: defaultKinds(), profile: matchers, allow: ['Max.Mustermann@example.org'] });
+  assert.deepEqual(spans.map((x) => text.slice(x.start, x.end)), ['elfriede.w@example.org']);
+  const value = 'Max.Mustermann@example.org';
+  assert.equal(analyze(value, { mode: 'token', kinds: defaultKinds(), profile: matchers, allow: [value] }).length, 0);
+  assert.equal(analyze(value, { mode: 'token', kinds: defaultKinds(), profile: matchers }).length, 1);
+  const other = 'elfriede.w@example.org';
+  assert.equal(analyze(other, { mode: 'token', kinds: defaultKinds(), allow: [value] }).length, 1);
+});
+
+test('parseAccount keeps only a real name and valid e-mails', () => {
+  assert.deepEqual(parseAccount('{"name":"Max Mustermann","emails":["Max.Mustermann@Example.org","kein-mail"]}', 'max'),
+    { name: 'Max Mustermann', emails: ['max.mustermann@example.org'] });
+  assert.deepEqual(parseAccount('{"name":"maxi","emails":"a@b.de"}', 'maxi'), { name: '', emails: ['a@b.de'] });
+  assert.deepEqual(parseAccount('{"name":null,"emails":null}'), { name: '', emails: [] });
+  assert.deepEqual(parseAccount('kaputt'), { name: '', emails: [] });
+  assert.deepEqual(parseAccount(''), { name: '', emails: [] });
+});

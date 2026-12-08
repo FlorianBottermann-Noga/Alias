@@ -1,0 +1,4876 @@
+'use strict';
+
+// Alias – UI logic: sidebar (global switch, sections, pinning, rename,
+// per-tab pseudonymisation switch, collapsed rail), top bar, find bar, the
+// right sidebar "Pseudonymisierung" (#composer), settings and help as pages
+// in the main area (#page) and the sheets shown above the pages (add/edit
+// popover, send preview, files, tab search, downloads).
+// The web pages themselves are rendered by the main process on top of #viewport.
+
+const api = window.dock;
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+const MOD = api.platform === 'darwin' ? '⌘' : 'Strg+';
+
+// Until the terms of use are accepted, nothing but the terms screen reacts:
+// no shortcut, no drop, no paste (registered first, so it runs first).
+// The main process enforces the same (main.js, "terms").
+let termsLocked = true;
+for (const type of ['keydown', 'keyup', 'drop', 'dragover', 'paste']) {
+  window.addEventListener(type, (event) => {
+    if (!termsLocked) return;
+    if (type === 'drop' || type === 'dragover') event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+const DEFAULT_TITLE_PLACEHOLDER = 'Wird automatisch von der Seite übernommen';
+const SHIELD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>';
+const PRIVATE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>';
+const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5H8l4.5 4v-13L8 9.5Z"/><path class="wave" d="M16 9a4.2 4.2 0 0 1 0 6"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
+// In use by a tab: camera, microphone, screen sharing (sidebar mark).
+const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3"/></svg>';
+const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg>';
+const SCREEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/><path d="M12 16.5V20"/></svg>';
+// Placeholder kinds whose real values are masked in the panel until shown.
+const MASKED_KINDS = new Set(['SECRET', 'CARD']);
+
+// Quick picks in the popover. Plain links to the providers' own web apps;
+// AI assistants are marked. Pseudonymisation starts off for every new tab.
+const PRESET_GROUPS = [
+  {
+    name: 'KI-Assistenten',
+    presets: [
+      { key: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/', hue: 160, ai: true },
+      { key: 'claude', name: 'Claude', url: 'https://claude.ai/new', hue: 22, ai: true },
+      { key: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', hue: 228, ai: true },
+      { key: 'lechat', name: 'Le Chat', url: 'https://chat.mistral.ai/chat', hue: 30, ai: true },
+      { key: 'perplexity', name: 'Perplexity', url: 'https://www.perplexity.ai/', hue: 186, ai: true },
+      { key: 'deepl', name: 'DeepL', url: 'https://www.deepl.com/translator', hue: 214, ai: true },
+    ],
+  },
+  {
+    name: 'Dienste',
+    presets: [
+      { key: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com/', hue: 142 },
+      { key: 'gmail', name: 'Gmail', url: 'https://mail.google.com/mail/u/0/', hue: 4 },
+      { key: 'outlook', name: 'Outlook', url: 'https://outlook.live.com/mail/', hue: 199 },
+      { key: 'calendar', name: 'Google Kalender', url: 'https://calendar.google.com/', hue: 220 },
+      { key: 'drive', name: 'Google Drive', url: 'https://drive.google.com/drive/my-drive', hue: 45 },
+      { key: 'docs', name: 'Google Docs', url: 'https://docs.google.com/document/u/0/', hue: 214 },
+      { key: 'linkedin', name: 'LinkedIn', url: 'https://www.linkedin.com/feed/', hue: 207 },
+      { key: 'telegram', name: 'Telegram', url: 'https://web.telegram.org/', hue: 196 },
+      { key: 'teams', name: 'Teams', url: 'https://teams.microsoft.com/', hue: 243 },
+      { key: 'slack', name: 'Slack', url: 'https://app.slack.com/client', hue: 300 },
+    ],
+  },
+  {
+    name: 'Sonstiges',
+    presets: [
+      // No fixed link: the chip says what to paste (placeholder, hint).
+      { key: 'artifact', name: 'Claude-Artefakt', url: '', placeholder: 'https://claude.ai/public/artifacts/…',
+        hint: 'Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.' },
+      { key: 'local-ai', name: 'Lokale KI', url: '', ai: true, placeholder: 'z. B. http://localhost:8080',
+        hint: 'Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.' },
+    ],
+  },
+];
+const PRESETS = PRESET_GROUPS.flatMap((g) => g.presets);
+const URL_PLACEHOLDER = 'https://… (Web-App, Claude-Artefakt oder andere Adresse)';
+
+const ERROR_MESSAGES = {
+  '-105': 'Die Adresse wurde nicht gefunden. Stimmt der Link?',
+  '-106': 'Keine Internetverbindung.',
+  '-102': 'Die Verbindung wurde abgelehnt.',
+  '-118': 'Zeitüberschreitung beim Laden.',
+  '-109': 'Die Adresse ist nicht erreichbar.',
+  '-137': 'Die Adresse wurde nicht gefunden.',
+  '-20': 'Die Anfrage wurde blockiert.',
+  crashed: 'Die Seite ist abgestürzt.',
+  shield: 'Die Pseudonymisierung konnte nicht starten. Zur Sicherheit wird die Seite nicht ohne sie geladen.',
+};
+
+const MODEL_TEXT = {
+  ready: 'Namenserkennung bereit (lokal)',
+  idle: 'Namenserkennung bereit (lokal)',
+  loading: 'Namenserkennung startet …',
+  missing: 'Namenserkennung nicht installiert – nur Muster und Listen',
+  error: 'Namenserkennung gestört – nur Muster und Listen',
+};
+
+const els = {
+  tabList: $('#tab-list'),
+  sections: {
+    pinned: $('.tab-section[data-section="pinned"]'),
+    services: $('.tab-section[data-section="services"]'),
+    web: $('.tab-section[data-section="web"]'),
+  },
+  pseudoAll: $('#pseudo-all'),
+  viewport: $('#viewport'),
+  overlay: $('#overlay'),
+  dialog: $('#dialog'),
+  review: $('#review'),
+  panel: $('#shield-panel'),
+  settings: $('#settings'),
+  tabSearch: $('#tab-search'),
+  downloads: $('#downloads'),
+  presets: $('#presets'),
+  urlInput: $('#url-input'),
+  titleInput: $('#title-input'),
+  protectInput: $('#protect-input'),
+  dialogError: $('#dialog-error'),
+  duplicateActions: $('#duplicate-actions'),
+  snapshot: $('#snapshot'),
+  toast: $('#toast'),
+  address: $('#address-input'),
+  addressForm: $('#address-form'),
+  findbar: $('#findbar'),
+  findInput: $('#find-input'),
+};
+const SHEETS = {
+  dialog: els.dialog, review: els.review, files: $('#files'), share: $('#share'),
+  search: els.tabSearch, downloads: els.downloads,
+};
+
+let state = { tabs: [], activeId: null, statuses: {}, settings: {}, shield: {} };
+let dialog = null; // { mode: 'add' | 'edit', id, duplicateOf }
+let saving = false;
+let dragId = null;
+let renamingId = null;
+let lastBadge = -1;
+let wantAddressFocus = false;
+let addressTabId = null; // tab whose address the field currently shows
+let findOpenFor = null;
+
+document.body.classList.add(`platform-${api.platform}`);
+$('#add-btn').title = `Tab hinzufügen (${MOD}N)`;
+$('#web-btn').title = `Neuer Browser-Tab (${MOD}T)`;
+$('#reload-btn').title = `Neu laden (${MOD}R)`;
+$('#private-btn').title = `Neuer privater Tab (${MOD}Umschalt+N) – nichts wird gespeichert`;
+$('#tabsearch-btn').title = `Tabs durchsuchen (${MOD}Umschalt+A)`;
+for (const node of document.querySelectorAll('.mod-key')) node.textContent = MOD;
+$('#collapse-btn').title = `Seitenleiste einklappen (${MOD}Umschalt+B)`;
+$('#expand-btn').title = `Seitenleiste ausklappen (${MOD}Umschalt+B)`;
+$('#menu-btn').title = 'Einstellungen und Hilfe';
+$('#composer-close').title = 'Einklappen';
+$('#composer-expand').title = 'Pseudonymisierung ausklappen';
+$('#pseudo-global').title = [
+  'Pseudonymisierung für alle Tabs',
+  'An: Alle Tabs werden pseudonymisiert, die Schalter der einzelnen Tabs sind gesperrt.',
+  'Aus: Jeder Tab folgt seinem eigenen Schalter.',
+].join('\n');
+$('#shortcut-hint').textContent = `${MOD}N hinzufügen · ${MOD}T Browser · ${MOD}1–9 wechseln · ${MOD}F suchen`;
+
+// ---------------------------------------------------------------- helpers ---
+
+const isBlankUrl = (url) => !url || url === 'about:blank';
+
+/** An empty browser tab: nothing loaded yet, only the address bar. */
+function isBlankTab(tab, status = statusOf(tab.id)) {
+  if (tab.kind !== 'web') return false;
+  return status.blank !== undefined ? Boolean(status.blank) : isBlankUrl(tab.url);
+}
+
+function fallbackTitle(tab) {
+  if (tab.kind === 'web' && isBlankUrl(tab.url)) return 'Neuer Tab';
+  try {
+    const url = new URL(tab.url);
+    const match = url.pathname.match(/artifacts?\/([0-9a-z-]{6,})/i);
+    if (match) return `Artefakt ${match[1].slice(0, 6)}`;
+    return url.host + url.pathname.replace(/\/+$/, '');
+  } catch (_) {
+    return tab.url;
+  }
+}
+
+const displayTitle = (tab) => tab.title || fallbackTitle(tab);
+const pseudoAll = () => Boolean(state.settings.pseudoAll);
+/** Effective state: the global switch overrides the tab's own switch. */
+const isProtected = (tab) => pseudoAll() || Boolean(tab.protect);
+const sectionOf = (tab) => (tab.pinned ? 'pinned' : tab.kind === 'web' ? 'web' : 'services');
+const SECTION_KEYS = ['pinned', 'services', 'web'];
+/** Tabs in sidebar order (same as sidebarOrder() in src/main/store.js). */
+const orderedTabs = () => SECTION_KEYS.flatMap((key) => state.tabs.filter((t) => sectionOf(t) === key));
+const statusOf = (id) => state.statuses[id] || {};
+const activeTab = () => state.tabs.find((t) => t.id === state.activeId) || null;
+const presetForUrl = (url) => PRESETS.find((p) => p.url && p.url === String(url).trim()) || null;
+
+function hostOfInput(text) {
+  try {
+    const value = String(text).trim();
+    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`).hostname;
+  } catch (_) {
+    return '';
+  }
+}
+
+function initialOf(text) {
+  const match = text.match(/[\p{L}\p{N}]/u);
+  return match ? match[0].toUpperCase() : '•';
+}
+
+function errorText(error) {
+  const code = Number(error.code);
+  if (code <= -200 && code >= -299) {
+    return `Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig (${error.description || code}). Jemand könnte die Verbindung abhören oder sich als die Seite ausgeben. Zu deinem Schutz wird sie nicht geladen.`;
+  }
+  if (error.code === 'https-only') {
+    return `„${hostOfInput(error.url)}“ bietet keine verschlüsselte Verbindung an. Unverschlüsselt können andere im Netzwerk mitlesen, was du siehst und eingibst, und Inhalte verändern. Gib dort keine Passwörter oder persönlichen Daten ein.`;
+  }
+  return ERROR_MESSAGES[String(error.code)] || `Fehler: ${error.description || error.code}`;
+}
+
+function errorTitle(error) {
+  const code = Number(error.code);
+  if (error.code === 'https-only') return 'Keine sichere Verbindung';
+  if (code <= -200 && code >= -299) return 'Unsichere Verbindung blockiert';
+  return 'Die Seite konnte nicht geladen werden';
+}
+
+function formatBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v} B`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(0)} KB`;
+  if (v < 1024 ** 3) return `${(v / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  return `${(v / 1024 ** 3).toFixed(2).replace('.', ',')} GB`;
+}
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// ------------------------------------------------------------------ toast ---
+
+// Every notice is shown. They stack (at most TOAST_MAX, newest at the
+// bottom) instead of replacing each other; when there are too many, the
+// oldest of the least important goes first. The same text again only
+// restarts its time. Long texts stay longer; under the pointer a notice stays.
+// Sticky notices (toast.sticky) have no timer, are never pushed out and go
+// only when the user ticks them off as read.
+const TOAST_RANK = { info: 0, warning: 1, error: 2 };
+const TOAST_MAX = 3;
+
+function toastDuration(toast) {
+  const base = toast.action || toast.level === 'error' || toast.level === 'warning' ? 8000 : 4000;
+  return Math.min(15000, Math.max(base, toast.text.length * 55));
+}
+
+function hideToast(node) {
+  if (!node || !node.isConnected) return;
+  clearTimeout(node.timer);
+  node.remove();
+  els.toast.hidden = els.toast.childElementCount === 0;
+}
+
+/**
+ * Notices live in the right panel (under its title) while it is shown;
+ * otherwise they float over the top bar (newest only).
+ */
+function placeNotices() {
+  const box = $('#composer');
+  // Under a page the panel is covered (inert): notices float instead.
+  const inPanel = !box.hidden && !box.classList.contains('folded') && !box.inert;
+  const slot = inPanel ? $('#composer-notices') : $('#main');
+  if (els.toast.parentElement !== slot) slot.prepend(els.toast);
+  els.toast.classList.toggle('floating', !inPanel);
+}
+
+function hideAllToasts() {
+  for (const node of [...els.toast.children]) hideToast(node);
+}
+
+function armToast(node, ms) {
+  clearTimeout(node.timer);
+  if (node.dataset.sticky) return;
+  node.timer = setTimeout(() => hideToast(node), ms);
+}
+
+function showToast(input) {
+  const toast = typeof input === 'string' ? { text: input } : input || {};
+  if (!toast.text) return;
+  const level = TOAST_RANK[toast.level] === undefined ? 'info' : toast.level;
+  const same = [...els.toast.children].find((n) => n.dataset.text === toast.text);
+  if (same) { els.toast.append(same); armToast(same, toastDuration(toast)); return; }
+  for (;;) {
+    const nodes = [...els.toast.children].filter((n) => !n.dataset.sticky);
+    if (!nodes.length || els.toast.childElementCount < TOAST_MAX) break;
+    const low = Math.min(...nodes.map((n) => TOAST_RANK[n.dataset.level]));
+    hideToast(nodes.find((n) => TOAST_RANK[n.dataset.level] === low));
+  }
+  const node = el('div', `toast level-${level}${toast.sticky ? ' sticky' : ''}`);
+  node.dataset.text = toast.text;
+  node.dataset.level = level;
+  if (toast.sticky) node.dataset.sticky = '1';
+  node.title = toast.text;
+  node.append(el('span', 'toast-text', toast.text));
+  if (toast.sticky) {
+    const read = el('button', 'toast-read');
+    read.type = 'button';
+    read.title = 'Gelesen';
+    read.setAttribute('aria-label', 'Gelesen – Hinweis schließen');
+    read.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
+    read.addEventListener('click', () => hideToast(node));
+    node.append(read);
+  }
+  if (toast.action) {
+    const button = el('button', 'toast-action', toast.action.label);
+    button.type = 'button';
+    // An action of main (id) or of our UI (run, e.g. undo).
+    button.addEventListener('click', () => { if (toast.action.run) toast.action.run(); else api.toastAction(toast.action.id); hideToast(node); });
+    node.append(button);
+  }
+  node.addEventListener('mouseenter', () => clearTimeout(node.timer));
+  node.addEventListener('mouseleave', () => armToast(node, 2500));
+  // Floating over the top bar (no panel): a click dismisses one.
+  node.addEventListener('click', (event) => {
+    if (els.toast.classList.contains('floating') && !node.dataset.sticky && !event.target.closest('.toast-action')) hideToast(node);
+  });
+  els.toast.append(node);
+  els.toast.hidden = false;
+  armToast(node, toastDuration(toast));
+}
+
+// ----------------------------------------------------------------- render ---
+
+function render() {
+  forgetClosedTabs();
+  renderTabs();
+  renderMain();
+  renderTaskbarBadge();
+  renderDownloadsButton();
+  if (openSheet === 'downloads') renderDownloads();
+  if (openSheet === 'search') renderTabSearch();
+  if (pageOpen) {
+    // Another tab was chosen (or the one we came from closed): back to it.
+    if (state.activeId !== pageTab) closePage();
+    else { refreshPanelSoon(); renderSettings(); renderCrumbs(); }
+  }
+  if (docsOpen) {
+    if (state.activeId !== docsTab) closeDocs();
+    else renderCrumbs();
+  }
+}
+
+/**
+ * Drafts, marked words and field info of tabs that are gone: they hold the
+ * user's real text, so they do not stay in memory until Alias quits.
+ */
+function forgetClosedTabs() {
+  const open = new Set(state.tabs.map((t) => t.id));
+  for (const map of [composer.drafts, composer.fields, composer.marks]) {
+    for (const id of [...map.keys()]) if (id !== DOCS_ID && !open.has(id)) map.delete(id);
+  }
+}
+
+function renderTabs() {
+  renderSidebarFrame();
+  if (dragId || renamingId) return; // a re-render would cancel the drag or the rename
+  const focused = document.activeElement && document.activeElement.closest
+    ? document.activeElement.closest('.tab') : null;
+  const focusedId = focused ? focused.dataset.id : null;
+  const folded = state.settings.sidebarSections || {};
+
+  for (const key of SECTION_KEYS) {
+    const box = els.sections[key];
+    const tabs = state.tabs.filter((t) => sectionOf(t) === key);
+    const isFolded = Boolean(folded[key]) && !document.body.classList.contains('sidebar-collapsed');
+    box.querySelector('.section-tabs').replaceChildren(...(isFolded ? [] : tabs.map(createTabElement)));
+    box.classList.toggle('empty', !tabs.length);
+    box.classList.toggle('folded', isFolded);
+    box.querySelector('.section-toggle').setAttribute('aria-expanded', String(!isFolded));
+    const unread = tabs.reduce((sum, t) => sum + (statusOf(t.id).unread || 0), 0);
+    const count = box.querySelector('.section-count');
+    count.textContent = tabs.length ? String(tabs.length) : '';
+    count.classList.toggle('unread', isFolded && unread > 0);
+    if (isFolded && unread > 0) count.textContent = `${tabs.length} · ${unread} neu`;
+    box.querySelector('.section-toggle').title = isFolded ? 'Bereich aufklappen' : 'Bereich zuklappen';
+  }
+  if (focusedId) {
+    const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(focusedId)}"]`);
+    if (node) node.focus();
+  }
+}
+
+/** Collapsed rail and the global switch: cheap, so always up to date. */
+function renderSidebarFrame() {
+  const collapsed = Boolean(state.settings.sidebarCollapsed);
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  if (!sidebarDrag) applySidebarWidth(state.settings.sidebarWidth);
+  $('#collapse-btn').setAttribute('aria-expanded', String(!collapsed));
+  els.pseudoAll.checked = pseudoAll();
+  document.body.classList.toggle('pseudo-all', pseudoAll());
+}
+
+function createTabElement(tab) {
+  const status = statusOf(tab.id);
+  const title = displayTitle(tab);
+  const isActive = tab.id === state.activeId;
+  const on = isProtected(tab);
+
+  const node = el('div', 'tab');
+  node.classList.toggle('active', isActive);
+  node.classList.toggle('loading', Boolean(status.loading) && !status.error);
+  node.classList.toggle('error', Boolean(status.error));
+  node.classList.toggle('protected', on);
+  node.classList.toggle('private', Boolean(tab.private));
+  node.dataset.id = tab.id;
+  node.tabIndex = isActive ? 0 : -1;
+  node.draggable = true;
+  node.setAttribute('role', 'tab');
+  node.setAttribute('aria-selected', String(isActive));
+  node.title = [
+    title,
+    status.url || tab.url,
+    on ? `Pseudonymisierung an${pseudoAll() && !tab.protect ? ' (global)' : ''}` : 'Pseudonymisierung aus',
+    tab.pinned ? 'Angeheftet' : '',
+    tab.private ? 'Privater Tab – wird nicht gespeichert' : '',
+  ].filter(Boolean).join('\n');
+
+  const badge = el('span', 'badge');
+  if (tab.private) {
+    badge.classList.add('private');
+    badge.innerHTML = PRIVATE_SVG;
+  } else if (tab.icon) {
+    badge.classList.add('has-icon');
+    const img = el('img');
+    img.src = tab.icon;
+    img.alt = '';
+    img.addEventListener('error', () => { badge.classList.remove('has-icon'); img.remove(); badge.prepend(initialOf(title)); });
+    badge.append(img);
+  } else if (tab.kind === 'web' && !tab.title) {
+    badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c-2.5 2.6-2.5 13.4 0 16M12 4c2.5 2.6 2.5 13.4 0 16"/></svg>';
+  } else {
+    badge.textContent = initialOf(title);
+  }
+  if (on) {
+    const mark = el('span', 'shield-mark');
+    mark.innerHTML = SHIELD_SVG;
+    badge.append(mark);
+  }
+
+  const name = el('span', 'name', title);
+
+  // Small status dot (loading / error) or the unread counter.
+  const indicator = el('span', 'dot');
+  if (status.unread > 0 && !status.error) {
+    indicator.className = 'count';
+    indicator.textContent = status.unread > 99 ? '99+' : String(status.unread);
+    node.title += `\n${status.unread} ungelesen`;
+  }
+
+  // Camera, microphone or screen sharing in use: a red mark, like the
+  // recording dot of a browser tab.
+  let live = null;
+  if (status.media) {
+    const m = status.media;
+    live = el('span', 'live-mark');
+    live.innerHTML = m.screen ? SCREEN_SVG : m.camera ? CAMERA_SVG : MIC_SVG;
+    const what = [m.camera && 'Kamera', m.mic && 'Mikrofon', m.screen && 'Bildschirm geteilt'].filter(Boolean).join(', ');
+    live.title = `In Verwendung: ${what}`;
+    live.setAttribute('role', 'img');
+    live.setAttribute('aria-label', live.title);
+    node.title += `\n${live.title}`;
+    node.classList.add('live');
+  }
+
+  // Speaker while the tab plays sound (or is muted): click to mute.
+  let audio = null;
+  if (status.audible || status.muted) {
+    audio = el('button', `icon-btn audio-btn${status.muted ? ' muted' : ''}`);
+    audio.type = 'button';
+    audio.tabIndex = -1;
+    audio.innerHTML = SPEAKER_SVG;
+    audio.title = status.muted ? 'Stumm – klicken für Ton' : 'Spielt Ton ab – klicken zum Stummschalten';
+    audio.setAttribute('aria-label', status.muted ? `Ton für ${title} einschalten` : `${title} stummschalten`);
+  }
+
+  // The tab's own pseudonymisation switch; locked while the global one is on.
+  const toggle = el('button', 'row-switch');
+  toggle.type = 'button';
+  toggle.tabIndex = -1;
+  toggle.setAttribute('role', 'switch');
+  toggle.setAttribute('aria-checked', String(on));
+  toggle.setAttribute('aria-label', `Pseudonymisierung für ${title}`);
+  toggle.setAttribute('aria-keyshortcuts', 'P');
+  toggle.classList.toggle('locked', pseudoAll());
+  toggle.setAttribute('aria-disabled', String(pseudoAll()));
+  toggle.title = pseudoAll()
+    ? 'Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.'
+    : on ? 'Pseudonymisierung an – klicken oder Taste P zum Ausschalten (Tab lädt neu)' : 'Pseudonymisierung aus – klicken oder Taste P zum Einschalten (Tab lädt neu)';
+
+  const more = el('button', 'icon-btn more');
+  more.tabIndex = -1;
+  more.title = 'Optionen';
+  more.setAttribute('aria-label', `Optionen für ${title}`);
+  more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>';
+
+  node.append(badge, name, indicator, ...(live ? [live] : []), ...(audio ? [audio] : []), toggle, more);
+  return node;
+}
+
+function renderMain() {
+  const tab = activeTab();
+  const status = tab ? statusOf(tab.id) : {};
+  const title = tab ? displayTitle(tab) : '';
+  const isWeb = Boolean(tab && tab.kind === 'web');
+
+  document.body.classList.toggle('has-active', Boolean(tab));
+  $('#active-title').textContent = title;
+  $('#active-host').textContent = tab && !title.startsWith(tab.host) ? tab.host : '';
+  $('#title-area').hidden = isWeb;
+  els.addressForm.hidden = !isWeb;
+  // A focused field keeps what the user is typing, but never across a tab
+  // switch: otherwise the new tab would show the old tab's address.
+  const tabChanged = Boolean(tab) && addressTabId !== tab.id;
+  if (tab) addressTabId = tab.id;
+  if (isWeb && (tabChanged || document.activeElement !== els.address)) {
+    els.address.value = status.url && !/^about:/.test(status.url) ? status.url : '';
+    els.address.placeholder = `Mit ${state.settings.searchName || 'der Suchmaschine'} suchen oder Adresse eingeben`;
+  }
+  if (isWeb && wantAddressFocus) {
+    wantAddressFocus = false;
+    requestAnimationFrame(() => { els.address.focus(); els.address.select(); });
+  }
+
+  $('#back-btn').disabled = !tab || !status.canGoBack;
+  $('#forward-btn').disabled = !tab || !status.canGoForward;
+  const reload = $('#reload-btn');
+  const stopping = Boolean(tab && status.loading && !isBlankTab(tab, status));
+  reload.disabled = !tab || (isBlankTab(tab, status) && !stopping);
+  reload.classList.toggle('stopping', stopping);
+  reload.title = stopping ? 'Laden stoppen (Esc)' : `Neu laden (${MOD}R)`;
+  reload.setAttribute('aria-label', stopping ? 'Laden stoppen' : 'Neu laden');
+  renderSecurity(tab, status);
+  renderTitleSecurity(tab, status);
+  $('#external-btn').disabled = !tab || isBlankTab(tab, status);
+
+  const zoom = Number(status.zoom) || 0;
+  const zoomBadge = $('#zoom-badge');
+  zoomBadge.hidden = !tab || !zoom;
+  zoomBadge.textContent = `${Math.round(100 * 1.2 ** zoom)} %`;
+  zoomBadge.title = `Zoom zurücksetzen (${MOD}0)`;
+
+  renderShieldPill(tab, status);
+  renderFind(tab, status);
+
+  $('#empty-state').hidden = state.tabs.length > 0;
+  $('#error-state').hidden = !(tab && status.error);
+  if (tab && status.error) {
+    $('#error-title').textContent = errorTitle(status.error);
+    $('#error-detail').textContent = errorText(status.error);
+  }
+  $('#insecure-btn').hidden = !(tab && status.error && status.error.code === 'https-only');
+  $('#loading-state').hidden = !(tab && !status.error && !status.ready && !isBlankTab(tab, status));
+  $('#loading-host').textContent = tab ? tab.host : '';
+}
+
+/**
+ * A tab's TLS key exchange (status.connection from
+ * src/main/connection-info.js). token: 'pq' | 'classic' | 'draft' | ''.
+ * What "PQ" means is explained on the help page.
+ */
+function connectionText(conn) {
+  if (!conn) return { token: '', short: 'Verschlüsselt' };
+  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: 'Verschlüsselt (quantensicher)' };
+  if (conn.level === 'draft') return { token: 'draft', short: 'Verschlüsselt' };
+  if (conn.level === 'classic') return { token: 'classic', short: 'Verschlüsselt' };
+  return { token: '', short: 'Verschlüsselt' };
+}
+
+/** Lock in the title area of service, AI and artifact tabs. */
+function renderTitleSecurity(tab, status) {
+  const box = $('#title-security');
+  const show = Boolean(tab && tab.kind !== 'web' && status.security === 'secure');
+  box.hidden = !show;
+  if (!show) return;
+  box.dataset.state = connectionText(status.connection).token || 'secure';
+  box.title = 'Verschlüsselt';
+}
+
+/** Lock / "Nicht sicher" / private mask at the start of the address bar. */
+function renderSecurity(tab, status) {
+  const box = $('#site-security');
+  if (!tab || tab.kind !== 'web') return;
+  const security = status.security || 'none';
+  const conn = security === 'secure' ? connectionText(status.connection) : null;
+  box.dataset.state = [tab.private ? 'private' : '', security, conn && conn.token === 'pq' ? 'pq' : ''].filter(Boolean).join(' ');
+  box.title = [
+    tab.private ? 'Privater Tab' : '',
+    conn ? 'Verschlüsselt' : '',
+    security === 'insecure' ? 'Nicht sicher – unverschlüsselt' : '',
+    security === 'local' ? 'Gerät im eigenen Netz' : '',
+  ].filter(Boolean).join('\n');
+  const placeholder = tab.private ? 'Privat suchen oder Adresse eingeben' : null;
+  if (placeholder && document.activeElement !== els.address) els.address.placeholder = placeholder;
+}
+
+function renderShieldPill(tab, status) {
+  const pill = $('#shield-btn');
+  const label = $('#shield-label');
+  pill.hidden = !tab;
+  if (!tab) return;
+  const on = isProtected(tab);
+  const shield = status.shield;
+  pill.classList.toggle('on', on);
+  pill.classList.toggle('alert', Boolean(on && shield && shield.live && shield.live.count));
+  const model = (state.shield && state.shield.model) || 'missing';
+  pill.classList.toggle('degraded', on && (model === 'missing' || model === 'error'));
+
+  if (!on) {
+    label.textContent = 'Tab ungeschützt';
+    pill.title = 'Pseudonymisierung ist für diesen Tab aus. Klicken für die Einstellungen.';
+    return;
+  }
+  const live = shield && shield.live;
+  const replaced = shield ? shield.replaced : 0;
+  if (live && live.count) label.textContent = `${plural(live.count, 'Angabe', 'Angaben')} erkannt`;
+  else if (replaced) label.textContent = `${replaced} ersetzt`;
+  else label.textContent = 'Geschützt';
+  pill.title = [
+    `Pseudonymisierung in diesem Tab an${pseudoAll() && !tab.protect ? ' (global)' : ''}`,
+    live && live.count ? `Im Eingabefeld: ${plural(live.count, 'Angabe', 'Angaben')}, die beim Senden ersetzt werden` : '',
+    replaced ? `In dieser Sitzung ersetzt: ${replaced}` : '',
+    shield && shield.blocked ? `Blockiert: ${shield.blocked}` : '',
+    MODEL_TEXT[model] || '',
+  ].filter(Boolean).join('\n');
+}
+
+// Sum of all unread counters as a small red badge on the taskbar button.
+function renderTaskbarBadge() {
+  const total = state.tabs.reduce((sum, t) => sum + (statusOf(t.id).unread || 0), 0);
+  if (total === lastBadge) return;
+  lastBadge = total;
+  if (!total) { api.setBadge(0, null); return; }
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#d93a50';
+  ctx.beginPath();
+  ctx.arc(16, 16, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = total > 99 ? '99+' : String(total);
+  ctx.font = `bold ${text.length > 2 ? 13 : 18}px "Segoe UI", sans-serif`;
+  ctx.fillText(text, 16, 17);
+  api.setBadge(total, canvas.toDataURL('image/png'));
+}
+
+// --------------------------------------------------------------- viewport ---
+
+function reportViewport() {
+  const r = els.viewport.getBoundingClientRect();
+  api.setViewport({ x: r.left, y: r.top, width: r.width, height: r.height });
+}
+
+new ResizeObserver(reportViewport).observe(els.viewport);
+window.addEventListener('resize', reportViewport);
+
+// ------------------------------------------------------------ address bar ---
+
+els.addressForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const tab = activeTab();
+  const value = els.address.value.trim();
+  if (!tab || !value) return;
+  const result = await api.navigate(tab.id, value);
+  if (!result.ok && result.error) { showToast({ text: result.error, level: 'error' }); return; }
+  // Like a browser: the page takes over, the field shows the real address
+  // (after redirects and the HTTPS-First upgrade).
+  els.address.blur();
+});
+
+els.address.addEventListener('focus', () => els.address.select());
+els.address.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    const tab = activeTab();
+    els.address.value = tab ? statusOf(tab.id).url || '' : '';
+    els.address.blur();
+  }
+});
+els.address.addEventListener('blur', () => renderMain());
+
+function focusAddress() {
+  const tab = activeTab();
+  if (tab && tab.kind === 'web') {
+    els.address.focus();
+    els.address.select();
+  } else {
+    wantAddressFocus = true;
+    setTimeout(() => { wantAddressFocus = false; }, 1500);
+  }
+}
+
+async function newWebTab() {
+  wantAddressFocus = true;
+  const result = await api.addTab({ kind: 'web' });
+  if (!result.ok) {
+    wantAddressFocus = false;
+    if (result.error) showToast({ text: result.error, level: 'error' });
+  }
+}
+
+// --------------------------------------------------------------- find bar ---
+
+function openFind() {
+  const tab = activeTab();
+  if (!tab) return;
+  findOpenFor = tab.id;
+  els.findbar.hidden = false;
+  els.findInput.focus();
+  els.findInput.select();
+  if (els.findInput.value) api.find(tab.id, els.findInput.value, { findNext: false });
+}
+
+function closeFind({ refocus = true } = {}) {
+  if (!findOpenFor) return;
+  api.stopFind(findOpenFor);
+  findOpenFor = null;
+  els.findbar.hidden = true;
+  if (refocus) api.activateTab(state.activeId); // gives the focus back to the page
+}
+
+function renderFind(tab, status) {
+  if (findOpenFor && (!tab || tab.id !== findOpenFor)) {
+    // Another tab was shown: the search belonged to the old one.
+    api.stopFind(findOpenFor);
+    findOpenFor = null;
+    els.findbar.hidden = true;
+    return;
+  }
+  const count = $('#find-count');
+  const find = status.find;
+  if (!els.findInput.value) count.textContent = '';
+  else if (!find) count.textContent = '';
+  else count.textContent = find.matches ? `${find.active} von ${find.matches}` : 'Keine Treffer';
+  count.classList.toggle('none', Boolean(find && !find.matches));
+}
+
+els.findInput.addEventListener('input', () => {
+  if (!findOpenFor) return;
+  if (els.findInput.value) api.find(findOpenFor, els.findInput.value, { findNext: false });
+  else { api.stopFind(findOpenFor); $('#find-count').textContent = ''; }
+});
+
+function findStep(forward) {
+  if (findOpenFor && els.findInput.value) api.find(findOpenFor, els.findInput.value, { forward, findNext: true });
+}
+
+els.findInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); findStep(!event.shiftKey); }
+  else if (event.key === 'Escape') { event.preventDefault(); closeFind(); }
+});
+$('#find-next').addEventListener('click', () => findStep(true));
+$('#find-prev').addEventListener('click', () => findStep(false));
+$('#find-close').addEventListener('click', () => closeFind());
+
+// ---------------------------------------------------------------- sheets ---
+// While a sheet is open the page views are hidden (they would cover it) and a
+// snapshot of the page stands in. Enter/exit calls are queued so that a quick
+// close-and-reopen never leaves the views in the wrong state.
+
+let openSheet = null;
+let overlayChain = Promise.resolve();
+let overlayEntered = false;
+const queueOverlay = (fn) => { overlayChain = overlayChain.then(fn, fn); return overlayChain; };
+
+// Parts of the window out of reach (Tab key, screen readers) while a sheet
+// or page covers them. A part can be covered for several reasons at once.
+const covers = new Map(); // node -> Set of reasons
+function cover(reason, nodes) {
+  for (const [node, reasons] of covers) {
+    if (reasons.delete(reason) && !reasons.size) { covers.delete(node); node.inert = false; }
+  }
+  for (const node of nodes) {
+    if (!node) continue;
+    if (!covers.has(node)) covers.set(node, new Set());
+    covers.get(node).add(reason);
+    node.inert = true;
+  }
+  placeNotices();
+}
+const uncover = (reason) => cover(reason, []);
+let sheetReturn = null; // where the focus goes back to when the sheet closes
+
+function showSheet(name) {
+  const first = !openSheet;
+  if (first) {
+    const at = document.activeElement;
+    sheetReturn = at && at !== document.body ? at : null;
+    cover('sheet', [$('#sidebar'), $('#main')]);
+  }
+  openSheet = name;
+  for (const [key, node] of Object.entries(SHEETS)) node.hidden = key !== name;
+  els.overlay.dataset.sheet = name;
+  els.overlay.hidden = false;
+  if (!first) return Promise.resolve();
+  return queueOverlay(async () => {
+    if (overlayEntered) return;
+    overlayEntered = true;
+    const snapshot = await api.enterOverlay().catch(() => null);
+    if (snapshot && openSheet) {
+      els.snapshot.src = snapshot;
+      els.snapshot.hidden = false;
+    }
+  });
+}
+
+function hideSheet({ keepSnapshot = true } = {}) {
+  if (!openSheet) return;
+  openSheet = null;
+  for (const node of Object.values(SHEETS)) node.hidden = true;
+  els.overlay.hidden = true;
+  uncover('sheet');
+  // Back to where the user was (a button of ours), unless something else
+  // took the focus meanwhile.
+  const back = sheetReturn;
+  sheetReturn = null;
+  if (back && back.isConnected && !back.closest('[inert]') && (document.activeElement === document.body || els.overlay.contains(document.activeElement))) back.focus({ preventScroll: true });
+  queueOverlay(() => {
+    if (!overlayEntered || openSheet) return;
+    overlayEntered = false;
+    api.exitOverlay();
+  });
+  // Leave the snapshot a moment longer so the view can reappear on top of it
+  // without a flash; drop it at once if another tab is shown.
+  const hide = () => { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); };
+  if (keepSnapshot) setTimeout(() => { if (!openSheet) hide(); }, 200);
+  else hide();
+}
+
+els.overlay.querySelector('.backdrop').addEventListener('mousedown', () => {
+  if (openSheet === 'dialog') closeDialog();
+  else if (openSheet === 'search' || openSheet === 'downloads') hideSheet();
+  // The send preview needs an explicit answer.
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  if (!openSheet) {
+    // Settings, help and "Dokumente": Esc goes back to the tab (from a
+    // document of the library first back to the list).
+    if (pageOpen) { event.preventDefault(); closePage(); }
+    else if (docsOpen && lib.ask) { event.preventDefault(); closeLibAsk(); }
+    else if (docsOpen && lib.view !== 'list') { event.preventDefault(); showLibView('list'); $('#lib-search').focus(); }
+    else if (docsOpen) { event.preventDefault(); closeDocs(); }
+    return;
+  }
+  event.preventDefault();
+  if (openSheet === 'dialog') closeDialog();
+  else if (openSheet === 'search' || openSheet === 'downloads') hideSheet();
+  else if (openSheet === 'review') answerReview('cancel');
+  else if (openSheet === 'files') answerFiles('cancel');
+  else if (openSheet === 'share') answerShare(false);
+});
+
+// Segmented controls are radio groups: the arrow keys move the choice, as
+// in every radio group (role="radio" promises that to screen readers).
+document.addEventListener('keydown', (event) => {
+  const radio = event.target.closest && event.target.closest('[role="radiogroup"] [role="radio"]');
+  if (!radio || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+  const all = [...radio.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]')].filter((b) => !b.hidden && !b.disabled);
+  const i = all.indexOf(radio);
+  const next = event.key === 'Home' ? all[0] : event.key === 'End' ? all[all.length - 1]
+    : all[(i + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) + all.length) % all.length];
+  if (!next || next === radio) return;
+  event.preventDefault();
+  next.focus();
+  next.click();
+});
+
+// ---------------------------------------------------------------- popover ---
+
+function buildPresets() {
+  const groups = PRESET_GROUPS.map((group) => {
+    const box = el('div', 'preset-group');
+    box.append(el('span', 'preset-label', group.name));
+    const row = el('div', 'chips');
+    for (const preset of group.presets) {
+      const chip = el('button', 'chip', preset.name);
+      chip.type = 'button';
+      chip.dataset.key = preset.key;
+      if (preset.ai) chip.classList.add('ai');
+      chip.addEventListener('click', () => pickPreset(preset));
+      row.append(chip);
+    }
+    box.append(row);
+    return box;
+  });
+  // Browser and private tabs are no services: they open right away, so
+  // they are links below the quick picks, not chips that fill the form.
+  const more = el('p', 'fine preset-more', 'Nur surfen? ');
+  const web = el('button', 'link-btn', 'Browser-Tab öffnen');
+  web.type = 'button';
+  web.id = 'dialog-web';
+  web.addEventListener('click', () => { closeDialog({ keepSnapshot: false }); newWebTab(); });
+  const priv = el('button', 'link-btn', 'privater Tab');
+  priv.type = 'button';
+  priv.id = 'dialog-private';
+  priv.addEventListener('click', () => { closeDialog({ keepSnapshot: false }); api.addTab({ kind: 'web', private: true }); });
+  more.append(web, ` (${MOD}T) oder `, priv, ` (${MOD}Umschalt+N)`);
+  els.presets.replaceChildren(...groups, more);
+}
+
+/** The chip without a fixed link that was picked last (its hint stays while typing). */
+let hintPreset = null;
+
+function setUrlHint(preset) {
+  hintPreset = preset && preset.hint ? preset : null;
+  const hint = $('#url-hint');
+  hint.textContent = hintPreset ? hintPreset.hint : '';
+  hint.hidden = !hintPreset;
+  els.urlInput.placeholder = hintPreset && hintPreset.placeholder ? hintPreset.placeholder : URL_PLACEHOLDER;
+}
+
+// AI assistants: the box stays unticked (the owner's choice), but it is
+// marked as recommended, so nobody misses it.
+function markAiProtect() {
+  const preset = presetForUrl(els.urlInput.value) || hintPreset;
+  const ai = Boolean(dialog && dialog.mode === 'add' && preset && preset.ai);
+  $('#protect-recommend').hidden = !ai;
+  els.protectInput.closest('.check-row').classList.toggle('recommended', ai);
+}
+
+function pickPreset(preset) {
+  selectPreset(preset.key);
+  setUrlHint(preset);
+  showDialogError('');
+  els.urlInput.value = preset.url;
+  els.titleInput.value = preset.url ? preset.name : '';
+  markAiProtect();
+  if (preset.url) $('#save-btn').focus();
+  else els.urlInput.focus();
+}
+
+function selectPreset(key) {
+  for (const chip of els.presets.querySelectorAll('.chip')) {
+    chip.classList.toggle('selected', chip.dataset.key === key);
+  }
+}
+
+async function openDialog(mode, id) {
+  if (openSheet === 'dialog') { els.urlInput.focus(); return; }
+  if (openSheet) return; // the preview or the panel is open
+  const tab = id ? state.tabs.find((t) => t.id === id) : null;
+  if (mode === 'edit' && !tab) return;
+  dialog = { mode, id: tab ? tab.id : null, duplicateOf: null };
+
+  const clipboardUrl = mode === 'add' ? await api.readClipboardUrl().catch(() => '') : '';
+  if (!dialog) return;
+
+  els.presets.hidden = mode !== 'add';
+  $('#dialog-title').textContent = mode === 'edit' ? 'Tab bearbeiten' : 'Tab hinzufügen';
+  $('#save-btn').textContent = mode === 'edit' ? 'Speichern' : 'Hinzufügen';
+  els.urlInput.value = tab ? (tab.kind === 'web' ? statusOf(tab.id).url || tab.url : tab.url) : clipboardUrl;
+  setUrlHint(null);
+  if (tab && tab.kind === 'web') els.urlInput.placeholder = 'Adresse oder Suchbegriff';
+  els.titleInput.value = tab && tab.customTitle ? tab.title : '';
+  els.titleInput.placeholder = tab && !tab.customTitle && tab.title ? tab.title : DEFAULT_TITLE_PLACEHOLDER;
+  const preset = mode === 'add' ? presetForUrl(els.urlInput.value) : null;
+  // A new tab starts without pseudonymisation: the user switches it on
+  // knowingly (the text under the box says what it can and cannot do).
+  els.protectInput.checked = tab ? Boolean(tab.protect) : false;
+  selectPreset(preset ? preset.key : null);
+  markAiProtect();
+  showDialogError('');
+
+  await showSheet('dialog');
+  if (openSheet !== 'dialog') return;
+  positionPopover(mode, dialog.id);
+  els.urlInput.focus();
+  els.urlInput.select();
+}
+
+function positionPopover(mode, id) {
+  const sidebar = $('#sidebar').getBoundingClientRect();
+  let anchor = $('#add-btn');
+  if (mode === 'edit') anchor = els.tabList.querySelector(`.tab[data-id="${CSS.escape(id)}"]`) || anchor;
+  const rect = anchor.getBoundingClientRect();
+  const anchorY = rect.top + rect.height / 2;
+  const height = els.dialog.offsetHeight;
+  const top = Math.max(10, Math.min(anchorY - 26, window.innerHeight - height - 10));
+
+  els.dialog.style.left = `${sidebar.right + 10}px`;
+  els.dialog.style.top = `${top}px`;
+  els.dialog.style.setProperty('--arrow-y', `${Math.max(16, Math.min(anchorY - top, height - 16))}px`);
+}
+
+function closeDialog(opts) {
+  if (!dialog) return;
+  dialog = null;
+  saving = false;
+  if (openSheet === 'dialog') hideSheet(opts);
+}
+
+function showDialogError(message, { duplicateOf = null } = {}) {
+  els.dialogError.textContent = message;
+  els.dialogError.hidden = !message;
+  els.duplicateActions.hidden = !duplicateOf;
+  // While asking about a second tab, "Hinzufügen" would only ask again.
+  $('#save-btn').hidden = Boolean(duplicateOf);
+  if (dialog) dialog.duplicateOf = duplicateOf;
+  if (duplicateOf) $('#add-anyway-btn').focus();
+}
+
+async function save({ allowDuplicate = false } = {}) {
+  if (!dialog || saving) return;
+  saving = true;
+  const { mode, id } = dialog;
+  const protect = els.protectInput.checked;
+  const data = { url: els.urlInput.value, title: els.titleInput.value, allowDuplicate, protect };
+  const preset = presetForUrl(els.urlInput.value);
+  if (mode === 'add' && preset) data.hue = preset.hue;
+
+  const result = mode === 'edit' ? await api.updateTab(id, data) : await api.addTab(data);
+  saving = false;
+  if (!result.ok) {
+    showDialogError(result.error || 'Das hat nicht geklappt.', { duplicateOf: result.duplicateOf || null });
+    if (!result.duplicateOf) els.urlInput.focus();
+    return;
+  }
+  if (mode === 'edit') {
+    const tab = state.tabs.find((t) => t.id === id);
+    if (tab && Boolean(tab.protect) !== protect) api.setProtect(id, protect);
+  }
+  // Editing keeps the active view; adding shows a new one that is still loading.
+  closeDialog({ keepSnapshot: mode === 'edit' });
+  if (result.switched) showToast('Dieses Artefakt ist schon in der Liste.');
+}
+
+els.dialog.addEventListener('submit', (event) => {
+  event.preventDefault();
+  save();
+});
+$('#add-anyway-btn').addEventListener('click', () => save({ allowDuplicate: true }));
+$('#goto-existing-btn').addEventListener('click', () => {
+  const target = dialog && dialog.duplicateOf;
+  closeDialog({ keepSnapshot: false });
+  if (target) api.activateTab(target);
+});
+$('#cancel-btn').addEventListener('click', () => closeDialog());
+els.urlInput.addEventListener('input', () => {
+  showDialogError('');
+  const preset = presetForUrl(els.urlInput.value);
+  if (preset) setUrlHint(null);
+  selectPreset(preset ? preset.key : (hintPreset ? hintPreset.key : null));
+  markAiProtect();
+});
+
+// ----------------------------------------------------------- send preview ---
+// Shown by the main process before a protected tab sends text. The user sees
+// what was found, can switch findings off, mark more text, and decides.
+
+let review = null; // { requestId, title, model, items, kinds, dictionary: [], selection }
+const reviewQueue = [];
+
+function kindName(kind) {
+  const found = review && review.kinds.find((k) => k.id === kind);
+  return found ? found.one : kind;
+}
+
+function startReview(payload) {
+  if (!payload || !Array.isArray(payload.items)) return;
+  if (review || filesReq) { reviewQueue.push(payload); return; }
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  if (findOpenFor) closeFind({ refocus: false });
+
+  review = {
+    requestId: payload.requestId,
+    title: payload.title,
+    model: payload.model,
+    kinds: payload.kinds || [],
+    items: payload.items.map((item) => ({
+      id: item.id,
+      text: String(item.text || ''),
+      modelMissing: Boolean(item.modelMissing),
+      spans: (item.spans || []).map((s) => ({ ...s, off: false })),
+    })),
+    dictionary: [],
+    selection: null,
+  };
+
+  const select = $('#review-kind');
+  select.replaceChildren(...review.kinds.map((k) => {
+    const option = el('option', '', k.one);
+    option.value = k.id;
+    return option;
+  }));
+  select.value = review.kinds.some((k) => k.id === 'PERSON') ? 'PERSON' : (review.kinds[0] || {}).id;
+  $('#review-always').checked = false;
+  $('#review-never').checked = false;
+  $('#review-ai').open = false;
+  $('#review-select').hidden = true;
+
+  const warning = $('#review-warning');
+  const degraded = review.items.some((i) => i.modelMissing) || ['missing', 'error'].includes(review.model);
+  warning.hidden = !degraded;
+  warning.textContent = degraded
+    ? 'Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wurde nur, was Muster und deine Listen erkennen – prüfe Namen bitte selbst.'
+    : '';
+
+  renderReview();
+  showSheet('review').then(() => {
+    if (openSheet === 'review') $('#review-send').focus();
+  });
+}
+
+function renderReview() {
+  if (!review) return;
+  const on = review.items.reduce((n, item) => n + item.spans.filter((s) => !s.off).length, 0);
+  $('#review-title').textContent = on ? 'Vor dem Senden geschützt' : 'Vor dem Senden prüfen';
+  $('#review-sub').textContent = on
+    ? `„${review.title}“: ${plural(on, 'Angabe wird', 'Angaben werden')} durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.`
+    : `„${review.title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.`;
+  $('#review-send').textContent = on ? 'Geschützt senden' : 'Senden';
+
+  $('#review-items').replaceChildren(...review.items.map((item) => {
+    const box = el('div', 'review-item');
+    const text = el('div', 'review-text');
+    text.dataset.item = String(item.id);
+    const spans = item.spans.map((s, index) => ({ ...s, index })).sort((a, b) => a.start - b.start);
+    let pos = 0;
+    for (const span of spans) {
+      if (span.start < pos) continue;
+      text.append(item.text.slice(pos, span.start));
+      const mark = el('mark', `pii${span.off ? ' off' : ''}${span.source === 'manual' ? ' manual' : ''}`, item.text.slice(span.start, span.end));
+      mark.dataset.label = kindName(span.kind);
+      mark.dataset.item = String(item.id);
+      mark.dataset.index = String(span.index);
+      mark.title = span.off
+        ? `${kindName(span.kind)} – wird NICHT ersetzt. Klicken zum Einschalten.`
+        : `${kindName(span.kind)} – wird ersetzt. Klicken zum Ausschalten.`;
+      mark.tabIndex = 0;
+      mark.setAttribute('role', 'button');
+      mark.setAttribute('aria-pressed', String(!span.off));
+      text.append(mark);
+      pos = span.end;
+    }
+    text.append(item.text.slice(pos));
+    box.append(text);
+    return box;
+  }));
+
+  $('#review-ai-text').textContent = review.items.map(placeholderText).join('\n\n―――\n\n');
+}
+
+/** How the service will see the text (placeholders as the vault will give them). */
+function placeholderText(item) {
+  const tokens = new Map();
+  const spans = item.spans.filter((s) => !s.off).sort((a, b) => a.start - b.start);
+  let out = '';
+  let pos = 0;
+  for (const span of spans) {
+    if (span.start < pos) continue;
+    const value = item.text.slice(span.start, span.end);
+    const key = `${span.kind}\u0000${value}`;
+    if (!tokens.has(key)) tokens.set(key, span.token || `[[${span.kind}_…]]`);
+    out += item.text.slice(pos, span.start) + tokens.get(key);
+    pos = span.end;
+  }
+  return out + item.text.slice(pos);
+}
+
+function toggleMark(mark) {
+  if (!review) return;
+  const item = review.items.find((i) => String(i.id) === mark.dataset.item);
+  const span = item && item.spans[Number(mark.dataset.index)];
+  if (!span) return;
+  if (span.source === 'manual') {
+    item.spans.splice(Number(mark.dataset.index), 1);
+    review.dictionary = review.dictionary.filter((d) => d.value !== span.value);
+  } else {
+    span.off = !span.off;
+  }
+  renderReview();
+}
+
+$('#review-items').addEventListener('click', (event) => {
+  const mark = event.target.closest('mark.pii');
+  if (mark && window.getSelection().isCollapsed) toggleMark(mark);
+});
+$('#review-items').addEventListener('keydown', (event) => {
+  const mark = event.target.closest('mark.pii');
+  if (mark && (event.key === ' ' || event.key === 'Enter')) {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleMark(mark);
+  }
+});
+
+function offsetIn(container, node, offset) {
+  const range = document.createRange();
+  range.setStart(container, 0);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+function readSelection() {
+  if (!review) return;
+  const sel = window.getSelection();
+  const bar = $('#review-select');
+  if (!sel.rangeCount || sel.isCollapsed) { review.selection = null; bar.hidden = true; return; }
+  const range = sel.getRangeAt(0);
+  const startBox = range.startContainer.parentElement && range.startContainer.parentElement.closest('.review-text');
+  const endBox = range.endContainer.parentElement && range.endContainer.parentElement.closest('.review-text');
+  const box = startBox || (range.startContainer.closest && range.startContainer.closest('.review-text'));
+  if (!box || (endBox && endBox !== box)) { review.selection = null; bar.hidden = true; return; }
+  const item = review.items.find((i) => String(i.id) === box.dataset.item);
+  let start = offsetIn(box, range.startContainer, range.startOffset);
+  let end = offsetIn(box, range.endContainer, range.endOffset);
+  while (start < end && /\s/.test(item.text[start])) start++;
+  while (end > start && /[\s.,;:!?)"“”]/.test(item.text[end - 1])) end--;
+  if (end - start < 1 || end - start > 300) { review.selection = null; bar.hidden = true; return; }
+  review.selection = { itemId: item.id, start, end };
+  bar.hidden = false;
+  bar.querySelector('span').textContent = `„${item.text.slice(start, end).slice(0, 40)}${end - start > 40 ? '…' : ''}“ schützen als`;
+}
+
+document.addEventListener('selectionchange', () => { if (openSheet === 'review') readSelection(); });
+
+$('#review-mark').addEventListener('click', () => {
+  if (!review || !review.selection) return;
+  const { itemId, start, end } = review.selection;
+  const item = review.items.find((i) => i.id === itemId);
+  const kind = $('#review-kind').value;
+  const value = item.text.slice(start, end);
+  // The marked text replaces any finding it overlaps.
+  item.spans = item.spans.filter((s) => s.end <= start || s.start >= end);
+  // Mark every other occurrence of the same text too.
+  let from = 0;
+  for (;;) {
+    const at = item.text.indexOf(value, from);
+    if (at < 0) break;
+    const stop = at + value.length;
+    if (!item.spans.some((s) => s.start < stop && s.end > at)) item.spans.push({ start: at, end: stop, kind, source: 'manual', value, off: false });
+    from = stop;
+  }
+  if ($('#review-always').checked) review.dictionary.push({ value, kind });
+  window.getSelection().removeAllRanges();
+  review.selection = null;
+  $('#review-select').hidden = true;
+  $('#review-always').checked = false;
+  renderReview();
+});
+
+function answerReview(action) {
+  if (!review) return;
+  const answer = { action };
+  if (action === 'send') {
+    answer.items = review.items.map((item) => ({
+      id: item.id,
+      spans: item.spans.map(({ start, end, kind, source, off }) => ({ start, end, kind, source, off })),
+    }));
+    const exceptions = $('#review-never').checked
+      ? [...new Set(review.items.flatMap((item) => item.spans.filter((s) => s.off && s.source !== 'manual').map((s) => item.text.slice(s.start, s.end))))]
+      : [];
+    answer.remember = { dictionary: review.dictionary, exceptions };
+  }
+  api.reviewResult(review.requestId, answer);
+  review = null;
+  hideSheet();
+  if (action === 'cancel') showToast('Senden abgebrochen. Dein Text ist noch im Eingabefeld.');
+  if (reviewQueue.length) setTimeout(() => startReview(reviewQueue.shift()), 250);
+  else if (filesQueue.length) setTimeout(() => startFiles(filesQueue.shift()), 250);
+}
+
+$('#review-send').addEventListener('click', () => answerReview('send'));
+$('#review-cancel').addEventListener('click', () => answerReview('cancel'));
+$('#review-raw').addEventListener('click', () => answerReview('raw'));
+els.review.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  const t = event.target;
+  if (t.closest('button, select, summary, mark, input[type="checkbox"]') && t !== $('#review-send')) return;
+  event.preventDefault();
+  answerReview('send');
+});
+
+// ------------------------------------------------------- "Dateien hochladen" ---
+
+// Files on their way into a protected tab (src/main/uploads.js): what was
+// replaced or removed in each, what cannot be checked. Nothing reaches the
+// page before "Hochladen".
+let filesReq = null; // { requestId, title, items, done, include: Set }
+const filesQueue = [];
+const isModal = () => openSheet === 'review' || openSheet === 'files' || openSheet === 'share';
+
+function startFiles(payload) {
+  if (!payload || !Array.isArray(payload.items)) return;
+  if (filesReq || review) { filesQueue.push(payload); return; }
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  if (findOpenFor) closeFind({ refocus: false });
+  filesReq = {
+    requestId: payload.requestId,
+    title: payload.title || 'Dieser Tab',
+    dropped: payload.dropped || 0,
+    items: payload.items.map((x) => ({ ...x })),
+    done: false,
+    include: new Set(),
+  };
+  renderFiles();
+  showSheet('files').then(() => { if (openSheet === 'files') $('#files-cancel').focus(); });
+}
+
+const countText = (n, one, many) => (n === 1 ? `eine ${one}` : `${n} ${many}`);
+
+function fileRow(item, index) {
+  const row = el('div', `file-row ${item.state}`);
+  const head = el('div', 'file-head');
+  head.append(el('strong', 'file-name', item.name));
+  if (item.state === 'ok' && item.newName && item.newName !== item.name) {
+    head.append(el('span', 'file-arrow', '→'), el('span', 'file-new', item.newName));
+  }
+  if (item.ready) head.append(el('span', 'file-badge', 'bereit'));
+  row.append(head);
+  if (item.state === 'working') {
+    const bar = el('div', 'file-progress');
+    const fill = el('span');
+    fill.style.width = item.total ? `${Math.round((item.done / item.total) * 100)}%` : '8%';
+    bar.append(fill);
+    row.append(bar, el('p', 'fine', 'Wird pseudonymisiert …'));
+  } else if (item.state === 'ok') {
+    const lines = [];
+    if (item.kind !== 'image') lines.push(item.replaced ? `${countText(item.replaced, 'Angabe', 'Angaben')} ersetzt` : 'Keine persönlichen Angaben gefunden');
+    if (item.removed && item.removed.length) lines.push(`${item.kind === 'office' ? 'Ersetzt' : 'Entfernt'}: ${item.removed.join(', ')}`);
+    row.append(el('p', 'file-line', lines.join(' · ')));
+    for (const n of item.notes || []) row.append(el('p', 'fine warn-text', n));
+    if (item.excerpt) {
+      const d = el('details', 'file-excerpt');
+      d.append(el('summary', '', 'So bekommt der Dienst den Text'), el('pre', '', item.excerpt));
+      row.append(d);
+    }
+  } else {
+    row.append(el('p', 'warning', item.reason || 'Diese Datei kann nicht pseudonymisiert werden.'));
+    const label = el('label', 'inline-check danger-check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = filesReq.include.has(index);
+    box.addEventListener('change', () => {
+      if (box.checked) filesReq.include.add(index); else filesReq.include.delete(index);
+      renderFilesFoot();
+    });
+    label.append(box, ' Trotzdem unverändert hochladen – mit allen persönlichen Angaben');
+    row.append(label);
+  }
+  return row;
+}
+
+function renderFiles() {
+  if (!filesReq) return;
+  $('#files-title').textContent = filesReq.items.length === 1 ? 'Datei hochladen' : `${filesReq.items.length} Dateien hochladen`;
+  $('#files-sub').textContent = `„${filesReq.title}“ bekommt nur die pseudonymisierten Kopien. Deine Originale bleiben unverändert.`;
+  $('#files-list').replaceChildren(...filesReq.items.map(fileRow));
+  renderFilesFoot();
+}
+
+function renderFilesFoot() {
+  if (!filesReq) return;
+  const ok = filesReq.items.filter((x) => x.state === 'ok').length;
+  const n = ok + filesReq.include.size;
+  const button = $('#files-upload');
+  button.disabled = !filesReq.done || n === 0;
+  button.textContent = filesReq.done ? (n > 1 ? `${n} Dateien hochladen` : 'Hochladen') : 'Wird vorbereitet …';
+  const notes = [];
+  if (filesReq.dropped) notes.push(`${filesReq.dropped} weitere Dateien wurden weggelassen (höchstens 20 auf einmal).`);
+  $('#files-note').textContent = notes.join(' ');
+}
+
+api.onFilesUpdate((requestId, index, item) => {
+  if (!filesReq || filesReq.requestId !== requestId) return;
+  if (index === -1) filesReq.done = true;
+  else if (filesReq.items[index]) filesReq.items[index] = { ...filesReq.items[index], ...item };
+  // Progress only changes one row; whole rows otherwise.
+  if (index >= 0 && item.state === 'working') {
+    const row = $('#files-list').children[index];
+    const fill = row && row.querySelector('.file-progress span');
+    if (fill) { fill.style.width = item.total ? `${Math.round((item.done / item.total) * 100)}%` : '8%'; return; }
+  }
+  renderFiles();
+});
+
+function answerFiles(action) {
+  if (!filesReq) return;
+  if (action === 'upload' && $('#files-upload').disabled) return;
+  api.filesAnswer(filesReq.requestId, { action, include: [...filesReq.include] });
+  filesReq = null;
+  hideSheet();
+  if (filesQueue.length) startFiles(filesQueue.shift());
+  else if (reviewQueue.length && !review) startReview(reviewQueue.shift());
+}
+
+$('#files-upload').addEventListener('click', () => answerFiles('upload'));
+$('#files-cancel').addEventListener('click', () => answerFiles('cancel'));
+
+// ---------------------------------------------------- screen sharing ---
+// A video conference wants to show something (getDisplayMedia): the user
+// picks a tab, a window or a screen here; nothing is shared otherwise.
+
+let shareReq = null; // { requestId, audio, choice: { kind, id } }
+
+function startShare(payload) {
+  if (!payload || shareReq) { if (payload) api.shareAnswer(payload.requestId, null); return; }
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet && !isModal()) hideSheet({ keepSnapshot: false });
+  else if (openSheet) { api.shareAnswer(payload.requestId, null); return; } // another question is open
+  if (pageOpen) closePage();
+  if (docsOpen) closeDocs();
+  shareReq = { requestId: payload.requestId, audio: Boolean(payload.audio), choice: null };
+  $('#share-sub').textContent = `„${payload.title}“ möchte etwas von deinem Bildschirm zeigen. Was soll zu sehen sein?`;
+  $('#share-warn').hidden = !payload.protect;
+  const list = $('#share-list');
+  list.replaceChildren();
+  const group = (name, items, kind) => {
+    if (!items.length) return;
+    list.append(el('h3', 'share-group', name));
+    const grid = el('div', kind === 'tab' ? 'share-tabs' : 'share-grid');
+    grid.setAttribute('role', 'listbox');
+    grid.setAttribute('aria-label', name);
+    for (const item of items) {
+      const b = el('button', `share-item ${kind}`);
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', 'false');
+      b.dataset.kind = kind;
+      b.dataset.id = item.id;
+      if (kind === 'tab') {
+        b.append(el('strong', '', item.title || item.host), el('small', '', item.self ? `${item.host} · dieser Tab` : item.host));
+      } else {
+        const img = el('img');
+        img.alt = '';
+        if (item.thumb) img.src = item.thumb;
+        b.append(img, el('span', '', item.name));
+      }
+      b.title = item.title || item.name || '';
+      b.addEventListener('click', () => pickShare(kind, item.id));
+      b.addEventListener('dblclick', () => { pickShare(kind, item.id); answerShare(true); });
+      grid.append(b);
+    }
+    list.append(grid);
+  };
+  group('Tabs', payload.tabs || [], 'tab');
+  group('Fenster', payload.windows || [], 'window');
+  group('Bildschirme', payload.screens || [], 'screen');
+  if (!list.children.length) list.append(el('p', 'fine', 'Gerade gibt es nichts, das sich teilen lässt.'));
+  pickShare(null, null);
+  showSheet('share').then(() => {
+    if (openSheet !== 'share') return;
+    const first = $('#share-list .share-item');
+    (first || $('#share-cancel')).focus();
+  });
+}
+
+function pickShare(kind, id) {
+  if (!shareReq) return;
+  shareReq.choice = kind ? { kind, id } : null;
+  for (const b of $$('#share-list .share-item')) {
+    const on = b.dataset.kind === kind && b.dataset.id === id;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  // Sound: a tab's own sound, or the whole computer's with a screen
+  // (Windows has no sound of a single window).
+  const audioRow = $('#share-audio-row');
+  const canAudio = shareReq.audio && (kind === 'tab' || kind === 'screen');
+  audioRow.hidden = !canAudio;
+  $('#share-audio-label').textContent = kind === 'screen' ? 'Ton des Computers teilen' : 'Ton des Tabs teilen';
+  if (!canAudio) $('#share-audio').checked = false;
+  else if (!audioRow.dataset.touched) $('#share-audio').checked = kind === 'tab';
+  $('#share-ok').disabled = !kind;
+}
+
+function answerShare(ok) {
+  if (!shareReq) return;
+  const choice = ok && shareReq.choice
+    ? { ...shareReq.choice, audio: !$('#share-audio-row').hidden && $('#share-audio').checked }
+    : null;
+  if (ok && !choice) return;
+  api.shareAnswer(shareReq.requestId, choice);
+  shareReq = null;
+  delete $('#share-audio-row').dataset.touched;
+  hideSheet();
+}
+
+$('#share-audio').addEventListener('change', () => { $('#share-audio-row').dataset.touched = '1'; });
+$('#share-ok').addEventListener('click', () => answerShare(true));
+$('#share-cancel').addEventListener('click', () => answerShare(false));
+// Arrow keys move through the choices.
+$('#share-list').addEventListener('keydown', (event) => {
+  if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  const items = $$('#share-list .share-item');
+  const i = items.indexOf(document.activeElement);
+  if (i < 0) return;
+  event.preventDefault();
+  const next = items[Math.max(0, Math.min(items.length - 1, i + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1)))];
+  next.focus();
+  next.click();
+});
+
+// ------------------------------------------------ settings and help pages ---
+// Shown in the main area (#page) instead of the tab. The tab's view stays as
+// it is, only hidden (api.setPage), so nothing typed there is lost, and the
+// tab stays marked as active in the sidebar. Back: the path in the top bar,
+// a click on a tab, or Esc.
+
+const PAGES = {
+  general: { title: 'Allgemein' },
+  shield: { title: 'Pseudonymisierung' },
+  profile: { title: 'Meine Angaben', parent: 'shield' },
+  lists: { title: 'Listen', parent: 'shield' },
+  entries: { title: 'Zuordnungen', parent: 'shield' },
+  files: { title: 'Dateien und Ordner', parent: 'shield' },
+  tabs: { title: 'Tabs' },
+  security: { title: 'Sicherheit' },
+  privacy: { title: 'Datenschutz' },
+  help: { title: 'Hilfe', top: true },
+  terms: { title: 'Nutzungsbedingungen', top: true },
+};
+let pageOpen = null; // the page shown, or null
+// "Dokumente" (see below): shown instead of the tab, like a page.
+const DOCS_ID = 'documents';
+let docsOpen = false;
+let docsTab = null; // the tab the user came from
+let pageTab = null; // the tab the user came from
+let panel = null; // last shield snapshot (api.getShield)
+let panelTimer = null;
+
+async function openPage(page = 'general') {
+  if (isModal()) return;
+  if (docsOpen) closeDocs({ stayHidden: true });
+  const name = PAGES[page] ? page : 'general';
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  if (findOpenFor) closeFind({ refocus: false });
+  const first = !pageOpen;
+  if (first) {
+    // The data first, so the page never shows empty.
+    panel = await api.getShield();
+    if (pageOpen || isModal()) return;
+  }
+  pageOpen = name;
+  pageTab = state.activeId;
+  if (first) {
+    api.setPage(true);
+    document.body.classList.add('page-open');
+    $('#page').hidden = false;
+    cover('page', [$('#viewport'), $('#composer'), $('#docs')]);
+    $('#menu-btn').setAttribute('aria-current', 'page');
+    const custom = state.settings.customSearch;
+    customOpen = state.settings.searchEngine === 'custom';
+    $('#custom-name').value = custom ? custom.name || '' : '';
+    $('#custom-url').value = custom ? custom.search || '' : '';
+    showCustomError('');
+    renderSettings();
+  }
+  if (first && panel) renderPanel({ fill: true });
+  showPageSection(name);
+  const nav = $(`.page-nav-item[data-page="${pageOpen}"]`);
+  if (nav && pageOpen === name) nav.focus();
+}
+
+/** stayHidden: another page of ours ("Dokumente") follows; the tab stays hidden. */
+function closePage({ stayHidden = false } = {}) {
+  if (!pageOpen) return;
+  saveProfile();
+  pageOpen = null;
+  pageTab = null;
+  panel = null;
+  revealedTokens.clear();
+  lists.adding = false;
+  document.body.classList.remove('page-open');
+  $('#page').hidden = true;
+  uncover('page');
+  $('#crumbs').hidden = true;
+  $('#menu-btn').removeAttribute('aria-current');
+  if (stayHidden) return;
+  api.setPage(false); // main shows the tab again and gives it the focus
+  renderMain();
+}
+
+function showPageSection(name) {
+  pageOpen = name;
+  for (const sec of document.querySelectorAll('.page-sec')) sec.hidden = sec.dataset.page !== name;
+  for (const item of document.querySelectorAll('.page-nav-item')) {
+    if (item.dataset.page === name) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  $('#page-title').textContent = PAGES[name].title;
+  $('#page-body').scrollTop = 0;
+  renderCrumbs();
+  if (name === 'lists') refreshLists();
+  if (name === 'tabs') refreshPermissions();
+  if (name === 'tabs' || name === 'help') renderHelp();
+}
+
+const ARROW_LEFT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>';
+
+/** "‹ Tab › Einstellungen › Pseudonymisierung › Listen" */
+function renderCrumbs() {
+  const nav = $('#crumbs');
+  nav.hidden = !pageOpen && !docsOpen;
+  if (nav.hidden) return;
+  const crumb = (text, onClick, current = false) => {
+    const b = el('button', 'crumb');
+    b.type = 'button';
+    b.append(el('span', '', text));
+    if (current) b.setAttribute('aria-current', 'page');
+    else b.addEventListener('click', onClick);
+    return b;
+  };
+  const tab = tabById(docsOpen ? docsTab : pageTab);
+  const back = crumb(tab ? displayTitle(tab) : 'Zurück', () => (docsOpen ? closeDocs() : closePage()));
+  back.classList.add('crumb-back');
+  back.insertAdjacentHTML('afterbegin', ARROW_LEFT_SVG);
+  back.title = tab ? `Zurück zu „${displayTitle(tab)}“ (Esc)` : 'Zurück (Esc)';
+  const parts = [back];
+  const sep = () => el('span', 'crumb-sep', '›');
+  if (docsOpen) {
+    const sub = lib.view === 'item' && lib.item ? lib.item.title
+      : lib.view === 'back' ? 'Antwort zurückholen' : lib.view === 'backup' ? 'Sicherung' : null;
+    if (!sub) nav.replaceChildren(back, sep(), crumb('Dokumente', null, true));
+    else nav.replaceChildren(back, sep(), crumb('Dokumente', () => { showLibView('list'); refreshLib(0); }), sep(), crumb(sub, null, true));
+    return;
+  }
+  const info = PAGES[pageOpen];
+  if (info.top) {
+    parts.push(sep(), crumb(info.title, null, true));
+  } else {
+    parts.push(sep(), crumb('Einstellungen', () => showPageSection('general')));
+    if (info.parent) parts.push(sep(), crumb(PAGES[info.parent].title, () => showPageSection(info.parent)));
+    parts.push(sep(), crumb(info.title, null, true));
+  }
+  nav.replaceChildren(...parts);
+}
+
+// Links between pages ("Mehr dazu in den Nutzungsbedingungen").
+$('#page-body').addEventListener('click', (event) => {
+  const link = event.target.closest('[data-goto-page]');
+  if (link && PAGES[link.dataset.gotoPage]) showPageSection(link.dataset.gotoPage);
+});
+$('.page-nav').addEventListener('click', (event) => {
+  const item = event.target.closest('.page-nav-item');
+  if (item) showPageSection(item.dataset.page);
+});
+$('.page-nav').addEventListener('keydown', (event) => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  const items = [...document.querySelectorAll('.page-nav-item')];
+  const at = items.findIndex((x) => x.dataset.page === pageOpen);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  event.preventDefault();
+  showPageSection(items[next].dataset.page);
+  items[next].focus();
+});
+
+function refreshPanelSoon() {
+  clearTimeout(panelTimer);
+  panelTimer = setTimeout(async () => {
+    if (!pageOpen) return;
+    const next = await api.getShield();
+    if (next && pageOpen) { panel = next; renderPanel({ fill: false }); }
+    if (pageOpen === 'lists') refreshLists();
+  }, 150);
+}
+
+// "Meine Angaben": saved when a field is left (and while typing, after a pause).
+const STRICT_KINDS = ['LOCATION', 'DATE', 'URL'];
+
+/**
+ * The level the kind switches add up to: "strict" (everything on),
+ * "balanced" (everything but places, dates and web addresses) or "custom"
+ * (the user switched single kinds), so the level never claims more or
+ * less than is switched on.
+ */
+function levelOf(kinds, ids) {
+  const builtin = ids.filter((id) => !String(id).startsWith('CUSTOM'));
+  const rest = builtin.filter((id) => !STRICT_KINDS.includes(id));
+  if (!rest.every((id) => kinds[id])) return 'custom';
+  if (STRICT_KINDS.every((id) => kinds[id])) return 'strict';
+  if (STRICT_KINDS.every((id) => !kinds[id])) return 'balanced';
+  return 'custom';
+}
+function profileFromFields() {
+  const out = {};
+  for (const input of $('#shield-profile').querySelectorAll('[data-field]')) {
+    const v = input.value;
+    out[input.dataset.field] = input.tagName === 'TEXTAREA' ? v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : v.trim();
+  }
+  return out;
+}
+let profileTimer = null;
+function saveProfile() {
+  clearTimeout(profileTimer);
+  if (!panel) return;
+  const profile = profileFromFields();
+  if (JSON.stringify(profile) === JSON.stringify(panel.settings.profile)) return;
+  api.setShieldProfile(profile);
+  panel.settings = { ...panel.settings, profile };
+}
+
+const revealedTokens = new Set(); // masked entries the user chose to see (until the page closes)
+
+/** fill: also put the saved values into the input fields ("Meine Angaben"). */
+function renderPanel({ fill }) {
+  if (!panel) return;
+  const { settings, tab, model } = panel;
+
+  const tabRow = $('#shield-tab-row');
+  tabRow.hidden = !tab;
+  if (tab) {
+    $('#shield-tab-label').textContent = `Pseudonymisierung für „${tab.title}“`;
+    $('#shield-toggle').checked = tab.protect;
+    $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
+    tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
+    $('#shield-tab-hint').textContent = panel.pseudoAll
+      ? 'Gerade für alle Tabs eingeschaltet (Schalter oben links).'
+      : 'Beim Umschalten lädt der Tab neu.';
+  }
+
+  const rows = [
+    ['Namenserkennung', model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
+    ['Zuordnungen', panel.persistent ? 'verschlüsselt gespeichert (Windows-Konto)' : 'nur bis zum Beenden (keine Verschlüsselung verfügbar)'],
+  ];
+  const live = tab ? statusOf(tab.id) : null;
+  if (live && live.security === 'secure') rows.push(['Verbindung', connectionText(live.connection).short]);
+  if (tab && tab.protect && tab.status) {
+    rows.push(['Dieser Tab', `${plural(tab.status.replaced, 'Angabe', 'Angaben')} ersetzt${tab.status.blocked ? ` · ${tab.status.blocked} blockiert` : ''}`]);
+  }
+  $('#shield-status').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+
+  for (const button of $('#shield-preview').querySelectorAll('button')) {
+    const on = button.dataset.mode === settings.preview;
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-checked', String(on));
+    button.tabIndex = on ? 0 : -1;
+  }
+  for (const button of $('#shield-view').querySelectorAll('button')) {
+    const on = (button.dataset.view === 'tokens') === Boolean(panel.showTokens);
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-checked', String(on));
+    button.tabIndex = on ? 0 : -1;
+  }
+  $('#shield-view-note').replaceChildren(...(panel.showTokens
+    ? ['Die Seite zeigt, was der Dienst bekommen hat: ', el('span', 'token-mark', '[[PERSON_K7QM2X]]'), '. Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.']
+    : ['Echte Angaben werden in die Seite eingesetzt und ', el('span', 'real-mark', 'grün unterstrichen'), '. Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben lesen.']));
+
+  // Rebuilt on every change: the keyboard focus stays on its chip.
+  const focusedKind = document.activeElement && document.activeElement.closest('#shield-kinds [data-kind]');
+  const keepKind = focusedKind ? focusedKind.dataset.kind : null;
+  $('#shield-kinds').replaceChildren(...panel.kinds.filter((k) => !k.custom).map((k) => {
+    const chip = el('button', 'kind-chip', k.label);
+    chip.type = 'button';
+    chip.dataset.kind = k.id;
+    chip.setAttribute('aria-pressed', String(Boolean(settings.kinds[k.id])));
+    return chip;
+  }));
+  if (keepKind) $(`#shield-kinds [data-kind="${keepKind}"]`)?.focus();
+
+  const level = levelOf(settings.kinds, panel.kinds.filter((k) => !k.custom).map((k) => k.id));
+  for (const button of $('#shield-level').querySelectorAll('button')) {
+    const on = button.dataset.level === level;
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-checked', String(on));
+    button.tabIndex = on ? 0 : -1;
+  }
+  // "Eigene" is a state, not a choice: it only shows once single kinds differ.
+  $('#shield-level [data-level="custom"]').hidden = level !== 'custom';
+  $('#shield-level-note').textContent = level === 'strict'
+    ? 'Streng: Auch alle Orte, Datumsangaben und Webadressen werden ersetzt. Sicherer, aber „Wetter in Berlin“ kommt dann nur mit Platzhalter beim Dienst an.'
+    : level === 'balanced'
+      ? 'Ausgewogen: Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten werden ersetzt; Orte, wenn sie zu jemandem gehören („ich wohne in …“). Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor – ein Klick ersetzt sie.'
+      : 'Eigene Auswahl: Du hast unten einzelne Arten selbst ein- oder ausgeschaltet. „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.';
+  $('#composer-toggle').checked = settings.composer !== false;
+  $('#preview-section').hidden = settings.composer !== false;
+  $('#restore-downloads').checked = settings.restoreDownloads !== false;
+  $('#ask-unreadable').checked = settings.askUnreadable === true;
+  renderFolders(panel.folders || []);
+
+  if (fill) {
+    const profile = settings.profile || {};
+    for (const input of $('#shield-profile').querySelectorAll('[data-field]')) {
+      const v = profile[input.dataset.field];
+      input.value = Array.isArray(v) ? v.join('\n') : (v || '');
+    }
+  }
+
+  const entries = tab && tab.protect ? tab.entries : [];
+  $('#shield-entries-summary').textContent = !tab
+    ? 'Kein Tab offen.'
+    : !tab.protect ? `„${tab.title}“ ist nicht pseudonymisiert.` : `„${tab.title}“: ${plural(entries.length, 'Zuordnung', 'Zuordnungen')}`;
+  const list = $('#shield-entries');
+  if (!entries.length) {
+    list.replaceChildren(el('p', 'fine', tab && tab.protect ? 'Noch keine. Sobald du etwas Geschütztes sendest, steht hier, welcher Platzhalter wofür steht.' : ''));
+  } else {
+    const table = el('table', 'entries');
+    for (const e of entries.slice(-300).reverse()) {
+      const row = el('tr');
+      const kind = (String(e.token).match(/^\[\[([A-Z]+)_/) || [])[1];
+      const value = el('td', '', e.value);
+      if (MASKED_KINDS.has(kind) && !revealedTokens.has(e.token)) {
+        // Passwords, keys and card numbers: hidden until asked for (and
+        // they stay shown while the page is open, also when it redraws).
+        value.textContent = '•••••••• ';
+        const show = el('button', 'btn small subtle', 'Anzeigen');
+        show.type = 'button';
+        show.setAttribute('aria-label', `${e.token} anzeigen`);
+        show.addEventListener('click', () => { revealedTokens.add(e.token); value.textContent = e.value; });
+        value.append(show);
+      }
+      row.append(el('td', 'token', e.token), value);
+      table.append(row);
+    }
+    list.replaceChildren(table);
+  }
+  $('#shield-clear').disabled = !entries.length;
+}
+
+$('#shield-toggle').addEventListener('change', (event) => {
+  if (panel && panel.tab) api.setProtect(panel.tab.id, event.target.checked);
+});
+
+/** "Geschützte Ordner": status of each folder (src/main/folders.js). */
+function renderFolders(folders) {
+  const list = $('#folder-list');
+  if (!folders.length) {
+    list.replaceChildren(el('p', 'fine', 'Noch kein Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.'));
+    return;
+  }
+  list.replaceChildren(...folders.map((f) => {
+    const row = el('div', 'folder-row');
+    const info = el('div', 'folder-info');
+    info.append(el('strong', '', f.path));
+    let line;
+    if (f.error) line = f.error;
+    else if (f.busy) line = `Wird vorbereitet: ${f.busy.name}${f.busy.total > 1 ? ` (${Math.round((f.busy.done / f.busy.total) * 100)} %)` : ''} · noch ${f.pending}`;
+    else if (f.pending) line = `In der Warteschlange: ${f.pending}`;
+    else line = `${f.ready === 1 ? '1 Datei' : `${f.ready} Dateien`} bereit`;
+    const extra = [];
+    if (f.unsupported) extra.push(`${f.unsupported} nicht unterstützt (z. B. PDF)`);
+    if (f.failed) extra.push(`${f.failed} mit Fehler`);
+    info.append(el('small', f.error ? 'warn-text' : '', [line, ...extra].join(' · ')));
+    info.append(el('small', 'fine', `Kopien: ${f.out}`));
+    if (f.problems && f.problems.length) {
+      const d = el('details', 'folder-problems');
+      d.append(el('summary', '', 'Ohne Kopie'));
+      const ul = el('ul');
+      for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${p.reason}`));
+      d.append(ul);
+      info.append(d);
+    }
+    const open = el('button', 'btn small', 'Kopien öffnen');
+    open.type = 'button';
+    open.addEventListener('click', () => api.openFolder(f.out));
+    const remove = el('button', 'btn small subtle danger', 'Entfernen');
+    remove.type = 'button';
+    remove.title = 'Nicht mehr im Hintergrund vorbereiten. Die Kopien bleiben liegen.';
+    remove.addEventListener('click', () => api.removeFolder(f.path));
+    row.append(info, open, remove);
+    return row;
+  }));
+}
+
+$('#folder-add').addEventListener('click', async () => {
+  const r = await api.addFolder();
+  if (r && r.error) showToast({ text: r.error, level: 'error' });
+  else if (r && r.ok) showToast({ text: `Wird im Hintergrund vorbereitet. Die Kopien landen in „${r.out}“.` });
+  refreshPanelSoon();
+});
+/** "Datei zurückholen" (settings and "Dokumente"): copies with the real values. */
+async function restoreFilesPicked() {
+  const results = await api.restoreFiles();
+  if (!results || !results.length) return;
+  const done = results.filter((r) => r.file);
+  const sum = done.reduce((n, r) => n + r.restored, 0);
+  if (done.length) showToast({ text: `${done.length === 1 ? 'Eine Datei' : `${done.length} Dateien`} mit ${sum === 1 ? 'einer echten Angabe' : `${sum} echten Angaben`} gespeichert („… (mit echten Angaben)“).` });
+  else showToast({ text: results[0].error || 'In der Datei waren keine bekannten Platzhalter.', level: results[0].error ? 'error' : 'info' });
+}
+$('#files-restore').addEventListener('click', () => restoreFilesPicked());
+$('#restore-downloads').addEventListener('change', (event) => {
+  api.setRestoreDownloads(event.target.checked);
+  if (panel) panel.settings = { ...panel.settings, restoreDownloads: event.target.checked };
+});
+$('#ask-unreadable').addEventListener('change', (event) => {
+  api.setAskUnreadable(event.target.checked);
+  if (panel) panel.settings = { ...panel.settings, askUnreadable: event.target.checked };
+});
+$('#shield-preview').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-mode]');
+  if (!button || !panel) return;
+  api.setShieldPreview(button.dataset.mode);
+  panel.settings.preview = button.dataset.mode;
+  renderPanel({ fill: false });
+});
+$('#shield-view').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-view]');
+  if (!button || !panel) return;
+  panel.showTokens = button.dataset.view === 'tokens';
+  api.setShieldView(panel.showTokens);
+  renderPanel({ fill: false });
+});
+$('#shield-kinds').addEventListener('click', (event) => {
+  const chip = event.target.closest('.kind-chip');
+  if (!chip || !panel) return;
+  const on = chip.getAttribute('aria-pressed') !== 'true';
+  api.setShieldKind(chip.dataset.kind, on);
+  panel.settings.kinds = { ...panel.settings.kinds, [chip.dataset.kind]: on };
+  renderPanel({ fill: false }); // the level follows ("Eigene"); the focus stays on the chip
+});
+$('#shield-profile').addEventListener('change', saveProfile);
+$('#shield-profile').addEventListener('input', () => { clearTimeout(profileTimer); profileTimer = setTimeout(saveProfile, 800); });
+$('#composer-toggle').addEventListener('change', (event) => {
+  if (!panel) return;
+  api.setComposer(event.target.checked);
+  panel.settings = { ...panel.settings, composer: event.target.checked };
+  $('#preview-section').hidden = event.target.checked;
+  state.shield = { ...state.shield, composer: event.target.checked };
+  syncComposer();
+});
+$('#shield-level').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-level]');
+  if (!button || !panel) return;
+  if (button.dataset.level === 'custom') { $('#shield-kinds .kind-chip')?.focus(); return; }
+  // A level sets every built-in kind: the strict ones on or off, the rest on.
+  const strict = button.dataset.level === 'strict';
+  const next = {};
+  for (const k of panel.kinds.filter((x) => !x.custom)) next[k.id] = STRICT_KINDS.includes(k.id) ? strict : true;
+  for (const [k, on] of Object.entries(next)) if (Boolean(panel.settings.kinds[k]) !== on) api.setShieldKind(k, on);
+  panel.settings.kinds = { ...panel.settings.kinds, ...next };
+  renderPanel({ fill: false });
+  $(`#shield-level [data-level="${button.dataset.level}"]`).focus();
+});
+$('#shield-clear').addEventListener('click', () => { if (panel && panel.tab) api.clearVault(panel.tab.id); });
+
+// ------------------------------------------------------------------ lists ---
+// Settings › Pseudonymisierung › Listen. Categories left (the built-in
+// kinds, the user's own, "Nie ersetzen"), the entries of one right. Every
+// change applies at once in every tab (main broadcasts, the list reloads).
+
+const lists = { data: null, cat: 'PERSON', sort: 'name', adding: false, error: '', open: null, query: '', names: null };
+const CROSS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
+
+async function refreshLists() {
+  const data = await api.getLists();
+  if (!data || pageOpen !== 'lists') return;
+  lists.data = data;
+  renderLists();
+}
+
+const formatDate = (ms) => (ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+
+function listEntries() {
+  const d = lists.data;
+  const items = lists.cat === 'NEVER' ? d.exceptions : d.dictionary.filter((x) => x.kind === lists.cat);
+  const sorted = [...items];
+  if (lists.sort === 'date') sorted.sort((a, b) => (b.added || 0) - (a.added || 0) || a.value.localeCompare(b.value, 'de'));
+  else sorted.sort((a, b) => a.value.localeCompare(b.value, 'de'));
+  return sorted;
+}
+
+function catLabel(id) {
+  if (id === 'NEVER') return 'Nie ersetzen';
+  const k = lists.data.kinds.find((x) => x.id === id);
+  return k ? k.label : id;
+}
+
+// A rebuilt list would drop the keyboard focus to <body>: find the focused
+// control again by its data attribute (and its own text, for plain buttons).
+function keepFocus(root, rebuild) {
+  const at = document.activeElement;
+  let find = null;
+  if (at && at !== root && root.contains(at)) {
+    const data = Object.entries(at.dataset)[0];
+    const tag = at.tagName;
+    const label = at.getAttribute('aria-label') || at.textContent;
+    find = () => {
+      const all = [...root.querySelectorAll(tag)];
+      return (data && all.find((n) => n.dataset[data[0]] === data[1]))
+        || all.find((n) => (n.getAttribute('aria-label') || n.textContent) === label);
+    };
+  }
+  rebuild();
+  if (find && !root.contains(document.activeElement)) {
+    const next = find();
+    if (next) next.focus({ preventScroll: true });
+  }
+}
+
+function renderLists() {
+  const root = $('.page-sec[data-page="lists"]') || document.body;
+  keepFocus(root, renderListsNow);
+}
+
+function renderListsNow() {
+  const d = lists.data;
+  if (!d) return;
+  if (lists.cat !== 'NEVER' && !d.kinds.some((k) => k.id === lists.cat)) lists.cat = 'PERSON';
+  const count = (id) => (id === 'NEVER' ? d.exceptions.length : d.dictionary.filter((x) => x.kind === id).length);
+
+  const item = (id, label, cls = '') => {
+    const b = el('button', `cat-item ${cls}`.trim());
+    b.type = 'button';
+    b.dataset.cat = id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(lists.cat === id));
+    b.append(el('span', '', label), el('span', 'n', count(id) ? String(count(id)) : ''));
+    return b;
+  };
+  const nodes = d.kinds.map((k) => item(k.id, k.label, k.custom ? 'custom' : ''));
+  if (lists.adding) {
+    const form = el('form', 'cat-new');
+    const input = el('input');
+    input.type = 'text';
+    input.maxLength = 40;
+    input.placeholder = 'Name, z. B. Projekte';
+    input.setAttribute('aria-label', 'Name der neuen Kategorie');
+    form.append(input);
+    if (lists.error) form.append(el('p', 'error', lists.error));
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const label = input.value.trim();
+      if (!label) { lists.adding = false; lists.error = ''; renderLists(); return; }
+      const r = await api.addCategory(label);
+      if (r && r.id) { lists.adding = false; lists.error = ''; lists.cat = r.id; refreshLists(); }
+      else { lists.error = (r && r.error) || 'Das hat nicht geklappt.'; renderLists(); }
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); lists.adding = false; lists.error = ''; renderLists(); }
+    });
+    nodes.push(form);
+    requestAnimationFrame(() => input.focus());
+  } else {
+    const add = el('button', 'cat-item cat-new-btn', '+ Neue Kategorie');
+    add.type = 'button';
+    add.dataset.action = 'new';
+    nodes.push(add);
+  }
+  nodes.push(el('div', 'cat-sep'), item('NEVER', 'Nie ersetzen', 'never'));
+  $('#cat-list').replaceChildren(...nodes);
+
+  const kind = d.kinds.find((k) => k.id === lists.cat);
+  $('#cat-title').textContent = catLabel(lists.cat);
+  $('#cat-remove').hidden = !(kind && kind.custom);
+  $('#list-add-input').placeholder = lists.cat === 'NEVER' ? 'Angabe, die nie ersetzt wird' : `Neuer Eintrag (${kind ? kind.one : 'Angabe'})`;
+
+  const entries = listEntries();
+  $('#list-count').textContent = entries.length ? plural(entries.length, 'eigener Eintrag', 'eigene Einträge') : '';
+  for (const b of $('#list-sort').querySelectorAll('button')) {
+    const on = b.dataset.sort === lists.sort;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  $('#list-entries').replaceChildren(...(entries.length ? entries.map((e) => {
+    const li = el('li');
+    const x = el('button', 'icon-btn');
+    x.type = 'button';
+    x.dataset.value = e.value;
+    x.title = 'Entfernen';
+    x.setAttribute('aria-label', `„${e.value}“ entfernen`);
+    x.innerHTML = CROSS_SVG;
+    li.append(el('span', 'v', e.value), el('span', 'd', formatDate(e.added)), x);
+    return li;
+  }) : [el('li', 'empty', lists.cat === 'NEVER'
+    ? 'Noch nichts. Was hier steht, lässt Alias immer stehen – z. B. den Namen deiner Firma, wenn er nicht ersetzt werden soll.'
+    : 'Noch keine eigenen Einträge.')]));
+
+  const presets = d.presets.filter((p) => p.kind === lists.cat);
+  $('#preset-box').hidden = !presets.length;
+  $('#preset-list').replaceChildren(...presets.flatMap((p) => {
+    const row = el('div', 'preset-row');
+    const text = el('span', 't');
+    text.append(el('strong', '', p.label), el('small', '', `${p.count.toLocaleString('de-DE')} Einträge${p.fixed ? ' · immer an' : ''}`));
+    const view = el('button', 'btn small subtle', lists.open === p.id ? 'Schließen' : 'Ansehen');
+    view.type = 'button';
+    view.dataset.view = p.id;
+    row.append(text, view);
+    if (!p.fixed) {
+      const sw = el('input');
+      sw.type = 'checkbox';
+      sw.setAttribute('role', 'switch');
+      sw.checked = p.on;
+      sw.dataset.preset = p.id;
+      sw.setAttribute('aria-label', p.label);
+      row.append(sw);
+    }
+    if (lists.open !== p.id) return [row];
+    const box = el('div', 'preset-view');
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = 'Suchen';
+    search.value = lists.query;
+    search.setAttribute('aria-label', `In „${p.label}“ suchen`);
+    search.addEventListener('input', () => { lists.query = search.value; loadPresetNames(); });
+    const names = el('div', 'preset-names');
+    const info = el('p', 'fine');
+    const r = lists.names;
+    if (r) {
+      for (const n of r.names) {
+        const chip = el('span', 'preset-name');
+        const x = el('button');
+        x.type = 'button';
+        x.dataset.never = n;
+        x.title = 'Nie ersetzen';
+        x.setAttribute('aria-label', `„${n}“ nie ersetzen`);
+        x.innerHTML = CROSS_SVG;
+        chip.append(n, x);
+        names.append(chip);
+      }
+      info.textContent = r.total > r.names.length
+        ? `${r.names.length} von ${r.total.toLocaleString('de-DE')} – such, um mehr zu sehen. × nimmt einen Eintrag aus („Nie ersetzen“).`
+        : `${plural(r.total, 'Eintrag', 'Einträge')}. × nimmt einen Eintrag aus („Nie ersetzen“).`;
+    }
+    box.append(search, names, info);
+    return [row, box];
+  }));
+}
+
+async function loadPresetNames() {
+  const id = lists.open;
+  if (!id) return;
+  const r = await api.presetEntries(id, lists.query);
+  if (lists.open !== id) return;
+  lists.names = r;
+  const focused = document.activeElement && document.activeElement.type === 'search';
+  renderLists();
+  if (focused) {
+    const search = $('.preset-view input');
+    if (search) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+  }
+}
+
+$('#cat-list').addEventListener('click', (event) => {
+  const b = event.target.closest('button.cat-item');
+  if (!b) return;
+  if (b.dataset.action === 'new') { lists.adding = true; lists.error = ''; renderLists(); return; }
+  lists.cat = b.dataset.cat;
+  lists.open = null;
+  lists.names = null;
+  renderLists();
+});
+$('#list-add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#list-add-input');
+  const value = input.value.replace(/\s+/g, ' ').trim();
+  if (!value) return;
+  const ok = await api.addListEntry(lists.cat, value);
+  if (!ok) { showToast({ text: 'Ein Eintrag braucht mindestens zwei Zeichen.', level: 'warning' }); return; }
+  input.value = '';
+  refreshLists();
+});
+$('#list-entries').addEventListener('click', (event) => {
+  const x = event.target.closest('button[data-value]');
+  if (!x || !lists.data) return;
+  const cat = lists.cat;
+  const value = x.dataset.value;
+  api.removeListEntry(cat, value);
+  // Removed at once, like everywhere in the lists – with a way back.
+  showToast({ text: `„${value}“ entfernt.`, action: { label: 'Rückgängig', run: async () => { await api.addListEntry(cat, value); if (pageOpen === 'lists') refreshLists(); } } });
+  const key = value.toLowerCase();
+  if (lists.cat === 'NEVER') lists.data.exceptions = lists.data.exceptions.filter((e) => e.value.toLowerCase() !== key);
+  else lists.data.dictionary = lists.data.dictionary.filter((e) => e.value.toLowerCase() !== key);
+  renderLists();
+});
+$('#list-sort').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-sort]');
+  if (!b) return;
+  lists.sort = b.dataset.sort;
+  renderLists();
+});
+$('#cat-remove').addEventListener('click', () => {
+  const n = lists.data ? lists.data.dictionary.filter((x) => x.kind === lists.cat).length : 0;
+  const name = catLabel(lists.cat);
+  if (!window.confirm(n ? `Die Kategorie „${name}“ und ihre ${plural(n, 'Eintrag', 'Einträge')} löschen?` : `Die Kategorie „${name}“ löschen?`)) return;
+  api.removeCategory(lists.cat);
+  lists.cat = 'PERSON';
+  refreshLists();
+});
+$('#preset-list').addEventListener('click', async (event) => {
+  const view = event.target.closest('button[data-view]');
+  if (view) {
+    lists.open = lists.open === view.dataset.view ? null : view.dataset.view;
+    lists.query = '';
+    lists.names = null;
+    renderLists();
+    loadPresetNames();
+    return;
+  }
+  const never = event.target.closest('button[data-never]');
+  if (never) {
+    const ok = await api.addListEntry('NEVER', never.dataset.never);
+    if (ok) showToast(`„${never.dataset.never}“ wird ab jetzt nie ersetzt. Rückgängig unter „Nie ersetzen“.`);
+    refreshLists();
+  }
+});
+$('#preset-list').addEventListener('change', (event) => {
+  const sw = event.target.closest('input[data-preset]');
+  if (sw) api.setPreset(sw.dataset.preset, sw.checked);
+});
+
+// ------------------------------------------------------- tabs, help, privacy ---
+
+const TAB_MENU_HELP = [
+  ['Neu laden', 'Lädt die Seite neu.'],
+  ['Stummschalten', 'Schaltet den Ton dieses Tabs aus und wieder an.'],
+  ['Drucken, Als PDF speichern', 'Druckt die Seite oder speichert sie als PDF-Datei.'],
+  ['Im Standardbrowser öffnen', 'Öffnet die Seite in deinem normalen Browser – etwa für Netflix, Disney+, Prime Video oder Spotify, die in Alias wegen des Kopierschutzes nicht laufen.'],
+  ['Link kopieren', 'Kopiert die Adresse der Seite.'],
+  ['Pseudonymisierung', 'Schaltet den Schutz für diesen Tab ein oder aus. Ist er oben links für alle Tabs an, ist dieser Schalter gesperrt.'],
+  ['Anheften, Lösen', 'Hält den Tab oben unter „Angeheftet“.'],
+  ['Umbenennen', 'Gibt dem Tab einen eigenen Namen – auch per Doppelklick oder F2.'],
+  ['Bearbeiten', 'Ändert Adresse, Name und Pseudonymisierung des Tabs.'],
+  ['Freigaben zurücksetzen', 'Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.'],
+  ['Abmelden', 'Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.'],
+  ['Entwicklerwerkzeuge', 'Werkzeuge für Webentwickler. Erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.'],
+  ['Tab schließen', 'Schließt den Tab und nimmt ihn aus der Liste. Bei Diensten und Artefakten fragt Alias vorher.'],
+];
+const SHORTCUTS = [
+  [`${MOD}N`, 'Tab hinzufügen'],
+  [`${MOD}T`, 'Neuer Browser-Tab'],
+  [`${MOD}Umschalt+N`, 'Neuer privater Tab'],
+  [`${MOD}1 … 9`, 'Zu einem Tab wechseln'],
+  [`${MOD}Tab`, 'Nächster Tab'],
+  [`${MOD}W`, 'Tab schließen'],
+  [`${MOD}F`, 'Auf der Seite suchen'],
+  [`${MOD}L`, 'Zur Adressleiste'],
+  [`${MOD}Umschalt+A`, 'Tabs durchsuchen'],
+  [`${MOD}Umschalt+B`, 'Seitenleiste ein- oder ausklappen'],
+  [`${MOD}Umschalt+J`, 'Downloads'],
+  [`${MOD}R, F5`, 'Neu laden'],
+  [`${MOD}+, ${MOD}−, ${MOD}0`, 'Zoom'],
+  [`${MOD},`, 'Einstellungen'],
+  ['F1', 'Hilfe'],
+  ['Esc', 'Aus Einstellungen und Hilfe zurück zum Tab'],
+];
+
+function fillHelpList(node, rows) {
+  if (node.childElementCount) return;
+  node.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+}
+
+function renderHelp() {
+  fillHelpList($('#tabmenu-settings'), TAB_MENU_HELP);
+  fillHelpList($('#tabmenu-help'), TAB_MENU_HELP);
+  fillHelpList($('#shortcut-help'), SHORTCUTS);
+  $('#about-version').textContent = `SlowAutomatics Alias ${state.settings.version || ''} · ${state.settings.engines || ''}`;
+  $('#setting-devtools').checked = state.settings.devTools === true;
+}
+
+const PERMISSION_NAMES = {
+  media: 'Kamera und Mikrofon',
+  notifications: 'Benachrichtigungen',
+  geolocation: 'Standort',
+  'clipboard-read': 'Zwischenablage lesen',
+  'clipboard-sanitized-write': 'Zwischenablage schreiben',
+  'display-capture': 'Bildschirm teilen',
+  fullscreen: 'Vollbild',
+  midi: 'MIDI-Geräte',
+  midiSysex: 'MIDI-Geräte',
+  pointerLock: 'Mauszeiger',
+  openExternal: 'Programme öffnen',
+  'idle-detection': 'Abwesenheit erkennen',
+  'window-management': 'Fenster verwalten',
+};
+const permissionName = (p) => PERMISSION_NAMES[p] || p;
+
+async function refreshPermissions() {
+  const list = await api.getPermissions();
+  if (pageOpen !== 'tabs') return;
+  const box = $('#perm-list');
+  if (!list || !list.length) { box.replaceChildren(el('p', 'fine', 'Keine gespeicherten Freigaben.')); return; }
+  box.replaceChildren(...list.map((p) => {
+    const row = el('div', 'perm-row');
+    const text = el('span', 't');
+    const parts = [];
+    if (p.allowed.length) parts.push(`Erlaubt: ${p.allowed.map(permissionName).join(', ')}`);
+    if (p.denied.length) parts.push(`Verboten: ${p.denied.map(permissionName).join(', ')}`);
+    text.append(el('strong', '', p.origin.replace(/^https:\/\//, '')), el('small', '', parts.join(' · ')));
+    const reset = el('button', 'btn small', 'Zurücksetzen');
+    reset.type = 'button';
+    reset.addEventListener('click', () => { api.clearPermissions(p.origin); setTimeout(refreshPermissions, 100); });
+    row.append(text, reset);
+    return row;
+  }));
+}
+
+$('#setting-devtools').addEventListener('change', (event) => {
+  api.setWebSetting('devTools', event.target.checked);
+  state.settings = { ...state.settings, devTools: event.target.checked };
+});
+$('#data-folder').addEventListener('click', () => api.openDataFolder());
+$('#clear-sessions').addEventListener('click', () => api.clearSessions());
+
+// --------------------------------------------------------------- settings ---
+
+let customOpen = false;
+
+function engineOption(id, name, host) {
+  const row = el('label', 'engine');
+  const input = el('input');
+  input.type = 'radio';
+  input.name = 'engine';
+  input.value = id;
+  const text = el('span', 'engine-text');
+  text.append(el('span', 'engine-name', name));
+  if (host) text.append(el('span', 'engine-host', host));
+  row.append(input, text);
+  return row;
+}
+
+function renderSettings() {
+  const { searchEngines = [], searchEngine, customSearch } = state.settings;
+  const list = $('#engine-list');
+  if (list.childElementCount !== searchEngines.length + 1) {
+    list.replaceChildren(
+      ...searchEngines.map((e) => engineOption(e.id, e.name, e.host)),
+      engineOption('custom', 'Eigene Suchmaschine', customSearch ? customSearch.name || hostOfInput(customSearch.search.replace(/%s/g, '')) : 'Adresse selbst festlegen'),
+    );
+  } else if (customSearch) {
+    list.querySelector('input[value="custom"]').closest('.engine').querySelector('.engine-host').textContent = customSearch.name || hostOfInput(customSearch.search.replace(/%s/g, ''));
+  }
+  const selected = customOpen ? 'custom' : searchEngine;
+  for (const input of list.querySelectorAll('input')) {
+    input.checked = input.value === selected;
+    input.closest('.engine').classList.toggle('selected', input.checked);
+  }
+  $('#custom-engine').hidden = !customOpen;
+  $('#setting-https').checked = state.settings.httpsFirst !== false;
+  $('#setting-tracking').checked = state.settings.trackingProtection !== false;
+  renderLinkSetting();
+}
+
+$('#setting-https').addEventListener('change', (event) => {
+  api.setWebSetting('httpsFirst', event.target.checked);
+  state.settings = { ...state.settings, httpsFirst: event.target.checked };
+});
+$('#setting-tracking').addEventListener('change', (event) => {
+  api.setWebSetting('trackingProtection', event.target.checked);
+  state.settings = { ...state.settings, trackingProtection: event.target.checked };
+});
+
+function renderLinkSetting() {
+  const mode = state.settings.serviceLinks || 'external';
+  for (const button of $('#setting-links').querySelectorAll('button')) {
+    const on = button.dataset.mode === mode;
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-checked', String(on));
+    button.tabIndex = on ? 0 : -1; // one Tab stop per radio group, arrows inside
+  }
+}
+$('#setting-links').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-mode]');
+  if (!button) return;
+  api.setWebSetting('serviceLinks', button.dataset.mode);
+  state.settings = { ...state.settings, serviceLinks: button.dataset.mode };
+  renderLinkSetting();
+});
+
+function showCustomError(message) {
+  $('#custom-error').textContent = message;
+  $('#custom-error').hidden = !message;
+}
+
+$('#engine-list').addEventListener('change', (event) => {
+  const input = event.target.closest('input[name="engine"]');
+  if (!input) return;
+  showCustomError('');
+  if (input.value === 'custom') {
+    customOpen = true;
+    // A saved own engine is used at once; otherwise it has to be entered first.
+    if (state.settings.customSearch) api.setSearchEngine('custom');
+    renderSettings();
+    if (!state.settings.customSearch) $('#custom-url').focus();
+    return;
+  }
+  customOpen = false;
+  api.setSearchEngine(input.value);
+  state.settings = { ...state.settings, searchEngine: input.value };
+  renderSettings();
+});
+
+async function saveCustomSearch() {
+  const result = await api.setCustomSearch({ name: $('#custom-name').value, url: $('#custom-url').value });
+  if (!result.ok) { showCustomError(result.error || 'Das hat nicht geklappt.'); return; }
+  showCustomError('');
+  showToast('Eigene Suchmaschine gespeichert und ausgewählt.');
+}
+
+$('#custom-save').addEventListener('click', saveCustomSearch);
+for (const id of ['#custom-name', '#custom-url']) {
+  $(id).addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); saveCustomSearch(); }
+  });
+}
+
+// ------------------------------------------------------------ tab search ---
+
+let searchIndex = 0;
+
+function searchMatches() {
+  const words = els.tabSearchInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+  return orderedTabs().filter((tab) => {
+    const hay = `${displayTitle(tab)} ${tab.host || ''} ${statusOf(tab.id).url || tab.url}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+function renderTabSearch() {
+  const matches = searchMatches();
+  searchIndex = Math.max(0, Math.min(searchIndex, matches.length - 1));
+  const list = $('#tab-search-list');
+  if (!matches.length) {
+    list.replaceChildren(el('p', 'fine search-empty', 'Kein Tab gefunden.'));
+    return;
+  }
+  list.replaceChildren(...matches.map((tab, index) => {
+    const row = el('button', 'search-row');
+    row.type = 'button';
+    row.dataset.id = tab.id;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(index === searchIndex));
+    row.classList.toggle('selected', index === searchIndex);
+    const badge = el('span', 'search-badge');
+    if (tab.private) { badge.classList.add('private'); badge.innerHTML = PRIVATE_SVG; }
+    else if (tab.icon) { const img = el('img'); img.src = tab.icon; img.alt = ''; badge.classList.add('has-icon'); badge.append(img); }
+    else badge.textContent = initialOf(displayTitle(tab));
+    const text = el('span', 'search-text');
+    text.append(el('span', 'search-title', displayTitle(tab)), el('span', 'search-host', tab.host || ''));
+    const section = { pinned: 'Angeheftet', services: 'Dienste', web: 'Browser-Tabs' }[sectionOf(tab)];
+    row.append(badge, text, el('span', 'search-section', tab.id === state.activeId ? 'Aktiv' : section));
+    return row;
+  }));
+  const selected = list.querySelector('.selected');
+  if (selected) selected.scrollIntoView({ block: 'nearest' });
+}
+
+async function openTabSearch() {
+  if (isModal()) return;
+  if (openSheet === 'search') { els.tabSearchInput.focus(); return; }
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  els.tabSearchInput.value = '';
+  searchIndex = 0;
+  renderTabSearch();
+  await showSheet('search');
+  if (openSheet === 'search') els.tabSearchInput.focus();
+}
+
+function pickSearchResult(id) {
+  hideSheet({ keepSnapshot: false });
+  if (id) api.activateTab(id);
+}
+
+els.tabSearchInput = $('#tab-search-input');
+els.tabSearchInput.addEventListener('input', () => { searchIndex = 0; renderTabSearch(); });
+els.tabSearchInput.addEventListener('keydown', (event) => {
+  const matches = searchMatches();
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    searchIndex = (searchIndex + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % Math.max(1, matches.length);
+    renderTabSearch();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    if (matches[searchIndex]) pickSearchResult(matches[searchIndex].id);
+  }
+});
+$('#tab-search-list').addEventListener('click', (event) => {
+  const row = event.target.closest('.search-row');
+  if (row) pickSearchResult(row.dataset.id);
+});
+
+// -------------------------------------------------------------- downloads ---
+
+const DOWNLOAD_STATE = {
+  progressing: 'Lädt',
+  paused: 'Angehalten',
+  held: 'Wartet auf deine Entscheidung',
+  completed: 'Fertig',
+  cancelled: 'Abgebrochen',
+  discarded: 'Verworfen',
+  interrupted: 'Unterbrochen',
+  failed: 'Fehlgeschlagen',
+};
+const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state) && d.state !== 'completed';
+
+function renderDownloadsButton() {
+  const list = state.downloads || [];
+  const button = $('#downloads-btn');
+  button.hidden = !list.length;
+  const running = list.filter((d) => d.state === 'progressing' || d.state === 'held');
+  const received = running.reduce((n, d) => n + (d.received || 0), 0);
+  const total = running.reduce((n, d) => n + (d.total || 0), 0);
+  button.classList.toggle('active', running.length > 0);
+  button.style.setProperty('--p', total ? String(Math.round((received / total) * 100)) : '0');
+  button.title = running.length
+    ? `Downloads: ${running.length} läuft${total ? ` (${Math.round((received / total) * 100)} %)` : ''} (${MOD}Umschalt+J)`
+    : `Downloads (${MOD}Umschalt+J)`;
+}
+
+function downloadButton(label, action, id, extra = '') {
+  const b = el('button', `btn small ${extra}`.trim(), label);
+  b.type = 'button';
+  b.dataset.action = action;
+  b.dataset.id = id;
+  return b;
+}
+
+function renderDownloads() {
+  const list = state.downloads || [];
+  const box = $('#downloads-list');
+  if (!list.length) {
+    box.replaceChildren(el('p', 'fine', 'Noch keine Downloads in dieser Sitzung.'));
+    return;
+  }
+  box.replaceChildren(...list.map((d) => {
+    const row = el('div', `download ${d.state}`);
+    const head = el('div', 'download-head');
+    head.append(el('span', 'download-name', d.name));
+    if (d.risky) head.append(el('span', 'download-risky', 'Programmdatei'));
+    if (d.restored) {
+      const tag = el('span', 'download-restored', 'echte Angaben eingesetzt');
+      tag.title = `${d.restored} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.`;
+      head.append(tag);
+    }
+    const size = d.total ? `${formatBytes(d.received)} von ${formatBytes(d.total)}` : formatBytes(d.received);
+    const info = el('div', 'download-info', [DOWNLOAD_STATE[d.state] || d.state, d.state === 'completed' ? formatBytes(d.total || d.received) : size, d.host].filter(Boolean).join(' · '));
+    row.append(head, info);
+    if (isRunning(d) && d.state !== 'held') {
+      const bar = el('div', 'download-bar');
+      const fill = el('span');
+      fill.style.width = d.total ? `${Math.min(100, Math.round((d.received / d.total) * 100))}%` : '30%';
+      if (!d.total) bar.classList.add('indeterminate');
+      bar.append(fill);
+      row.append(bar);
+    }
+    const actions = el('div', 'download-actions');
+    if (d.state === 'progressing') actions.append(downloadButton('Anhalten', 'pause', d.id), downloadButton('Abbrechen', 'cancel', d.id, 'subtle'));
+    else if (d.state === 'paused' || d.state === 'interrupted') {
+      if (d.canResume) actions.append(downloadButton('Fortsetzen', 'resume', d.id, 'primary'));
+      actions.append(downloadButton('Abbrechen', 'cancel', d.id, 'subtle'));
+    } else if (d.state === 'completed') {
+      if (d.exists && state.settings.sandboxAvailable) {
+        // Programs: the throwaway VM first; plain files: normal opening first.
+        const sandboxBtn = downloadButton('In Sandbox öffnen', 'sandbox', d.id, d.risky ? 'primary' : '');
+        sandboxBtn.title = 'In der Windows-Sandbox öffnen: abgeschottete Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles weg.';
+        const openBtn = downloadButton('Öffnen', 'open', d.id, d.risky ? 'subtle' : '');
+        actions.append(...(d.risky ? [sandboxBtn, openBtn] : [openBtn, sandboxBtn]), downloadButton('Im Ordner zeigen', 'show', d.id, 'subtle'));
+      } else if (d.exists) actions.append(downloadButton('Öffnen', 'open', d.id), downloadButton('Im Ordner zeigen', 'show', d.id, 'subtle'));
+      else actions.append(el('span', 'fine', 'Datei nicht mehr vorhanden'));
+      actions.append(downloadButton('Entfernen', 'remove', d.id, 'subtle'));
+    } else if (d.state !== 'held') {
+      actions.append(downloadButton('Entfernen', 'remove', d.id, 'subtle'));
+    }
+    row.append(actions);
+    return row;
+  }));
+}
+
+async function openDownloads() {
+  if (isModal()) return;
+  if (openSheet === 'downloads') return;
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  renderDownloads();
+  await showSheet('downloads');
+  if (openSheet === 'downloads') $('#downloads-done').focus();
+}
+
+$('#downloads-list').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-action]');
+  if (b) api.downloadAction(b.dataset.id, b.dataset.action);
+});
+$('#downloads-clear').addEventListener('click', () => api.clearDownloads());
+$('#downloads-done').addEventListener('click', () => hideSheet());
+$('#downloads-btn').addEventListener('click', openDownloads);
+
+// -------------------------------------------------------------- tab list ---
+
+const tabFromEvent = (event) => event.target.closest('.tab');
+const tabById = (id) => state.tabs.find((t) => t.id === id) || null;
+
+function toggleRowSwitch(id) {
+  const tab = tabById(id);
+  if (!tab) return;
+  if (pseudoAll()) {
+    showToast({ text: 'Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um Tabs einzeln einzustellen.', level: 'warning' });
+    return;
+  }
+  api.setProtect(id, !tab.protect);
+}
+
+els.tabList.addEventListener('click', (event) => {
+  const toggle = event.target.closest('.section-toggle');
+  if (toggle) { toggleSection(toggle.closest('.tab-section').dataset.section); return; }
+  const node = tabFromEvent(event);
+  if (!node || event.target.closest('.rename-input')) return;
+  if (event.target.closest('.row-switch')) toggleRowSwitch(node.dataset.id);
+  else if (event.target.closest('.audio-btn')) api.setMuted(node.dataset.id, !statusOf(node.dataset.id).muted);
+  else if (event.target.closest('.more')) api.showTabMenu(node.dataset.id);
+  else {
+    // From settings, help or "Dokumente": a click on a tab (also the one we came from) goes back.
+    closePage();
+    closeDocs();
+    api.activateTab(node.dataset.id);
+  }
+});
+
+els.tabList.addEventListener('dblclick', (event) => {
+  const node = tabFromEvent(event);
+  if (node && !event.target.closest('.more, .row-switch, .audio-btn, .rename-input')) startRename(node.dataset.id);
+});
+
+els.tabList.addEventListener('contextmenu', (event) => {
+  const node = tabFromEvent(event);
+  if (!node || event.target.closest('.rename-input')) return;
+  event.preventDefault();
+  api.showTabMenu(node.dataset.id);
+});
+
+els.tabList.addEventListener('keydown', (event) => {
+  const node = tabFromEvent(event);
+  if (!node || event.target.closest('.rename-input')) return;
+  const all = [...els.tabList.querySelectorAll('.tab')];
+  const index = all.indexOf(node);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const next = all[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (next) next.focus();
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    closePage();
+    closeDocs();
+    api.activateTab(node.dataset.id);
+  } else if (event.key === 'Delete') {
+    event.preventDefault();
+    api.removeTab(node.dataset.id);
+  } else if (event.key === 'F2') {
+    event.preventDefault();
+    startRename(node.dataset.id);
+  } else if ((event.key === 'p' || event.key === 'P') && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    // The row's own switch, which is no Tab stop of its own.
+    event.preventDefault();
+    toggleRowSwitch(node.dataset.id);
+  }
+});
+
+// Sections fold and unfold; the state is kept in the settings.
+function toggleSection(key) {
+  const folded = { ...(state.settings.sidebarSections || {}) };
+  if (folded[key]) delete folded[key];
+  else folded[key] = true;
+  state.settings = { ...state.settings, sidebarSections: folded };
+  api.setSidebar({ sections: folded });
+  renderTabs();
+}
+
+function setCollapsed(collapsed) {
+  if (renamingId) finishRename(true);
+  state.settings = { ...state.settings, sidebarCollapsed: collapsed };
+  api.setSidebar({ collapsed });
+  renderTabs();
+}
+
+// ---------------------------------------------------- sidebar width ---
+// Drag the right edge of the sidebar. While dragging, the page views are
+// hidden behind a snapshot (they would swallow the pointer); dragging
+// far to the left folds the sidebar into the rail.
+
+const SIDEBAR = { min: 200, max: 460, standard: 260 };
+let sidebarDrag = null; // { startX, startW, width }
+
+function applySidebarWidth(width) {
+  const w = Math.round(Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, Number(width) || SIDEBAR.standard)));
+  document.documentElement.style.setProperty('--sidebar-open-w', `${w}px`);
+  return w;
+}
+
+function liveLayout(on) {
+  if (on) {
+    if (openSheet) return;
+    queueOverlay(async () => {
+      if (overlayEntered) return;
+      overlayEntered = true;
+      const snapshot = await api.enterOverlay(true).catch(() => null);
+      if (snapshot && sidebarDrag && !openSheet) { els.snapshot.src = snapshot; els.snapshot.hidden = false; }
+    });
+    return;
+  }
+  queueOverlay(() => {
+    if (!overlayEntered || openSheet) return;
+    overlayEntered = false;
+    api.exitOverlay();
+  });
+  setTimeout(() => { if (!openSheet && !sidebarDrag) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
+}
+
+function saveSidebarWidth(width) {
+  const w = applySidebarWidth(width);
+  state.settings = { ...state.settings, sidebarWidth: w };
+  api.setSidebar({ width: w });
+}
+
+const resizer = $('#sidebar-resizer');
+resizer.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || state.settings.sidebarCollapsed) return;
+  event.preventDefault();
+  sidebarDrag = { startX: event.clientX, startW: $('#sidebar').getBoundingClientRect().width, width: null };
+  // On the window, not pointer capture: the page snapshot that appears
+  // under the pointer during the drag would otherwise take the events.
+  window.addEventListener('pointermove', moveSidebarDrag, true);
+  window.addEventListener('pointerup', endSidebarDrag, true);
+  window.addEventListener('pointercancel', endSidebarDrag, true);
+  window.addEventListener('blur', endSidebarDrag);
+  document.body.classList.add('resizing');
+  liveLayout(true);
+});
+function moveSidebarDrag(event) {
+  if (!sidebarDrag) return;
+  const raw = sidebarDrag.startW + event.clientX - sidebarDrag.startX;
+  sidebarDrag.width = raw;
+  applySidebarWidth(raw);
+}
+function endSidebarDrag() {
+  window.removeEventListener('pointermove', moveSidebarDrag, true);
+  window.removeEventListener('pointerup', endSidebarDrag, true);
+  window.removeEventListener('pointercancel', endSidebarDrag, true);
+  window.removeEventListener('blur', endSidebarDrag);
+  if (!sidebarDrag) return;
+  const { width } = sidebarDrag;
+  sidebarDrag = null;
+  document.body.classList.remove('resizing');
+  if (width !== null && width < SIDEBAR.min - 80) {
+    applySidebarWidth(state.settings.sidebarWidth);
+    setCollapsed(true);
+  } else if (width !== null) {
+    saveSidebarWidth(width);
+  }
+  liveLayout(false);
+}
+resizer.addEventListener('dblclick', () => saveSidebarWidth(SIDEBAR.standard));
+resizer.addEventListener('keydown', (event) => {
+  const step = event.shiftKey ? 48 : 16;
+  const now = $('#sidebar').getBoundingClientRect().width;
+  if (event.key === 'ArrowLeft') { event.preventDefault(); saveSidebarWidth(now - step); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); saveSidebarWidth(now + step); }
+  else if (event.key === 'Home') { event.preventDefault(); saveSidebarWidth(SIDEBAR.standard); }
+});
+
+// Inline rename: double-click, F2 or "Umbenennen" in the tab menu.
+// An empty name goes back to the title of the page.
+function startRename(id) {
+  const tab = tabById(id);
+  if (!tab) return;
+  if (document.body.classList.contains('sidebar-collapsed')) { openDialog('edit', id); return; }
+  if (renamingId) finishRename(true);
+  const folded = state.settings.sidebarSections || {};
+  if (folded[sectionOf(tab)]) toggleSection(sectionOf(tab));
+  const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(id)}"]`);
+  if (!node) return;
+  renamingId = id;
+  node.draggable = false;
+  node.classList.add('renaming');
+  const input = el('input', 'rename-input');
+  input.type = 'text';
+  input.maxLength = 120;
+  input.spellcheck = false;
+  input.value = displayTitle(tab);
+  input.placeholder = statusOf(id).pageTitle || fallbackTitle(tab);
+  input.setAttribute('aria-label', 'Neuer Name');
+  input.title = 'Enter übernimmt, Esc bricht ab. Leer lassen = Titel der Seite.';
+  node.querySelector('.name').replaceWith(input);
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') { event.preventDefault(); finishRename(true, { refocus: true }); }
+    else if (event.key === 'Escape') { event.preventDefault(); finishRename(false, { refocus: true }); }
+  });
+  input.addEventListener('blur', () => finishRename(true));
+  input.focus();
+  input.select();
+}
+
+function finishRename(commit, { refocus = false } = {}) {
+  const id = renamingId;
+  if (!id) return;
+  renamingId = null;
+  const input = els.tabList.querySelector('.rename-input');
+  const tab = tabById(id);
+  if (commit && input && tab) {
+    const value = input.value.replace(/\s+/g, ' ').trim();
+    if (value !== displayTitle(tab) || (!value && tab.customTitle)) {
+      tab.title = value; // shown at once, main confirms with the next state
+      tab.customTitle = Boolean(value);
+      api.renameTab(id, value);
+    }
+  }
+  renderTabs();
+  const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(id)}"]`);
+  if (node && refocus) node.focus();
+}
+
+// Drag & drop: reorder within a section; into "Angeheftet" pins, out of it
+// back to the tab's own section unpins.
+function clearDropMarks() {
+  for (const node of els.tabList.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
+    node.classList.remove('drop-before', 'drop-after', 'drop-into');
+  }
+}
+
+function endDrag() {
+  if (!dragId) return;
+  dragId = null;
+  document.body.classList.remove('tab-dragging');
+  clearDropMarks();
+  render();
+}
+
+/** Can the dragged tab go into this section? */
+function canDropInto(sectionKey) {
+  const tab = tabById(dragId);
+  if (!tab) return false;
+  const own = tab.kind === 'web' ? 'web' : 'services';
+  return sectionKey === 'pinned' || sectionKey === own;
+}
+
+els.tabList.addEventListener('dragstart', (event) => {
+  const node = tabFromEvent(event);
+  if (!node || renamingId) { event.preventDefault(); return; }
+  dragId = node.dataset.id;
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', dragId);
+  node.classList.add('dragging');
+  // Show the (maybe empty) "Angeheftet" section as a drop target.
+  requestAnimationFrame(() => { if (dragId) document.body.classList.add('tab-dragging'); });
+});
+
+els.tabList.addEventListener('dragover', (event) => {
+  if (!dragId) return;
+  const section = event.target.closest('.tab-section');
+  if (!section || !canDropInto(section.dataset.section)) { clearDropMarks(); return; }
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  clearDropMarks();
+  const node = tabFromEvent(event);
+  if (node && node.dataset.id === dragId) return;
+  if (node) {
+    const rect = node.getBoundingClientRect();
+    node.classList.add(event.clientY > rect.top + rect.height / 2 ? 'drop-after' : 'drop-before');
+  } else {
+    section.classList.add('drop-into');
+  }
+});
+
+els.tabList.addEventListener('drop', (event) => {
+  event.preventDefault();
+  const id = dragId;
+  const target = els.tabList.querySelector('.drop-before, .drop-after');
+  const into = els.tabList.querySelector('.tab-section.drop-into');
+  const section = target ? target.closest('.tab-section') : into;
+  const tab = tabById(id);
+  if (tab && section) {
+    const key = section.dataset.section;
+    const pinned = key === 'pinned';
+    const ids = orderedTabs().map((t) => t.id).filter((x) => x !== id);
+    let index;
+    if (target) {
+      index = ids.indexOf(target.dataset.id) + (target.classList.contains('drop-after') ? 1 : 0);
+    } else {
+      // Dropped on the section itself: at its end.
+      const inSection = state.tabs.filter((t) => t.id !== id && sectionOf(t) === key).map((t) => t.id);
+      const last = inSection[inSection.length - 1];
+      index = last ? ids.indexOf(last) + 1 : SECTION_KEYS.slice(0, SECTION_KEYS.indexOf(key))
+        .reduce((n, k) => n + state.tabs.filter((t) => t.id !== id && sectionOf(t) === k).length, 0);
+    }
+    ids.splice(index, 0, id);
+    const byId = new Map(state.tabs.map((t) => [t.id, t]));
+    if (Boolean(tab.pinned) !== pinned) {
+      tab.pinned = pinned || undefined;
+      api.setPinned(id, pinned);
+    }
+    state.tabs = ids.map((x) => byId.get(x));
+    api.reorderTabs(ids);
+  }
+  endDrag();
+});
+
+els.tabList.addEventListener('dragend', endDrag);
+
+// ---------------------------------------------------------------- buttons ---
+
+const withActive = (fn) => () => { if (state.activeId) fn(state.activeId); };
+
+$('#add-btn').addEventListener('click', () => openDialog('add'));
+$('#web-btn').addEventListener('click', newWebTab);
+$('#empty-add-btn').addEventListener('click', () => openDialog('add'));
+$('#empty-web-btn').addEventListener('click', newWebTab);
+$('#empty-profile-btn').addEventListener('click', () => openPage('profile'));
+$('#menu-btn').addEventListener('click', () => api.showAppMenu());
+$('#back-btn').addEventListener('click', withActive(api.goBack));
+$('#forward-btn').addEventListener('click', withActive(api.goForward));
+$('#reload-btn').addEventListener('click', withActive((id) => {
+  if ($('#reload-btn').classList.contains('stopping')) api.stopTab(id);
+  else api.reloadTab(id);
+}));
+$('#insecure-btn').addEventListener('click', withActive(api.loadInsecure));
+$('#private-btn').addEventListener('click', () => api.addTab({ kind: 'web', private: true }));
+$('#tabsearch-btn').addEventListener('click', openTabSearch);
+$('#external-btn').addEventListener('click', withActive(api.openInBrowser));
+$('#retry-btn').addEventListener('click', withActive(api.reloadTab));
+$('#error-external-btn').addEventListener('click', withActive(api.openInBrowser));
+$('#zoom-badge').addEventListener('click', withActive((id) => api.zoom(id, 0)));
+$('#shield-btn').addEventListener('click', () => openPage('shield'));
+$('#collapse-btn').addEventListener('click', () => setCollapsed(true));
+$('#expand-btn').addEventListener('click', () => setCollapsed(false));
+els.pseudoAll.addEventListener('change', () => {
+  state.settings = { ...state.settings, pseudoAll: els.pseudoAll.checked };
+  api.setPseudoAll(els.pseudoAll.checked);
+  render();
+});
+
+// Ctrl+F / Ctrl+L while the focus is in our own UI (in a page, the main
+// process catches them and sends a command).
+document.addEventListener('keydown', (event) => {
+  const mod = api.platform === 'darwin' ? event.metaKey : event.ctrlKey;
+  if (!mod || openSheet) return;
+  const key = event.key.toLowerCase();
+  if (key === 'f' && docsOpen) { event.preventDefault(); if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); $('#lib-search').select(); }
+  else if (key === 'f') { event.preventDefault(); closePage(); openFind(); }
+  else if (key === 'l') { event.preventDefault(); closePage(); closeDocs(); focusAddress(); }
+  else if (key === ',') { event.preventDefault(); openPage('general'); }
+  else if (key === 'b' && event.shiftKey) { event.preventDefault(); setCollapsed(!state.settings.sidebarCollapsed); }
+});
+
+// ------------------------------------- right sidebar "Pseudonymisierung" ---
+
+// The user types here instead of into the page of a protected tab. The
+// page only gets the text after the shield replaced the personal data
+// (src/main/ipc.js composer:*). Drafts stay in memory, never on disk.
+// Fallback names; the kinds (with the user's own) come with the state.
+const KIND_ONE = {
+  PERSON: 'Person', ORG: 'Organisation', LOCATION: 'Ort', ADDRESS: 'Adresse', EMAIL: 'E-Mail', PHONE: 'Telefon',
+  IBAN: 'IBAN', CARD: 'Kartennummer', DATE: 'Datum', ID: 'Kennnummer', IP: 'IP-Adresse', URL: 'Webadresse',
+  SECRET: 'Zugangsdaten', OTHER: 'Angabe',
+};
+// A sidebar on the right of every protected tab, in one step: what was
+// found (click to switch it off or on), suggestions (click to replace),
+// text marked by hand (select it, "Schützen"), and how the text arrives.
+// What it shows is what the page gets. Folds into a rail like the left
+// sidebar and unfolds by itself when the user starts typing into the page.
+// manual: marked by hand with "Schützen (in diesem Tab)"; kept per tab
+// (marks) until the app closes, also after sending.
+// on: suggestions the user took (ipc choices.on).
+const composer = { id: null, drafts: new Map(), fields: new Map(), field: null, found: [], timer: null, seq: 0, busy: false, off: new Set(), on: new Set(), manual: [], marks: new Map(), mark: null, kindsKey: '',
+  mode: 'send',     // 'send' (Schützen) | 'back' (Zurückholen)
+  foundOpen: null,  // "Wird ersetzt" unfolded: null = automatic (few findings), else the user's choice
+  backSeq: 0, backTimer: null };
+const composerText = $('#composer-text');
+
+const stateKinds = () => (state.shield && Array.isArray(state.shield.kinds) && state.shield.kinds.length
+  ? state.shield.kinds
+  : Object.entries(KIND_ONE).map(([id, one]) => ({ id, one })));
+const kindOne = (id) => { const k = stateKinds().find((x) => x.id === id); return k ? k.one : KIND_ONE[id] || id; };
+const kindMany = (id) => { const k = stateKinds().find((x) => x.id === id); return k && k.label ? k.label : kindOne(id); };
+
+/** "Schützen als …": the built-in kinds and the user's own categories. */
+function renderKindOptions() {
+  const kinds = stateKinds();
+  const key = kinds.map((k) => k.id).join();
+  if (key === composer.kindsKey) return;
+  composer.kindsKey = key;
+  const select = $('#composer-kind');
+  const was = select.value;
+  select.replaceChildren(...kinds.map((k) => {
+    const option = el('option', '', k.one);
+    option.value = k.id;
+    return option;
+  }));
+  select.value = kinds.some((k) => k.id === was) ? was : 'PERSON';
+}
+
+const choiceKey = (value) => String(value).trim().replace(/\s+/g, ' ').toLowerCase();
+const composerChoices = (raw = false) => ({ off: [...composer.off], on: [...composer.on], manual: composer.manual.map((m) => ({ ...m })), raw });
+
+/**
+ * The panel shows for the active tab if it is protected, the input is on and
+ * the panel unfolded – not over the page "Dokumente" (it has its own editor).
+ */
+function composerAvailable() {
+  if (docsOpen) return false;
+  const tab = state.tabs.find((t) => t.id === state.activeId);
+  return Boolean(tab && isProtected(tab) && !(state.shield && state.shield.composer === false));
+}
+const composerUnfolded = () => state.settings.composerPanel !== false;
+
+/**
+ * Sign-in and password fields are typed into straight in the page: the
+ * panel pauses (greyed, with a switch to protect a sign-in field after all).
+ * The field itself carries an amber mark (src/main/field-overlay.js).
+ */
+function composerPaused() {
+  const f = composer.field;
+  return Boolean(f && (f.kind === 'secret' || (f.kind === 'login' && !f.guarded)));
+}
+
+function renderComposerMode() {
+  const f = composer.field;
+  const paused = composerPaused();
+  $('#composer').classList.toggle('paused', paused);
+  $('#composer-pause').hidden = !paused && !(f && f.kind === 'login' && f.guarded);
+  $('#composer-editor').inert = paused;
+  if (f && f.kind === 'secret') {
+    $('#composer-pause-title').textContent = 'Passwortfeld – du tippst direkt in die Seite. ';
+    $('#composer-pause-text').textContent = 'Passwörter prüft Alias nie; dein Passwort-Manager kann sie ausfüllen. Sobald du wieder in einem anderen Feld schreibst, schützt die Leiste wieder.';
+  } else if (f && f.kind === 'login') {
+    $('#composer-pause-title').textContent = f.guarded ? 'Anmeldefeld – geschützt. ' : 'Anmeldefeld – du tippst direkt in die Seite. ';
+    $('#composer-pause-text').textContent = f.guarded
+      ? 'Die Seite bekommt Platzhalter statt deiner Angaben – für eine Anmeldung reicht das meist nicht.'
+      : 'Für die Anmeldung braucht der Dienst deine echten Angaben. Nur dieses Feld; im nächsten Feld schützt die Leiste wieder.';
+  }
+  $('#composer-guard-row').hidden = !(f && f.kind === 'login');
+  $('#composer-pause').classList.toggle('ok', Boolean(f && f.kind === 'login' && f.guarded));
+  $('#composer-guard').checked = Boolean(f && f.guarded);
+}
+
+/** Keeps the text and the choices of the tab the panel shows (memory only). */
+function stashComposer() {
+  if (composer.id === null) return;
+  if (composerText.value) composer.drafts.set(composer.id, { text: composerText.value, off: [...composer.off], on: [...composer.on] });
+  else composer.drafts.delete(composer.id);
+}
+
+function loadComposer(id, fallback = '') {
+  const draft = composer.drafts.get(id);
+  composer.id = id;
+  composer.off = new Set(draft ? draft.off : []);
+  composer.on = new Set(draft ? draft.on : []);
+  composer.manual = composer.marks.get(id) || [];
+  composer.found = [];
+  composer.field = composer.fields.get(id) || null;
+  composerText.value = draft ? draft.text : fallback;
+  composer.mark = null;
+  $('#composer-mark').hidden = true;
+  closeMenus();
+  renderComposerMode();
+  checkComposerSoon(0);
+  sendMirror();
+  restoreBackSoon(0);
+}
+
+/**
+ * After each state update: the sidebar belongs to the active tab, and only
+ * if that tab is protected (on its own or for all tabs). Folded, it is a
+ * rail like the left sidebar.
+ */
+function syncComposer() {
+  const available = composerAvailable();
+  const visible = available && composerUnfolded();
+  const box = $('#composer');
+  box.hidden = !available;
+  box.classList.toggle('folded', available && !visible);
+  const wide = state.settings.composerWide === true;
+  box.classList.toggle('wide', available && visible && wide);
+  $('#composer-wide').setAttribute('aria-pressed', String(wide));
+  $('#composer-wide').title = wide ? 'Leiste wieder schmal' : 'Leiste verbreitern';
+  if (!visible) {
+    if (composer.id !== null) { stashComposer(); composer.id = null; }
+    clearTimeout(composer.timer);
+  } else if (composer.id !== state.activeId) {
+    stashComposer();
+    loadComposer(state.activeId);
+  }
+  renderKindOptions();
+  const tab = activeTab();
+  const live = tab && statusOf(tab.id).shield && statusOf(tab.id).shield.live;
+  $('#composer-rail-count').textContent = live && live.count ? String(live.count) : '';
+  placeNotices();
+}
+
+function setComposerUnfolded(open) {
+  state.settings = { ...state.settings, composerPanel: open };
+  api.setSidebar({ composerPanel: open });
+  syncComposer();
+}
+
+/** The user started typing into a field of the page: it continues here. */
+function openComposer({ id, text, extra }) {
+  if (id !== state.activeId || docsOpen) return;
+  if (!composerUnfolded()) {
+    state.settings = { ...state.settings, composerPanel: true };
+    api.setSidebar({ composerPanel: true });
+  }
+  syncComposer();
+  if (composer.id !== id) return;
+  setComposerMode('send', { focus: false });
+  composerText.value = composerText.value ? `${composerText.value}${extra || ''}` : `${text || ''}${extra || ''}`;
+  composerText.focus();
+  composerText.setSelectionRange(composerText.value.length, composerText.value.length);
+  readComposerSelection();
+  checkComposerSoon(0);
+  sendMirror();
+}
+
+/** The field the user is in changed (kind only; null = none). */
+function composerField({ id, field }) {
+  if (field) composer.fields.set(id, field); else composer.fields.delete(id);
+  if (id !== composer.id) return;
+  composer.field = field || null;
+  renderComposerMode();
+}
+
+/** Esc: back to the page's field; the text stays here. */
+function composerToPage() {
+  if (composer.id === null) return;
+  api.composerClosed(composer.id);
+}
+
+/**
+ * What the panel holds goes to Alias's mark over the page's field, so
+ * the text shows up where the user looks (src/main/field-overlay.js).
+ */
+function sendMirror() {
+  if (composer.id === null) return;
+  const text = composerText.value;
+  const marks = [];
+  const lower = text.toLowerCase();
+  for (const x of composer.found) {
+    if (x.off || !x.value) continue;
+    const v = String(x.value).toLowerCase();
+    for (let at = lower.indexOf(v); at !== -1 && marks.length < 400; at = lower.indexOf(v, at + v.length)) {
+      marks.push({ start: at, end: at + v.length });
+    }
+  }
+  api.composerMirror(composer.id, { text, start: composerText.selectionStart, end: composerText.selectionEnd, marks });
+}
+
+function checkComposerSoon(delay = 250) {
+  clearTimeout(composer.timer);
+  composer.timer = setTimeout(checkComposer, delay);
+}
+
+function composerChip(x, { grouped = false } = {}) {
+  const name = kindOne(x.kind);
+  const offered = x.suggest && x.off; // a suggestion not taken (yet)
+  const chip = el('button', `composer-chip${offered ? ' suggest' : x.off ? ' off' : ''}${x.source === 'manual' ? ' manual' : ''}`);
+  chip.type = 'button';
+  if (grouped) chip.append(x.value); else chip.append(el('b', '', name), x.value);
+  chip.setAttribute('aria-pressed', String(!x.off));
+  chip.title = x.source === 'manual'
+    ? `${name}: ${x.value} – von dir geschützt. Klicken, um die Markierung zu entfernen.`
+    : offered
+      ? `${name}: ${x.value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.`
+      : x.off
+        ? `${name}: ${x.value} – bleibt, wie es ist. Klicken, um es wieder zu ersetzen.`
+        : `${name}: ${x.value} – wird ersetzt. Klicken, wenn es so bleiben soll.`;
+  chip.addEventListener('click', () => {
+    const key = choiceKey(x.value);
+    if (x.source === 'manual') setManual(composer.manual.filter((m) => m.value !== x.value));
+    else if (x.suggest) { if (composer.on.has(key)) composer.on.delete(key); else composer.on.add(key); }
+    else if (composer.off.has(key)) composer.off.delete(key);
+    else composer.off.add(key);
+    checkComposerSoon(0);
+    composerText.focus();
+  });
+  return chip;
+}
+
+async function checkComposer() {
+  const id = composer.id;
+  if (id === null) return;
+  const text = composerText.value;
+  const seq = ++composer.seq;
+  const res = text.trim() ? await api.composerCheck(id, text, composerChoices()) : { found: [], preview: '' };
+  if (seq !== composer.seq || composer.id !== id || !res || res.cancelled) return;
+  const seen = new Set();
+  const unique = res.found.filter((x) => {
+    const key = `${x.kind}|${choiceKey(x.value)}`;
+    return !seen.has(key) && seen.add(key);
+  });
+  composer.found = unique;
+  const offered = unique.filter((x) => x.suggest && x.off);
+  const shown = unique.filter((x) => !(x.suggest && x.off));
+  renderFound(shown, offered);
+  $('#composer-preview').textContent = res.preview || '–';
+  renderCopyButtons(Boolean(res.preview));
+  const warning = $('#composer-warning');
+  warning.hidden = !res.modelMissing;
+  warning.textContent = res.modelMissing
+    ? 'Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wird nur, was Muster und deine Listen erkennen – markier Namen bitte selbst.'
+    : '';
+  sendMirror();
+}
+
+/**
+ * "Wird ersetzt": one fold. Closed it is one line ("37 · 18 Personen,
+ * 9 Organisationen …"); open, the findings are grouped by kind, most
+ * first. It opens by itself for a few findings; once the user opened or
+ * closed it, that choice stays (until the app closes).
+ */
+function renderFound(shown, offered) {
+  const box = $('#composer-found-box');
+  const groups = new Map();
+  for (const x of shown) {
+    if (!groups.has(x.kind)) groups.set(x.kind, []);
+    groups.get(x.kind).push(x);
+  }
+  const ordered = [...groups].sort((a, b) => b[1].length - a[1].length);
+  $('#composer-found').replaceChildren(...ordered.map(([kind, list]) => {
+    const group = el('div', 'composer-group');
+    const chips = el('div', 'composer-found');
+    chips.append(...list.slice(0, 200).map((x) => composerChip(x, { grouped: true })));
+    group.append(el('span', 'composer-group-label', `${kindMany(kind)} · ${list.length}`), chips);
+    return group;
+  }));
+  $('#composer-suggest').replaceChildren(...offered.slice(0, 40).map((x) => composerChip(x)));
+  $('#composer-suggest-block').hidden = !offered.length;
+  const replaced = shown.filter((x) => !x.off).length;
+  const parts = ordered.slice(0, 3).map(([kind, list]) => `${list.length} ${list.length === 1 ? kindOne(kind) : kindMany(kind)}`);
+  if (ordered.length > 3) parts.push(`+${ordered.length - 3}`);
+  const extra = offered.length ? ` · ${plural(offered.length, 'Vorschlag', 'Vorschläge')}` : '';
+  $('#composer-found-sum').textContent = shown.length ? `${replaced} · ${parts.join(', ')}${extra}` : extra.replace(/^ · /, '');
+  box.hidden = !shown.length && !offered.length;
+  $('#composer-none').hidden = shown.length > 0;
+  box.open = composer.foundOpen === null ? shown.length + offered.length <= 8 : composer.foundOpen;
+}
+
+$('#composer-found-box > summary').addEventListener('click', () => {
+  composer.foundOpen = !$('#composer-found-box').open; // the state it is about to get
+});
+
+// ------------------------------------------------------ Schützen / Zurückholen ---
+
+function setComposerMode(mode, { focus = true } = {}) {
+  composer.mode = mode === 'back' ? 'back' : 'send';
+  const back = composer.mode === 'back';
+  $('#composer-send-view').hidden = back;
+  $('#composer-back').hidden = !back;
+  for (const button of $$('#composer-modes [data-mode]')) {
+    const on = button.dataset.mode === composer.mode;
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-selected', String(on));
+    button.tabIndex = on ? 0 : -1;
+  }
+  if (!focus) return;
+  if (back) $('#composer-back-text').focus(); else composerText.focus();
+}
+
+$('#composer-modes').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-mode]');
+  if (button) setComposerMode(button.dataset.mode);
+});
+$('#composer-modes').addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  setComposerMode(composer.mode === 'send' ? 'back' : 'send', { focus: false });
+  $(`#composer-modes [data-mode="${composer.mode}"]`).focus();
+});
+
+function restoreBackSoon(delay = 150) {
+  clearTimeout(composer.backTimer);
+  composer.backTimer = setTimeout(restoreBack, delay);
+}
+
+/** The pasted text with the real values, marked like in the tabs. */
+async function restoreBack() {
+  const id = composer.id;
+  const text = $('#composer-back-text').value;
+  const seq = ++composer.backSeq;
+  const result = $('#composer-back-result');
+  const count = $('#composer-back-count');
+  const copy = $('#composer-back-copy');
+  composer.backMatch = null;
+  $('#composer-back-match').hidden = true;
+  if (id === null || !text.trim()) {
+    result.textContent = '–';
+    count.textContent = '';
+    copy.disabled = true;
+    return;
+  }
+  const res = await api.composerRestore(id, text).catch(() => null);
+  if (seq !== composer.backSeq) return;
+  if (!res) { result.textContent = '–'; count.textContent = ''; copy.disabled = true; return; }
+  // An answer to a document of the library: it can be filed there.
+  composer.backMatch = res.match || null;
+  $('#composer-back-match').hidden = !composer.backMatch;
+  if (composer.backMatch) $('#composer-back-match-text').textContent = `Gehört zu „${composer.backMatch.title}“ in Dokumente.`;
+  result.replaceChildren(...res.parts.map((p) => {
+    if (typeof p === 'string') return document.createTextNode(p);
+    if (p.value === null) {
+      const span = el('span', 'token-mark', p.token);
+      span.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).';
+      return span;
+    }
+    const span = el('span', 'real-mark', p.value);
+    span.title = `Statt ${p.token}`;
+    return span;
+  }));
+  const bits = [];
+  if (res.restored) bits.push(`${res.restored} zurückgeholt`);
+  if (res.unknown) bits.push(`${res.unknown} unbekannt`);
+  count.textContent = bits.length ? `· ${bits.join(' · ')}` : '· keine Platzhalter gefunden';
+  copy.disabled = false;
+}
+
+$('#composer-back-text').addEventListener('input', () => restoreBackSoon());
+$('#composer-back-file').addEventListener('click', async () => {
+  const m = composer.backMatch;
+  const text = $('#composer-back-text').value;
+  if (!m || !text.trim()) return;
+  const id = await api.libraryAnswerText(m.id, text).catch(() => null);
+  showToast(id ? `Bei „${m.title}“ in Dokumente abgelegt.` : { text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' });
+});
+
+// Copy icons in the heads of "Dein Text" and "So kommt es an": the
+// user's own text, or the pseudonymised one (e.g. to check it in Word).
+const COPY_ICON = $('#composer-copy-text').innerHTML;
+const COPIED_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg><span>Kopiert</span>';
+
+function renderCopyButtons(hasPreview) {
+  $('#composer-copy-text').disabled = !composerText.value.trim();
+  $('#composer-copy-preview').disabled = !hasPreview;
+}
+
+async function copyFromPanel(button, text) {
+  if (!text) return;
+  const ok = await api.writeClipboard(text).catch(() => false);
+  if (!ok) { showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' }); return; }
+  showCopied(button);
+}
+
+/** The copy icon turns into a tick for a moment. */
+function showCopied(button) {
+  const label = button.getAttribute('aria-label');
+  button.classList.add('done');
+  button.innerHTML = COPIED_ICON;
+  button.setAttribute('aria-label', 'Kopiert');
+  clearTimeout(button.copyTimer);
+  button.copyTimer = setTimeout(() => {
+    button.classList.remove('done');
+    button.innerHTML = COPY_ICON;
+    button.setAttribute('aria-label', label);
+  }, 1600);
+}
+
+$('#composer-copy-text').addEventListener('click', (event) => copyFromPanel(event.currentTarget, composerText.value));
+$('#composer-copy-preview').addEventListener('click', (event) => {
+  const text = $('#composer-preview').textContent;
+  copyFromPanel(event.currentTarget, text === '–' ? '' : text);
+});
+$('#composer-back-copy').addEventListener('click', async () => {
+  if (composer.id === null) return;
+  const res = await api.composerRestore(composer.id, $('#composer-back-text').value, true).catch(() => null);
+  showToast(res ? 'Kopiert – mit den echten Angaben.' : { text: 'Das konnte nicht kopiert werden.', level: 'error' });
+});
+$('#composer-back-clear').addEventListener('click', () => {
+  $('#composer-back-text').value = '';
+  restoreBackSoon(0);
+  $('#composer-back-text').focus();
+});
+$('#composer-back').addEventListener('click', (event) => {
+  const link = event.target.closest('[data-goto-page]');
+  if (link) openPage(link.dataset.gotoPage);
+});
+$('#composer-wide').addEventListener('click', () => {
+  const wide = state.settings.composerWide !== true;
+  state.settings = { ...state.settings, composerWide: wide };
+  api.setSidebar({ composerWide: wide });
+  syncComposer();
+});
+setComposerMode('send', { focus: false });
+
+/** Text selected in the panel can be protected by hand. */
+function readComposerSelection() {
+  let start = composerText.selectionStart;
+  let end = composerText.selectionEnd;
+  const text = composerText.value;
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /[\s.,;:!?)"“”]/.test(text[end - 1])) end--;
+  const bar = $('#composer-mark');
+  if (composer.id === null || end - start < 1 || end - start > 300) {
+    // Leaving the field for the kind menu or the button keeps the choice.
+    if (document.activeElement === composerText) { composer.mark = null; bar.hidden = true; }
+    return;
+  }
+  composer.mark = text.slice(start, end);
+  bar.hidden = false;
+  $('#composer-mark-text').textContent = `„${composer.mark.slice(0, 60)}${composer.mark.length > 60 ? '…' : ''}“ schützen als`;
+}
+
+function setManual(list) {
+  composer.manual = list;
+  if (composer.id !== null) composer.marks.set(composer.id, list);
+}
+
+/**
+ * "Schützen (in diesem Tab)": this tab only, until the app closes.
+ * learn: "Immer schützen (lernen)" – into "always protect", every tab, also
+ * next time (Einstellungen → Listen und Zuordnungen).
+ */
+async function markComposer(learn = false) {
+  const value = composer.mark;
+  closeMenus();
+  if (!value) return;
+  const kind = $('#composer-kind').value || 'PERSON';
+  if (learn) {
+    const ok = await api.learnTerm(value, kind);
+    if (!ok) { showToast({ text: 'Das konnte nicht gespeichert werden.', level: 'error' }); return; }
+    setManual(composer.manual.filter((m) => m.value !== value));
+    const name = kindOne(kind);
+    showToast(`„${value.slice(0, 40)}${value.length > 40 ? '…' : ''}“ wird ab jetzt in allen Tabs als ${name} geschützt.`);
+  } else {
+    setManual([...composer.manual.filter((m) => m.value !== value), { value, kind }]);
+  }
+  composer.off.delete(choiceKey(value));
+  composer.mark = null;
+  $('#composer-mark').hidden = true;
+  composerText.focus();
+  composerText.setSelectionRange(composerText.selectionEnd, composerText.selectionEnd);
+  checkComposerSoon(0);
+}
+
+const COMPOSER_BUTTONS = ['#composer-send', '#composer-send-more', '#composer-insert', '#composer-raw'];
+
+/** mode: 'send' | 'insert' | 'raw' (once, unchanged). */
+async function submitComposer(mode) {
+  const id = composer.id;
+  if (id === null || composer.busy || composerPaused()) return;
+  const text = composerText.value;
+  const send = mode === 'send';
+  const raw = mode === 'raw';
+  if (send && !text.trim()) return;
+  composer.busy = true;
+  closeMenus();
+  for (const b of COMPOSER_BUTTONS) $(b).disabled = true;
+  try {
+    const res = await api.composerSubmit(id, text, send, composerChoices(raw));
+    if (res && res.ok) {
+      if (composer.id === id) { composer.drafts.delete(id); loadComposer(id); }
+      if (raw && text.trim()) showToast('Ohne Schutz eingefügt – nur dieses Mal. Danach schützt die rechte Leiste wieder.');
+    } else if (res && res.cancelled) {
+      if (composer.id === id) composerText.focus();
+    } else {
+      showToast({ text: (res && res.error) || 'Der Text konnte nicht eingefügt werden.', level: 'error' });
+      if (composer.id === id) composerText.focus();
+    }
+  } finally {
+    composer.busy = false;
+    for (const b of COMPOSER_BUTTONS) $(b).disabled = false;
+  }
+}
+
+composerText.addEventListener('input', () => { readComposerSelection(); checkComposerSoon(); sendMirror(); });
+for (const type of ['select', 'keyup', 'mouseup']) {
+  composerText.addEventListener(type, () => { readComposerSelection(); sendMirror(); });
+}
+composerText.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    submitComposer('send');
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    composerToPage();
+  }
+});
+$('#composer-mark-btn').addEventListener('click', () => markComposer(false));
+
+// The arrows next to "Schützen" and "Geschützt einfügen und senden": a
+// small menu each ("Immer schützen (lernen)", "Nur geschützt einfügen").
+const SPLIT_MENUS = [['#composer-mark-more', '#composer-mark-menu'], ['#composer-send-more', '#composer-send-menu']];
+function closeMenus() {
+  for (const [button, menu] of SPLIT_MENUS) {
+    $(menu).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+}
+for (const [button, menu] of SPLIT_MENUS) {
+  $(button).addEventListener('click', (event) => {
+    event.stopPropagation();
+    const open = $(menu).hidden;
+    closeMenus();
+    $(menu).hidden = !open;
+    $(button).setAttribute('aria-expanded', String(open));
+    if (open) $(menu).querySelector('button').focus();
+  });
+  $(menu).addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenus(); $(button).focus(); }
+  });
+}
+document.addEventListener('mousedown', (event) => {
+  if (!event.target.closest('.split-btn')) closeMenus();
+});
+$('#composer-mark-learn').addEventListener('click', () => markComposer(true));
+$('#composer-send').addEventListener('click', () => submitComposer('send'));
+$('#composer-insert').addEventListener('click', () => submitComposer('insert'));
+// "Ohne Schutz einfügen" hands the real text to the page: a second click
+// within a few seconds confirms it, so it never happens by a slip.
+const RAW_LABEL = 'Ohne Schutz einfügen';
+function disarmRaw() {
+  const b = $('#composer-raw');
+  clearTimeout(b.disarm);
+  delete b.dataset.sure;
+  b.textContent = RAW_LABEL;
+}
+$('#composer-raw').addEventListener('click', () => {
+  const b = $('#composer-raw');
+  if (!composerText.value.trim() || b.dataset.sure) { disarmRaw(); submitComposer('raw'); return; }
+  b.dataset.sure = '1';
+  b.textContent = 'Wirklich ohne Schutz? Noch einmal klicken';
+  b.disarm = setTimeout(disarmRaw, 4000);
+});
+$('#composer-raw').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#composer-raw')) disarmRaw(); }, 0));
+$('#composer-close').addEventListener('click', () => setComposerUnfolded(false));
+$('#composer-expand').addEventListener('click', () => {
+  setComposerUnfolded(true);
+  if (composer.id !== null) composerText.focus();
+});
+$('#composer-guard').addEventListener('change', (event) => {
+  if (composer.id === null) return;
+  // The page's field reports back (guarded or not); the panel follows that.
+  api.composerGuard(composer.id, event.target.checked);
+});
+api.onComposer(openComposer);
+api.onComposerField(composerField);
+api.onComposerFocus((id) => {
+  if (id !== composer.id || composerPaused()) return;
+  composerText.focus();
+});
+
+// ---------------------------------------------------------------- "Dokumente" ---
+// The library (src/main/library.js, ipc library:*): documents and texts kept
+// encrypted with their pseudonymised versions and the answers that came
+// back. Shown in the workspace instead of the tab, whose view waits hidden
+// (api.setPage), like the settings. Views: the list (a place: all, a
+// folder, a kind or a tag; searched and sorted), one document (original |
+// pseudonymised, findings, answers), "Antwort zurückholen" and "Sicherung".
+
+const lib = {
+  scope: 'all', query: '', sort: 'new',
+  view: 'list',      // 'list' | 'item' | 'back' | 'backup'
+  data: null,        // the last list (api.libraryList)
+  item: null,        // the document shown (api.libraryGet); id null: a new text not saved yet
+  choices: { off: [], on: [], manual: [] },
+  found: [],         // findings shown as chips
+  mark: null,        // text selected to protect by hand
+  collapsed: new Set(), // folders folded in the tree
+  ask: null,         // the small form under the heading: { kind, id }
+  foundOpen: null,  // "Wird ersetzt" unfolded: null = automatic
+  timer: null, seq: 0, itemSeq: 0, checkSeq: 0, checkTimer: null,
+  openKey: 0,        // which opening of a document is shown; a reload keeps it
+  checkDone: 0,      // the newest check whose result is shown
+  checkPhase: null,  // what the name recognition is doing for the newest check
+  textNotes: [],     // notes of the text's check (kept across reloads)
+  pstatus: { since: 0, timer: null }, // the status card on the right
+  saveTimer: null, saving: Promise.resolve(), backSeq: 0, backTimer: null, backMatch: null,
+};
+const DOC_ICONS = {
+  note: '<path d="M6.5 4.5h11v15h-11z"/><path d="M9 9h6M9 12h6M9 15h4"/>',
+  word: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="m8.5 12 1.2 5 1.3-3.5 1.3 3.5 1.2-5"/>',
+  excel: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="m9 12 5 5M14 12l-5 5"/>',
+  powerpoint: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M10 17.5v-6h2.2a1.8 1.8 0 0 1 0 3.6H10"/>',
+  textfile: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M9 12.5h6M9 15.5h4"/>',
+  photo: '<rect x="4.5" y="5.5" width="15" height="13" rx="1.5"/><circle cx="9.5" cy="10" r="1.5"/><path d="m5 17 4.5-4.5 3 3 2-2 4.5 4.5"/>',
+  folder: '<path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z"/>',
+};
+const docIcon = (type) => {
+  const span = el('span', 'lib-icon');
+  span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${DOC_ICONS[type] || DOC_ICONS.textfile}</svg>`;
+  return span;
+};
+const TYPE_ONE = { note: 'Text', word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: 'Textdatei', photo: 'Foto' };
+const TOKEN_RE = /\[\[[A-Z][A-Z0-9_]*\]\]/g;
+const libDate = (t) => new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const libDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+const libFolder = (id) => (lib.data && lib.data.folders ? lib.data.folders.find((f) => f.id === id) || null : null);
+const currentFolder = () => (lib.scope.startsWith('folder:') && libFolder(lib.scope.slice(7)) ? lib.scope.slice(7) : null);
+
+/** Folders in tree order: [{ f, depth }] (children follow their parent, by name). */
+function folderTree(folders, { skip = null } = {}) {
+  const out = [];
+  const walk = (parent, depth) => {
+    for (const f of folders.filter((x) => (x.parent || null) === parent)) {
+      if (f.id === skip) continue;
+      out.push({ f, depth });
+      walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+function openDocs() {
+  if (isModal()) return;
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  if (findOpenFor) closeFind({ refocus: false });
+  if (pageOpen) closePage({ stayHidden: true });
+  if (!docsOpen) {
+    docsOpen = true;
+    docsTab = state.activeId;
+    api.setPage(true);
+    document.body.classList.add('docs-open');
+    $('#docs').hidden = false;
+    cover('docs', [$('#viewport'), $('#composer')]);
+    $('#docs-btn').setAttribute('aria-current', 'page');
+    renderLibKinds();
+    refreshLib(0);
+  }
+  renderCrumbs();
+  syncComposer();
+  if (lib.view === 'list') $('#lib-search').focus();
+}
+
+/** stayHidden: settings follow; the tab stays hidden. */
+function closeDocs({ stayHidden = false } = {}) {
+  if (!docsOpen) return;
+  saveItemNow();
+  docsOpen = false;
+  docsTab = null;
+  document.body.classList.remove('docs-open');
+  $('#docs').hidden = true;
+  uncover('docs');
+  $('#docs-btn').removeAttribute('aria-current');
+  renderCrumbs();
+  syncComposer();
+  if (stayHidden) return;
+  api.setPage(false); // main shows the tab again and gives it the focus
+  renderMain();
+}
+
+/** The list and the navigation (also after every change in main). */
+function refreshLib(delay = 120) {
+  // Throttled, not postponed: a stream of changes (progress) still shows.
+  if (delay > 0 && lib.timer) return;
+  clearTimeout(lib.timer);
+  lib.timer = setTimeout(async () => {
+    lib.timer = null;
+    if (!docsOpen) return;
+    const seq = ++lib.seq;
+    const data = await api.libraryList({ scope: lib.scope, query: lib.query, sort: lib.sort }).catch(() => null);
+    if (seq !== lib.seq || !docsOpen || !data) return;
+    lib.data = data;
+    if (lib.scope.startsWith('folder:') && !libFolder(lib.scope.slice(7))) { lib.scope = 'all'; refreshLib(0); return; }
+    renderLib();
+    if (lib.view === 'item' && lib.item && lib.item.id) reloadItem();
+  }, delay);
+}
+
+function renderLib() {
+  const data = lib.data;
+  const gate = !data.available;
+  $('#lib-gate').hidden = !gate;
+  $('#lib').hidden = gate;
+  if (gate) {
+    $('#lib-gate-text').textContent = data.problem || 'Die Bibliothek ist nicht verfügbar.';
+    $('#lib-reset').hidden = !data.unreadable;
+    return;
+  }
+  renderLibNav();
+  if (lib.view === 'list') renderLibList();
+  $('#lib-tag-list').replaceChildren(...data.tags.map((t) => { const o = el('option'); o.value = t.name; return o; }));
+}
+
+function navItem(scope, label, count, { depth = 0, icon = null, caret = null } = {}) {
+  const b = el('button', 'lib-nav-item');
+  b.type = 'button';
+  b.dataset.scope = scope;
+  if (depth) b.style.paddingLeft = `${10 + depth * 14}px`;
+  if (caret) b.append(caret);
+  if (icon) b.append(docIcon(icon));
+  b.append(el('span', 'lib-nav-label', label), el('span', 'lib-count', count ? String(count) : ''));
+  const on = lib.view === 'list' && lib.scope === scope;
+  b.classList.toggle('selected', on);
+  if (on) b.setAttribute('aria-current', 'true');
+  return b;
+}
+
+function renderLibNav() {
+  const data = lib.data;
+  const all = $('#lib .lib-nav-item[data-scope="all"]');
+  all.classList.toggle('selected', lib.view === 'list' && lib.scope === 'all');
+  $('#lib-total').textContent = data.total ? String(data.total) : '';
+  const hasKids = new Set(data.folders.map((f) => f.parent).filter(Boolean));
+  const hidden = new Set();
+  const rows = [];
+  for (const { f, depth } of folderTree(data.folders)) {
+    if (f.parent && (hidden.has(f.parent) || lib.collapsed.has(f.parent))) { hidden.add(f.id); continue; }
+    let caret = el('span', 'lib-caret');
+    if (hasKids.has(f.id)) {
+      caret = el('span', `lib-caret toggle${lib.collapsed.has(f.id) ? ' closed' : ''}`);
+      caret.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
+      caret.dataset.fold = f.id;
+      caret.title = lib.collapsed.has(f.id) ? 'Aufklappen' : 'Zuklappen';
+    }
+    const row = navItem(`folder:${f.id}`, f.name, f.count, { depth, icon: 'folder', caret });
+    row.dataset.folder = f.id;
+    rows.push(row);
+  }
+  $('#lib-folders').replaceChildren(...rows);
+  if (!rows.length) $('#lib-folders').append(el('p', 'fine lib-nav-none', 'Noch keine Ordner'));
+  $('#lib-types-head').hidden = !data.types.length;
+  $('#lib-types').replaceChildren(...data.types.map((t) => navItem(`type:${t.id}`, t.label, t.count, { icon: t.id })));
+  $('#lib-tags-head').hidden = !data.tags.length;
+  $('#lib-tags').replaceChildren(...data.tags.map((t) => navItem(`tag:${t.name}`, `#${t.name}`, t.count)));
+  for (const b of $$('#lib [data-lib-view]')) b.classList.toggle('selected', lib.view === b.dataset.libView);
+}
+
+function scopeTitle() {
+  const [kind, arg] = [lib.scope.split(':')[0], lib.scope.slice(lib.scope.indexOf(':') + 1)];
+  if (kind === 'folder') { const f = libFolder(arg); return f ? f.name : 'Alle Dokumente'; }
+  if (kind === 'tag') return `#${arg}`;
+  if (kind === 'type') { const t = lib.data.types.find((x) => x.id === arg); return t ? t.label : TYPE_ONE[arg] || arg; }
+  return 'Alle Dokumente';
+}
+
+function folderPathText(id) {
+  const names = [];
+  for (let f = libFolder(id); f; f = f.parent ? libFolder(f.parent) : null) names.unshift(f.name);
+  return names;
+}
+
+function renderLibList() {
+  const data = lib.data;
+  const folder = currentFolder();
+  $('#lib-scope-title').textContent = scopeTitle();
+  const above = folder ? folderPathText(folder).slice(0, -1) : [];
+  $('#lib-scope-path').textContent = above.length ? above.join(' › ') : '';
+  $('#lib-scope-path').hidden = !above.length;
+  $('#lib-scope-count').textContent = data.count ? plural(data.count, 'Dokument', 'Dokumente') : '';
+  $('#lib-folder-actions').hidden = !folder;
+  const busy = $('#lib-busy');
+  busy.hidden = !data.pending;
+  if (data.pending) {
+    const b = data.busy;
+    const pct = b && b.total ? ` (${Math.round((b.done / b.total) * 100)} %)` : '';
+    $('#lib-busy-text').textContent = b
+      ? `Wird pseudonymisiert: „${b.title}“${pct}${data.pending > 1 ? ` · noch ${data.pending - 1} in der Warteschlange` : ''}`
+      : `${plural(data.pending, 'Dokument wartet', 'Dokumente warten')} auf die Pseudonymisierung`;
+  }
+  const rows = [];
+  for (const f of data.subfolders) {
+    const row = el('li', 'lib-row lib-folder-row');
+    const b = el('button', 'lib-row-main');
+    b.type = 'button';
+    b.dataset.scope = `folder:${f.id}`;
+    b.dataset.folder = f.id;
+    const info = el('span', 'lib-row-info');
+    info.append(el('strong', 'lib-row-title', f.name));
+    const full = libFolder(f.id);
+    info.append(el('small', 'fine', full && full.count ? plural(full.count, 'Dokument', 'Dokumente') : 'Leer'));
+    b.append(docIcon('folder'), info);
+    row.append(b);
+    rows.push(row);
+  }
+  for (const it of data.items) rows.push(libRow(it));
+  $('#lib-items').replaceChildren(...rows);
+  const empty = $('#lib-empty');
+  empty.hidden = rows.length > 0;
+  if (!rows.length) {
+    empty.textContent = !data.total
+      ? 'Noch keine Dokumente. Zieh Dateien oder Ordner hierher, wähl „Dateien…“ oder schreib einen „Neuen Text“.'
+      : lib.query ? `Nichts gefunden für „${lib.query}“${lib.scope === 'all' ? '' : ' an diesem Ort – such unter „Alle Dokumente“'}.`
+        : folder ? 'Dieser Ordner ist leer. Zieh Dateien hierher oder leg mit „Neuer Text“ etwas an.' : 'Hier ist nichts.';
+  }
+}
+
+function libStatus(it) {
+  if (it.status === 'queued') return { text: 'wartet', cls: 'wait' };
+  if (it.status === 'working') return { text: it.busy && it.busy.total ? `wird pseudonymisiert · ${Math.round((it.busy.done / it.busy.total) * 100)} %` : 'wird pseudonymisiert', cls: 'wait' };
+  if (it.status === 'error') return { text: 'nicht pseudonymisiert', cls: 'error' };
+  if (it.type === 'photo') return { text: 'Metadaten entfernt', cls: 'ok' };
+  if (it.kind === 'text') return { text: '', cls: 'ok' };
+  return { text: it.replaced ? `${it.replaced} ersetzt` : 'nichts ersetzt', cls: 'ok' };
+}
+
+function libRow(it) {
+  const row = el('li', 'lib-row');
+  const b = el('button', 'lib-row-main');
+  b.type = 'button';
+  b.dataset.id = it.id;
+  b.draggable = true;
+  const info = el('span', 'lib-row-info');
+  const top = el('span', 'lib-row-top');
+  top.append(el('strong', 'lib-row-title', it.title));
+  const st = libStatus(it);
+  if (st.text) top.append(el('span', `lib-badge ${st.cls}`, st.text));
+  if (it.answers) top.append(el('span', 'lib-badge answers', plural(it.answers, 'Antwort', 'Antworten')));
+  info.append(top);
+  const meta = [TYPE_ONE[it.type] || '', libDay(it.created)];
+  if (it.path.length && !currentFolder()) meta.push(it.path.join(' › '));
+  if (it.size && it.kind === 'file') meta.push(formatBytes(it.size));
+  info.append(el('small', 'fine lib-row-meta', meta.filter(Boolean).join(' · ')));
+  if (it.snippet) info.append(el('small', 'lib-snippet', it.snippet));
+  if (it.tags.length) {
+    const tags = el('span', 'lib-chips');
+    tags.append(...it.tags.map((t) => el('span', 'lib-tag', `#${t}`)));
+    info.append(tags);
+  }
+  b.append(docIcon(it.type), info);
+  row.append(b);
+  return row;
+}
+
+function showLibView(view) {
+  if (lib.view === 'item' && view !== 'item') saveItemNow();
+  lib.view = view;
+  for (const v of ['list', 'item', 'back', 'backup']) $(`#lib-${v}-view`).hidden = v !== view;
+  closeLibAsk();
+  if (view !== 'item') { lib.item = null; lib.mark = null; $('#lib-mark').hidden = true; }
+  if (lib.data && lib.data.available) { renderLibNav(); if (view === 'list') renderLibList(); }
+  $('#lib-main').scrollTop = 0;
+  renderCrumbs();
+}
+
+function setScope(scope) {
+  lib.scope = scope;
+  showLibView('list');
+  refreshLib(0);
+}
+
+// ------------------------------------------------------- the navigation ---
+
+$('#lib').addEventListener('click', (event) => {
+  const fold = event.target.closest('[data-fold]');
+  if (fold) {
+    event.stopPropagation();
+    const id = fold.dataset.fold;
+    if (lib.collapsed.has(id)) lib.collapsed.delete(id); else lib.collapsed.add(id);
+    renderLibNav();
+    return;
+  }
+  const scope = event.target.closest('[data-scope]');
+  if (scope) { setScope(scope.dataset.scope); return; }
+  const view = event.target.closest('[data-lib-view]');
+  if (view) {
+    showLibView(view.dataset.libView);
+    if (view.dataset.libView === 'back') $('#lib-back-text').focus();
+    else if (view.dataset.libView === 'backup') $('#lib-backup-pw').focus();
+    return;
+  }
+  const row = event.target.closest('.lib-row-main[data-id]');
+  if (row) openLibItem(row.dataset.id);
+});
+
+let searchTimer = null;
+$('#lib-search').addEventListener('input', (event) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { lib.query = event.target.value.trim(); refreshLib(0); }, 180);
+});
+$('#lib-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && event.target.value) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; lib.query = ''; refreshLib(0); }
+});
+$('#lib-sort').addEventListener('change', (event) => { lib.sort = event.target.value; refreshLib(0); });
+
+// Documents dragged onto a folder of the tree (or "Alle Dokumente": out of any folder).
+const DOC_DRAG = 'application/x-alias-document';
+$('#lib-items').addEventListener('dragstart', (event) => {
+  const row = event.target.closest('.lib-row-main[data-id]');
+  if (!row) return;
+  event.dataTransfer.setData(DOC_DRAG, row.dataset.id);
+  event.dataTransfer.effectAllowed = 'move';
+});
+const dropFolderOf = (event) => {
+  const t = event.target.closest('.lib-nav-item[data-folder], .lib-nav-item[data-scope="all"], .lib-folder-row [data-folder]');
+  return t ? { node: t, folder: t.dataset.folder || null } : null;
+};
+$('#lib').addEventListener('dragover', (event) => {
+  if (![...event.dataTransfer.types].includes(DOC_DRAG)) return;
+  const target = dropFolderOf(event);
+  for (const n of $$('#lib .drop-target')) if (!target || n !== target.node) n.classList.remove('drop-target');
+  if (!target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  target.node.classList.add('drop-target');
+});
+$('#lib').addEventListener('drop', async (event) => {
+  if (![...event.dataTransfer.types].includes(DOC_DRAG)) return;
+  for (const n of $$('#lib .drop-target')) n.classList.remove('drop-target');
+  const target = dropFolderOf(event);
+  if (!target) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const id = event.dataTransfer.getData(DOC_DRAG);
+  await api.libraryUpdate(id, { folder: target.folder });
+  const f = libFolder(target.folder);
+  showToast(f ? `Verschoben nach „${f.name}“.` : 'Liegt jetzt in keinem Ordner mehr.');
+});
+$('#lib').addEventListener('dragend', () => { for (const n of $$('#lib .drop-target')) n.classList.remove('drop-target'); });
+
+// ---------------------------------------------------------- folders ---
+
+function openLibAsk(kind) {
+  const folder = currentFolder();
+  const f = libFolder(folder);
+  const ask = $('#lib-ask');
+  const input = $('#lib-ask-input');
+  const select = $('#lib-ask-select');
+  lib.ask = { kind, id: folder };
+  input.hidden = kind === 'move';
+  select.hidden = kind !== 'move';
+  if (kind === 'new') { $('#lib-ask-label').textContent = 'Neuer Ordner'; input.value = ''; lib.ask.id = null; }
+  else if (kind === 'sub') { $('#lib-ask-label').textContent = `Neuer Ordner in „${f.name}“`; input.value = ''; }
+  else if (kind === 'rename') { $('#lib-ask-label').textContent = 'Neuer Name'; input.value = f.name; }
+  else {
+    $('#lib-ask-label').textContent = `„${f.name}“ verschieben nach`;
+    const inside = new Set([folder]);
+    for (const { f: x } of folderTree(lib.data.folders)) if (x.parent && inside.has(x.parent)) inside.add(x.id);
+    const top = el('option', '', 'Oberste Ebene');
+    top.value = '';
+    select.replaceChildren(top, ...folderTree(lib.data.folders).filter(({ f: x }) => !inside.has(x.id)).map(({ f: x, depth }) => {
+      const o = el('option', '', `${'   '.repeat(depth)}${x.name}`);
+      o.value = x.id;
+      return o;
+    }));
+    select.value = f.parent || '';
+  }
+  $('#lib-ask-ok').textContent = kind === 'move' ? 'Verschieben' : kind === 'rename' ? 'Umbenennen' : 'Anlegen';
+  ask.hidden = false;
+  if (kind === 'move') select.focus(); else { input.focus(); input.select(); }
+}
+
+function closeLibAsk() {
+  lib.ask = null;
+  $('#lib-ask').hidden = true;
+}
+
+$('#lib-folder-new').addEventListener('click', () => { if (lib.view !== 'list') showLibView('list'); openLibAsk('new'); });
+$('#lib-folder-sub').addEventListener('click', () => openLibAsk('sub'));
+$('#lib-folder-rename').addEventListener('click', () => openLibAsk('rename'));
+$('#lib-folder-move').addEventListener('click', () => openLibAsk('move'));
+$('#lib-ask-cancel').addEventListener('click', () => closeLibAsk());
+$('#lib-ask').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLibAsk(); }
+});
+$('#lib-ask').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const ask = lib.ask;
+  if (!ask) return;
+  const name = $('#lib-ask-input').value.trim();
+  let r = null;
+  if (ask.kind === 'move') r = await api.libraryFolderMove(ask.id, $('#lib-ask-select').value || null);
+  else if (!name) { $('#lib-ask-input').focus(); return; }
+  else if (ask.kind === 'rename') r = await api.libraryFolderRename(ask.id, name);
+  else r = await api.libraryFolderAdd(name, ask.kind === 'sub' ? ask.id : null);
+  if (r && r.error) { showToast({ text: r.error, level: 'error' }); return; }
+  closeLibAsk();
+  if (r && r.id && (ask.kind === 'new' || ask.kind === 'sub')) {
+    if (r.existed) showToast(`„${name}“ gibt es dort schon – hier ist er.`);
+    setScope(`folder:${r.id}`);
+  } else refreshLib(0);
+});
+$('#lib-folder-delete').addEventListener('click', async () => {
+  const folder = currentFolder();
+  if (!folder) return;
+  const parent = libFolder(folder).parent;
+  const r = await api.libraryFolderDelete(folder);
+  if (r && r.error) showToast({ text: r.error, level: 'error' });
+  else if (r) setScope(parent ? `folder:${parent}` : 'all');
+});
+
+// ------------------------------------------------------------ import ---
+
+/** What an import did, in one notice (and the one new document opened). */
+function libImported(r) {
+  if (!r) return;
+  const bits = [];
+  if (r.added) bits.push(r.added === 1 ? 'Ein Dokument aufgenommen' : `${r.added} Dokumente aufgenommen`);
+  if (r.answers.length === 1) bits.push(`„${r.answers[0].name}“ ist eine Antwort zu „${r.answers[0].title}“ und liegt jetzt dort`);
+  else if (r.answers.length) bits.push(`${r.answers.length} Antworten bei ihren Dokumenten abgelegt`);
+  if (r.skipped.length === 1) bits.push(`„${r.skipped[0].name}“ nicht aufgenommen: ${r.skipped[0].reason.replace(/\.$/, '')}`);
+  else if (r.skipped.length) {
+    const names = r.skipped.slice(0, 3).map((x) => `„${x.name}“`).join(', ');
+    bits.push(`${r.skipped.length} nicht aufgenommen (${names}${r.skipped.length > 3 ? ' …' : ''}): ${r.skipped[0].reason.replace(/\.$/, '')}`);
+  }
+  if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning' });
+  if (r.added === 1 && !r.answers.length && r.ids && r.ids[0]) openLibItem(r.ids[0]);
+  else refreshLib(0);
+}
+
+async function libImport(pending) {
+  const drop = $('#lib-drop');
+  drop.classList.add('busy');
+  let r = null;
+  try { r = await pending; } catch (_) { r = null; } finally { drop.classList.remove('busy'); }
+  libImported(r);
+}
+
+$('#lib-import').addEventListener('click', () => libImport(api.libraryImportPick(currentFolder(), false)));
+$('#lib-import-folder').addEventListener('click', () => libImport(api.libraryImportPick(currentFolder(), true)));
+$('#lib-new-text').addEventListener('click', () => openNewText());
+
+// Files and folders dragged from the Explorer anywhere onto the page.
+let docsDrag = 0;
+const isFileDrag = (event) => [...(event.dataTransfer ? event.dataTransfer.types : [])].includes('Files');
+$('#docs').addEventListener('dragenter', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  docsDrag++;
+  $('#docs').classList.add('file-over');
+});
+$('#docs').addEventListener('dragover', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+});
+$('#docs').addEventListener('dragleave', (event) => {
+  if (!isFileDrag(event)) return;
+  docsDrag = Math.max(0, docsDrag - 1);
+  if (!docsDrag) $('#docs').classList.remove('file-over');
+});
+$('#docs').addEventListener('drop', (event) => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  docsDrag = 0;
+  $('#docs').classList.remove('file-over');
+  if (!lib.data || !lib.data.available) return;
+  const files = [...(event.dataTransfer ? event.dataTransfer.files : [])];
+  const paths = files.map((f) => api.pathOf(f)).filter(Boolean);
+  if (!paths.length) {
+    if (files.length) showToast({ text: 'Diese Dateien haben keinen Ort auf deinem PC. Speichere sie zuerst und zieh sie dann aus dem Explorer hierher.', level: 'error' });
+    return;
+  }
+  // Dropped onto an open document: the files are taken in as usual; one
+  // with its placeholders becomes its answer by itself.
+  libImport(api.libraryImport(paths.slice(0, 200), lib.view === 'list' ? currentFolder() : (lib.item && lib.item.folder) || null));
+});
+
+// --------------------------------------------------------- one document ---
+
+function renderLibKinds() {
+  const select = $('#lib-mark-kind');
+  const was = select.value;
+  const kinds = stateKinds();
+  select.replaceChildren(...kinds.map((k) => { const o = el('option', '', k.one); o.value = k.id; return o; }));
+  select.value = kinds.some((k) => k.id === was) ? was : 'PERSON';
+}
+
+async function openLibItem(id) {
+  const seq = ++lib.itemSeq;
+  const detail = await api.libraryGet(id).catch(() => null);
+  if (seq !== lib.itemSeq || !docsOpen) return;
+  if (!detail) { showToast({ text: 'Dieses Dokument gibt es nicht mehr.', level: 'error' }); refreshLib(0); return; }
+  showLibView('item');
+  lib.openKey += 1;
+  lib.textNotes = [];
+  hidePseudoStatus();
+  lib.item = detail;
+  lib.choices = { off: [...detail.choices.off], on: [...detail.choices.on], manual: detail.choices.manual.map((m) => ({ ...m })) };
+  $('#lib-answer-text').value = '';
+  $('#lib-answer-add').disabled = true;
+  renderItem({ fill: true });
+  renderCrumbs();
+  if (detail.kind === 'text') { $('#lib-original').focus(); checkItemSoon(0); }
+  else $('#lib-item-title').blur();
+}
+
+/** "Neuer Text": the editor first; the document is made with the first word. */
+function openNewText() {
+  showLibView('item');
+  lib.openKey += 1;
+  lib.textNotes = [];
+  lib.checkSeq += 1; // a check still running for another text is of no interest
+  hidePseudoStatus();
+  renderPseudo('', '–');
+  renderFoundChips([]);
+  lib.item = {
+    id: null, kind: 'text', type: 'note', title: 'Neuer Text', name: '', folder: currentFolder(), path: [], tags: [],
+    created: Date.now(), updated: Date.now(), size: 0, status: 'ok', reason: '', replaced: 0, answers: [],
+    original: '', pseudo: '', found: [], choices: { off: [], on: [], manual: [] }, notes: [], removed: [], fileKind: 'text',
+  };
+  lib.choices = { off: [], on: [], manual: [] };
+  $('#lib-answer-text').value = '';
+  renderItem({ fill: true });
+  renderCrumbs();
+  $('#lib-original').focus();
+}
+
+/** After a change in main: the shown document again (a text keeps its editor). */
+async function reloadItem() {
+  const id = lib.item && lib.item.id;
+  if (!id) return;
+  const seq = ++lib.itemSeq;
+  const detail = await api.libraryGet(id).catch(() => null);
+  if (seq !== lib.itemSeq || !lib.item || lib.item.id !== id || lib.view !== 'item') return;
+  if (!detail) { showLibView('list'); return; }
+  if (detail.kind === 'text') {
+    // The editor is the truth while it is open.
+    detail.original = lib.item.original; // last saved; the editor keeps what is typed
+    detail.title = document.activeElement === $('#lib-item-title') ? lib.item.title : detail.title;
+  }
+  lib.item = detail;
+  renderItem({ fill: false });
+}
+
+function renderItem({ fill }) {
+  const it = lib.item;
+  const text = it.kind === 'text';
+  const photo = it.fileKind === 'image';
+  if (fill || document.activeElement !== $('#lib-item-title')) $('#lib-item-title').value = it.title;
+  const meta = [TYPE_ONE[it.type] || 'Dokument'];
+  if (it.name && !text) meta.push(it.name);
+  if (it.size && !text) meta.push(formatBytes(it.size));
+  meta.push(it.id ? `aufgenommen ${libDate(it.created)}` : 'noch nicht gespeichert');
+  if (it.id && it.updated - it.created > 60000) meta.push(`geändert ${libDate(it.updated)}`);
+  $('#lib-item-meta').textContent = meta.join(' · ');
+  // Folder and tags.
+  const select = $('#lib-item-folder');
+  const none = el('option', '', 'Kein Ordner');
+  none.value = '';
+  select.replaceChildren(none, ...folderTree((lib.data && lib.data.folders) || []).map(({ f, depth }) => {
+    const o = el('option', '', `${'   '.repeat(depth)}${f.name}`);
+    o.value = f.id;
+    return o;
+  }));
+  select.value = it.folder || '';
+  renderItemTags();
+  // State of the pseudonymised version (a text has its own, live).
+  const waiting = it.status === 'queued' || it.status === 'working';
+  if (!text) {
+    if (waiting) {
+      const pct = it.status === 'working' && it.busy && it.busy.total ? Math.round((it.busy.done / it.busy.total) * 100) : null;
+      showPseudoStatus(it.status === 'queued'
+        ? { title: 'Wartet auf die Pseudonymisierung …', detail: 'Andere Dokumente sind zuerst dran.' }
+        : { title: `Wird pseudonymisiert …${pct !== null ? ` ${pct} %` : ''}`, detail: 'Alias liest das Dokument und ersetzt die Angaben.', pct });
+    } else {
+      hidePseudoStatus();
+    }
+  }
+  $('#lib-item-error').hidden = it.status !== 'error';
+  $('#lib-item-error').textContent = it.status === 'error' ? `Nicht pseudonymisiert: ${it.reason || 'unbekannter Fehler'}` : '';
+  const notes = text ? [...lib.textNotes] : [...(it.notes || [])];
+  if (it.removed && it.removed.length) notes.push(`${it.fileKind === 'office' ? 'Ersetzt oder entfernt' : 'Entfernt'}: ${it.removed.join(', ')}.`);
+  if (photo) notes.push('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.');
+  $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
+  // The two columns.
+  $('#lib-original').hidden = !text;
+  $('#lib-original-view').hidden = text;
+  $('#lib-item-view .lib-cols').hidden = photo;
+  if (text) {
+    if (fill) $('#lib-original').value = it.original || '';
+  } else {
+    renderOriginalView();
+    if (!waiting) renderFoundChips(it.found.map((x) => ({ ...x, off: x.source === 'manual' ? false : lib.choices.off.includes(choiceKey(x.value)) })));
+    renderPseudo(waiting ? '' : it.pseudo, waiting ? 'Wird vorbereitet …' : it.status === 'error' ? '–' : '');
+  }
+  if (!text && waiting) renderFoundChips([]);
+  const ready = text ? Boolean(($('#lib-original').value || '').trim()) : it.status === 'ok';
+  $('#lib-copy').disabled = !ready || photo;
+  $('#lib-export').disabled = !ready;
+  $('#lib-export-original').disabled = !it.id;
+  $('#lib-delete').disabled = !it.id;
+  $('#lib-copy').title = photo ? 'Ein Foto hat keinen Text – exportier es.' : '';
+  renderAnswers();
+}
+
+function renderItemTags() {
+  const it = lib.item;
+  $('#lib-item-tags').replaceChildren(...it.tags.map((t) => {
+    const chip = el('span', 'lib-tag editable', `#${t}`);
+    const x = el('button', 'lib-tag-x', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', `Schlagwort „${t}“ entfernen`);
+    x.addEventListener('click', () => setItemTags(it.tags.filter((y) => y !== t)));
+    chip.append(x);
+    return chip;
+  }));
+}
+
+async function setItemTags(tags) {
+  lib.item.tags = tags;
+  renderItemTags();
+  await saveItemPatch({ tags });
+}
+
+$('#lib-tag-input').addEventListener('keydown', (event) => {
+  const input = event.target;
+  if ((event.key === 'Enter' || event.key === ',') && input.value.trim()) {
+    event.preventDefault();
+    const t = input.value.trim().replace(/^#+/, '').replace(/,$/, '').trim();
+    input.value = '';
+    if (t && !lib.item.tags.some((x) => x.toLowerCase() === t.toLowerCase())) setItemTags([...lib.item.tags, t]);
+  } else if (event.key === 'Backspace' && !input.value && lib.item.tags.length) {
+    setItemTags(lib.item.tags.slice(0, -1));
+  }
+});
+$('#lib-tag-input').addEventListener('change', (event) => {
+  // Picked from the suggestions.
+  const t = event.target.value.trim().replace(/^#+/, '');
+  if (t && lib.data && lib.data.tags.some((x) => x.name === t) && !lib.item.tags.includes(t)) { event.target.value = ''; setItemTags([...lib.item.tags, t]); }
+});
+$('#lib-item-folder').addEventListener('change', (event) => {
+  lib.item.folder = event.target.value || null;
+  saveItemPatch({ folder: lib.item.folder });
+});
+$('#lib-item-title').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }
+  else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.target.value = lib.item.title; event.target.blur(); }
+});
+$('#lib-item-title').addEventListener('change', (event) => {
+  const title = event.target.value.trim();
+  if (!title) { event.target.value = lib.item.title; return; }
+  lib.item.title = title;
+  saveItemPatch({ title });
+  renderCrumbs();
+});
+
+/**
+ * Changes of the open document go out one after another; a new text is
+ * made with its first change.
+ */
+function saveItemPatch(patch) {
+  const item = lib.item;
+  lib.saving = lib.saving.then(async () => {
+    if (!item.id) {
+      const hasText = typeof patch.text === 'string' ? patch.text.trim() : '';
+      if (!hasText) return;
+      item.id = await api.libraryNewText(item.folder || null);
+      if (!item.id) { showToast({ text: 'Der Text konnte nicht gespeichert werden.', level: 'error' }); return; }
+      patch = { ...patch, title: item.title, tags: item.tags, choices: lib.choices, folder: item.folder || null };
+      if (lib.item === item) { renderCrumbs(); $('#lib-export-original').disabled = false; $('#lib-delete').disabled = false; }
+      refreshLib(0); // the list, the counts and the page ("aufgenommen …")
+    }
+    const r = await api.libraryUpdate(item.id, patch).catch(() => null);
+    if (r && r.error) showToast({ text: r.error, level: 'error' });
+  });
+  return lib.saving;
+}
+
+/** The text of the editor, saved shortly after typing stops (and on leaving). */
+function saveItemSoon() {
+  clearTimeout(lib.saveTimer);
+  lib.saveTimer = setTimeout(saveItemNow, 700);
+}
+function saveItemNow() {
+  clearTimeout(lib.saveTimer);
+  const it = lib.item;
+  if (!it || it.kind !== 'text') return;
+  const text = $('#lib-original').value;
+  if (text === it.original) return;
+  it.original = text;
+  saveItemPatch({ text });
+}
+
+$('#lib-original').addEventListener('input', () => { saveItemSoon(); checkItemSoon(); readLibSelection(); });
+for (const type of ['select', 'keyup', 'mouseup']) $('#lib-original').addEventListener(type, () => readLibSelection());
+$('#lib-original-view').addEventListener('mouseup', () => readLibSelection());
+$('#lib-original-view').addEventListener('keyup', () => readLibSelection());
+
+function checkItemSoon(delay) {
+  clearTimeout(lib.checkTimer);
+  // Long texts: wait a little longer for a pause in typing.
+  const wait = delay ?? (($('#lib-original').value || '').length > 4000 ? 600 : 250);
+  lib.checkTimer = setTimeout(checkItem, wait);
+  // Typing while a version is being made: say at once that it follows.
+  if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus({ phase: 'check' });
+}
+
+const MODEL_MISSING_NOTE = 'Die Namenserkennung ist gerade nicht verfügbar: Namen werden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.';
+
+/**
+ * A text: findings and its pseudonymised form, live (nothing stored here;
+ * "Kopieren"/"Exportieren" make the version that leaves the PC). A quick
+ * first look (patterns, lists, known values) comes at once; the name
+ * recognition follows, with its progress in the status card on the right.
+ * Only the newest check counts; it belongs to the document opened, even if
+ * that was saved (and reloaded) meanwhile.
+ */
+async function checkItem() {
+  const it = lib.item;
+  if (!it || it.kind !== 'text' || lib.view !== 'item') return;
+  const key = lib.openKey;
+  const text = $('#lib-original').value;
+  const seq = ++lib.checkSeq;
+  const current = () => seq === lib.checkSeq && lib.openKey === key && lib.view === 'item' && docsOpen;
+  lib.checkPhase = { phase: 'check' };
+  if (!text.trim()) {
+    lib.checkDone = seq;
+    hidePseudoStatus();
+    renderFoundChips([]);
+    renderPseudo('', '–');
+    setTextNotes([]);
+    setTextButtons(false);
+    return;
+  }
+  setTextButtons(true);
+  let settled = false;
+  const full = api.composerCheck(DOCS_ID, text, lib.choices, { ticket: seq })
+    .then((res) => ({ res }), (err) => ({ err }))
+    .finally(() => { settled = true; });
+  const quick = api.composerCheck(DOCS_ID, text, lib.choices, { quick: true }).catch(() => null);
+  // Quick results do not flicker: the card shows only if it takes a moment.
+  const showTimer = setTimeout(() => { if (current() && !settled) showCheckStatus(); }, 350);
+  await Promise.race([full, new Promise((r) => { setTimeout(r, 400); })]);
+  if (!settled) {
+    const first = await quick;
+    if (current() && !settled && first && !first.cancelled) {
+      renderCheckResult(first, { provisional: true });
+      showCheckStatus();
+    }
+  }
+  const { res, err } = await full;
+  clearTimeout(showTimer);
+  if (!current()) return;
+  if (res && res.cancelled) return; // a newer check is running
+  lib.checkDone = seq;
+  if (err || !res) {
+    showPseudoStatus({
+      error: true,
+      title: 'Die pseudonymisierte Fassung konnte nicht erstellt werden.',
+      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')} – ` : ''}Dein Text bleibt gespeichert. Versuch es noch einmal.`,
+      retry: true,
+    });
+    return;
+  }
+  renderCheckResult(res, { provisional: false });
+  hidePseudoStatus();
+}
+
+function renderCheckResult(res, { provisional }) {
+  const seen = new Set();
+  renderFoundChips(res.found.filter((x) => { const k = `${x.kind}|${choiceKey(x.value)}`; return !seen.has(k) && seen.add(k); }));
+  renderPseudo(res.preview || '', '–');
+  $('#lib-pseudo').classList.toggle('pending', provisional);
+  if (provisional) $('#lib-pseudo-sum').textContent = 'vorläufig';
+  if (!provisional) setTextNotes(res.modelMissing ? [MODEL_MISSING_NOTE] : []);
+}
+
+function setTextNotes(notes) {
+  lib.textNotes = notes;
+  $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
+}
+
+function setTextButtons(ready) {
+  $('#lib-copy').disabled = !ready;
+  $('#lib-export').disabled = !ready;
+}
+
+/** The card for the check of a text, from what the name recognition reports. */
+function showCheckStatus(p = lib.checkPhase || { phase: 'check' }) {
+  const provisional = $('#lib-pseudo').classList.contains('pending') && $('#lib-pseudo-sum').textContent === 'vorläufig';
+  const after = provisional ? 'Darunter schon eine vorläufige Fassung; Namen folgen.' : '';
+  const join = (...parts) => parts.filter(Boolean).join(' ');
+  if (p.phase === 'loading') {
+    showPseudoStatus({ title: 'Die Namenserkennung startet …', detail: join('Beim ersten Mal dauert das einige Sekunden.', after) });
+  } else if (p.phase === 'queued') {
+    showPseudoStatus({ title: 'Wartet auf die Namenserkennung …', detail: join('Ein anderer Text ist gerade dran.', after) });
+  } else if (p.phase === 'recognizing' && p.total) {
+    const pct = Math.round((p.done / p.total) * 100);
+    showPseudoStatus({ title: `Namen werden erkannt … ${pct} %`, detail: join(p.total > 1 ? `Abschnitt ${Math.min(p.done + 1, p.total)} von ${p.total}.` : '', after), pct });
+  } else if (p.phase === 'starting' || p.phase === 'recognizing') {
+    showPseudoStatus({ title: 'Namen werden erkannt …', detail: after });
+  } else {
+    showPseudoStatus({ title: 'Wird pseudonymisiert …', detail: join('Alias prüft den Text.', after) });
+  }
+  if (!provisional && $('#lib-pseudo').textContent.trim() && $('#lib-pseudo').textContent !== '–') $('#lib-pseudo').classList.add('pending');
+}
+
+/**
+ * The status card on the right: what is happening, for how long, and how
+ * far (pct: a bar; none: a moving bar). error: with "Erneut versuchen".
+ */
+function showPseudoStatus({ title, detail = '', pct = null, error = false, retry = false }) {
+  const card = $('#lib-pstatus');
+  const st = lib.pstatus;
+  if (card.hidden || card.classList.contains('error') !== error) st.since = Date.now();
+  card.hidden = false;
+  card.classList.toggle('error', error);
+  card.setAttribute('role', error ? 'alert' : 'status');
+  $('#lib-pstatus-title').textContent = title;
+  $('#lib-pstatus-detail').textContent = detail;
+  $('#lib-pstatus-retry').hidden = !retry;
+  const bar = card.querySelector('.lib-pstatus-bar');
+  bar.hidden = error;
+  bar.classList.toggle('indeterminate', pct === null);
+  $('#lib-pstatus-bar').style.width = pct === null ? '' : `${Math.max(3, Math.min(100, pct))}%`;
+  const tick = () => {
+    const sec = Math.floor((Date.now() - st.since) / 1000);
+    $('#lib-pstatus-time').textContent = error || sec < 2 ? '' : sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min`;
+  };
+  tick();
+  clearInterval(st.timer);
+  st.timer = error ? null : setInterval(() => { if (card.hidden) { clearInterval(st.timer); st.timer = null; } else tick(); }, 1000);
+}
+
+function hidePseudoStatus() {
+  const card = $('#lib-pstatus');
+  card.hidden = true;
+  card.classList.remove('error');
+  clearInterval(lib.pstatus.timer);
+  lib.pstatus.timer = null;
+  $('#lib-pseudo').classList.remove('pending');
+}
+
+$('#lib-pstatus-retry').addEventListener('click', () => { lib.checkPhase = { phase: 'check' }; showCheckStatus(); checkItemSoon(0); });
+
+api.onComposerProgress((id, ticket, p) => {
+  if (id !== DOCS_ID || ticket !== lib.checkSeq || lib.checkDone === ticket || !p) return;
+  lib.checkPhase = p;
+  if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus(p);
+});
+
+/** The pseudonymised text, placeholders marked; hovering one shows its real value. */
+async function renderPseudo(text, fallback = '') {
+  const box = $('#lib-pseudo');
+  // Calls overlap (provisional, then final): only the newest may draw.
+  const seq = (lib.pseudoSeq = (lib.pseudoSeq || 0) + 1);
+  const n = (text.match(TOKEN_RE) || []).length;
+  $('#lib-pseudo-sum').textContent = text ? (n ? plural(n, 'Platzhalter', 'Platzhalter') : 'nichts ersetzt') : '';
+  $('#lib-pseudo').classList.remove('pending');
+  if (!text) { delete box.dataset.text; box.textContent = fallback || '–'; return; }
+  const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
+  if (seq !== lib.pseudoSeq) return;
+  if (box.dataset.text === text && box.childNodes.length) return;
+  box.dataset.text = text;
+  if (!res) { box.textContent = text; return; }
+  box.replaceChildren(...res.parts.map((p) => {
+    if (typeof p === 'string') return document.createTextNode(p);
+    const span = el('span', 'token-mark', p.token);
+    if (p.value !== null) span.title = p.value;
+    return span;
+  }));
+  // A new text's placeholders are only known once it is used: plain marks.
+  if (!res.parts.some((p) => typeof p !== 'string')) {
+    box.replaceChildren(...text.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).map((s, i) => (i % 2 ? el('span', 'token-mark', s) : document.createTextNode(s))));
+  }
+}
+
+/** A file's text, with what gets replaced marked. */
+function renderOriginalView() {
+  const it = lib.item;
+  const pre = $('#lib-original-view');
+  const text = it.original || '';
+  if (!text) { pre.textContent = it.status === 'ok' ? '–' : 'Wird vorbereitet …'; return; }
+  const values = [...new Set(it.found.filter((x) => x.source === 'manual' || !lib.choices.off.includes(choiceKey(x.value))).map((x) => x.value))]
+    .filter((v) => v && v.length <= 300).sort((a, b) => b.length - a.length).slice(0, 300);
+  if (!values.length) { pre.textContent = text; return; }
+  const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  const nodes = [];
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index > at) nodes.push(document.createTextNode(text.slice(at, m.index)));
+    nodes.push(el('mark', 'lib-hit', m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) nodes.push(document.createTextNode(text.slice(at)));
+  pre.replaceChildren(...nodes);
+}
+
+function renderFoundChips(found) {
+  lib.found = found;
+  const box = $('#lib-found-box');
+  const shown = found.filter((x) => !(x.suggest && x.off));
+  const offered = found.filter((x) => x.suggest && x.off);
+  box.hidden = !found.length;
+  const replaced = shown.filter((x) => !x.off).length;
+  $('#lib-found-sum').textContent = found.length
+    ? `${replaced} von ${shown.length}${offered.length ? ` · ${plural(offered.length, 'Vorschlag', 'Vorschläge')}` : ''}` : '';
+  const groups = new Map();
+  for (const x of [...shown, ...offered]) {
+    const key = x.suggest && x.off ? 'suggest' : x.kind;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
+  }
+  $('#lib-found').replaceChildren(...[...groups].map(([kind, list]) => {
+    const group = el('div', 'composer-group');
+    const chips = el('div', 'composer-found');
+    chips.append(...list.slice(0, 300).map((x) => libChip(x)));
+    group.append(el('span', 'composer-group-label', `${kind === 'suggest' ? 'Vorschläge' : kindMany(kind)} · ${list.length}`), chips);
+    return group;
+  }));
+  box.open = lib.foundOpen === null ? found.length <= 12 : lib.foundOpen;
+}
+$('#lib-found-box > summary').addEventListener('click', () => { lib.foundOpen = !$('#lib-found-box').open; });
+
+function libChip(x) {
+  const name = kindOne(x.kind);
+  const offered = x.suggest && x.off;
+  const chip = el('button', `composer-chip${offered ? ' suggest' : x.off ? ' off' : ''}${x.source === 'manual' ? ' manual' : ''}`);
+  chip.type = 'button';
+  chip.append(el('b', '', name), x.value);
+  chip.setAttribute('aria-pressed', String(!x.off));
+  chip.title = x.source === 'manual' ? `${name}: ${x.value} – von dir geschützt. Klicken, um die Markierung zu entfernen.`
+    : offered ? `${name}: ${x.value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.`
+      : x.off ? `${name}: ${x.value} – bleibt in diesem Dokument, wie es ist. Klicken, um es wieder zu ersetzen.`
+        : `${name}: ${x.value} – wird ersetzt. Klicken, wenn es in diesem Dokument so bleiben soll.`;
+  chip.addEventListener('click', () => {
+    const c = lib.choices;
+    const key = choiceKey(x.value);
+    const toggle = (list) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
+    if (x.source === 'manual') c.manual = c.manual.filter((m) => m.value !== x.value);
+    else if (x.suggest) c.on = toggle(c.on);
+    else c.off = toggle(c.off);
+    choicesChanged();
+  });
+  return chip;
+}
+
+/** The user's choices: a text is checked again, a file made again. */
+function choicesChanged() {
+  const it = lib.item;
+  saveItemPatch({ choices: lib.choices });
+  if (it.kind === 'text') { checkItemSoon(0); return; }
+  it.status = 'queued';
+  renderItem({ fill: false });
+}
+
+/** Text selected in the original can be protected by hand. */
+function readLibSelection() {
+  const it = lib.item;
+  let value = '';
+  if (it && it.kind === 'text') {
+    const ta = $('#lib-original');
+    value = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  } else if (it) {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && $('#lib-original-view').contains(sel.anchorNode)) value = sel.toString();
+  }
+  value = value.replace(/^\s+/, '').replace(/[\s.,;:!?)"“”]+$/, '');
+  const bar = $('#lib-mark');
+  if (!value || value.length > 300 || /\n/.test(value) || (it && it.kind === 'file' && it.status !== 'ok')) {
+    if (!bar.contains(document.activeElement)) { lib.mark = null; bar.hidden = true; }
+    return;
+  }
+  lib.mark = value;
+  bar.hidden = false;
+  $('#lib-mark-text').textContent = `„${value.slice(0, 60)}${value.length > 60 ? '…' : ''}“ schützen als`;
+}
+
+$('#lib-mark-btn').addEventListener('click', () => {
+  const value = lib.mark;
+  if (!value) return;
+  const kind = $('#lib-mark-kind').value || 'PERSON';
+  lib.choices.manual = [...lib.choices.manual.filter((m) => m.value !== value), { value, kind }];
+  lib.choices.off = lib.choices.off.filter((v) => v !== choiceKey(value));
+  lib.mark = null;
+  $('#lib-mark').hidden = true;
+  choicesChanged();
+  showToast(`„${value.slice(0, 40)}${value.length > 40 ? '…' : ''}“ wird in diesem Dokument überall als ${kindOne(kind)} ersetzt.`);
+});
+
+// The pseudonymised version: copied or exported; its mappings are stored then.
+async function libButtonDone(button, text) {
+  const label = button.textContent;
+  button.textContent = text;
+  clearTimeout(button.doneTimer);
+  button.doneTimer = setTimeout(() => { button.textContent = label; }, 1600);
+}
+
+/** A button that works for a moment (the version is made on use): says so. */
+async function libBusy(button, label, work) {
+  if (button.dataset.busy) return null;
+  button.dataset.busy = '1';
+  const old = button.textContent;
+  const wasDisabled = button.disabled;
+  const timer = setTimeout(() => { button.textContent = label; }, 300);
+  button.disabled = true;
+  try { return await work(); } finally {
+    clearTimeout(timer);
+    delete button.dataset.busy;
+    if (button.textContent === label) button.textContent = old;
+    button.disabled = wasDisabled;
+  }
+}
+
+$('#lib-copy').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  saveItemNow();
+  await lib.saving;
+  if (!lib.item || !lib.item.id) return;
+  const r = await libBusy(button, 'Wird pseudonymisiert …', () => api.libraryCopy(lib.item.id).catch(() => null));
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || 'Das konnte nicht kopiert werden.', level: 'error' }); return; }
+  libButtonDone(button, 'Kopiert');
+  showToast('Pseudonymisiert kopiert. Die Antwort des Dienstes kannst du unten bei „Antworten“ einfügen.');
+});
+async function libExport(which) {
+  saveItemNow();
+  await lib.saving;
+  if (!lib.item || !lib.item.id) return;
+  const button = which === 'pseudo' ? $('#lib-export') : $('#lib-export-original');
+  const r = await libBusy(button, which === 'pseudo' ? 'Wird pseudonymisiert …' : 'Einen Moment …', () => api.libraryExport(lib.item.id, which).catch(() => null));
+  if (!r || r.cancelled) return;
+  if (!r.ok) { showToast({ text: r.error || 'Das hat nicht geklappt.', level: 'error' }); return; }
+  showToast(which === 'pseudo' ? `Gespeichert: „${r.name}“.` : `Original gespeichert: „${r.name}“ – mit allen echten Angaben.`);
+}
+$('#lib-export').addEventListener('click', () => libExport('pseudo'));
+$('#lib-export-original').addEventListener('click', () => libExport('original'));
+$('#lib-delete').addEventListener('click', async () => {
+  saveItemNow();
+  await lib.saving;
+  if (!lib.item || !lib.item.id) return;
+  const ok = await api.libraryDelete(lib.item.id).catch(() => false);
+  if (!ok) return;
+  showToast('Gelöscht.');
+  showLibView('list');
+  refreshLib(0);
+});
+
+// ------------------------------------------------------------ answers ---
+
+function renderAnswers() {
+  const it = lib.item;
+  const answers = Array.isArray(it.answers) ? it.answers : [];
+  $('#lib-answers-count').textContent = answers.length ? `· ${answers.length}` : '';
+  $('#lib-answer-pick').disabled = !it.id;
+  $('#lib-answers').replaceChildren(...answers.map((a) => {
+    const li = el('li', 'lib-answer');
+    const head = el('div', 'lib-answer-head');
+    head.append(el('strong', '', a.kind === 'file' ? a.name : 'Antwort'));
+    const bits = [libDate(a.at)];
+    if (a.kind === 'file' && a.size) bits.push(formatBytes(a.size));
+    if (a.restored) bits.push(`${a.restored} zurückgeholt`);
+    if (a.unknown) bits.push(`${a.unknown} unbekannt`);
+    if (!a.restored && !a.unknown) bits.push('keine Platzhalter');
+    head.append(el('small', 'fine', bits.join(' · ')));
+    li.append(head);
+    if (a.kind === 'text') {
+      const body = el('div', 'lib-answer-text');
+      body.append(...a.parts.map((p) => {
+        if (typeof p === 'string') return document.createTextNode(p);
+        if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'; return s; }
+        const s = el('span', 'real-mark', p.value);
+        s.title = `Statt ${p.token}`;
+        return s;
+      }));
+      li.append(body);
+    }
+    const actions = el('div', 'lib-answer-actions');
+    if (a.kind === 'text') {
+      const copy = el('button', 'btn small primary', 'Mit echten Angaben kopieren');
+      copy.type = 'button';
+      copy.addEventListener('click', async () => {
+        const r = await api.libraryAnswerCopy(it.id, a.id).catch(() => null);
+        if (r && r.ok) libButtonDone(copy, 'Kopiert'); else showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' });
+      });
+      actions.append(copy);
+    }
+    const exp = el('button', 'btn small', a.kind === 'file' ? 'Mit echten Angaben exportieren…' : 'Exportieren…');
+    exp.type = 'button';
+    exp.addEventListener('click', async () => {
+      const r = await api.libraryAnswerExport(it.id, a.id).catch(() => null);
+      if (!r || r.cancelled) return;
+      showToast(r.ok ? `Gespeichert: „${r.name}“ – mit den echten Angaben.` : { text: r.error || 'Das hat nicht geklappt.', level: 'error' });
+    });
+    const del = el('button', 'btn small subtle danger', 'Entfernen');
+    del.type = 'button';
+    del.addEventListener('click', async () => {
+      // Two steps instead of a dialog: the first click asks.
+      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich entfernen?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Entfernen'; }, 3000); return; }
+      await api.libraryAnswerDelete(it.id, a.id);
+    });
+    actions.append(exp, el('span', 'spacer'), del);
+    li.append(actions);
+    return li;
+  }));
+}
+
+$('#lib-answer-text').addEventListener('input', (event) => { $('#lib-answer-add').disabled = !event.target.value.trim(); });
+$('#lib-answer-add').addEventListener('click', async () => {
+  const text = $('#lib-answer-text').value;
+  if (!text.trim()) return;
+  saveItemNow();
+  await lib.saving;
+  if (!lib.item || !lib.item.id) { showToast({ text: 'Schreib zuerst den Text, zu dem die Antwort gehört.', level: 'error' }); return; }
+  const id = await api.libraryAnswerText(lib.item.id, text).catch(() => null);
+  if (!id) { showToast({ text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' }); return; }
+  $('#lib-answer-text').value = '';
+  $('#lib-answer-add').disabled = true;
+  showToast('Antwort abgelegt – unten mit den echten Angaben.');
+});
+$('#lib-answer-pick').addEventListener('click', async () => {
+  if (!lib.item || !lib.item.id) return;
+  const r = await api.libraryAnswerPick(lib.item.id).catch(() => null);
+  if (!r) return;
+  if (r.error) showToast({ text: r.error, level: 'error' });
+  else showToast('Datei als Antwort abgelegt.');
+});
+
+// ------------------------------------------------- "Antwort zurückholen" ---
+
+function restoreLibBackSoon(delay = 200) {
+  clearTimeout(lib.backTimer);
+  lib.backTimer = setTimeout(restoreLibBack, delay);
+}
+
+async function restoreLibBack() {
+  const text = $('#lib-back-text').value;
+  const seq = ++lib.backSeq;
+  const result = $('#lib-back-result');
+  const match = $('#lib-back-match');
+  if (!text.trim()) {
+    result.textContent = '–';
+    $('#lib-back-count').textContent = '';
+    $('#lib-back-copy').disabled = true;
+    match.hidden = true;
+    lib.backMatch = null;
+    return;
+  }
+  const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
+  if (seq !== lib.backSeq || !res) return;
+  result.replaceChildren(...res.parts.map((p) => {
+    if (typeof p === 'string') return document.createTextNode(p);
+    if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'; return s; }
+    const s = el('span', 'real-mark', p.value);
+    s.title = `Statt ${p.token}`;
+    return s;
+  }));
+  const bits = [];
+  if (res.restored) bits.push(`${res.restored} zurückgeholt`);
+  if (res.unknown) bits.push(`${res.unknown} unbekannt`);
+  $('#lib-back-count').textContent = bits.length ? bits.join(' · ') : 'keine Platzhalter gefunden';
+  $('#lib-back-copy').disabled = false;
+  lib.backMatch = res.match || null;
+  match.hidden = !lib.backMatch;
+  if (lib.backMatch) $('#lib-back-match-text').textContent = `Gehört zu „${lib.backMatch.title}“ (${plural(lib.backMatch.overlap, 'gemeinsamer Platzhalter', 'gemeinsame Platzhalter')}).`;
+}
+
+$('#lib-back-text').addEventListener('input', () => restoreLibBackSoon());
+$('#lib-back-copy').addEventListener('click', async (event) => {
+  const r = await api.composerRestore(DOCS_ID, $('#lib-back-text').value, true).catch(() => null);
+  if (r) libButtonDone(event.currentTarget, 'Kopiert'); else showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' });
+});
+$('#lib-back-file').addEventListener('click', async () => {
+  const m = lib.backMatch;
+  const text = $('#lib-back-text').value;
+  if (!m || !text.trim()) return;
+  const id = await api.libraryAnswerText(m.id, text).catch(() => null);
+  if (!id) { showToast({ text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' }); return; }
+  $('#lib-back-text').value = '';
+  restoreLibBackSoon(0);
+  showToast(`Bei „${m.title}“ abgelegt.`);
+  openLibItem(m.id);
+});
+$('#lib-back-open').addEventListener('click', () => { if (lib.backMatch) openLibItem(lib.backMatch.id); });
+$('#lib-back-restore-file').addEventListener('click', () => restoreFilesPicked());
+
+// ------------------------------------------------------------ backups ---
+
+$('#lib-backup-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const pw = $('#lib-backup-pw').value;
+  if (pw.length < 8) { showToast({ text: 'Das Passwort braucht mindestens 8 Zeichen.', level: 'error' }); $('#lib-backup-pw').focus(); return; }
+  if (pw !== $('#lib-backup-pw2').value) { showToast({ text: 'Die beiden Passwörter sind nicht gleich.', level: 'error' }); $('#lib-backup-pw2').focus(); return; }
+  const button = $('#lib-backup-save');
+  button.disabled = true;
+  let r = null;
+  try { r = await api.libraryBackup(pw).catch(() => null); } finally { button.disabled = false; }
+  if (!r || r.cancelled) return;
+  if (!r.ok) { showToast({ text: r.error || 'Die Sicherung hat nicht geklappt.', level: 'error' }); return; }
+  $('#lib-backup-pw').value = '';
+  $('#lib-backup-pw2').value = '';
+  showToast(`Sicherung gespeichert: „${r.name}“.`);
+});
+$('#lib-restore-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const pw = $('#lib-restore-pw').value;
+  if (!pw) { $('#lib-restore-pw').focus(); return; }
+  const button = $('#lib-backup-load');
+  button.disabled = true;
+  let r = null;
+  try { r = await api.libraryRestore(pw).catch(() => null); } finally { button.disabled = false; }
+  if (!r || r.cancelled) return;
+  if (!r.ok) { showToast({ text: r.error || 'Die Sicherung ließ sich nicht laden.', level: 'error' }); return; }
+  $('#lib-restore-pw').value = '';
+  const bits = [r.added ? `${plural(r.added, 'Dokument', 'Dokumente')} geladen` : 'Nichts Neues – alles war schon da'];
+  if (r.skipped) bits.push(`${r.skipped} schon vorhanden`);
+  if (r.conflicts) bits.push(`${plural(r.conflicts, 'Platzhalter passte', 'Platzhalter passten')} nicht und ${r.conflicts === 1 ? 'wurde' : 'wurden'} übersprungen`);
+  showToast(`${bits.join(' · ')}.`);
+  refreshLib(0);
+});
+$('#lib-reset').addEventListener('click', async () => {
+  const ok = await api.libraryReset().catch(() => false);
+  if (ok) refreshLib(0);
+});
+
+$('#docs-btn').addEventListener('click', () => openDocs());
+// Links to the page ("Zu den Dokumenten").
+document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-open-docs]')) openDocs();
+});
+api.onLibraryChanged(() => { if (docsOpen) refreshLib(); });
+
+// ----------------------------------------------------------- terms of use ---
+// First start, and again after the terms changed: the whole window shows
+// only the terms, with "accept" and "decline and quit".
+
+const termsGate = $('#terms-gate');
+
+function renderTerms() {
+  const terms = (state && state.terms) || {};
+  const locked = terms.accepted !== true;
+  const at = $('#terms-accepted-at');
+  const when = terms.at ? new Date(terms.at) : null;
+  at.hidden = locked || !when || Number.isNaN(when.getTime());
+  if (!at.hidden) at.textContent = `Du hast diesen Nutzungsbedingungen am ${when.toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' })} Uhr zugestimmt.`;
+  const wasLocked = !termsGate.hidden;
+  termsLocked = locked;
+  termsGate.classList.remove('pending');
+  termsGate.hidden = !locked;
+  for (const el of document.body.children) {
+    // Parts covered by a sheet or page stay out of reach after the gate.
+    if (el !== termsGate && el.tagName !== 'SCRIPT') el.inert = locked || covers.has(el);
+  }
+  if (!locked) return;
+  const box = $('#terms-gate-text');
+  if (!box.firstChild) {
+    const copy = $('.page-sec[data-page="terms"]').cloneNode(true);
+    copy.removeAttribute('data-page');
+    copy.hidden = false;
+    copy.querySelectorAll('[id]').forEach((el) => el.remove());
+    box.append(copy);
+  }
+  $('#terms-accept').disabled = false;
+  $('#terms-decline').disabled = false;
+  if (!wasLocked || !termsGate.contains(document.activeElement)) box.focus();
+}
+
+$('#terms-accept').addEventListener('click', () => {
+  $('#terms-accept').disabled = true;
+  api.acceptTerms();
+});
+$('#terms-decline').addEventListener('click', () => {
+  $('#terms-decline').disabled = true;
+  api.declineTerms();
+});
+
+// ------------------------------------------------------------------ start ---
+
+buildPresets();
+
+api.onState((next) => {
+  state = next;
+  renderTerms();
+  render();
+  syncComposer();
+});
+
+api.onToast(showToast);
+
+api.onCommand((name, arg) => {
+  if (name === 'add') openDialog('add');
+  else if (name === 'edit') openDialog('edit', arg);
+  else if (name === 'find' && docsOpen) { if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); }
+  else if (name === 'find') { closePage(); openFind(); }
+  else if (name === 'focus-address') { closePage(); closeDocs(); focusAddress(); }
+  else if (name === 'review') startReview(arg);
+  else if (name === 'files') startFiles(arg);
+  else if (name === 'share') startShare(arg);
+  else if (name === 'shield-panel') openPage('shield');
+  else if (name === 'shield-folders') openPage('files');
+  else if (name === 'settings') openPage(typeof arg === 'string' ? arg : 'general');
+  else if (name === 'help') openPage('help');
+  else if (name === 'rename') startRename(arg);
+  else if (name === 'tab-search') openTabSearch();
+  else if (name === 'downloads') openDownloads();
+});
+
+api.getState().then((initial) => {
+  state = initial;
+  renderTerms();
+  render();
+  reportViewport();
+});

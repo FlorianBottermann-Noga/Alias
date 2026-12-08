@@ -1,0 +1,94 @@
+/* Alias's mark at the page's field. Colours follow docs/DESIGN.md:
+   green only for "protected", amber for typing straight into the page. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff;
+  --text: #1f1e1d;
+  --muted: #6c6a64;
+  --safe: #27704c;
+  --warn: #93580a;
+  --accent: #2f6fd6;
+  --tag-bg: #ffffff;
+  --sel: rgba(47, 111, 214, 0.22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #30302e;
+    --text: #ecebe7;
+    --muted: #a8a59d;
+    --safe: #4fbf86;
+    --warn: #e0a043;
+    --accent: #4b8fe8;
+    --tag-bg: #30302e;
+    --sel: rgba(75, 143, 232, 0.35);
+  }
+}
+
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+[hidden] { display: none !important; }
+body { font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); cursor: text; user-select: none; }
+svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; }
+
+/* The tag next to the field. */
+#tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: var(--tag-bg);
+  border: 1px solid color-mix(in srgb, var(--safe) 55%, transparent);
+  color: var(--safe);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.mode-direct #tag { border-color: color-mix(in srgb, var(--warn) 60%, transparent); color: var(--warn); }
+
+/* The text being written, over the page's field. The box keeps the
+   frame and the badge; the text inside scrolls. */
+#box {
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--safe);
+}
+#text {
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 7px 12px 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.single #text { padding: 6px 196px 6px 12px; overflow: hidden; white-space: pre; }
+.mark { text-decoration: underline dotted var(--safe); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.sel { background: var(--sel); }
+.caret {
+  display: inline-block;
+  width: 0;
+  height: 1.2em;
+  margin-right: -1px;
+  border-left: 1.5px solid var(--text);
+  vertical-align: text-bottom;
+  animation: blink 1.05s steps(1) infinite;
+}
+@keyframes blink { 50% { border-left-color: transparent; } }
+
+#badge {
+  position: absolute;
+  right: 10px;
+  bottom: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--safe);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.single #badge { bottom: auto; top: 50%; transform: translateY(-50%); }

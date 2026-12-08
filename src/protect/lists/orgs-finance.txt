@@ -1,0 +1,47 @@
+# Banken
+# Banks and payment services in Germany, Austria and Switzerland. In a
+# sentence about someone ("mein Konto ist bei der DKB") they are replaced,
+# elsewhere only suggested. Used by src/protect/names.js.
+Sparkasse
+Volksbank
+Raiffeisenbank
+Raiffeisen
+Commerzbank
+Deutsche Bank
+Postbank
+DKB
+ING
+ING-DiBa
+Comdirect
+Consorsbank
+N26
+HypoVereinsbank
+Unicredit
+Targobank
+Santander
+Sparda-Bank
+PSD Bank
+GLS Bank
+Triodos
+Norisbank
+1822direkt
+Hamburger Sparkasse
+Haspa
+Berliner Sparkasse
+Kreissparkasse
+Stadtsparkasse
+Deutsche Kreditbank
+Apobank
+BBBank
+Netbank
+Revolut
+Trade Republic
+Scalable Capital
+Erste Bank
+Bank Austria
+BAWAG
+Easybank
+UBS
+PostFinance
+Zürcher Kantonalbank
+Raiffeisen Schweiz

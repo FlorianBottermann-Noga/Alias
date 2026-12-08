@@ -1,0 +1,82 @@
+# Control corpus: written after the rules, measured without tuning them to it
+# (scripts/eval.js reports it separately). Same markup as de.txt; everything
+# here is made up.
+
+## Personen
+Kannst du für [Waltraud Eisenhut|PERSON] eine Danksagung schreiben?
+Ich muss [Konstantin Riebesel|PERSON] noch wegen der Rechnung erinnern.
+Die Unterlagen hat Frau [Grünspan|PERSON] bereits geprüft.
+Meine Chefin, [Dagmar Holzapfel|PERSON], will den Bericht bis Freitag.
+Gestern war ich mit [Yusuf|PERSON] und [Henrike|PERSON] beim Arzt.
+Bitte antworte Herrn [Tiedemann|PERSON] höflich, aber bestimmt.
+Unterschrieben von [Cornelius Brandstätter|PERSON] am Ende des Briefes.
+Mit freundlichen Grüßen\n[Waltraud Eisenhut|PERSON]
+Grüße\n[Konstantin|PERSON]
+Hey [Jule|PERSON], wie war dein Urlaub?
+Hiermit kündige ich, [Dagmar Holzapfel|PERSON], meinen Vertrag.
+Der Patient [Ewald Stinnesbeck|PERSON] klagt über Rückenschmerzen.
+
+## Orte (persönlich)
+Seit letztem Jahr wohne ich in [Rastatt|LOCATION].
+Ich bin nach der Ausbildung nach [Paderborn|LOCATION] gezogen.
+Wir leben auf dem Land in der Nähe von [Memmingen|LOCATION].
+Meine Wohnung in [Krefeld|LOCATION] ist zu klein geworden.
+Ich arbeite als Lehrerin in [Lindau|LOCATION].
+Ich komme aus einem kleinen Dorf bei [Cloppenburg|LOCATION].
+Aufgewachsen bin ich in [Villach|LOCATION].
+Ich wohne in [winterthur|LOCATION] und arbeite in [Zug|LOCATION].
+Ich lebe mit meinen Kindern in [Mönchengladbach|LOCATION].
+Ich bin vor kurzem von [Kassel|LOCATION] nach [Göttingen|LOCATION] umgezogen.
+Ort: [Göppingen|LOCATION]
+Wohnhaft in [Iserlohn|LOCATION].
+[Bamberg|LOCATION], 2. Mai 2025
+Ich wohne in [Bergisch Gladbach|LOCATION] und suche Arbeit.
+Meine Großeltern wohnen in [Garmisch-Partenkirchen|LOCATION].
+Ich habe zehn Jahre in [Salzburg|LOCATION] gelebt.
+Ich studiere in [Aachen|LOCATION] Maschinenbau.
+I currently live in [Bonn|LOCATION].
+She is from [Freiburg|LOCATION] originally.
+Unser Haus steht in [Hof|LOCATION].
+
+## Orte (allgemein)
+Welche Museen sind in [Kassel|LOCATION~] sehenswert?
+Plane eine Radtour von [Passau|LOCATION~] nach [Linz|LOCATION~].
+Was ist typisch für die Küche in [Wien|LOCATION~]?
+Warum heißt [Regensburg|LOCATION~] auch die Stadt der Steinernen Brücke?
+Wie ist die Luftqualität in [Stuttgart|LOCATION~]?
+Gibt es einen Flughafen in [Münster|LOCATION~]?
+Wo liegt [Bern|LOCATION~] genau?
+Die Messe in [Hannover|LOCATION~] ist im April.
+
+## Kontakt und Nummern
+Schreib mir an [w.eisenhut@example.org|EMAIL], nicht an die alte Adresse.
+Meine neue Nummer lautet [0176 55512345|PHONE].
+Ruf bitte [+49 231 5556677|PHONE] zurück.
+Meine Anschrift: [Ulmenstraße 9|ADDRESS], [76441 Rastatt|ADDRESS]
+Paket bitte an [Im Lindenfeld 14|ADDRESS] liefern.
+Die neue IBAN lautet [DE18 1203 0000 0012 3456 78|IBAN].
+Meine Patientennummer ist [P-2024-55178|ID].
+Kennwort: [Mondschein#77|SECRET]
+Die Rechnung kam vom Server [198.51.100.7|IP].
+
+## Ohne persönliche Angaben
+Ich arbeite in einem Team von acht Leuten und brauche einen Wochenplan.
+Wir kommen aus dem Staunen nicht mehr heraus.
+Ich lebe in ständiger Sorge um meine Prüfung.
+Ich wohne in einem Mehrfamilienhaus mit lauten Nachbarn.
+Ich komme aus der IT und will in die Beratung wechseln.
+Die Lieferung kommt aus Asien und ist verspätet.
+Ich bin in Rente und möchte ein Ehrenamt finden.
+Was bedeutet es, in Teilzeit zu arbeiten?
+Ich arbeite in Gleitzeit und habe Überstunden.
+Wie lange dauert ein Umzug in eine andere Stadt?
+Ich bin gerade in Elternzeit und brauche Ideen für Ausflüge.
+Kann man in Excel Daten aus mehreren Tabellen verbinden?
+Schreib eine Geschichte über einen Drachen, der in einer Höhle lebt.
+Warum leben Pinguine nur auf der Südhalbkugel?
+Ich arbeite in der Gastronomie und suche einen neuen Job.
+Wo wohnen Eisbären?
+Ich bin gerade aus dem Fitnessstudio gekommen.
+Erkläre, wie man in Python eine Liste sortiert.
+Die Firma sitzt in einem neuen Gebäude.
+Wir sind im Mai umgezogen und brauchen eine Checkliste.

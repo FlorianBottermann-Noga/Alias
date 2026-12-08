@@ -1,0 +1,30 @@
+/* The real value over a placeholder (hover). Colours follow docs/DESIGN.md
+   and the Windows theme, like field.css; the accent matches the page's
+   placeholder mark. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff;
+  --text: #1f1e1d;
+  --muted: #5c5a55;
+  --accent: #2f6fd6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #30302e;
+    --text: #ecebe7;
+    --muted: #b8b5ad;
+    --accent: #4b8fe8;
+  }
+}
+
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+#tip {
+  display: inline-flex; flex-direction: column; gap: 1px;
+  max-width: 460px; padding: 5px 10px 6px; box-sizing: border-box;
+  font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--accent); border-radius: 6px;
+  white-space: nowrap;
+}
+#value { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+#note { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }

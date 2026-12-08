@@ -1,0 +1,681 @@
+# SlowAutomatics Alias – notes for contributors and coding agents
+
+Electron desktop app (Windows first): a sidebar of vertical tabs, each tab a
+web page in its own `WebContentsView`, plus local **pseudonymisation** (in
+code: the "shield") that replaces personal data before it reaches cloud AI
+services. In the UI it is always called "Pseudonymisierung", never "Schild".
+
+SlowAutomatics Alias ("Alias"; formerly Paravent, before that ArtifactDock) is a standalone project. It is not part of, and does not depend
+on, any other project of the owner.
+
+Tab kinds (`tab.kind`):
+
+- **artifact** – Claude links (`claude.ai`, `claude.site`,
+  `claudeusercontent.com`). All share the session `persist:artifacts`.
+- **service** – any other web app (WhatsApp Web, ChatGPT, …). Each tab has its
+  own session `persist:tab-<id>`; removing or signing out clears it.
+- **web** – free browsing with an address bar. All share `persist:browser`;
+  while pseudonymised (`protectOf`) they share `persist:browser-protected`
+  instead (`TabManager.partitionOf` asks `TabManager.protectFn`), so cookies
+  and sign-ins of unprotected browsing never reach them. Except private tabs (`tab.private` = key): they use the in-memory
+  partition `config.privatePartition(key)` (`adk-private-<key>`), are never
+  written to `tabs.json`, keep their vault (shield-store) and permission
+  decisions in memory, and their session is cleared when the last tab with
+  that key closes. Links opened from a private tab inherit the key.
+  A new one is blank (`config.BLANK_URL`, `status.blank`): no view content
+  is loaded until the user navigates; the stored `url` follows navigation.
+  The search engine comes from `resolveSearchEngine()` (built-in list in
+  `config.SEARCH_ENGINES` or the user's own, setting `customSearch`).
+
+Any tab can have `tab.protect` (its own switch) on. It starts off for every
+new tab, AI presets included: the add dialog's box is unticked and says
+that Alias can make mistakes (the owner's choice, to limit liability).
+The global setting `pseudoAll` overrides it while on, without changing it:
+the effective state is `protectOf(tab)` = `pseudoAll || tab.protect` (main.js,
+passed to `TabManager`, `ctx`). Use `protectOf`, never `tab.protect`, for
+anything that decides about protection; `tabs.syncProtection()` reloads every
+view whose effective state changed.
+
+Sidebar: sections `pinned` / `services` (service + artifact) / `web`
+(`sectionOf`, `sidebarOrder` in store.js; the renderer mirrors them).
+`tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
+`sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
+…`SIDEBAR_MAX`, `#sidebar-resizer`: drag, dblclick, arrow keys; dragged
+far left it collapses). Ctrl+1–9 and Ctrl+Tab follow `sidebarOrder`.
+While the sidebar is dragged the views are hidden behind a *quiet* overlay
+(`enterOverlay(true)`: snapshot, title bar unchanged) so the pointer never
+lands in a page; the drag listens on `window`, not via pointer capture.
+
+UI layout and design: `#sidebar` (header: the global switch
+`#pseudo-global` "Pseudonymisierung", no logo or name; its bottom border
+lines up with the top bar's to the pixel) | `#main` (top bar, `#workspace`
+= `#viewport` + `<aside id="composer">`, the right panel "Pseudonymisierung").
+The gear `#menu-btn` opens a native menu of the settings pages + Hilfe.
+Settings and help are a page in the main area, `#page` (over the views,
+which are hidden via `api.setPage`, never destroyed: a tab keeps its state
+and stays marked active). Pages: `PAGES` in renderer.js (general, shield
+with profile/lists/entries/files, tabs, security, privacy, help;
+`.page-nav-item[data-page]`, `openPage(page)`, `closePage()`); the top bar
+shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
+the address. A click on a tab, Esc or the back crumb closes the page.
+"Dokumente" (`#docs-btn` above the gear in `footer.sidebar-footer`, icon
+only in the rail; not a tab, not a section) is a page of its own, `section#docs`
+inside `#workspace` instead of `#viewport` (body class `docs-open`, views
+hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
+`openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
+`{ stayHidden: true }`; the right panel is not shown there). It is the
+library (`src/main/library.js`, IPC `library:*`, renderer state `lib`):
+nav (all, folder tree, kinds, tags, "Antwort zurückholen", "Sicherung") |
+views list / item / back / backup (`showLibView`). Life cycle: take in
+(`importPaths`: files, folders → library folders, twins by SHA-256 refused,
+a file carrying a document's placeholders becomes its answer;
+`addText`) → the original kept encrypted, the pseudonymised version made in
+a background queue with the `persist:adk-documents` vault and the item's
+`choices` (off / manual, `FileGuard.process`; texts: live preview via
+`composer:check` with id `'documents'` = shield.js `DOCUMENTS_TAB`, stored
+on use via `shield.composeDocument`) → use (copy/export) → answers (text or
+file) filed per document, matched by placeholders (`match`), shown restored
+only in our UI; `composer:restore` returns `match` so the panel's
+"Zurückholen" can file there too. Storage `<data>/library`: `key.bin`
+(random 256-bit key wrapped by safeStorage), `index.bin` and `blobs/*.bin`
+(AES-256-GCM, magic `ADL1`); no safeStorage → unavailable (fail closed); a
+key this account cannot open → `unreadable`, set aside on reset, never
+overwritten. Backups: `ADLB1` + scrypt + AES-256-GCM over the gzipped data,
+blobs and the placeholders' vault entries. A changed `shieldStore.fingerprint()`
+redoes file versions. "Geschützte Ordner" and "Datei zurückholen" stay in
+Einstellungen › Dateien und Ordner, which links to Dokumente (`[data-open-docs]`).
+Tokens, colours, logo rules:
+`docs/DESIGN.md` – use the CSS variables, no own colours; green only for
+"protected". Icons: 24 grid, one fine stroke (`--icon-stroke`), no colour
+of their own. The logo is a line drawing (a folding screen) on no
+background, only in greys: `assets/icon-dark.*` / `icon-light.*` from
+`npm run icons` (line width per size: `strokeFor`); the window icon follows
+`nativeTheme`. Tabs without a site icon get a single-colour tile with the
+initial, never a colour of their own.
+The app was renamed from ArtifactDock to Paravent in 0.13.0 and to
+SlowAutomatics Alias (`config.APP_NAME`, short "Alias" in running text) in
+0.15.0; the data
+folder (`config.DATA_DIR`), `appId`, partitions and `adk-` ids keep the
+old name on purpose (existing data, sign-ins, vaults).
+
+UI wording (keep it uniform): the left "Seitenleiste", the right "rechte
+Leiste" (panel "Pseudonymisierung"); "privater Tab" (never "Wegwerf-Tab";
+"Wegwerf-VM" is the Windows Sandbox); "zurückholen" for placeholders →
+real values (never "zurückverwandeln"); "Tab hinzufügen" (Ctrl+N, + button,
+dialog); "Tab schließen" (Ctrl+W, tab menu; services/artifacts ask first).
+
+Keyboard and focus (renderer.js): `cover(reason, nodes)` / `uncover` make
+parts `inert` – sheets cover `#sidebar` + `#main` (`showSheet` remembers
+`sheetReturn` and gives the focus back in `hideSheet`), settings cover
+`#viewport`, `#composer`, `#docs`, Dokumente cover `#viewport` +
+`#composer`; `renderTerms` keeps covered parts inert. Never set `inert`
+on those nodes directly. `[role="radiogroup"]` buttons: roving tabIndex
+(set where aria-checked is set) + one document keydown for arrows/Home/End.
+Lists rebuilt on change keep the focus (`keepFocus(root, rebuild)`, the
+`#shield-kinds` chips by `data-kind`). Key P on a tab row =
+`toggleRowSwitch`. Shield level: `levelOf` → balanced/strict/custom
+("Eigene", only shown when it applies). "Ohne Schutz einfügen" needs a
+second click within 4 s. Empty state = "Erste Schritte" (`#first-steps`);
+the add dialog marks the protect box as recommended for AI presets
+(`markAiProtect`) – it stays unticked.
+
+## Commands
+
+```powershell
+npm start                     # run the app
+npm test                      # unit tests (node:test, no Electron): test/*.test.js
+npm run smoke:shield          # offline end-to-end test: shield, sidebar, web security, downloads (mock servers)
+npm run smoke                 # end-to-end test of the real app (needs internet)
+npm run cbom                  # regenerate docs/cbom.cdx.json from crypto-policy.js (a test checks it is current)
+npm run eval                  # detection quality on test/corpus/*.txt: P/R/F1 per kind, misses (rules only)
+npm run eval:model            # the same with the NER model (Electron, offline)
+npm run places -- <dump dir> <alternatenames dir>   # rebuild src/protect/places.txt from GeoNames DE/AT/CH
+npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
+npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
+npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
+```
+
+Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
+`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`. Electron's console output only shows up
+when redirected to a file (`npx electron scripts/smoke.js *> smoke.log`).
+
+Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `src/main/main.js` | Lifecycle, window, shortcuts, `actions.*`, state broadcast, preview requests |
+| `src/main/config.js` | Constants (paths, hosts, partitions, search engines, theme) |
+| `src/main/urls.js` | Pure link/title helpers – Electron-free, unit-tested |
+| `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |
+| `src/main/tabs.js` | `TabManager`: views, visibility, popups, find, zoom, favicons |
+| `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
+| `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
+| `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret, `safeStorage`-encrypted `shield.bin` |
+| `src/main/files.js` | `FileGuard`: pseudonymises/restores files with the full analysis (NER in batches), writes hand-over copies to `%TEMP%\adk-upload-*` |
+| `src/main/folders.js` | "Geschützte Ordner": background copies in `<Ordner> (pseudonymisiert)`, `fs.watch` + rescan, encrypted index `folders.bin` |
+| `src/main/uploads.js` | Uploads of protected tabs: own file dialog / dropped / pasted files → `#files` sheet → `DOM.setFileInputFiles` or the preload |
+| `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups); Electron-free (safeStorage injected), unit-tested |
+| `src/main/useragent.js` | User agent of service tabs: plain Chrome UA of the running engine (no app/Electron token); Google and AI keep the original; Electron-free, unit-tested |
+| `src/main/screenshare.js` | Screen sharing: `getDisplayMedia` → `#share` sheet (tabs, windows, screens) → streams for the page; Electron-free, unit-tested |
+| `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
+| `src/main/websecurity.js` | Browser + private sessions only: HTTPS-First (`webRequest` redirect, fallback interstitial `https-only`), third-party cookie stripping, `Sec-GPC` |
+| `src/main/downloads.js` | Downloads (in-memory list, progress, pause/resume), risky files held until confirmed, Mark-of-the-Web, "open in sandbox" |
+| `src/main/sandbox.js` | Windows Sandbox: copies a file to `%TEMP%\adk-sandbox-*`, writes a `.wsb` (no network/clipboard, read-only folder), launches `WindowsSandbox.exe`; `launch` is replaceable for tests |
+| `src/main/connection-info.js` | TLS key-exchange group per tab via CDP `Network.responseReceived` → `securityDetails`; shown as "PQ" |
+| `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
+| `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
+| `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
+| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames list `places.txt`, special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
+| `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on); `test/eval.test.js` holds the floors |
+| `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
+| `src/preload/ui.js` | `window.dock` API for our own UI only |
+| `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
+| `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), popover, preview. Strict CSP |
+| `model-assets.json` | Sources, sizes and SHA-256 of the model files (`vendor/` is not in git) |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
+| `SECURITY.md`, `CONTRIBUTING.md`, `.github/`, `docs/RELEASE.md` | Private vulnerability reports, contribution rules and grant, CI (unit tests + eval on Windows, no Electron binary), Dependabot, issue/PR templates, release and signing checklist; `scripts/checksums.js` writes `dist/SHA256SUMS.txt` |
+
+State flows one way: main owns the truth (`store`, `TabManager.statuses()`,
+`shieldStore`), `broadcast()` sends a snapshot, the renderer re-renders.
+While a sheet (popover, preview, panel) is open, the views are hidden and a
+`capturePage` snapshot stands in.
+
+## Hardening
+
+- `app.enableSandbox()` for every renderer; `<webview>` is refused
+  (`will-attach-webview`).
+- Electron fuses in `package.json` → `build.electronFuses` (installer build
+  only; `npm start` uses the unfused dev binary): no RunAsNode, no
+  `NODE_OPTIONS`/inspect flags, ASAR integrity + asar-only loading, cookie
+  encryption (DPAPI). `GrantFileProtocolExtraPrivileges` stays on because our
+  UI loads from `file://`. Dev and installed app share `%APPDATA%\ArtifactDock`;
+  cookies encrypted by the installed app are unreadable for the dev binary.
+- Downloads: risky extensions (`urls.isRiskyFile`) are paused until the user
+  confirms; finished files get `Zone.Identifier` (ZoneId=3) so SmartScreen
+  and Office protected view apply.
+- IPC (`ipc.js`): every channel checks the sender (`fromUi`: our window's
+  main frame only) and every argument (`isId`, `isText(max)`, …). New
+  channels go through `on(channel, checks, handler)`.
+- Model files live outside the asar: `recognizer.js` hashes every served
+  `assets/` file against `model-assets.json` (inside the asar) and switches
+  name recognition off (`tampered`) on a mismatch – patterns keep working.
+- Never crash on a failed write: `shieldStore.save` and `store.save`
+  catch, retry (backoff) and tell the user (`onSaveError`); `flush()`
+  never throws, so quitting still cleans up. Sheets that wait for our UI
+  (preview `reviews`, upload sheets, screen picker) end as "cancel" when
+  the UI crashes or reloads (`cancelWaiting` in main.js, smoke checks it);
+  after a crash the UI reloads once.
+- PQ display (`connection-info.js`): in protected tabs it only listens to
+  the shield's debugger. In other tabs it attaches the debugger itself and
+  enables `Network` only until the page host's response is seen. Nothing
+  else may use the debugger of an unprotected tab (one client per tab).
+- Links opened by service/AI/artifact tabs go to `actions.openServiceLink`
+  (setting `serviceLinks`: `external` default, `web`, `private`).
+- Crypto: no own implementations. Algorithm names and ratings live in
+  `crypto-policy.js`; keep `docs/CRYPTO.md` and `npm run cbom` in step.
+- Offline tests for https use `scripts/fixtures/test-tls.*` (self-signed,
+  trusted only via `setCertificateVerifyProc` inside the smoke test) and
+  `host-resolver-rules` mapping `*.test` to 127.0.0.1;
+  `websec.treatPortAsHttpForTests(port)` stands in for port 80. Two more
+  servers (`ecdhCurve: 'X25519MLKEM768'` / `'X25519'`) test the PQ display;
+  if it fails after an Electron update, TLS changed.
+
+## Video conferences and media
+
+- Camera/mic: the normal permission prompt, remembered per site
+  (`permissions.js`); protected tabs ask every time (`BYPASSING`).
+- Screen sharing: `setDisplayMediaRequestHandler` (set in `permissions.js`
+  `configure` for every session) → `screenshare.js` `handle`. Without a
+  handler Electron refuses `getDisplayMedia`. Only https pages of our own
+  tabs, video required, one picker at a time; Alias's own window is left
+  out. The `#share` sheet (`command('share')`, answer `share:answer`)
+  offers tabs (`tabs.shareable()`: the tab's main frame as `video`, its
+  sound as `audio`), windows (no sound) and screens (`audio: 'loopback'`).
+  Denying means `callback()` with no argument (the page gets an
+  AbortError; `callback({})` throws in Electron 45 and the page would
+  hang). Closing the window cancels (`share.cancelAll`). Tests replace `desktopCapturer` via
+  `setSourcesForTests` – never show the real desktop in a test.
+- `fullscreen` and `screen-wake-lock` are in `ALWAYS_ALLOWED_PERMISSIONS`.
+  HTML fullscreen (`enter-html-full-screen`) makes the window full screen
+  and gives that one view the whole content area
+  (`tabs.setFullscreen`, `layoutFullscreen`, `fullscreenId`); switching
+  tabs, opening a page/overlay or closing the tab ends it
+  (`exitFullscreen` also calls `document.exitFullscreen` in an isolated
+  world). The field mark hides meanwhile.
+- Live mark: the tab preload (main frame, every tab with a preload)
+  wraps `getUserMedia`/`getDisplayMedia` in the main world, counts live
+  tracks per kind and reports `tab:media` (three booleans) →
+  `tabs.setMedia` → `status.media` → red `.live-mark` in the sidebar row.
+  Plain artifact tabs have no preload and no mark.
+- No Widevine/DRM (Electron has no CDM; would need the castLabs fork and
+  VMP signing). Users open such sites with "Im Standardbrowser öffnen".
+
+Not built on purpose (see `docs/ROADMAP.md`): Safe Browsing (would send
+visited URLs out; not available in Electron), extensions, sync, history,
+auto-update (needs a signed installer and a release server), DRM.
+
+## How the shield works
+
+1. A protected tab first loads `about:blank`, then `shield.attach()` attaches
+   `webContents.debugger` (`Fetch.enable` at request stage for **every**
+   resource type – images and scripts carry Referer and query strings too –
+   `Target.setAutoAttach` for frames and workers, service workers included),
+   and only then the real URL loads. CDP answers only once a
+   renderer exists – attaching before any load deadlocks. Electron reports the
+   page's own session id as `''`; pass `undefined` back.
+   Child targets wait until `Fetch.enable` is answered; if it fails they
+   stay paused (fail closed). Exception `LOADED_BY_PARENT`: dedicated
+   workers and worklets running in the page's renderer have no Fetch
+   domain ("wasn't found") – their requests are paused at the frame that
+   started them, so they run (WhatsApp Web needs them). Shared workers are
+   no children of the page and auto-attach never sees them: the page
+   session uses `Target.setDiscoverTargets`; `Target.targetCreated` of a
+   `shared_worker` in the tab's `browserContextId` arrives before its
+   script loads → `watchSharedWorker` attaches and enables Fetch, and every
+   paused request of the tab waits for that (blocked if it fails). Smoke
+   step 22d checks both.
+2. Every paused request: sign-in requests (`signInOf`, `providers.authKind`)
+   are not rewritten. Only sign-in services (`provider`: Google, Microsoft,
+   Apple, OpenAI, Auth0 …) are trusted on their name alone; a sign-in host
+   ("login.…") or path ("/auth/", "/login") only on the page's own site or
+   as the page itself, and those still get the strict last check without
+   the user's identity (`plainLeaks(…, { identity: false })`: e-mail,
+   phone and "Meine Angaben" may go, someone else's name or IBAN may not).
+   A sign-in path on another site is an ordinary request (a tracker's
+   "/collect/login.gif?d=…"). Otherwise query values and the body (JSON
+   string literals and keys in place, form fields – Latin-1 escapes read
+   as such, never skipped –, multipart text parts incl. JSON/XML parts,
+   nested JSON) are analysed. A search typed before the tab's protection
+   is up (new tab, address bar) is kept (`shield.early`) and counts as
+   submitted once it is. Text the user typed (from
+   the preload's `shield:typed`, sent on **every keystroke** so search
+   suggestions and drafts are covered; the live count is debounced in
+   main) gets the full analysis (patterns + NER + lists + known vault
+   values), even single words; other prose `text` mode; other single values
+   `token` mode (strong kinds and exact known values only).
+   `engine.completeNames` joins person pieces ("Max" "Mustermann",
+   "Sarah O" ’ "Connor-Lindqvist"), takes up to two capitalised words after a
+   person along (particle chains too: "von und zu Hohenstein-Bergner",
+   pieces inside are absorbed), initials before it ("L. v. d. Wehlen") and
+   joins organisation pieces ("-", "&", "… für A und B").
+   `wholeCompound` widens PERSON/ORG/LOCATION hits to the whole hyphenated
+   word ("Rosental" → "Rosental-Auen-Klinik"), so no fragment is replaced or
+   remembered. In prose a PERSON/ORG found once is replaced at every
+   occurrence of the same text (case-sensitive), a person's surname too
+   (`surnamesOf`). Person names take German endings
+   (`findTerm(…, { inflect })`, `NAME_ENDING`): the placeholder covers the
+   name, the ending stays ("[[PERSON_…]]s", "…schen"); `dropEndings`
+   removes an ending left over as a finding of its own. Known vault values:
+   titles (`TITLE_WORD`) are skipped; a single remembered word after an
+   article or preposition (`COMMON_BEFORE`: "auf den Berg", "am Rhein") is
+   only replaced if this text's own analysis flags a person/org there.
+   Birth dates (`birth` flag in patterns.js: "geb. am", "Geburtsdatum",
+   "am … geboren") are replaced even with DATE off. Streets: place
+   adjective + street word ("Lindenberger Höhe 17"), "Am Alten Fährhaus
+   3a", and any street + house number next to "PLZ Ort" or after
+   "wohnhaft"/"Anschrift". Documents without "…nummer" (Führerschein,
+   Reisepass, Ausweis: capitals + digits, case-sensitive) and pet chips
+   are ID.
+   Places (`src/protect/places.js`): in prose, a place that a phrase marks
+   as someone's ("ich wohne in …", "Wohnort: …", "<person> aus …",
+   dateline) is LOCATION even with "Orte" off; with it on, list places of
+   10 000+ people anywhere and smaller ones after a preposition. A place is
+   a `places.txt` name (folded: case, umlauts), the model's LOCATION at that
+   spot, or after a clear phrase a capitalised word that passes
+   `plausibleName` (`STOP`, `COMMON`, `COUNTRY`, noun endings).
+   In a text about people (`personalText`: a person, "mein/meine …", a
+   CV or letter) a listed place between separators (CV line, letterhead)
+   or after a preposition counts too.
+   Model hits in `MODEL_NOISE` ("Oma", "WG", "AG", "Mobil") are dropped;
+   persons and organisations the public knows (`famous.js` `notPersonal`:
+   Goethe, Siemens, "Frau Holle", imperatives like "Prüfe") are dropped
+   unless a title or a personal phrase makes them someone's.
+   Special categories (Art. 9 GDPR: health, religion, orientation, union,
+   party; `special.js` `findSpecial`) are OTHER, only in sentences about
+   someone ("Was ist Diabetes?" stays).
+   Predefined lists (`src/protect/names.js`, `src/protect/lists/*.txt`:
+   first names de/en/…, surnames, insurers, banks; `settings.presets`,
+   each switchable and viewable under Einstellungen → Pseudonymisierung →
+   Listen, next to the GeoNames places and the user's own categories)
+   find lower-case names too. In *Ausgewogen*, places, web addresses (any
+   spelling: `https://`, `www.`, bare `example.de`) and organisations
+   without a personal context come back as `suggest` spans: the panel shows
+   them as dashed chips (`#composer-suggest`), a click replaces them
+   (`choices.on`); with a personal context, or in *Streng*, they are
+   replaced right away.
+3. If the user just sent that text (`shield:submit` or a known prompt
+   endpoint) and something was found, the preview (`command('review')`) asks
+   first. Decisions are cached per text for 30 minutes.
+4. Values are replaced by `[[KIND_XXXXXX]]` from the partition's vault
+   (`src/protect/vault.js`: six characters of HMAC-SHA-256(kind, value)
+   under the installation secret in `shield.bin`, alphabet without 0/O/1/I;
+   same value → same token in every persist partition and in documents;
+   private tabs have their own in-memory key; old `[[KIND_N]]` tokens stay
+   valid), the request
+   continues with the new body/URL. Typed but not yet sent text (`plan.draft`)
+   uses `vault.draft()`: known values keep their token, new ones become a
+   neutral `[[KIND]]` and are not stored (no half names in the vault).
+   Anything that cannot be checked is blocked (fail-closed). Unreadable
+   bodies (binary, file parts, bodies the browser does not hand over –
+   files from disk show up as empty `postDataEntries`) are never
+   rewritten: blocked if their readable parts hold a known value
+   (`shield.leaks`), otherwise they pass. Files the user picks, drops or
+   pastes always go through Alias's `#files` sheet, so what remains is
+   data the page packed itself (telemetry blobs). Asking first
+   (`askUpload`, "Datei hochladen?") happens only with the opt-in setting
+   `askUnreadable` ("Bei unlesbaren Daten nachfragen", default off: the
+   owner chose usability over a dialog on many sites) and never for files
+   just let go in the sheet (`shield.approveUploads`, exact bytes or
+   chunks, `approvedUntil` 10 min).
+   The page must never learn its real address: a main-frame document whose
+   URL changed is aborted and reloaded with the placeholder URL
+   (`isMainDocument`, `tab.renavigated`) instead of `continueRequest({url})`,
+   which would leave `location.href` with the real value. The `Referer` is
+   rewritten like the URL. `pushState` addresses go through
+   `shield.pseudonymiseUrl` (tabs.js `did-navigate-in-page`) and the preload
+   calls `history.replaceState` (`shield:url`). Address-bar input of a
+   protected tab counts as submitted (`ipc.js` `tab:navigate`).
+   `body.rewriteString` also opens URLs and form strings found inside values.
+   Last check: if a known value only shows up after URL-decoding the
+   outgoing URL/Referer/body (`decodeLoose`, `hiddenLeaks`), the request is
+   blocked. Whole words only (`findTerm`), and not if it is in the decoded
+   strings the analysis saw, as sent (`analysed` in `process`): a search
+   query always travels with "+" and %-escapes, so substring matching
+   blocked whole search pages ("van der Wehlen" in "van der Wehlenschen").
+   Strict last check (`guarded`, `guardedIn`, `plainLeaks`): every request,
+   also those without query/body, is searched (path + query + all headers +
+   body, URL-decoded, whole words) for vault values of `GUARDED_KINDS`
+   (single words of PERSON/ADDRESS/OTHER excepted: they occur in ids and
+   headers) and "Immer schützen" entries. A hit blocks the request unless
+   the user released that value (`tab.released`: preview "Ohne Schutz
+   senden" or a finding switched off, 30 min) or it is in "Nie ersetzen".
+   "Meine Angaben" (`settings.profile`, `src/protect/profile.js`): the user's
+   own name, e-mails, phones, street, place, birthday, employer, compiled by
+   `buildMatchers` into case-insensitive patterns for every spelling
+   (umlauts written out, name parts joined by . _ + - or nothing, "Name,
+   Vorname", +49/0 phone forms, "Str."). `analyze(…, { profile })` adds them
+   as source `profile` (rank above the vault, never dropped by "Nie
+   ersetzen", always the canonical value → one placeholder). Matchers with
+   `guard` also feed the strict last check. Filled once from the Windows
+   account (`src/main/account.js`: full name + Microsoft account e-mails via
+   PowerShell, `settings.accountChecked`; `ADK_ACCOUNT_LOOKUP=0` skips it,
+   tests replace `lookupAccount`).
+   Sign-in requests in `persist:browser-protected` raise a notice every time
+   (`shield.warn`: one per burst, `NOTICE_BURST_MS`; the other block
+   warnings use it too). Notices stack in the right panel under its head
+   (`#toast` inside `#composer-notices`, at most three, none replaces
+   another); without the panel `placeNotices()` moves it to `#main` as
+   `.floating` (newest only, over the top bar). `toast(text, level,
+   action, sticky)`: sticky notices (protected browser tab switched on,
+   `PROTECTED_TAB_NOTE`) have no timer, are never pushed out and only go
+   with their "Gelesen" tick (`.toast-read`).
+   Permissions (`permissions.js` `BYPASSING`): `media` and `clipboard-read`
+   in a protected tab are asked every time with a warning and never
+   remembered (`askProtected`; tests: `setPromptForTests`, `requestForTests`).
+   "Geschützte Eingabe" (setting `composer`, default on): in protected
+   tabs the preload holds back every keystroke that would put a character
+   into a page text field (window capture listeners registered before any
+   page script: keydown/keypress/keyup, beforeinput insert*, paste, drop;
+   `stopImmediatePropagation`), and sends the field's text (placeholders
+   restored) to main (`shield:compose-open`); the renderer's `#composer`
+   (right panel "Pseudonymisierung", only there for the active protected
+   tab; folding it, setting `composerPanel` off, leaves a 56px rail
+   `.folded` like the sidebar's, with the live count; a keystroke in the
+   page unfolds it) takes over. The panel has two tabs (`#composer-modes`):
+   "Schützen" (`#composer-send-view`, everything below) and
+   "Zurückholen" (`#composer-back`; titles name Pseudonymisierung /
+   De-Pseudonymisierung): pasted text with placeholders
+   goes to `composer:restore` (`restoreParts` in src/protect/vault.js,
+   `shieldStore.lookup` with the tab's partition first, then every saved
+   vault, as for files), shown with `.real-mark`/`.token-mark`, copied by
+   main (`copy`). Only in our UI: never put real values into the page
+   from there, and never read the page's answer automatically. "Wird
+   ersetzt" is one `<details id="composer-found-box">` with a summary,
+   grouped by kind inside; open by itself for at most 8 findings, the
+   user's toggle wins (memory). `composerWide` (setting) widens the panel.
+   Copy icons in the field heads (`#composer-copy-text`,
+   `#composer-copy-preview`) write via `clipboard:write-text`.
+   Buttons: "Geschützt einfügen und senden"
+   (split button, menu: "Nur geschützt einfügen") and the quiet red
+   "Ohne Schutz einfügen". Drafts are kept per tab in renderer memory;
+   after inserting the panel is emptied, Esc only gives focus back to the
+   page (`composer:closed`). One step, no review sheet: `composer:check`
+   (`shield.composeCheck`, on a copy of the vault) shows findings as chips
+   (click: off/on) and the result; text selected in the bar can be marked
+   (`choices.manual`, every occurrence). `composer:submit` runs
+   `shield.composeSubmit` with the same choices (off values released,
+   decision cached for the result text so the page's request is not asked
+   about again; `choices.raw` = "Ohne Schutz einfügen": once, unchanged,
+   values released for `DECISION_TTL` (30 min, every request of the tab),
+   raw decision for that text), then the
+   preload replaces the field's content (`shield:compose-insert`,
+   `execCommand('insertText')`, value-setter fallback) and, for "senden",
+   main passes the user's Enter on (`sendInputEvent`). Sign-in fields
+   (`fieldKind` 'login': type email, autocomplete username/email, forms
+   with a password field) are typed into directly: the panel pauses
+   (`#composer.paused`, editor `inert`, card `#composer-pause`) with the
+   switch "Dieses Feld trotzdem schützen" (`composer:guard` → preload
+   `guardedLogins`, then the field goes through the panel again).
+   Trusted input in an unguarded sign-in field is reported
+   (`shield:login-typed`, `shield.onLoginTyped`): single words or phone
+   numbers up to 120 chars pass unchanged for `LOGIN_TTL` (10 min) via
+   `analyze(…, { allow })` (dropped before "Nie ersetzen"/profile, so also
+   the own e-mail) and are released for the strict last check – services
+   send the login name to non-auth endpoints too. Password and
+   one-time-code fields ('secret') are always direct, never analysed.
+   Field mark (`src/main/field-overlay.js`, `src/renderer/field.*`): the
+   preload reports the focused field's kind and rect, never its text
+   (`shield:field`; rect only in the main frame); the panel sends its text,
+   selection and finding ranges (`composer:mirror`). A view of our own,
+   added last above the tab views, shows a green tag ("ready"), the panel
+   text laid over the field ("mirror") or an amber tag at sign-in and
+   password fields ("direct"); a click focuses the panel (or the page).
+   The old sign-in mode of the panel (raw insert on Enter) is gone. The review sheet is only used
+   with the composer off (panel hides the preview setting then). Frames:
+   `nodeIntegrationInSubFrames` follows protection, so the preload runs in
+   every frame (`TOP` gates display, tip and copy to the main frame);
+   frames ask `shield:composer-state`, `ipc.js` remembers the composing
+   frame (`composeFrames`) and sends insert/focus there. Not covered: IME
+   composition (not cancelable).
+5. Files (`uploads.js`, `files.js`, `src/protect/files.js`). The shield
+   sets `Page.setInterceptFileChooserDialog` on page and iframe sessions;
+   `Page.fileChooserOpened` opens our own dialog (accept → filters), the
+   preload catches drop/paste of files (capture, `webUtils.getPathForFile`
+   or the bytes → `shield:files-in`) and deletes `showOpenFilePicker`/
+   `showDirectoryPicker`. Every file is processed with the tab's vault
+   (text with its encoding; OOXML runs joined per paragraph, replacement in
+   the first run touched, comments/charts/docProps/author attributes,
+   embedded images removed, embedded Office files recursive; images lose
+   EXIF/XMP/IPTC/GPS), the `#files` sheet shows the result, only
+   "Hochladen" hands over the copies (`DOM.setFileInputFiles` with temp
+   paths, or a synthetic drop/paste with new `File`s). Unsupported files
+   (PDF, .doc, HEIC, archives) go only with the user's explicit tick.
+   File names get placeholders too.
+   Folders (`folders.js`): copies are made with the `persist:adk-documents`
+   vault (same HMAC key → same tokens as chats); a stale copy (size,
+   mtime or `shieldStore.fingerprint()` changed) is redone; errors leave no
+   copy. Picking an original whose copy is ready uses that copy and adopts
+   its tokens into the tab vault (`vault.adopt`). Folder roots refused:
+   drives, the home/Desktop/Documents/Downloads root, Windows folders,
+   nested or output folders.
+   Downloads of protected tabs (`downloads.js` `afterDownload` →
+   `main.restoreDownload`): placeholders in content and name are replaced
+   by real values (`shieldStore.lookup`), setting `restoreDownloads`.
+   Real values only ever land in the user's own files, never in a page.
+6. Display. Default (setting `display: 'tokens'`, saved): pages keep their
+   placeholders, so the page never holds a real value. The preload marks
+   them (CSS highlight `adk-token`) and on hover sends only the placeholder
+   and its rect (`shield:tip`); main draws the real value in its own
+   `WebContentsView` (`tabs.showTip`, `src/renderer/tip.html`) above the
+   page. `display: 'real'` (panel "Echte Angaben einsetzen",
+   `shield.setView(false)`) puts real values into text nodes (never inputs),
+   marked `adk-real`. `shield.sendMapTo` sends the view before the table.
+   The table (`shield.mapFor`) holds real values only in the "real" view;
+   in the default view each placeholder maps to itself, so no real value
+   reaches a page's renderer (main restores composer text itself).
+   Copy and the sidebar title always get real values: copy buttons
+   (`navigator.clipboard`, only with user activation) go through
+   `shield:copy`; after a trusted `copy` event the preload sends
+   `shield:copied` and main restores the placeholders on the clipboard
+   itself (restoring inside the event would let page listeners read them).
+   Page titles of protected tabs are stored with placeholders in
+   `tabs.json`; `shownTitle` (main.js) restores them for our UI.
+
+## Rules (do not break)
+
+- **Pages stay unchanged unless the user switched the shield on.** No changed
+  user agent (one exception, chosen by the owner: service tabs send the
+  plain Chrome user agent of the same engine, `useragent.js` – never for
+  Google, AI services, browser or artifact tabs, never a made-up browser
+  or version), no ad/content filters, no automation (no automatic reading,
+  sending or clicking), no scraping. The shield is the one deliberate,
+  per-tab, opt-in exception: it only changes the user's own outgoing data
+  and the on-screen display. Plain artifact tabs get no preload.
+  The composer's "Geschützt einfügen und senden" only passes on the Enter the user
+  pressed (or the button they clicked) to the page's field; it never sends
+  on its own.
+  Browser tabs (and private tabs) additionally get HTTPS-First and
+  third-party cookie blocking (settings `httpsFirst`, `trackingProtection`,
+  on by default, opt-out). That is cookie/header handling, not a content or
+  ad filter; never apply it to service, AI or artifact sessions.
+- **No password vault, no form autofill.** Passwords are delegated to the
+  user's password manager and to passkeys (WebAuthn/Windows Hello works in
+  Electron out of the box). Password fields are never analysed.
+- Certificate errors are never bypassable. HTTP fallback after HTTPS-First
+  only on an explicit click, per host, in memory.
+- **Fail closed.** If the shield cannot inspect or rewrite a request, block
+  it. Never fall back to sending unchecked data from a protected tab.
+  One deliberate exception, chosen by the owner: unreadable bodies the page
+  made itself pass after the known-value check unless `askUnreadable` is
+  on (see "How the shield works", step 4). Do not widen it.
+- **Never sign in for the user** or fill in credentials. Sign-in popups of
+  `config.AUTH_HOSTS` open in-app; everything else goes to `openExternal`.
+  A sign-in window has no pseudonymisation: opened (directly or not) by a
+  protected tab it must be a sign-in page (`authKind`), and any later
+  navigation elsewhere closes it (`tabs.wirePopup`, smoke step 22e).
+- Site icons are fetched by main (`tabs.loadIcon`), past the interception:
+  in protected tabs only same-site, no query, no protected value
+  (`shield.iconAllowed`).
+- Do not work around Google's embedded-browser checks.
+- Everything stays local: no telemetry, no server, the model never downloads
+  anything at run time (the model window cancels every request outside
+  `adk-model://`).
+  Real values only go to our own UI, never into logs.
+- **Never test against real AI services automatically.** `smoke-shield.js`
+  uses a local mock server; the owner tests ChatGPT/Claude/Gemini by hand
+  with their own login.
+- Branding: "SlowAutomatics Alias" (short: "Alias"), always marked as unofficial and not affiliated with
+  Anthropic or any other provider. No provider logos.
+- **Nothing real in the repository.** Code, tests, corpora, docs, commit
+  messages and screenshots contain only made-up data: names like "Max
+  Mustermann", "Elfriede Wunderlich", "Kunigunde Ochsenknecht", domains
+  `example.org`/`.com`/`.net`, test IBANs. Never copy text that someone tried
+  in the app (or pasted while developing) into a test or corpus, not even
+  changed a little; write new examples. Spread example places over the
+  German-speaking countries instead of one region. `test/repo-hygiene.test.js`
+  guards user paths, e-mail domains, key files and file sizes; personal search
+  terms for a manual check stay on the maintainer's PC, never in a script
+  here. Commits use the project identity set in the repository
+  (`SlowAutomatics (Florian Bottermann-Noga)`). The owner, Florian
+  Bottermann-Noga, is named as author and licensor (LICENSE, terms § 7, Über
+  Alias, README); his name never appears as an example, and no other personal
+  data of his goes into the repository.
+- **No third-party code in the app.** The app has no runtime npm
+  dependencies; new ones need an issue first. Anything shipped from a third
+  party gets its license text in `third_party/licenses/` and a row in
+  `THIRD_PARTY_NOTICES.md` (and the short line under Hilfe › Über Alias).
+  Icons are drawn here (24-unit grid, half-pixel coordinates), not taken from
+  icon sets. Contributions are accepted under the grant in `CONTRIBUTING.md`.
+
+## The notice "Alias kann bei der Pseudonymisierung Fehler machen"
+
+The owner wants it wherever the user decides what to send, to limit
+liability: the add/edit dialog, the right panel under "So kommt es an",
+the review sheet, the files sheet, "Dokumente" (list and each document),
+Einstellungen › Pseudonymisierung, the help, the terms page (`data-page="terms"`, same text as
+`docs/NUTZUNGSBEDINGUNGEN.md`) and the README. `test/disclaimer.test.js`
+checks every place; keep both terms texts in step. Never remove or soften
+it, and new places where the user sends pseudonymised data get it too.
+
+## Terms of use must be accepted (owner's choice)
+
+Alias is unusable until the user accepts the current terms
+(`config.TERMS_VERSION`, stored as `settings.termsAccepted = { version, at }`):
+
+- main.js "terms": `termsAccepted()` fails closed (no or old record =
+  locked). `startUsing()` loads the active tab, runs the account lookup and
+  starts watched folders only after acceptance. `command()` and
+  `handleShortcut` do nothing before it.
+- tabs.js `ensureView` makes no view while `unlocked()` is false, so no
+  page can load by any path.
+- ipc.js: every channel goes through `handle`/`listen`; before acceptance
+  only `BEFORE_TERMS` (read state, lay out our own UI) works, everything
+  else is dropped or answers null. Only `terms:accept`/`terms:decline`
+  are registered directly. New channels use `handle`/`listen`/`on`, never
+  `ipcMain` itself (test/terms.test.js checks).
+- Renderer: `#terms-gate` covers the window from the start (not `hidden`
+  in the markup), everything else is `inert`, and capture listeners swallow
+  keys, drops and paste while locked. The text is copied from the terms
+  page. "Ablehnen und beenden" quits.
+- When the terms text changes in substance: new "Stand" date in the terms
+  page and `docs/NUTZUNGSBEDINGUNGEN.md`, and the same date as
+  `TERMS_VERSION` (the test compares them); everyone is asked again.
+- Installer: `build.nsis.license` is `assets/installer-license.rtf`,
+  written from `docs/NUTZUNGSBEDINGUNGEN.md` by
+  `scripts/installer-license.js` in `npm run dist` (git-ignored). Keep
+  `oneClick: false`, or there is no license page. The installer's
+  acceptance is not passed to the app; the app asks itself.
+- scripts/smoke.js tests the gate (locked, decline, accept);
+  smoke-shield seeds the acceptance.
+
+## Conventions
+
+- UI text in German (informal "du"), code and comments in English.
+- CommonJS, `'use strict'`, no build step, no runtime dependencies.
+- New pure logic goes into an Electron-free module (`urls.js`, `store.js`,
+  `src/protect/*`) with tests in `test/`. New user flows get a smoke step.
+- Detection changes: run `npm run eval` and `npm run eval:model` before and
+  after. Add sentences that show a fix to `test/corpus/de.txt` (made-up
+  people only); never tune on `kontrolle.txt` or `kontrolle2.txt`. Raise the floors in
+  `test/eval.test.js` when results improve, never lower them to pass.
+- `contextBridge` globals are non-configurable: in the renderer the bridge is
+  `const api = window.dock`, never `const dock = …`.
+- Electron 45: `clipboard.readText()/write()` are async; `write()` takes
+  `ClipboardItem[]`.
+- On Windows, edit files with the editor tools or Git Bash `sed`, not
+  PowerShell 5 `Set-Content`/`Out-File` (adds a BOM, mangles UTF-8). Regexes
+  with backslashes: use the Edit tool, not heredocs/template strings.
+- Bump `version` in `package.json` and add a `CHANGELOG.md` entry per release.
+  Run `npm run check:electron` per release and keep Electron on the latest
+  release: web apps check the Chromium version, and security fixes come
+  with it.
+
+## Known limits
+
+- Pseudonymisation, not anonymisation; detection is never perfect.
+- PDF, old Office formats, HEIC and archives cannot be pseudonymised; what
+  an image shows is not checked (metadata only). Unreadable bodies a page
+  makes itself pass after the known-value check (opt-in: ask first).
+- Fields inside frames get no field mark (no rect); the panel still
+  pauses and protects there. A page can mark a chat field as a sign-in
+  field: the user sees the amber tag, and only single words or phone
+  numbers typed there are let through.
+- WebSocket frames cannot be rewritten via CDP; leaks are only warned about.
+  With the composer on, the page never has the real text to send there.
+- In the opt-in "real" view, page scripts can read restored values. Known values
+  are replaced again on the way out, but hashed/compressed/encrypted bodies
+  cannot be read. The default placeholder view avoids the readback.
+- Prompt endpoints in `src/protect/providers.js` are unofficial and may change;
+  the generic typed/submit detection still applies then.
+- Notifications shown by a service worker are not covered by the click hook.
+- The live mark only sees media the main frame asks for, not cross-origin
+  iframes. Google refusing embedded browsers (sign-in) stays as it is:
+  Google always gets Electron's own user agent. Browser tabs keep it too,
+  so a site there that checks it (sometimes Teams) may refuse; open it as
+  a service.
+- Tracking protection strips cookie headers only; `document.cookie` and
+  storage inside third-party iframes are not blocked. `siteOf` uses a short
+  multi-label suffix list, not the full Public Suffix List.
+- The installer is unsigned. License not decided yet (`UNLICENSED`).

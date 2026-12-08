@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>SlowAutomatics Alias</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <!-- Same height and bottom line as #topbar: one divider across the window. -->
+    <header class="sidebar-header drag">
+      <label id="pseudo-global" class="pseudo-global no-drag">
+        <input id="pseudo-all" type="checkbox" role="switch" class="small" aria-label="Pseudonymisierung für alle Tabs">
+        <span>Pseudonymisierung</span>
+      </label>
+      <div class="header-actions no-drag">
+        <button id="tabsearch-btn" class="icon-btn" aria-label="Tabs durchsuchen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        </button>
+        <button id="collapse-btn" class="icon-btn" aria-label="Seitenleiste einklappen" aria-expanded="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 4.5v15"/><path d="m15.5 10-2 2 2 2"/></svg>
+        </button>
+      </div>
+    </header>
+    <button id="expand-btn" class="icon-btn rail-only" aria-label="Seitenleiste ausklappen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 4.5v15"/><path d="m13.5 10 2 2-2 2"/></svg>
+    </button>
+
+    <nav id="tab-list" aria-label="Tabs">
+      <section class="tab-section" data-section="pinned" aria-label="Angeheftet">
+        <div class="section-head">
+          <button type="button" class="section-toggle" aria-expanded="true">
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <span class="section-label">Angeheftet</span>
+            <span class="section-count"></span>
+          </button>
+        </div>
+        <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Angeheftet"></div>
+        <p class="section-empty">Hierher ziehen zum Anheften</p>
+      </section>
+      <section class="tab-section" data-section="services" aria-label="Dienste">
+        <div class="section-head">
+          <button type="button" class="section-toggle" aria-expanded="true">
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <span class="section-label">Dienste</span>
+            <span class="section-count"></span>
+          </button>
+          <button type="button" id="add-btn" class="icon-btn section-add" aria-label="Tab hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Dienste"></div>
+        <p class="section-empty">Füge Dienste mit + hinzu.</p>
+      </section>
+      <section class="tab-section" data-section="web" aria-label="Browser-Tabs">
+        <div class="section-head">
+          <button type="button" class="section-toggle" aria-expanded="true">
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <span class="section-label">Browser-Tabs</span>
+            <span class="section-count"></span>
+          </button>
+          <button type="button" id="private-btn" class="icon-btn section-add private" aria-label="Neuer privater Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg></button><button type="button" id="web-btn" class="icon-btn section-add" aria-label="Neuer Browser-Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Browser-Tabs"></div>
+        <p class="section-empty">Kein Browser-Tab offen.</p>
+      </section>
+    </nav>
+
+    <footer class="sidebar-footer">
+      <!-- "Dokumente": the library of documents and texts, pseudonymised
+           ahead of time. Not a tab and not a section: a place of its own. -->
+      <button type="button" id="docs-btn" class="docs-entry" aria-label="Dokumente" title="Dokumente – deine Bibliothek: vorab pseudonymisieren, Antworten zurückholen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg>
+        <span class="docs-entry-label">Dokumente</span>
+      </button>
+      <div class="footer-row">
+      <button id="menu-btn" class="icon-btn" aria-label="Einstellungen und Hilfe" aria-haspopup="menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.10 9.47L18.46 10.63L20.52 10.80L20.52 13.20L18.46 13.37L18.10 14.53L17.54 15.59L18.87 17.18L17.18 18.87L15.59 17.54L14.53 18.10L13.37 18.46L13.20 20.52L10.80 20.52L10.63 18.46L9.47 18.10L8.41 17.54L6.82 18.87L5.13 17.18L6.46 15.59L5.90 14.53L5.54 13.37L3.48 13.20L3.48 10.80L5.54 10.63L5.90 9.47L6.46 8.41L5.13 6.82L6.82 5.13L8.41 6.46L9.47 5.90L10.63 5.54L10.80 3.48L13.20 3.48L13.37 5.54L14.53 5.90L15.59 6.46L17.18 5.13L18.87 6.82L17.54 8.41Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+      </button>
+      <button id="downloads-btn" class="icon-btn" aria-label="Downloads" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5.5 19.5h13"/></svg>
+        <span class="dl-ring" aria-hidden="true"></span>
+      </button>
+      </div>
+    </footer>
+    <div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Breite der Seitenleiste" tabindex="0" title="Ziehen, um die Breite zu ändern · Doppelklick: Standardbreite"></div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar" class="drag">
+      <div class="nav no-drag">
+        <button id="back-btn" class="icon-btn" title="Zurück (Alt+←)" aria-label="Zurück">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
+        </button>
+        <button id="forward-btn" class="icon-btn" title="Vor (Alt+→)" aria-label="Vor">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+        </button>
+        <button id="reload-btn" class="icon-btn" aria-label="Neu laden">
+          <svg class="reload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M17 3.5v3.6h-3.6"/></svg>
+          <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+
+      <div class="page-title" id="title-area">
+        <span id="active-title"></span>
+        <span id="active-host"></span>
+        <span id="title-security" class="title-security" data-state="none" hidden>
+          <svg class="title-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+          <span class="pq-label">PQ</span>
+        </span>
+      </div>
+      <form id="address-form" class="address no-drag" autocomplete="off" hidden>
+        <span id="site-security" class="site-security" data-state="none">
+          <svg class="address-icon search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <svg class="address-icon lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+          <span class="pq-label">PQ</span>
+          <span class="insecure-label">Nicht sicher</span>
+          <svg class="address-icon private" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>
+        </span>
+        <input id="address-input" type="text" spellcheck="false" aria-label="Adresse oder Suchbegriff">
+      </form>
+
+      <div class="actions no-drag">
+        <span id="zoom-badge" class="zoom-badge" hidden></span>
+        <button id="shield-btn" class="shield-pill" type="button" aria-label="Pseudonymisierung in diesem Tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path class="check" d="m9.2 12.2 2 2 3.8-4"/></svg>
+          <span id="shield-label"></span>
+        </button>
+        <button id="external-btn" class="icon-btn" title="Im Standardbrowser öffnen" aria-label="Im Standardbrowser öffnen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h5.5V10"/><path d="m19.5 4.5-8 8"/><path d="M17.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4.5"/></svg>
+        </button>
+      </div>
+
+      <!-- Settings and help: where you are, and the way back to the tab. -->
+      <nav id="crumbs" class="crumbs" aria-label="Pfad" hidden></nav>
+    </header>
+
+    <div id="findbar" hidden>
+      <input id="find-input" type="text" spellcheck="false" placeholder="Auf der Seite suchen" aria-label="Auf der Seite suchen">
+      <span id="find-count"></span>
+      <button id="find-prev" class="icon-btn" title="Vorheriger Treffer (Umschalt+Enter)" aria-label="Vorheriger Treffer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>
+      </button>
+      <button id="find-next" class="icon-btn" title="Nächster Treffer (Enter)" aria-label="Nächster Treffer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+      </button>
+      <button id="find-close" class="icon-btn" title="Schließen (Esc)" aria-label="Suche schließen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </div>
+
+    <div id="workspace">
+    <section id="viewport">
+      <div id="empty-state" class="state" hidden>
+        <svg class="state-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20.5V7.2a3 3 0 0 1 6 0v13.3"/><path d="M9 20.5 4.5 18.5V8.8c0-1.4.9-2.2 2-2.1.9.1 1.8.8 2.5 1.6"/><path d="m15 20.5 4.5-2V8.8c0-1.4-.9-2.2-2-2.1-.9.1-1.8.8-2.5 1.6"/></svg>
+        <h1>Erste Schritte</h1>
+        <p>
+          Alias zeigt KI-Assistenten, Dienste wie WhatsApp oder Gmail und Webseiten als Tabs – und ersetzt auf Wunsch deine persönlichen Angaben, bevor sie deinen PC verlassen.
+        </p>
+        <ol class="steps" id="first-steps">
+          <li>
+            <span class="step-text"><strong>Einen KI-Assistenten hinzufügen</strong><small>ChatGPT, Claude, Gemini, eine KI auf deinem PC – oder einen Dienst wie WhatsApp.</small></span>
+            <button id="empty-add-btn" class="btn primary">Tab hinzufügen</button>
+          </li>
+          <li>
+            <span class="step-text"><strong>Pseudonymisierung einschalten</strong><small>Beim Hinzufügen das Häkchen setzen oder später den Schalter in der Tab-Zeile (Taste P). Dann schreibst du in der rechten Leiste, und die Seite bekommt nur Platzhalter.</small></span>
+          </li>
+          <li>
+            <span class="step-text"><strong>„Meine Angaben“ prüfen</strong><small>Dein Name, deine E-Mail-Adressen und deine Anschrift werden dann in jeder Schreibweise erkannt.</small></span>
+            <button id="empty-profile-btn" class="btn">Meine Angaben</button>
+          </li>
+        </ol>
+        <p class="shield-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>
+          Die Pseudonymisierung schaltest du je Tab ein: Namen, Adressen und Kontonummern werden dann auf deinem PC durch Platzhalter ersetzt, bevor etwas gesendet wird. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.
+        </p>
+        <div class="row">
+          <button id="empty-web-btn" class="btn subtle">Nur surfen: Browser-Tab öffnen</button>
+        </div>
+        <p class="hint" id="shortcut-hint"></p>
+      </div>
+
+      <div id="loading-state" class="state" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Lädt <span id="loading-host"></span> …</p>
+      </div>
+
+      <div id="error-state" class="state" hidden>
+        <div class="error-icon" aria-hidden="true">!</div>
+        <h1 id="error-title">Die Seite konnte nicht geladen werden</h1>
+        <p id="error-detail"></p>
+        <div class="row">
+          <button id="retry-btn" class="btn primary">Erneut versuchen</button>
+          <button id="insecure-btn" class="btn danger" hidden>Trotzdem unsicher laden</button>
+          <button id="error-external-btn" class="btn">Im Standardbrowser öffnen</button>
+        </div>
+      </div>
+
+      <img id="snapshot" alt="" hidden>
+    </section>
+
+    <!-- "Dokumente": the library (src/main/library.js). Shown instead of the
+         tab (whose view waits, hidden), like the settings. Originals and
+         their pseudonymised versions are kept encrypted; answers are filed
+         with their document and shown with the real values, only here. -->
+    <section id="docs" aria-labelledby="docs-title" hidden>
+      <div id="lib-gate" class="lib-gate" hidden>
+        <h1>Dokumente</h1>
+        <p id="lib-gate-text" class="warning"></p>
+        <div><button type="button" id="lib-reset" class="btn" hidden>Neue Bibliothek anlegen…</button></div>
+      </div>
+      <div id="lib" class="lib">
+        <nav class="lib-nav" aria-label="Bibliothek">
+          <h1 id="docs-title" class="lib-nav-title">Dokumente</h1>
+          <button type="button" class="lib-nav-item" data-scope="all"><span>Alle Dokumente</span><span class="lib-count" id="lib-total"></span></button>
+          <div class="lib-nav-head"><span>Ordner</span><button type="button" id="lib-folder-new" class="icon-btn small" aria-label="Neuer Ordner" title="Neuer Ordner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
+          <div id="lib-folders" class="lib-tree"></div>
+          <div class="lib-nav-head" id="lib-types-head"><span>Arten</span></div>
+          <div id="lib-types"></div>
+          <div class="lib-nav-head" id="lib-tags-head"><span>Schlagwörter</span></div>
+          <div id="lib-tags"></div>
+          <div class="lib-nav-foot">
+            <button type="button" class="lib-nav-item" data-lib-view="back"><span>Antwort zurückholen</span></button>
+            <button type="button" class="lib-nav-item" data-lib-view="backup"><span>Sicherung</span></button>
+          </div>
+        </nav>
+        <div class="lib-main" id="lib-main">
+          <!-- The list: what lies in the chosen place, searched and sorted. -->
+          <div id="lib-list-view" class="lib-view">
+            <div class="lib-toolbar">
+              <div class="lib-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/></svg>
+                <input type="search" id="lib-search" placeholder="Suchen in Titeln, Schlagwörtern, Inhalten und Antworten" aria-label="Bibliothek durchsuchen" spellcheck="false">
+              </div>
+              <select id="lib-sort" aria-label="Sortierung">
+                <option value="new">Neueste zuerst</option>
+                <option value="old">Älteste zuerst</option>
+                <option value="changed">Zuletzt geändert</option>
+                <option value="az">Name A–Z</option>
+                <option value="za">Name Z–A</option>
+              </select>
+              <button type="button" id="lib-new-text" class="btn primary small">Neuer Text</button>
+              <button type="button" id="lib-import" class="btn small">Dateien…</button>
+              <button type="button" id="lib-import-folder" class="btn small">Ordner…</button>
+            </div>
+            <div class="lib-head">
+              <div class="lib-head-text">
+                <p id="lib-scope-path" class="fine lib-scope-path"></p>
+                <h2 id="lib-scope-title">Alle Dokumente</h2>
+              </div>
+              <span id="lib-scope-count" class="fine"></span>
+              <span class="spacer"></span>
+              <div id="lib-folder-actions" class="lib-folder-actions" hidden>
+                <button type="button" id="lib-folder-sub" class="btn small subtle">Unterordner…</button>
+                <button type="button" id="lib-folder-rename" class="btn small subtle">Umbenennen…</button>
+                <button type="button" id="lib-folder-move" class="btn small subtle">Verschieben…</button>
+                <button type="button" id="lib-folder-delete" class="btn small subtle danger">Löschen…</button>
+              </div>
+            </div>
+            <form id="lib-ask" class="lib-ask" hidden>
+              <label for="lib-ask-input" id="lib-ask-label"></label>
+              <input id="lib-ask-input" type="text" maxlength="120" spellcheck="false" autocomplete="off">
+              <select id="lib-ask-select" hidden></select>
+              <button type="submit" id="lib-ask-ok" class="btn primary small">OK</button>
+              <button type="button" id="lib-ask-cancel" class="btn small">Abbrechen</button>
+            </form>
+            <div id="lib-busy" class="lib-busy" hidden><span class="lib-spinner" aria-hidden="true"></span><span id="lib-busy-text"></span></div>
+            <div id="lib-drop" class="docs-drop compact">
+              <svg class="docs-drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg>
+              <p><strong>Dateien oder Ordner hierher ziehen</strong> – Alias bewahrt sie verschlüsselt auf und legt die pseudonymisierte Fassung daneben. <small>Text, Word, Excel, PowerPoint und Fotos. Deine Dateien auf dem PC bleiben, wo sie sind.</small></p>
+            </div>
+            <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.</p>
+            <ul id="lib-items" class="lib-items" aria-live="polite"></ul>
+            <div id="lib-empty" class="lib-empty" hidden></div>
+          </div>
+
+          <!-- One document: original | pseudonymised, findings, answers. -->
+          <div id="lib-item-view" class="lib-view" hidden>
+            <div class="lib-item-head">
+              <input id="lib-item-title" class="lib-title-input" type="text" maxlength="200" aria-label="Titel" spellcheck="false">
+              <p id="lib-item-meta" class="fine"></p>
+              <div class="lib-item-props">
+                <label class="lib-prop"><span>Ordner</span><select id="lib-item-folder"></select></label>
+                <div class="lib-prop lib-tags-edit">
+                  <span>Schlagwörter</span>
+                  <span id="lib-item-tags" class="lib-chips"></span>
+                  <input id="lib-tag-input" type="text" maxlength="40" placeholder="hinzufügen …" list="lib-tag-list" aria-label="Schlagwort hinzufügen" spellcheck="false" autocomplete="off">
+                  <datalist id="lib-tag-list"></datalist>
+                </div>
+              </div>
+            </div>
+            <p id="lib-item-error" class="warning" hidden></p>
+            <div id="lib-item-notes"></div>
+            <details id="lib-found-box" class="composer-found-box lib-found-box">
+              <summary><span class="composer-label">Wird ersetzt</span> <span id="lib-found-sum" class="composer-sum"></span></summary>
+              <p class="fine">Klick auf eine Angabe, um sie für dieses Dokument nicht zu ersetzen (oder wieder doch). Fehlt etwas, markier es links im Original.</p>
+              <div id="lib-found" class="composer-found" aria-label="Gefundene Angaben"></div>
+            </details>
+            <div id="lib-mark" class="composer-mark lib-mark" hidden>
+              <span id="lib-mark-text" class="composer-mark-text"></span>
+              <select id="lib-mark-kind" aria-label="Art der Angabe"></select>
+              <button type="button" id="lib-mark-btn" class="btn small primary">Schützen</button>
+            </div>
+            <div class="lib-cols">
+              <div class="lib-col">
+                <div class="lib-col-head"><span class="composer-label">Original</span><small class="fine">bleibt bei dir</small></div>
+                <textarea id="lib-original" class="lib-text" spellcheck="false" aria-label="Original" placeholder="Schreib hier oder füg einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht."></textarea>
+                <pre id="lib-original-view" class="lib-text lib-readonly" tabindex="0" aria-label="Text des Originals" hidden></pre>
+              </div>
+              <div class="lib-col">
+                <div class="lib-col-head"><span class="composer-label">Pseudonymisiert</span><small id="lib-pseudo-sum" class="fine"></small></div>
+                <div class="lib-pseudo-wrap">
+                  <div id="lib-pseudo" class="lib-text lib-readonly lib-pseudo" tabindex="0" aria-label="Pseudonymisierte Fassung"></div>
+                  <div id="lib-pstatus" class="lib-pstatus" role="status" aria-live="polite" hidden>
+                    <span class="lib-spinner" aria-hidden="true"></span>
+                    <div class="lib-pstatus-body">
+                      <div class="lib-pstatus-line"><strong id="lib-pstatus-title"></strong><span id="lib-pstatus-time" class="lib-pstatus-time"></span></div>
+                      <span id="lib-pstatus-detail" class="lib-pstatus-detail"></span>
+                      <div class="file-progress lib-pstatus-bar"><span id="lib-pstatus-bar"></span></div>
+                    </div>
+                    <button type="button" id="lib-pstatus-retry" class="btn small" hidden>Erneut versuchen</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.</p>
+            <div class="lib-actions">
+              <button type="button" id="lib-copy" class="btn primary">Pseudonymisiert kopieren</button>
+              <button type="button" id="lib-export" class="btn">Pseudonymisiert exportieren…</button>
+              <button type="button" id="lib-export-original" class="btn subtle">Original exportieren…</button>
+              <span class="spacer"></span>
+              <button type="button" id="lib-delete" class="btn subtle danger">Löschen…</button>
+            </div>
+
+            <h2 class="lib-answers-title">Antworten <span id="lib-answers-count" class="composer-sum"></span></h2>
+            <p class="fine">Hast du die pseudonymisierte Fassung einem Dienst gegeben? Füg seine Antwort hier ein – mit den Platzhaltern, so wie sie kam. Alias legt sie bei diesem Dokument ab und zeigt sie mit den echten Angaben, nur hier auf deinem PC.</p>
+            <textarea id="lib-answer-text" class="lib-answer-input" spellcheck="false" aria-label="Antwort mit Platzhaltern" placeholder="Antwort mit Platzhaltern hier einfügen (Strg+V)"></textarea>
+            <div class="lib-actions">
+              <button type="button" id="lib-answer-add" class="btn primary small" disabled>Antwort ablegen</button>
+              <button type="button" id="lib-answer-pick" class="btn small">Datei als Antwort…</button>
+            </div>
+            <ul id="lib-answers" class="lib-answers"></ul>
+          </div>
+
+          <!-- The way back for text from anywhere: which document is it? -->
+          <div id="lib-back-view" class="lib-view" hidden>
+            <h2>Antwort zurückholen</h2>
+            <p class="fine">Füg eine Antwort mit Platzhaltern wie <span class="token-mark">[[PERSON_K7QM2X]]</span> ein. Du siehst sie mit den echten Angaben, und Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört – dort kannst du sie ablegen.</p>
+            <div class="lib-cols">
+              <div class="lib-col">
+                <div class="lib-col-head"><span class="composer-label">Mit Platzhaltern</span></div>
+                <textarea id="lib-back-text" class="lib-text" spellcheck="false" aria-label="Text mit Platzhaltern" placeholder="Antwort mit Platzhaltern hier einfügen (Strg+V)"></textarea>
+              </div>
+              <div class="lib-col">
+                <div class="lib-col-head"><span class="composer-label">Mit echten Angaben</span><small id="lib-back-count" class="fine"></small></div>
+                <div id="lib-back-result" class="lib-text lib-readonly lib-pseudo" tabindex="0" aria-live="polite">–</div>
+              </div>
+            </div>
+            <div id="lib-back-match" class="lib-match" hidden>
+              <span id="lib-back-match-text"></span>
+              <button type="button" id="lib-back-file" class="btn primary small">Dort als Antwort ablegen</button>
+              <button type="button" id="lib-back-open" class="btn small">Dokument öffnen</button>
+            </div>
+            <div class="lib-actions">
+              <button type="button" id="lib-back-copy" class="btn" disabled>Mit echten Angaben kopieren</button>
+              <button type="button" id="lib-back-restore-file" class="btn subtle">Datei zurückholen…</button>
+            </div>
+          </div>
+
+          <!-- Backups: the key is bound to this Windows account. -->
+          <div id="lib-backup-view" class="lib-view" hidden>
+            <h2>Sicherung</h2>
+            <p class="fine">Die Bibliothek ist verschlüsselt, mit einem Schlüssel, den nur dein Windows-Konto auf diesem PC öffnen kann. Für einen neuen PC, ein neues Windows-Konto oder als Vorsorge brauchst du deshalb eine Sicherung: eine Datei mit allen Dokumenten, Antworten und den Zuordnungen der Platzhalter, verschlüsselt mit einem Passwort, das du wählst.</p>
+            <form id="lib-backup-form" class="lib-form">
+              <h3>Sicherung speichern</h3>
+              <label><span>Passwort (mindestens 8 Zeichen)</span><input id="lib-backup-pw" type="password" autocomplete="new-password" maxlength="200"></label>
+              <label><span>Passwort wiederholen</span><input id="lib-backup-pw2" type="password" autocomplete="new-password" maxlength="200"></label>
+              <p class="fine warn-text">Ohne dieses Passwort lässt sich die Sicherung nicht öffnen – niemand kann es zurücksetzen. Bewahr es zum Beispiel in deinem Passwort-Manager auf.</p>
+              <div><button type="submit" id="lib-backup-save" class="btn primary">Sicherung speichern…</button></div>
+            </form>
+            <form id="lib-restore-form" class="lib-form">
+              <h3>Sicherung laden</h3>
+              <label><span>Passwort der Sicherung</span><input id="lib-restore-pw" type="password" autocomplete="current-password" maxlength="200"></label>
+              <p class="fine">Was schon in der Bibliothek ist, bleibt; aus der Sicherung kommt dazu, was fehlt.</p>
+              <div><button type="submit" id="lib-backup-load" class="btn">Sicherung laden…</button></div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- "Pseudonymisierung": the right sidebar of a protected tab. The user
+         types here instead of into the page; the page only gets the
+         pseudonymised text. Folds into a rail like the left sidebar. -->
+    <aside id="composer" aria-label="Pseudonymisierung" hidden>
+      <div class="composer-rail">
+        <button type="button" id="composer-expand" class="icon-btn" aria-label="Pseudonymisierung ausklappen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M15 4.5v15"/><path d="m10.5 10-2 2 2 2"/></svg>
+        </button>
+        <span class="composer-rail-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>
+          <span id="composer-rail-count"></span>
+        </span>
+      </div>
+      <div class="composer-full">
+        <div class="composer-head">
+          <svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>
+          <strong>Pseudonymisierung</strong>
+          <span class="spacer"></span>
+          <button type="button" id="composer-wide" class="icon-btn" aria-pressed="false" aria-label="Leiste verbreitern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5h-5v5"/><path d="m4.5 4.5 6 6"/><path d="M14.5 19.5h5v-5"/><path d="m19.5 19.5-6-6"/></svg></button>
+          <button type="button" id="composer-close" class="icon-btn" aria-label="Pseudonymisierung einklappen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M15 4.5v15"/><path d="m8.5 10 2 2-2 2"/></svg>
+          </button>
+        </div>
+        <!-- Two directions: what goes out (Senden) and getting the real
+             values back into a text with placeholders (Zurückholen). -->
+        <div id="composer-modes" class="segmented composer-modes" role="tablist" aria-label="Richtung">
+          <button type="button" role="tab" id="composer-mode-send" data-mode="send" aria-controls="composer-send-view" aria-selected="true" title="Pseudonymisierung: Persönliche Angaben werden durch Platzhalter ersetzt, bevor sie gesendet werden."><span class="mode-name">Schützen</span><small>vor dem Senden</small></button>
+          <button type="button" role="tab" id="composer-mode-back" data-mode="back" aria-controls="composer-back" aria-selected="false" title="De-Pseudonymisierung: Platzhalter werden wieder zu deinen echten Angaben – nur auf deinem PC."><span class="mode-name">Zurückholen</span><small>echte Angaben, nur lokal</small></button>
+        </div>
+        <!-- Notices (#toast) are moved here while the panel is unfolded. -->
+        <div id="composer-notices"><div id="toast" role="status" aria-live="polite" hidden></div></div>
+        <div id="composer-send-view" class="composer-view" role="tabpanel" aria-labelledby="composer-mode-send">
+        <!-- Sign-in and password fields: typed straight into the page. -->
+        <div id="composer-pause" class="composer-pause" hidden>
+          <p><strong id="composer-pause-title"></strong><span id="composer-pause-text"></span></p>
+          <label class="switch-row" id="composer-guard-row">
+            <span><strong>Dieses Feld trotzdem schützen</strong><small>Dann schreibst du wieder hier, und die Seite bekommt Platzhalter.</small></span>
+            <input id="composer-guard" type="checkbox" role="switch">
+          </label>
+        </div>
+        <div id="composer-editor" class="composer-editor">
+          <div class="composer-label-row">
+            <span class="composer-label">Dein Text</span>
+            <button type="button" id="composer-copy-text" class="copy-btn" aria-label="Deinen Text kopieren" title="Deinen Text kopieren – so, wie du ihn geschrieben hast"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
+          </div>
+          <textarea id="composer-text" spellcheck="true" aria-label="Deine Eingabe" placeholder="Klick in ein Eingabefeld der Seite und tipp los – oder schreib gleich hier. Die Seite sieht nur den Text mit Platzhaltern."></textarea>
+          <div id="composer-mark" class="composer-mark" hidden>
+            <span id="composer-mark-text"></span>
+            <select id="composer-kind" aria-label="Art der Angabe"></select>
+            <div class="split-btn">
+              <button type="button" id="composer-mark-btn" class="btn small primary">Schützen (in diesem Tab)</button><button type="button" id="composer-mark-more" class="btn small primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-mark-menu" aria-label="Weitere Möglichkeiten zum Schützen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg></button>
+              <div id="composer-mark-menu" class="split-menu" role="menu" hidden>
+                <button type="button" id="composer-mark-learn" role="menuitem"><strong>Immer schützen (lernen)</strong><small>In allen Tabs, auch beim nächsten Mal. Du findest es unter Einstellungen › Pseudonymisierung › Listen.</small></button>
+              </div>
+            </div>
+          </div>
+          <details id="composer-found-box" class="composer-block composer-fold" hidden>
+            <summary><span class="composer-label">Wird ersetzt</span><span id="composer-found-sum" class="composer-sum"></span></summary>
+            <div id="composer-found" class="composer-groups" aria-label="Gefundene Angaben"></div>
+            <div id="composer-suggest-block" class="composer-group" hidden>
+              <span class="composer-group-label">Vorschläge – bleiben stehen, ein Klick ersetzt sie</span>
+              <div id="composer-suggest" class="composer-found" aria-label="Vorschläge"></div>
+            </div>
+          </details>
+          <p id="composer-none" class="fine">Noch nichts gefunden. Markier Text, um ihn zu schützen.</p>
+          <p id="composer-warning" class="fine warn-text" hidden></p>
+          <div class="composer-block">
+            <div class="composer-label-row">
+              <span class="composer-label">So kommt es an</span>
+              <button type="button" id="composer-copy-preview" class="copy-btn" aria-label="Pseudonymisierten Text kopieren" title="Pseudonymisierten Text kopieren – z. B. um ihn in Word in Ruhe zu prüfen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
+            </div>
+            <div id="composer-preview" class="composer-preview"></div>
+          </div>
+          <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe „So kommt es an“, bevor du etwas absendest.</p>
+          <div class="composer-foot">
+            <div class="split-btn send-split">
+              <button type="button" id="composer-send" class="btn primary">Geschützt einfügen und senden</button><button type="button" id="composer-send-more" class="btn primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-send-menu" aria-label="Weitere Möglichkeiten zum Einfügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg></button>
+              <div id="composer-send-menu" class="split-menu up" role="menu" hidden>
+                <button type="button" id="composer-insert" role="menuitem"><strong>Nur geschützt einfügen</strong><small>Der Text kommt mit Platzhaltern in das Feld der Seite. Senden kannst du dort selbst.</small></button>
+              </div>
+            </div>
+            <button type="button" id="composer-raw" class="btn raw">Ohne Schutz einfügen</button>
+          </div>
+        </div>
+        </div>
+        <div id="composer-back" class="composer-view composer-back" role="tabpanel" aria-labelledby="composer-mode-back" hidden>
+          <p class="fine composer-back-intro">Füge einen Text mit Platzhaltern wie <span class="token-mark">[[PERSON_K7QM2X]]</span> ein, zum Beispiel eine Antwort, die du ohne Alias kopiert hast. Du bekommst ihn mit den echten Angaben zurück – nur hier auf deinem PC, die Seite erfährt davon nichts.</p>
+          <textarea id="composer-back-text" spellcheck="false" aria-label="Text mit Platzhaltern" placeholder="Text mit Platzhaltern hier einfügen (Strg+V)"></textarea>
+          <div class="composer-block">
+            <span class="composer-label">Mit echten Angaben <span id="composer-back-count" class="composer-sum"></span></span>
+            <div id="composer-back-result" class="composer-preview composer-back-result" aria-live="polite">–</div>
+          </div>
+          <div id="composer-back-match" class="lib-match composer-back-match" hidden>
+            <span id="composer-back-match-text"></span>
+            <button type="button" id="composer-back-file" class="btn small">Dort als Antwort ablegen</button>
+          </div>
+          <div class="composer-back-foot">
+            <button type="button" id="composer-back-copy" class="btn primary" disabled>Mit echten Angaben kopieren</button>
+            <button type="button" id="composer-back-clear" class="btn subtle">Leeren</button>
+          </div>
+          <div class="composer-block composer-tips">
+            <span class="composer-label">Meist geht es ohne diesen Umweg</span>
+            <ul class="plain-list">
+              <li><strong>Kopieren im Tab</strong> (Strg+C oder der Kopieren-Knopf der Seite): In der Zwischenablage stehen schon die echten Angaben.</li>
+              <li><strong>Downloads</strong> aus geschützten Tabs bekommen die echten Angaben automatisch zurück.</li>
+              <li><strong>Antworten zu einem Dokument</strong> legst du unter <button type="button" class="link-btn" data-open-docs>Dokumente</button> bei ihm ab – dort stehen sie mit den echten Angaben. Dateien mit Platzhaltern: <button type="button" class="link-btn" data-goto-page="files">Datei zurückholen</button>.</li>
+              <li><strong>Lesen im Tab:</strong> Zeig mit der Maus auf einen Platzhalter, dann siehst du die echte Angabe. Oder lass sie einsetzen (<button type="button" class="link-btn" data-goto-page="shield">Anzeige in den Tabs</button>) – dann kann die Seite sie aber lesen.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </aside>
+    </div>
+
+    <!-- Settings and help: shown here instead of the page; the tab's view
+         stays as it is underneath (nothing is lost). -->
+    <section id="page" aria-labelledby="page-title" hidden>
+      <nav class="page-nav" aria-label="Einstellungen und Hilfe">
+        <span class="page-group">Einstellungen</span>
+        <button type="button" class="page-nav-item" data-page="general">Allgemein</button>
+        <button type="button" class="page-nav-item" data-page="shield">Pseudonymisierung</button>
+        <button type="button" class="page-nav-item sub" data-page="profile" data-parent="shield">Meine Angaben</button>
+        <button type="button" class="page-nav-item sub" data-page="lists" data-parent="shield">Listen</button>
+        <button type="button" class="page-nav-item sub" data-page="entries" data-parent="shield">Zuordnungen</button>
+        <button type="button" class="page-nav-item sub" data-page="files" data-parent="shield">Dateien und Ordner</button>
+        <button type="button" class="page-nav-item" data-page="tabs">Tabs</button>
+        <button type="button" class="page-nav-item" data-page="security">Sicherheit</button>
+        <button type="button" class="page-nav-item" data-page="privacy">Datenschutz</button>
+        <span class="spacer"></span>
+        <button type="button" class="page-nav-item" data-page="help">Hilfe</button>
+        <button type="button" class="page-nav-item" data-page="terms">Nutzungsbedingungen</button>
+      </nav>
+      <div class="page-body" id="page-body">
+        <h1 id="page-title">Allgemein</h1>
+
+        <div class="page-sec" data-page="general" id="settings">
+          <h2>Standard-Suchmaschine</h2>
+          <p class="fine">Für Suchbegriffe in der Adressleiste und für „Im Web suchen“ im Rechtsklick-Menü.</p>
+          <div id="engine-list" class="engine-list" role="radiogroup" aria-label="Standard-Suchmaschine"></div>
+          <div id="custom-engine" class="custom-engine" hidden>
+            <label><span>Name</span><input id="custom-name" type="text" maxlength="60" spellcheck="false" placeholder="z. B. Meine Suche"></label>
+            <label><span>Adresse für Suchanfragen</span><input id="custom-url" type="text" spellcheck="false" placeholder="https://example.org/suche?q=%s"></label>
+            <p class="fine">Setze <code>%s</code> an die Stelle, an der der Suchbegriff stehen soll.</p>
+            <p id="custom-error" class="error" role="alert" hidden></p>
+            <div><button type="button" id="custom-save" class="btn small primary">Übernehmen</button></div>
+          </div>
+
+          <h2>Links aus Diensten und KI-Antworten</h2>
+          <p class="fine">Wo Links öffnen, die ein Dienst in einem neuen Fenster öffnen will (z. B. Quellen in KI-Antworten). Ein <strong>privater Tab</strong> hat keine deiner Anmeldungen: Beim Schließen ist alles weg.</p>
+          <div id="setting-links" class="segmented" role="radiogroup" aria-label="Links aus Diensten und KI-Antworten">
+            <button type="button" data-mode="external" role="radio">Standardbrowser</button>
+            <button type="button" data-mode="web" role="radio">Browser-Tab</button>
+            <button type="button" data-mode="private" role="radio">Privater Tab</button>
+          </div>
+        </div>
+
+        <div class="page-sec" data-page="shield" id="shield-panel" hidden>
+          <p class="page-intro">Persönliche Angaben werden auf deinem PC durch Platzhalter ersetzt, bevor sie gesendet werden. Erkennung und Zuordnung laufen nur hier – nichts davon geht an einen Server.</p>
+          <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest. Mehr dazu in den <button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button>.</p>
+          <label class="switch-row" id="shield-tab-row">
+            <span>
+              <strong id="shield-tab-label">Pseudonymisierung für diesen Tab</strong>
+              <small id="shield-tab-hint">Beim Umschalten lädt der Tab neu.</small>
+            </span>
+            <input id="shield-toggle" type="checkbox" role="switch">
+          </label>
+          <dl id="shield-status" class="status-grid"></dl>
+
+          <h2>Schutzstufe</h2>
+          <div id="shield-level" class="segmented" role="radiogroup" aria-label="Schutzstufe">
+            <button type="button" data-level="balanced" role="radio">Ausgewogen</button>
+            <button type="button" data-level="strict" role="radio">Streng</button>
+            <button type="button" data-level="custom" role="radio">Eigene</button>
+          </div>
+          <p class="fine" id="shield-level-note"></p>
+
+          <h2>Was ersetzt wird</h2>
+          <div id="shield-kinds" class="kind-chips"></div>
+          <p class="fine">Orte, an denen jemand wohnt, arbeitet oder herkommt („ich wohne in Regensburg“), werden immer ersetzt. „Weitere Angaben“ sind besonders geschützte Daten wie Diagnosen, Religion oder Vorstrafen – wenn der Text von dir oder anderen handelt.</p>
+
+          <h2>Eingabe</h2>
+          <label class="switch-row" id="composer-row">
+            <span>
+              <strong>Über die rechte Leiste schreiben (empfohlen)</strong>
+              <small>Du schreibst in der rechten Leiste „Pseudonymisierung“; die Seite bekommt nur den Text mit Platzhaltern – auch während des Tippens sieht sie nichts.</small>
+            </span>
+            <input id="composer-toggle" type="checkbox" role="switch">
+          </label>
+          <div id="preview-section">
+            <p class="fine">Ohne rechte Leiste: Vorschau, bevor ein Tab Text sendet, den du direkt in die Seite getippt hast.</p>
+            <div id="shield-preview" class="segmented" role="radiogroup" aria-label="Vorschau vor dem Senden">
+              <button type="button" data-mode="always" role="radio">Immer</button>
+              <button type="button" data-mode="found" role="radio">Bei Funden</button>
+              <button type="button" data-mode="never" role="radio">Nie</button>
+            </div>
+          </div>
+
+          <h2>Anzeige in den Tabs</h2>
+          <div id="shield-view" class="segmented" role="radiogroup" aria-label="Anzeige in den Tabs">
+            <button type="button" data-view="tokens" role="radio">Platzhalter (empfohlen)</button>
+            <button type="button" data-view="real" role="radio">Echte Angaben einsetzen</button>
+          </div>
+          <p class="fine" id="shield-view-note"></p>
+
+          <h2>Zusätzliche Sicherheit</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Bei unlesbaren Daten nachfragen</strong>
+              <small>Manche Seiten senden gepackte Messdaten, die Alias nicht lesen kann. Normalerweise gehen sie raus, solange darin keine geschützte Angabe steckt. Eingeschaltet fragt Alias jedes Mal.</small>
+            </span>
+            <input id="ask-unreadable" type="checkbox" role="switch">
+          </label>
+          <p class="fine">Platzhalter sind Pseudonymisierung, keine Anonymisierung. Prüfe, was du sendest.</p>
+        </div>
+
+        <div class="page-sec" data-page="profile" hidden>
+          <p class="page-intro">Deine eigenen Angaben werden immer ersetzt – in jeder Schreibweise (auch klein, mit Punkt, „ae“ statt „ä“, mit oder ohne +49). Sie werden verschlüsselt gespeichert.</p>
+          <div id="shield-profile" class="profile">
+            <label><span>Name</span><input data-field="name" type="text" spellcheck="false" autocomplete="off" placeholder="Max Mustermann"></label>
+            <label><span>Geburtsdatum</span><input data-field="birthday" type="text" spellcheck="false" autocomplete="off" placeholder="01.02.1980"></label>
+            <label><span>E-Mail-Adressen</span><textarea data-field="emails" rows="2" spellcheck="false" placeholder="Eine pro Zeile"></textarea></label>
+            <label><span>Telefonnummern</span><textarea data-field="phones" rows="2" spellcheck="false" placeholder="Eine pro Zeile"></textarea></label>
+            <label><span>Straße und Hausnummer</span><input data-field="street" type="text" spellcheck="false" autocomplete="off" placeholder="Musterstraße 1"></label>
+            <label><span>PLZ und Ort</span><input data-field="place" type="text" spellcheck="false" autocomplete="off" placeholder="12345 Musterstadt"></label>
+            <label><span>Arbeitgeber</span><input data-field="employer" type="text" spellcheck="false" autocomplete="off" placeholder="Muster GmbH"></label>
+          </div>
+        </div>
+
+        <div class="page-sec" data-page="lists" hidden>
+          <p class="page-intro">Was hier steht, wird in allen Tabs ersetzt – ab sofort. „Nie ersetzen“ lässt Angaben stehen.</p>
+          <div class="lists-layout">
+            <div id="cat-list" class="cat-list" role="tablist" aria-label="Kategorien"></div>
+            <div id="cat-detail" class="cat-detail">
+              <div class="cat-head">
+                <h2 id="cat-title"></h2>
+                <button type="button" id="cat-remove" class="btn small subtle danger" hidden>Kategorie löschen</button>
+              </div>
+              <form id="list-add" class="list-add" autocomplete="off">
+                <input id="list-add-input" type="text" maxlength="200" spellcheck="false" aria-label="Neuer Eintrag">
+                <button type="submit" class="btn small primary">Hinzufügen</button>
+              </form>
+              <div class="list-tools">
+                <span id="list-count" class="fine"></span>
+                <span class="spacer"></span>
+                <div id="list-sort" class="segmented small" role="radiogroup" aria-label="Sortieren">
+                  <button type="button" data-sort="name" role="radio">Name</button>
+                  <button type="button" data-sort="date" role="radio">Datum</button>
+                </div>
+              </div>
+              <ul id="list-entries" class="entry-list" aria-label="Einträge"></ul>
+              <div id="preset-box" hidden>
+                <h2>Vordefinierte Listen</h2>
+                <div id="preset-list" class="preset-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="page-sec" data-page="entries" hidden>
+          <p class="page-intro">Welcher Platzhalter wofür steht – im Konto des Tabs, aus dem du gekommen bist.</p>
+          <p id="shield-entries-summary" class="fine"></p>
+          <div id="shield-entries"></div>
+          <div><button type="button" id="shield-clear" class="btn small subtle danger">Zuordnungen löschen…</button></div>
+        </div>
+
+        <div class="page-sec" data-page="files" hidden>
+          <p class="page-intro">Dateien, die du in einem geschützten Tab hochlädst, werden vorher pseudonymisiert: Text, Word, Excel und PowerPoint bekommen Platzhalter, Fotos verlieren Standort und Kameradaten. Die Seite bekommt nur diese Kopie.</p>
+          <div class="settings-row">
+            <span><strong>Dokumente</strong><small>Dokumente und Texte vorab pseudonymisieren, verschlüsselt aufbewahren und die Antworten der Dienste bei ihnen ablegen: unten links in der Seitenleiste.</small></span>
+            <button type="button" class="btn small" data-open-docs>Zu den Dokumenten</button>
+          </div>
+          <h2 id="folders-section">Geschützte Ordner</h2>
+          <p class="fine">Für Fortgeschrittene: Alias legt für jede Datei eines Ordners auf deinem PC schon im Hintergrund eine pseudonymisierte Kopie an – im Ordner daneben, „… (pseudonymisiert)“. Die Originale bleiben unverändert. Lädst du eine dieser Dateien in einem geschützten Tab hoch, ist sie sofort fertig. Für die meisten ist „Dokumente“ der bessere Ort: Dort liegen Original, pseudonymisierte Fassung und Antworten verschlüsselt beieinander.</p>
+          <div id="folder-list" class="folder-list"></div>
+          <div><button type="button" id="folder-add" class="btn small">Ordner hinzufügen…</button></div>
+          <h2>Zurückholen</h2>
+          <div class="settings-row">
+            <span><strong>Datei zurückholen</strong><small>Eine Datei mit Platzhaltern, z. B. die Antwort eines Dienstes, bekommt die echten Angaben zurück („… (mit echten Angaben)“).</small></span>
+            <button type="button" id="files-restore" class="btn small">Datei wählen…</button>
+          </div>
+          <label class="switch-row">
+            <span>
+              <strong>Downloads zurückholen</strong>
+              <small>Lädst du in einem geschützten Tab eine Datei herunter, setzt Alias die echten Angaben wieder ein – nur auf deinem PC.</small>
+            </span>
+            <input id="restore-downloads" type="checkbox" role="switch">
+          </label>
+        </div>
+
+        <div class="page-sec" data-page="tabs" hidden>
+          <p class="page-intro">Das Menü eines Tabs öffnest du mit einem Rechtsklick auf den Tab oder mit den drei Punkten daneben.</p>
+          <dl id="tabmenu-settings" class="help-list"></dl>
+          <h2>Für Fortgeschrittene</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Entwicklerwerkzeuge</strong>
+              <small>Zeigt „Entwicklerwerkzeuge“ im Tab-Menü und öffnet sie mit F12. Nur einschalten, wenn du weißt, wofür.</small>
+            </span>
+            <input id="setting-devtools" type="checkbox" role="switch">
+          </label>
+          <h2>Freigaben</h2>
+          <p class="fine">Seiten, denen du Kamera, Mikrofon, Benachrichtigungen oder Ähnliches erlaubt oder verboten hast. Zurücksetzen heißt: Die Seite fragt beim nächsten Mal wieder.</p>
+          <div id="perm-list" class="perm-list"></div>
+        </div>
+
+        <div class="page-sec" data-page="security" hidden>
+          <label class="switch-row">
+            <span>
+              <strong>Nur sichere Verbindungen (HTTPS-First)</strong>
+              <small>Browser-Tabs laden Seiten verschlüsselt. Bietet eine Seite das nicht an, fragt Alias vorher. Geräte im eigenen Netz (Router, NAS) sind ausgenommen.</small>
+            </span>
+            <input id="setting-https" type="checkbox" role="switch">
+          </label>
+          <h2>Passwörter und Passkeys</h2>
+          <p class="fine">Alias speichert keine Passwörter und füllt nichts automatisch aus. Nutze deinen Passwort-Manager oder Passkeys mit Windows Hello – bei Passkeys verlässt kein Geheimnis deinen PC.</p>
+          <h2>Private Tabs</h2>
+          <p class="fine">Eigene Sitzung im Arbeitsspeicher, nichts wird gespeichert (<span class="mod-key">Strg+</span>Umschalt+N).</p>
+        </div>
+
+        <div class="page-sec" data-page="privacy" hidden>
+          <label class="switch-row">
+            <span>
+              <strong>Tracking-Schutz</strong>
+              <small>In Browser-Tabs bekommen und setzen fremde Seiten (Werbe- und Analysedienste) keine Cookies, und jede Anfrage sagt „bitte nicht verkaufen oder weitergeben“. Dienste sind nicht betroffen.</small>
+            </span>
+            <input id="setting-tracking" type="checkbox" role="switch">
+          </label>
+          <h2>Was Alias speichert</h2>
+          <ul class="plain-list">
+            <li>Deine Tabs und Einstellungen.</li>
+            <li>Die Zuordnungen der Pseudonymisierung, deine Listen und „Meine Angaben“ – verschlüsselt mit deinem Windows-Konto.</li>
+            <li>Anmeldungen und Cookies der Dienste, getrennt je Tab. Private Tabs speichern nichts.</li>
+          </ul>
+          <p class="fine">Alles bleibt auf diesem PC. Alias sendet keine Nutzungsdaten, hat keinen Server und lädt zur Laufzeit nichts nach.</p>
+          <div class="settings-row">
+            <span><strong>Datenordner</strong><small>Hier liegt alles, was Alias speichert.</small></span>
+            <button type="button" id="data-folder" class="btn small">Öffnen</button>
+          </div>
+          <div class="settings-row">
+            <span><strong>Anmeldedaten löschen</strong><small>Meldet dich in allen Tabs ab und leert den Cache. Tabs und Zuordnungen bleiben.</small></span>
+            <button type="button" id="clear-sessions" class="btn small subtle danger">Löschen…</button>
+          </div>
+          <p class="fine">SlowAutomatics Alias ist ein inoffizielles Projekt und mit keinem Anbieter verbunden.</p>
+        </div>
+
+        <div class="page-sec help" data-page="help" hidden>
+          <p class="page-intro">Alias zeigt Dienste, KI-Assistenten und Webseiten als Tabs – und ersetzt auf Wunsch deine persönlichen Angaben, bevor sie deinen PC verlassen.</p>
+
+          <h2 id="help-first-steps">Erste Schritte</h2>
+          <ol class="plain-list numbered">
+            <li><strong>KI-Assistenten hinzufügen:</strong> + bei „Dienste“ (Strg+N) und z. B. ChatGPT, Claude oder Gemini wählen.</li>
+            <li><strong>Pseudonymisierung einschalten:</strong> im Dialog das Häkchen setzen oder den Schalter in der Tab-Zeile (mit der Tastatur: Tab-Zeile auswählen, Taste P). Sie ist bei jedem neuen Tab zunächst aus.</li>
+            <li><strong>Schreiben:</strong> In einem geschützten Tab schreibst du in der rechten Leiste „Pseudonymisierung“. Unter „So kommt es an“ siehst du, was der Dienst bekommt. Prüfe es, bevor du sendest.</li>
+            <li><strong>„Meine Angaben“ prüfen</strong> (Einstellungen › Pseudonymisierung): Dein eigener Name, deine E-Mail-Adressen und deine Anschrift werden dann in jeder Schreibweise ersetzt.</li>
+            <li><strong>Antworten lesen:</strong> Platzhalter in der Antwort sind blau unterstrichen; fährst du mit der Maus darüber, zeigt Alias die echte Angabe. Unter „Zurückholen“ bekommst du einen ganzen Text mit den echten Angaben zurück.</li>
+          </ol>
+
+          <h2>Dienste, Browser-Tabs und Artefakte</h2>
+          <dl class="help-list" id="tab-kinds">
+            <dt>Dienst</dt><dd>Eine feste Web-App wie WhatsApp, Gmail oder ChatGPT, hinzugefügt mit + bei „Dienste“. Jeder Dienst-Tab hat seine eigene Anmeldung – so kannst du zum Beispiel zwei Gmail-Konten nebeneinander nutzen.</dd>
+            <dt>Browser-Tab</dt><dd>Zum freien Surfen, mit Adressleiste und Suche (Strg+T). Alle Browser-Tabs teilen sich ihre Anmeldungen und Cookies; dazu kommen HTTPS zuerst und der Tracking-Schutz.</dd>
+            <dt>Privater Tab</dt><dd>Ein Browser-Tab, der nichts speichert: Beim Schließen sind Verlauf, Cookies und Anmeldungen weg (Strg+Umschalt+N).</dd>
+            <dt>Claude-Artefakt</dt><dd>Ein veröffentlichtes Claude-Artefakt als eigener Tab. Alle Artefakte teilen sich eine Anmeldung bei Claude.</dd>
+            <dt>Lokale KI</dt><dd>Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt. Sie wird wie ein Dienst angelegt, mit ihrer Adresse, etwa http://localhost:8080.</dd>
+          </dl>
+
+          <h2>Pseudonymisierung</h2>
+          <p>Ist sie an, ersetzt Alias Namen, Adressen, Kontonummern und andere persönliche Angaben durch Platzhalter wie <span class="token-mark">[[PERSON_K7QM2X]]</span>, bevor etwas gesendet wird. Antworten zeigt Alias dir wieder mit den echten Angaben. Alles läuft auf diesem PC.</p>
+          <ul class="plain-list">
+            <li><strong>Oben links:</strong> Pseudonymisierung für alle Tabs. Ist der Schalter aus, gilt der Schalter jedes Tabs in der Seitenleiste.</li>
+            <li><strong>Rechte Leiste:</strong> In geschützten Tabs schreibst du dort. „Geschützt einfügen und senden“ setzt den Text mit Platzhaltern ein und sendet ihn; über den Pfeil daneben geht „Nur geschützt einfügen“. „Ohne Schutz einfügen“ setzt den Text einmal unverändert ein.</li>
+            <li><strong>Funde anklicken:</strong> Ein Klick auf einen Fund lässt ihn stehen, ein zweiter ersetzt ihn wieder. Text markieren und „Schützen“ ersetzt, was Alias übersehen hat.</li>
+            <li><strong>„Wird ersetzt“</strong> fasst die Funde in einer Zeile zusammen (z. B. „37 · 18 Personen, 9 Organisationen …“). Ein Klick klappt die Liste auf, nach Art geordnet. Bei wenigen Funden ist sie von selbst offen. Der Knopf mit den zwei Pfeilen oben macht die Leiste breiter.</li>
+            <li><strong>Schützen und Zurückholen</strong> (oben in der rechten Leiste): Unter „Schützen“ schreibst du, was gesendet wird (Pseudonymisierung). Unter „Zurückholen“ fügst du einen Text mit Platzhaltern ein und bekommst ihn mit den echten Angaben zurück – nur auf deinem PC (De-Pseudonymisierung). Kopierst du im Tab Text, stehen in der Zwischenablage ohnehin schon die echten Angaben.</li>
+            <li><strong>Kopieren:</strong> Das Symbol neben „Dein Text“ kopiert deinen Text, das neben „So kommt es an“ den pseudonymisierten Text – etwa, um ihn vor dem Senden in Word in Ruhe zu prüfen.</li>
+            <li><strong>Vorschläge</strong> (gestrichelt): Orte, Webadressen oder Firmen, die nicht erkennbar zu jemandem gehören. Sie bleiben stehen – ein Klick ersetzt sie.</li>
+            <li><strong>Schutzstufe:</strong> „Ausgewogen“ ersetzt Personen, Kontakt- und Kontodaten, Geburtsdaten und Orte mit Bezug zu jemandem. Ein gefundener Name wird überall im Text ersetzt, auch gebeugt („Ochsenknechts“): Die Endung bleibt hinter dem Platzhalter stehen. „Streng“ ersetzt zusätzlich alle Orte, Datumsangaben und Webadressen.</li>
+          </ul>
+
+          <p class="disclaimer"><strong>Wichtig:</strong> Alias kann bei der Pseudonymisierung Fehler machen – Angaben übersehen, falsch zuordnen oder unnötig ersetzen. Prüfe das Ergebnis deshalb jedes Mal (rechte Leiste: „So kommt es an“), bevor du etwas absendest. Pseudonymisierung ist keine Anonymisierung. Mehr dazu in den <button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button>.</p>
+
+          <h2>Dokumente</h2>
+          <p>Unten links in der Seitenleiste, über dem Zahnrad: deine Bibliothek. Hier bereitest du Dokumente, Briefe und Texte schon vorab für einen Dienst vor – und holst seine Antworten zurück.</p>
+          <ul class="plain-list">
+            <li><strong>Aufnehmen:</strong> Dateien oder ganze Ordner hierher ziehen, „Dateien…“ / „Ordner…“ wählen oder mit „Neuer Text“ selbst schreiben. Alias bewahrt das Original verschlüsselt auf und legt die pseudonymisierte Fassung daneben. Deine Dateien auf dem PC bleiben, wo sie sind – löschen musst du sie dort selbst, wenn du sie nur noch hier haben willst.</li>
+            <li><strong>Prüfen:</strong> Ein Dokument zeigt links das Original und rechts die pseudonymisierte Fassung. Unter „Wird ersetzt“ schaltest du einzelne Angaben für dieses Dokument aus; was fehlt, markierst du links und schützt es. Einen Text schreibst du links, rechts siehst du ihn sofort mit Platzhaltern.</li>
+            <li><strong>Verwenden:</strong> „Pseudonymisiert kopieren“ oder „Pseudonymisiert exportieren…“ und dann im Dienst einfügen oder hochladen.</li>
+            <li><strong>Zurückholen:</strong> Die Antwort des Dienstes fügst du beim Dokument unter „Antworten“ ein, oder unter „Antwort zurückholen“: Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört, legt sie dort ab und zeigt sie mit den echten Angaben. Eine Datei mit den Platzhaltern eines Dokuments, die du in die Bibliothek ziehst, wird von selbst zu seiner Antwort.</li>
+            <li><strong>Ordnen:</strong> Ordner und Unterordner, Schlagwörter, Arten (Texte, Word, Excel, …), Suche im ganzen Inhalt, sortiert nach Datum oder Name.</li>
+            <li><strong>Sicherung:</strong> Der Schlüssel der Bibliothek gehört zu deinem Windows-Konto auf diesem PC. Für einen neuen PC brauchst du eine Sicherung mit deinem eigenen Passwort.</li>
+            <li><strong>Geschützte Ordner</strong> (Einstellungen › Dateien und Ordner) gibt es weiter für Fortgeschrittene: Alias legt Kopien neben den Dateien eines Ordners auf deinem PC an.</li>
+          </ul>
+
+          <h2>Listen</h2>
+          <p>Unter Einstellungen › Pseudonymisierung › Listen siehst du, was immer ersetzt und was nie ersetzt wird. Du kannst Einträge hinzufügen und löschen, eigene Kategorien anlegen (z. B. „Projekte“) und vordefinierte Listen ein- oder ausschalten – etwa Vornamen, Nachnamen, Krankenkassen oder Banken.</p>
+
+          <h2>Verschlüsselung</h2>
+          <ul class="plain-list">
+            <li><strong>Schloss:</strong> Die Verbindung ist verschlüsselt und das Zertifikat gültig.</li>
+            <li><strong>PQ:</strong> zusätzlich quantensicher – der Schlüsselaustausch kombiniert ML-KEM mit X25519, wie vom BSI empfohlen. So bleiben mitgeschnittene Daten auch für spätere Quantencomputer unlesbar.</li>
+            <li><strong>Nicht sicher:</strong> unverschlüsselt. Gib dort keine Passwörter oder persönlichen Daten ein.</li>
+          </ul>
+
+          <h2>Videokonferenzen und Streaming</h2>
+          <ul class="plain-list">
+            <li><strong>Kamera und Mikrofon:</strong> Die Seite fragt einmal, Alias merkt sich deine Antwort je Seite. In Tabs mit Pseudonymisierung fragt Alias jedes Mal – Ton und Bild werden nicht pseudonymisiert.</li>
+            <li><strong>Bildschirm teilen:</strong> Alias zeigt dir, was du teilen kannst – einen Tab, ein Fenster oder einen ganzen Bildschirm. Ohne deine Auswahl wird nichts geteilt. Bei einem Tab kannst du seinen Ton mitschicken, bei einem Bildschirm den Ton des Computers.</li>
+            <li><strong>Rotes Symbol in der Seitenleiste:</strong> Dieser Tab nutzt gerade Kamera, Mikrofon oder teilt den Bildschirm – auch wenn du in einem anderen Tab bist.</li>
+            <li><strong>Vollbild:</strong> Videos und geteilte Bildschirme füllen das ganze Fenster. Esc beendet das Vollbild, ein anderer Tab auch.</li>
+          </ul>
+          <h3>Was nicht geht</h3>
+          <ul class="plain-list">
+            <li><strong>Netflix, Disney+, Prime Video und Spotify</strong> brauchen Widevine (Kopierschutz), und das hat Electron, auf dem Alias aufbaut, nicht. Möglich wäre es nur mit einer anderen Electron-Ausgabe (von castLabs) plus einer Freischaltung über Google – das würde Alias an einen fremden Anbieter binden. Öffne solche Seiten per Rechtsklick auf den Tab → „Im Standardbrowser öffnen“. YouTube, Twitch, Vimeo und die Mediatheken laufen in Alias.</li>
+            <li><strong>Microsoft Teams in einem Browser-Tab</strong> kann ablehnen: Browser-Tabs senden die unveränderte Kennung mit „Electron“ darin. Füge Teams als Dienst hinzu – Dienst-Tabs melden sich als Chrome (mit der Chromium-Version, die in Alias steckt). Mit Teams selbst ist das nicht geprüft.</li>
+            <li><strong>Das rote Symbol</strong> sieht nur, was die Seite selbst anfordert, nicht eingebettete Rahmen fremder Seiten (iframes).</li>
+          </ul>
+
+          <h2>Das Tab-Menü</h2>
+          <dl id="tabmenu-help" class="help-list"></dl>
+
+          <h2>Tastenkürzel</h2>
+          <dl id="shortcut-help" class="help-list keys"></dl>
+
+          <h2>Über Alias</h2>
+          <p id="about-version"></p>
+          <p><button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button></p>
+          <p class="fine">Inoffizielles Projekt: mit keinem Anbieter verbunden und von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, alle anderen Namen gehören ihren Inhabern.</p>
+          <p class="fine">© 2026 Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Lizenz: PolyForm Noncommercial 1.0.0 – private und andere nicht-kommerzielle Nutzung frei, kommerzielle Nutzung nur mit eigener Lizenz. Kontakt: Bottermann-Noga@SlowAutomatics.com</p>
+          <p class="fine">Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), Ortsliste von GeoNames (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.</p>
+        </div>
+
+        <div class="page-sec help terms" data-page="terms" hidden>
+          <p class="page-intro">Stand: 8. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an.</p>
+
+          <h2>1. Was Alias ist</h2>
+          <p>Alias zeigt Web-Dienste, KI-Assistenten und Webseiten als Tabs und kann persönliche Angaben auf deinem PC durch Platzhalter ersetzen, bevor sie gesendet werden („Pseudonymisierung“). Alias ist ein inoffizielles Projekt und mit keinem Anbieter der angezeigten Dienste verbunden.</p>
+
+          <h2>2. Die Pseudonymisierung ist ein Hilfsmittel – prüfe das Ergebnis</h2>
+          <ul class="plain-list">
+            <li><strong>Alias kann bei der Pseudonymisierung Fehler machen.</strong> Die Erkennung arbeitet automatisch und ist nie fehlerfrei: Sie kann Angaben übersehen, falsch zuordnen oder unnötig ersetzen.</li>
+            <li><strong>Prüfe das Ergebnis der Pseudonymisierung deshalb jedes Mal selbst, bevor du etwas absendest oder hochlädst</strong> – in der rechten Leiste unter „So kommt es an“, in der Vorschau oder beim Hochladen von Dateien.</li>
+            <li>Ist die Pseudonymisierung ausgeschaltet oder wählst du „Ohne Schutz einfügen“ bzw. „Ohne Schutz senden“, gehen deine Angaben unverändert hinaus.</li>
+            <li>Pseudonymisierung ist keine Anonymisierung: Aus Zusammenhang und Inhalt kann sich weiterhin ergeben, um wen es geht. Pseudonymisierte Daten bleiben personenbezogene Daten im Sinne der DSGVO.</li>
+            <li>Nicht geprüft werden unter anderem: was ein Bild, Ton oder Video zeigt, der Inhalt von PDF-, älteren Office- und Archivdateien, was du teilst (Bildschirm, Kamera, Mikrofon) und Nachrichten, die eine Seite über WebSockets sendet.</li>
+          </ul>
+
+          <h2>3. Deine Verantwortung</h2>
+          <p>Du entscheidest, welche Angaben du an welchen Dienst sendest, und bist dafür verantwortlich – auch dafür, ob du Angaben anderer Personen (zum Beispiel von Kundinnen und Kunden, Patientinnen und Patienten oder Mandantinnen und Mandanten) überhaupt an einen Dienst geben darfst. Alias ist keine Rechts- oder Datenschutzberatung und ersetzt keine Prüfung durch dich oder deine Organisation.</p>
+
+          <h2>4. Dienste anderer Anbieter</h2>
+          <p>Für die Dienste, die du in Alias öffnest, gelten deren eigene Nutzungsbedingungen und Datenschutzbestimmungen. Alias hat keinen Einfluss darauf, was diese Anbieter mit den Daten tun, die sie erhalten.</p>
+
+          <h2>5. Gewährleistung und Haftung</h2>
+          <p>Alias wird so bereitgestellt, wie es ist, ohne Zusage bestimmter Eigenschaften oder einer bestimmten Erkennungsquote. Soweit gesetzlich zulässig, ist die Haftung für Schäden aus der Nutzung von Alias ausgeschlossen – insbesondere für Schäden, die entstehen, weil Angaben nicht, unvollständig oder falsch pseudonymisiert wurden. Unberührt bleibt die Haftung bei Vorsatz und grober Fahrlässigkeit, für Schäden aus der Verletzung des Lebens, des Körpers oder der Gesundheit sowie nach zwingenden gesetzlichen Vorschriften wie dem Produkthaftungsgesetz.</p>
+
+          <h2>6. Deine Daten</h2>
+          <p>Erkennung und Zuordnungen bleiben auf deinem PC; Alias sendet nichts an einen eigenen Server. Was Alias speichert, steht unter Einstellungen › Datenschutz.</p>
+
+          <h2>7. Rechte und Lizenz</h2>
+          <p>Alias ist von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Du darfst Alias unter der Lizenz <em>PolyForm Noncommercial 1.0.0</em> privat und für andere nicht-kommerzielle Zwecke nutzen, verändern und weitergeben; das gilt auch für gemeinnützige Organisationen, Bildungseinrichtungen und Behörden. Jede kommerzielle Nutzung braucht eine eigene, schriftliche Lizenz. Anfragen und Kontakt: Bottermann-Noga@SlowAutomatics.com. Enthaltene Komponenten Dritter stehen unter ihren eigenen Lizenzen (Hilfe › Über Alias).</p>
+          <p id="terms-accepted-at" class="fine" hidden></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="overlay" hidden>
+    <div class="backdrop"></div>
+
+    <!-- Add / edit a tab -->
+    <form id="dialog" class="popover" role="dialog" aria-modal="true" autocomplete="off" novalidate aria-labelledby="dialog-title" hidden>
+      <h2 id="dialog-title">Tab hinzufügen</h2>
+      <div id="presets" class="presets" role="group" aria-label="Schnellauswahl"></div>
+      <label>
+        Link
+        <input id="url-input" type="text" inputmode="url" spellcheck="false"
+               placeholder="https://… (Web-App, Claude-Artefakt oder andere Adresse)">
+      </label>
+      <p id="url-hint" class="fine url-hint" hidden></p>
+      <label>
+        <span>Name <span class="optional">(optional)</span></span>
+        <input id="title-input" type="text" maxlength="120" spellcheck="false">
+      </label>
+      <label class="check-row">
+        <input id="protect-input" type="checkbox">
+        <span>
+          <strong>Pseudonymisierung</strong>
+          <span id="protect-recommend" class="recommend" hidden>Für KI-Assistenten empfohlen</span>
+          <small>Wenn die Pseudonymisierung eingeschaltet ist, werden persönliche Angaben auf deinem PC durch Platzhalter ersetzt, bevor sie gesendet werden. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.</small>
+        </span>
+      </label>
+      <p id="dialog-error" class="error" role="alert" hidden></p>
+      <div id="duplicate-actions" class="duplicate-actions" hidden>
+        <button type="button" id="add-anyway-btn" class="btn primary">Zweiten Tab anlegen</button>
+        <button type="button" id="goto-existing-btn" class="btn">Zum vorhandenen Tab</button>
+      </div>
+      <div class="buttons">
+        <button type="button" id="cancel-btn" class="btn">Abbrechen</button>
+        <button type="submit" id="save-btn" class="btn primary">Hinzufügen</button>
+      </div>
+    </form>
+
+    <!-- Preview before a protected tab sends something -->
+    <section id="review" class="sheet" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden>
+      <header class="sheet-head">
+        <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg>
+        <div>
+          <h2 id="review-title">Vor dem Senden prüfen</h2>
+          <p id="review-sub"></p>
+        </div>
+      </header>
+      <p id="review-warning" class="warning" hidden></p>
+      <div id="review-items"></div>
+      <div id="review-select" class="select-bar" hidden>
+        <span>Markierten Text schützen als</span>
+        <select id="review-kind" aria-label="Art der Angabe"></select>
+        <label class="inline-check"><input id="review-always" type="checkbox"> immer schützen</label>
+        <button type="button" id="review-mark" class="btn small primary">Schützen</button>
+      </div>
+      <details id="review-ai">
+        <summary>So sieht der Dienst den Text</summary>
+        <pre id="review-ai-text"></pre>
+      </details>
+      <p class="fine disclaimer sheet-note">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die Angaben oben, bevor du sendest.</p>
+      <footer class="sheet-foot">
+        <label class="inline-check"><input id="review-never" type="checkbox"> Ausgeschaltete Angaben künftig nie ersetzen</label>
+        <span class="spacer"></span>
+        <button type="button" id="review-raw" class="btn raw">Ohne Schutz senden</button>
+        <button type="button" id="review-cancel" class="btn">Abbrechen</button>
+        <button type="button" id="review-send" class="btn primary">Geschützt senden</button>
+      </footer>
+    </section>
+
+    <!-- Files on their way into a protected tab -->
+    <section id="files" class="sheet" role="dialog" aria-modal="true" aria-labelledby="files-title" hidden>
+      <header class="sheet-head">
+        <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path d="M12 15.5V9.5"/><path d="m9.5 12 2.5-2.5 2.5 2.5"/></svg>
+        <div>
+          <h2 id="files-title">Dateien hochladen</h2>
+          <p id="files-sub"></p>
+        </div>
+      </header>
+      <div id="files-list" class="files-list"></div>
+      <p class="fine disclaimer sheet-note">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe, was ersetzt wurde, bevor du hochlädst.</p>
+      <footer class="sheet-foot">
+        <span id="files-note" class="fine"></span>
+        <span class="spacer"></span>
+        <button type="button" id="files-cancel" class="btn">Abbrechen</button>
+        <button type="button" id="files-upload" class="btn primary" disabled>Hochladen</button>
+      </footer>
+    </section>
+
+    <!-- Screen sharing: what a video conference may show (getDisplayMedia) -->
+    <section id="share" class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
+      <header class="sheet-head">
+        <svg class="sheet-icon neutral" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/><path d="M12 16.5V20"/></svg>
+        <div>
+          <h2 id="share-title">Bildschirm teilen</h2>
+          <p id="share-sub"></p>
+        </div>
+      </header>
+      <p id="share-warn" class="share-warn" hidden>Was du teilst, wird nicht pseudonymisiert: Die anderen sehen es so, wie es auf deinem Bildschirm steht.</p>
+      <div id="share-list" class="share-list"></div>
+      <footer class="sheet-foot">
+        <label id="share-audio-row" class="share-audio" hidden>
+          <input id="share-audio" type="checkbox" role="switch" class="small">
+          <span id="share-audio-label">Ton teilen</span>
+        </label>
+        <span class="spacer"></span>
+        <button type="button" id="share-cancel" class="btn">Abbrechen</button>
+        <button type="button" id="share-ok" class="btn primary" disabled>Teilen</button>
+      </footer>
+    </section>
+
+    <!-- Tab search -->
+    <section id="tab-search" class="sheet search-sheet" role="dialog" aria-modal="true" aria-label="Tabs durchsuchen" hidden>
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="tab-search-input" type="text" spellcheck="false" placeholder="Tabs durchsuchen (Name oder Adresse)" aria-label="Tabs durchsuchen" aria-controls="tab-search-list">
+      </div>
+      <div id="tab-search-list" class="search-list" role="listbox" aria-label="Gefundene Tabs"></div>
+      <p class="fine search-hint">↑ ↓ auswählen · Enter öffnen · Esc schließen</p>
+    </section>
+
+    <!-- Downloads -->
+    <section id="downloads" class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="downloads-title" hidden>
+      <header class="sheet-head">
+        <svg class="sheet-icon neutral" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5.5 19.5h13"/></svg>
+        <div>
+          <h2 id="downloads-title">Downloads</h2>
+          <p>Im Download-Ordner gespeichert. Die Liste gilt nur bis zum Beenden.</p>
+        </div>
+      </header>
+      <div class="sheet-body">
+        <div id="downloads-list" class="downloads-list"></div>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" id="downloads-clear" class="btn small subtle">Liste leeren</button>
+        <span class="spacer"></span>
+        <button type="button" id="downloads-done" class="btn primary">Fertig</button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- First start (and after the terms changed): Alias can only be used once
+       the terms of use are accepted. Shown until the main process says they
+       are; empty ("pending") until it has answered. The text is the terms
+       page's, copied in by renderer.js. -->
+  <section id="terms-gate" class="pending" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title" aria-describedby="terms-gate-lead">
+    <div class="terms-gate-drag" aria-hidden="true"></div>
+    <div class="terms-gate-box">
+      <header class="terms-gate-head">
+        <h1 id="terms-gate-title">Nutzungsbedingungen</h1>
+        <p id="terms-gate-lead">Bitte lies die Nutzungsbedingungen von Alias. Du kannst Alias erst nutzen, wenn du ihnen zustimmst. Lehnst du ab, wird Alias beendet.</p>
+      </header>
+      <div id="terms-gate-text" class="terms-gate-text" tabindex="0" aria-label="Text der Nutzungsbedingungen"></div>
+      <footer class="terms-gate-foot">
+        <button type="button" id="terms-decline" class="btn">Ablehnen und beenden</button>
+        <span class="spacer"></span>
+        <button type="button" id="terms-accept" class="btn primary">Zustimmen und Alias starten</button>
+      </footer>
+    </div>
+  </section>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

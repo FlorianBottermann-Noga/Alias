@@ -1,0 +1,410 @@
+'use strict';
+
+// "Geschützte Ordner": folders the user picked; everything in them is
+// pseudonymised in the background into a sibling folder
+// ("Projekte (pseudonymisiert)"), with the same structure and with
+// placeholders in file and folder names too. Uploading such a file then
+// needs no waiting: the copy is ready, and its mappings go into the tab's
+// vault (src/main/uploads.js).
+//
+// - Originals are only read, never changed.
+// - Mappings of all documents live in one vault (shield-store DOCUMENTS),
+//   inside the encrypted shield.bin; the list of processed files (names,
+//   placeholders used) in folders.bin, encrypted the same way (safeStorage).
+// - A file is done again when it changed or when the settings that decide
+//   what is replaced changed (store.fingerprint()).
+// - Files that cannot be pseudonymised (PDF, …) get no copy: the folder of
+//   copies never holds anything unchecked.
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/files');
+const { safeName } = require('./files');
+
+const INDEX_FILE = 'folders.bin';
+const MAX_FILES = 20000;
+const MAX_DEPTH = 20;
+const WATCH_DELAY = 2000;
+const RESCAN_EVERY = 10 * 60 * 1000;
+const SKIP_FILE = /^(~\$|\.~lock|~WRL)|\.(tmp|temp|crdownload|part|partial|lnk)$|^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
+const SKIP_DIR = /^(\.|\$recycle\.bin$|system volume information$|node_modules$)/i;
+
+const key = (p) => path.resolve(p).toLowerCase();
+const inside = (child, parent) => {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+};
+
+class Folders {
+  /**
+   * @param {object} deps
+   * @param {import('./shield-store').ShieldStore} deps.store
+   * @param {import('./files').FileGuard} deps.guard
+   * @param {string} deps.dir                      where folders.bin lives
+   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  Electron safeStorage
+   * @param {() => void} deps.onChange
+   * @param {(vaultChanged: boolean) => void} [deps.onVault]
+   */
+  constructor(deps) {
+    Object.assign(this, deps);
+    this.file = path.join(deps.dir, INDEX_FILE);
+    this.index = { version: 1, folders: {} };
+    this.watchers = new Map();
+    this.timers = new Map();
+    this.queue = [];
+    this.busy = null; // { folder, rel, done, total }
+    this.status = new Map(); // folder key -> { error }
+    this.saveTimer = null;
+    this.stopped = false;
+    // What decides a copy's content: the settings, and whether names could
+    // be recognised (copies made without the model are redone once it is there).
+    if (typeof this.fingerprint !== 'function') {
+      this.fingerprint = () => this.store.fingerprint() + (this.modelReady && !this.modelReady() ? '-nomodel' : '');
+    }
+  }
+
+  get folders() { return this.store.settings.folders; }
+
+  // -------------------------------------------------------------- index ---
+
+  load() {
+    if (!this.crypt.isEncryptionAvailable() || !fs.existsSync(this.file)) return;
+    try {
+      const raw = JSON.parse(this.crypt.decryptString(fs.readFileSync(this.file)));
+      if (raw && raw.folders && typeof raw.folders === 'object') this.index = { version: 1, folders: raw.folders };
+    } catch (_) {
+      // Unreadable: start over (the copies are made again).
+      try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { /* ignore */ }
+    }
+  }
+
+  save() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (!this.crypt.isEncryptionAvailable()) return; // memory only
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, this.crypt.encryptString(JSON.stringify(this.index)));
+    fs.renameSync(tmp, this.file);
+  }
+
+  saveSoon() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { try { this.save(); } catch (_) { /* next time */ } }, 1000); }
+
+  filesOf(folder) {
+    const k = key(folder.path);
+    if (!this.index.folders[k]) this.index.folders[k] = { files: {} };
+    return this.index.folders[k].files;
+  }
+
+  // ----------------------------------------------------------- folders ---
+
+  /** Where the copies of a folder go: next to it, "<Name> (pseudonymisiert)". */
+  static outFor(folder) {
+    const parent = path.dirname(folder);
+    const name = path.basename(folder) || 'Laufwerk';
+    if (parent && parent !== folder) return path.join(parent, `${name} (pseudonymisiert)`);
+    return path.join(os.homedir(), 'Documents', 'SlowAutomatics Alias', `${name.replace(/[:\\]/g, '')} (pseudonymisiert)`);
+  }
+
+  /** Checks a folder the user picked; returns an error text or null. */
+  problemWith(folder) {
+    const p = path.resolve(folder);
+    if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return 'Diesen Ordner gibt es nicht.';
+    if (path.dirname(p) === p) return 'Wähl einen bestimmten Ordner, nicht ein ganzes Laufwerk.';
+    const home = os.homedir();
+    if (key(p) === key(home) || key(p) === key(path.join(home, 'Desktop')) || key(p) === key(path.join(home, 'Documents'))
+      || key(p) === key(path.join(home, 'Downloads'))) return 'Wähl einen Unterordner mit den Dateien, um die es geht – nicht den ganzen Benutzer-, Desktop-, Dokumente- oder Download-Ordner.';
+    if (/\\windows(\\|$)|\\program files/i.test(p)) return 'Systemordner können nicht geschützt werden.';
+    for (const f of this.folders) {
+      if (key(f.path) === key(p)) return 'Dieser Ordner ist schon geschützt.';
+      if (inside(p, f.path) || inside(f.path, p)) return 'Dieser Ordner liegt in einem geschützten Ordner (oder umgekehrt).';
+      if (inside(p, f.out)) return 'Das ist ein Ordner mit pseudonymisierten Kopien.';
+    }
+    return null;
+  }
+
+  add(folder) {
+    const problem = this.problemWith(folder);
+    if (problem) return { ok: false, error: problem };
+    const p = path.resolve(folder);
+    const out = Folders.outFor(p);
+    try { fs.mkdirSync(out, { recursive: true }); } catch (err) {
+      return { ok: false, error: `Der Ordner für die Kopien kann nicht angelegt werden: ${out}` };
+    }
+    this.store.setFolders([...this.folders, { path: p, out }]);
+    this.watch({ path: p, out });
+    this.scanSoon({ path: p, out }, 0);
+    this.onChange();
+    return { ok: true, out };
+  }
+
+  /** Stops protecting a folder. The copies stay where they are. */
+  remove(folder) {
+    const k = key(folder);
+    const f = this.folders.find((x) => key(x.path) === k);
+    if (!f) return;
+    this.unwatch(f);
+    this.store.setFolders(this.folders.filter((x) => key(x.path) !== k));
+    delete this.index.folders[k];
+    this.queue = this.queue.filter((q) => key(q.folder.path) !== k);
+    this.saveSoon();
+    this.onChange();
+  }
+
+  start() {
+    this.load();
+    for (const f of this.folders) {
+      this.watch(f);
+      this.scanSoon(f, 3000); // after start-up, not during it
+    }
+    this.rescanTimer = setInterval(() => { for (const f of this.folders) this.scanSoon(f, 0); }, RESCAN_EVERY);
+    this.rescanTimer.unref?.();
+  }
+
+  stop() {
+    this.stopped = true;
+    clearInterval(this.rescanTimer);
+    for (const f of this.folders) this.unwatch(f);
+    for (const t of this.timers.values()) clearTimeout(t);
+    if (this.saveTimer) { try { this.save(); } catch (_) { /* ignore */ } }
+  }
+
+  watch(f) {
+    this.unwatch(f);
+    try {
+      const w = fs.watch(f.path, { recursive: true }, () => this.scanSoon(f, WATCH_DELAY));
+      w.on('error', () => this.scanSoon(f, WATCH_DELAY));
+      this.watchers.set(key(f.path), w);
+    } catch (_) { /* the regular rescan still runs */ }
+  }
+
+  unwatch(f) {
+    const w = this.watchers.get(key(f.path));
+    if (w) { try { w.close(); } catch (_) { /* gone */ } }
+    this.watchers.delete(key(f.path));
+  }
+
+  scanSoon(f, delay) {
+    const k = key(f.path);
+    clearTimeout(this.timers.get(k));
+    this.timers.set(k, setTimeout(() => {
+      this.timers.delete(k);
+      this.scan(f).catch(() => {});
+    }, delay));
+  }
+
+  // -------------------------------------------------------------- scan ---
+
+  async walk(root) {
+    const out = [];
+    const visit = async (dir, depth) => {
+      if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
+      let entries;
+      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const e of entries) {
+        if (out.length >= MAX_FILES) return;
+        if (e.isSymbolicLink()) continue;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (!SKIP_DIR.test(e.name)) await visit(p, depth + 1);
+        } else if (e.isFile() && !SKIP_FILE.test(e.name)) {
+          try {
+            const st = await fs.promises.stat(p);
+            out.push({ rel: path.relative(root, p), size: st.size, mtime: Math.floor(st.mtimeMs) });
+          } catch (_) { /* gone meanwhile */ }
+        }
+      }
+    };
+    await visit(root, 0);
+    return out;
+  }
+
+  async scan(f) {
+    if (this.stopped || !this.folders.some((x) => key(x.path) === key(f.path))) return;
+    if (!fs.existsSync(f.path)) {
+      this.status.set(key(f.path), { error: 'Der Ordner ist nicht erreichbar.' });
+      this.onChange();
+      return;
+    }
+    this.status.set(key(f.path), { error: null });
+    const files = this.filesOf(f);
+    const found = await this.walk(f.path);
+    const seen = new Set();
+    const fp = this.fingerprint();
+    for (const x of found) {
+      seen.add(x.rel);
+      const e = files[x.rel];
+      if (!kindOf(x.rel)) {
+        if (e && e.out) this.removeOutput(f, e.out);
+        files[x.rel] = { size: x.size, mtime: x.mtime, status: 'unsupported', reason: unsupportedReason(x.rel) };
+        continue;
+      }
+      const fresh = e && e.size === x.size && e.mtime === x.mtime
+        && ((e.status === 'ok' && e.fp === fp && e.out && fs.existsSync(path.join(f.out, e.out))) || e.status === 'error');
+      if (!fresh && !this.queue.some((q) => q.folder.path === f.path && q.rel === x.rel)) this.queue.push({ folder: f, rel: x.rel });
+    }
+    // Originals that are gone: their copies go too.
+    for (const rel of Object.keys(files)) {
+      if (seen.has(rel)) continue;
+      if (files[rel].out) this.removeOutput(f, files[rel].out);
+      delete files[rel];
+    }
+    this.saveSoon();
+    this.onChange();
+    this.pump();
+  }
+
+  removeOutput(f, rel) {
+    const p = path.join(f.out, rel);
+    if (!inside(p, f.out)) return;
+    try { fs.rmSync(p, { force: true }); } catch (_) { /* in use: next scan */ }
+    // Empty folders left behind.
+    for (let dir = path.dirname(p); inside(dir, f.out) && key(dir) !== key(f.out); dir = path.dirname(dir)) {
+      try { fs.rmdirSync(dir); } catch (_) { break; }
+    }
+  }
+
+  // ---------------------------------------------------------- process ---
+
+  async pump() {
+    if (this.busy || this.stopped) return;
+    const next = this.queue.shift();
+    if (!next) { this.onChange(); return; }
+    const { folder: f, rel } = next;
+    this.busy = { folder: f.path, rel, done: 0, total: 1 };
+    this.onChange();
+    try {
+      await this.processOne(f, rel);
+    } catch (_) { /* recorded in processOne */ }
+    this.busy = null;
+    this.saveSoon();
+    this.onChange();
+    setImmediate(() => this.pump());
+  }
+
+  async processOne(f, rel) {
+    if (!this.folders.some((x) => key(x.path) === key(f.path))) return;
+    const files = this.filesOf(f);
+    const src = path.join(f.path, rel);
+    let st;
+    try { st = fs.statSync(src); } catch (_) { return; }
+    const fp = this.fingerprint();
+    const vault = this.store.documents();
+    const before = vault.size;
+    const old = files[rel];
+    try {
+      const data = fs.readFileSync(src);
+      const a = this.guard.analyzer(vault);
+      const r = await this.guard.process({ name: path.basename(rel), data }, vault, {
+        onProgress: (done, total) => {
+          if (this.busy) { this.busy.done = done; this.busy.total = total; this.onChange(); }
+        },
+      });
+      // Changed while we read it: next scan does it again.
+      const now = fs.statSync(src);
+      if (now.size !== st.size || Math.floor(now.mtimeMs) !== Math.floor(st.mtimeMs)) return;
+      if (!r.kind) {
+        files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'unsupported', reason: r.reason };
+        return;
+      }
+      // Folder names get placeholders as well ("Projekte/Max Mustermann/…").
+      const dirs = path.dirname(rel) === '.' ? [] : path.dirname(rel).split(path.sep);
+      const outDirs = [];
+      for (const d of dirs) outDirs.push(safeName((await pseudonymiseName(`${d}.x`, a.analyzeAll)).slice(0, -2)));
+      const outRel = path.join(...outDirs, safeName(r.name));
+      const target = path.join(f.out, outRel);
+      if (!inside(target, f.out)) throw new Error('Ungültiger Dateiname.');
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.adk-tmp`;
+      fs.writeFileSync(tmp, r.data);
+      fs.renameSync(tmp, target);
+      if (old && old.out && old.out !== outRel) this.removeOutput(f, old.out);
+      files[rel] = {
+        size: st.size, mtime: Math.floor(st.mtimeMs), fp, status: 'ok', kind: r.kind, out: outRel,
+        replaced: r.replaced, removed: r.removed, notes: r.notes, tokens: [...new Set([...r.tokens, ...a.used])], at: Date.now(),
+      };
+    } catch (err) {
+      // No copy rather than an outdated one.
+      if (old && old.out) this.removeOutput(f, old.out);
+      files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: (err && err.message) || 'Unbekannter Fehler' };
+    } finally {
+      if (vault.size !== before) {
+        this.store.saveSoon();
+        if (this.onVault) this.onVault();
+      }
+    }
+  }
+
+  // --------------------------------------------------------- for uploads ---
+
+  /**
+   * A file the user picked for an upload: the ready copy if it is up to
+   * date ({ file, name, entry }), else null. Works for the original and
+   * for the copy itself.
+   */
+  lookup(absPath) {
+    const p = path.resolve(absPath);
+    const fp = this.fingerprint();
+    for (const f of this.folders) {
+      const files = this.index.folders[key(f.path)] && this.index.folders[key(f.path)].files;
+      if (!files) continue;
+      let rel = null;
+      let entry = null;
+      if (inside(p, f.path)) {
+        rel = path.relative(f.path, p);
+        entry = files[rel];
+        if (entry) {
+          try {
+            const st = fs.statSync(p);
+            if (st.size !== entry.size || Math.floor(st.mtimeMs) !== entry.mtime) entry = null;
+          } catch (_) { entry = null; }
+        }
+      } else if (inside(p, f.out)) {
+        const outRel = path.relative(f.out, p);
+        const hit = Object.entries(files).find(([, e]) => e.out && e.out.toLowerCase() === outRel.toLowerCase());
+        if (hit) [rel, entry] = hit;
+      }
+      if (!entry || entry.status !== 'ok' || entry.fp !== fp) continue;
+      const file = path.join(f.out, entry.out);
+      if (!fs.existsSync(file)) continue;
+      return { file, name: path.basename(entry.out), entry };
+    }
+    return null;
+  }
+
+  /** Is this path one of the pseudonymised copies (which may go out as they are)? */
+  isCopy(absPath) {
+    return this.folders.some((f) => inside(path.resolve(absPath), f.out));
+  }
+
+  /** Where the file dialog for uploads starts. */
+  defaultPath() {
+    const f = this.folders[0];
+    return f ? f.path : undefined;
+  }
+
+  /** What the panel shows. */
+  list() {
+    return this.folders.map((f) => {
+      const files = Object.values((this.index.folders[key(f.path)] || { files: {} }).files);
+      const pending = this.queue.filter((q) => key(q.folder.path) === key(f.path)).length;
+      const busy = this.busy && key(this.busy.folder) === key(f.path) ? this.busy : null;
+      const fp = this.fingerprint();
+      return {
+        path: f.path,
+        out: f.out,
+        ready: files.filter((e) => e.status === 'ok' && e.fp === fp).length,
+        unsupported: files.filter((e) => e.status === 'unsupported').length,
+        failed: files.filter((e) => e.status === 'error').length,
+        pending: pending + (busy ? 1 : 0),
+        busy: busy ? { name: path.basename(busy.rel), done: busy.done, total: busy.total } : null,
+        error: (this.status.get(key(f.path)) || {}).error || null,
+        problems: Object.entries((this.index.folders[key(f.path)] || { files: {} }).files)
+          .filter(([, e]) => e.status !== 'ok').slice(0, 50)
+          .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason || '' })),
+      };
+    });
+  }
+}
+
+module.exports = { Folders, inside };

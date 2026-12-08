@@ -1,0 +1,488 @@
+'use strict';
+
+// Finding and replacing personal data in a piece of text. Pure functions, no
+// Electron: covered by test/protect.test.js.
+//
+// Three depths, chosen by the caller (src/main/shield.js):
+//   full   text the user wrote: rules, local model, dictionary, known values
+//   text   other prose in a request: rules, dictionary, known values
+//   token  single values (ids, settings): strong rules, dictionary, known values
+// Findings the user chose ("dictionary") and values already replaced before
+// ("known") are always applied, whatever kinds are switched off; so are
+// places a phrase marks as someone's (src/protect/places.js).
+
+const { detectPatterns, resolveSpans, NAME_HEAD, PARTICLES } = require('./patterns');
+const { STRONG_KINDS, isKind } = require('./kinds');
+const { TOKEN_PATTERN } = require('./vault');
+const { findProfile } = require('./profile');
+const { findPlaces, personalSentences, commonPlaceWord } = require('./places');
+const { findNames, findOrgs } = require('./names');
+const { findSpecial } = require('./special');
+const { notPersonal } = require('./famous');
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// German endings after a name: genitive and plural "s" ("Ochsenknechts", "den van
+// der Wehlens") and the adjective "sche…" ("des van der Wehlenschen
+// Hofes"). Only the name is replaced, the ending stays after the
+// placeholder ("[[PERSON_…]]schen"), so it comes back as it was written.
+const NAME_ENDING = '(?:s|sche|schen|scher|sches|schem)?';
+const ONLY_ENDING = /^(?:s|sche|schen|scher|sches|schem)$/;
+
+/**
+ * All whole-word occurrences of a term, ignoring spacing differences.
+ * o.exact: same case only. o.inflect: also with a German name ending
+ * after it (the range covers the term only).
+ */
+function findTerm(text, term, o = {}) {
+  const clean = String(term || '').trim();
+  if (clean.length < 2) return [];
+  const body = escapeRe(clean).replace(/\s+/g, '\\s+');
+  const tail = o.inflect ? NAME_ENDING : '';
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${body}(?=${tail}(?![\\p{L}\\p{N}]))`, o.exact ? 'gu' : 'giu');
+  return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+/** True for prose (several words), false for ids, keys and single values. */
+function isProse(s) {
+  return /\p{L}/u.test(s) && /\S\s+\S/.test(s);
+}
+
+// One capitalised name part, optionally hyphenated ("Pfannenstiel",
+// "Mustermann-Schulz", "O’Connor-Lindqvist"), with particles before it ("von
+// Weizsäcker", "von und zu Hohenstein-Bergner").
+// " - " with spaces on both sides separates ("Dieter Ramm - Fahrer").
+const NAME_LETTERS = String.raw`(?:[\p{Ll}\p{M}]|['’](?=\p{Ll}))`; // an apostrophe at the end is a genitive
+const NAME_PART = new RegExp(String.raw`^(?:[ \t]|-[ \t]?|[ \t]-(?![ \t]))((?:${PARTICLES}[ \t]+)?${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40})*)(?![\p{L}\p{N}])`, 'u');
+const NAME_GAP = /^(?:[ \t]{0,2}|-[ \t]?|[ \t]-)$/;
+// "Sarah O" + "’" + "Connor-Lindqvist": the model splits at the apostrophe.
+const APOSTROPHE_GAP = /^['’]$/;
+// Initials and short particles before a surname: "L. v. d. Wehlen".
+// "H.-P. van der Wehlen": initials joined by a hyphen.
+const INITIALS = /(?<![\p{L}\p{N}.])\p{Lu}\.(?:-|[ \t]*)(?:\p{Lu}\.(?:-|[ \t]*))?(?:(?:v|d|vd)\.[ \t]*){0,3}$/u;
+// Parts of one organisation: "Rosental-Auen-Klinik", "Quellwerk & Söhne GmbH";
+// "… für Orthopädie und Plastische Chirurgie" only after a "für".
+const ORG_GAP = /^(?:-|[ \t]?&[ \t]?)$/;
+const ORG_AND = /^[ \t]+und[ \t]+$/;
+const GUESSED = new Set(['model', 'pattern', 'known', 'list']);
+// Titles are never names, also when an older version stored them as one.
+const TITLE_WORD = /^(?:Dr|Dipl|Prof|Ing|Mag|Med|Habil)\.?$/i;
+// An article or preposition right before a word: used as a common noun.
+const COMMON_BEFORE = /(?<![\p{L}])(?:am|im|vom|zum|zur|ans|ins|beim|aufs|den|dem|des|der|die|das|ein|eine|einen|einem|einer|eines)[ \t]+$/iu;
+const COMPOUND_KINDS = new Set(['PERSON', 'ORG', 'LOCATION']);
+
+/**
+ * The whole hyphenated word around a finding: "Hohenstein-Bergner" when only
+ * "Bergner" was found, "Rosental-Auen-Klinik" for "Rosental". A piece alone would
+ * leave the rest of the name readable, and pieces like "Rosental" would be
+ * remembered as names and replaced in every later text.
+ */
+function wholeCompound(text, x) {
+  if (!COMPOUND_KINDS.has(x.kind) || !GUESSED.has(x.source) || x.source === 'known') return x;
+  const letter = (c) => c !== undefined && /[\p{L}\p{M}'’]/u.test(c);
+  let { start, end } = x;
+  while (start >= 2 && text[start - 1] === '-' && /\p{L}/u.test(text[start - 2])) {
+    let s = start - 1;
+    while (s > 0 && letter(text[s - 1])) s--;
+    start = s;
+  }
+  while (end + 1 < text.length && text[end] === '-' && /\p{L}/u.test(text[end + 1])) {
+    let e = end + 1;
+    while (e < text.length && letter(text[e])) e++;
+    end = e;
+  }
+  return start === x.start && end === x.end ? x : { ...x, start, end };
+}
+
+const PARTICLE_START = new RegExp(String.raw`^(?:${PARTICLES})[ \t]+`, 'u');
+
+/**
+ * The surname of a full name, as a text goes on to use it alone: "Kunigunde
+ * Ochsenknecht" → "Ochsenknecht", "Gernot van der Wehlen" → "van der Wehlen", "Clemens von
+ * und zu Hohenstein-Bergner" → also "Hohenstein-Bergner". Initials and
+ * particles alone are no surname ("L. v. d. Wehlen" gives nothing).
+ */
+function surnamesOf(value) {
+  const words = normalize(value).split(' ');
+  if (words.length < 2 || !/^\p{Lu}[\p{Ll}\p{M}'’]+(?:-\p{Lu}?[\p{Ll}\p{M}'’]+)*$/u.test(words[0])) return [];
+  const rest = words.slice(1).join(' ');
+  const out = [rest];
+  const bare = rest.replace(PARTICLE_START, '');
+  if (bare !== rest && bare.includes('-')) out.push(bare);
+  if (bare === rest && words.length > 2) out.push(words[words.length - 1]);
+  return out.filter((s) => /^(?:\p{Ll}+[ \t]+)*\p{Lu}/u.test(s));
+}
+
+const STREET_OF = /^(.*?\p{L}(?:stra(?:ß|ss)e|str\.|weg|allee|platz|gasse|ring|ufer|damm|chaussee))[ \t]+\d/iu;
+
+/**
+ * The street of an address, in its usual spellings: "Kastanienstraße 17b" →
+ * "Kastanienstraße", "Kastanienstr.", "Kastanienstrasse". Only one-word streets of
+ * some length: "Hauptstraße" alone is said too often of other places.
+ */
+function streetsOf(value) {
+  const m = STREET_OF.exec(normalize(value));
+  if (!m || /\s/.test(m[1]) || m[1].length < 8) return [];
+  const street = m[1];
+  const stem = street.replace(/(?:stra(?:ß|ss)e|str\.)$/iu, '');
+  if (stem === street) return [street];
+  const lower = street.slice(stem.length)[0] === 's';
+  return [`${stem}${lower ? 'straße' : 'Straße'}`, `${stem}${lower ? 'strasse' : 'Strasse'}`, `${stem}${lower ? 'str.' : 'Str.'}`];
+}
+
+/**
+ * A person finding that is only a name ending right after another person
+ * ("Ochsenknecht" + "s" when "Ochsenknechts" was found too): the ending stays as text.
+ */
+function dropEndings(text, spans) {
+  return spans.filter((x, i) => {
+    const prev = spans[i - 1];
+    return !(x.kind === 'PERSON' && prev && prev.kind === 'PERSON' && prev.end === x.start
+      && ONLY_ENDING.test(text.slice(x.start, x.end)));
+  });
+}
+
+/**
+ * Whole names instead of pieces. The model often reports "Max",
+ * "Mustermann" and "Schulz" separately, or only the first name of a rare
+ * surname: adjacent person parts become one finding, and up to two
+ * capitalised words right after a person are taken as the rest of the name
+ * (particles included: "Clemens von und zu Hohenstein-Bergner"). Initials
+ * before a surname belong to it ("L. v. d. Wehlen"). Adjacent parts of one
+ * organisation become one finding. Errs on the side of replacing a word
+ * too many.
+ */
+function completeNames(text, spans) {
+  const out = [];
+  for (const x of spans) {
+    const prev = out[out.length - 1];
+    const gap = prev ? text.slice(prev.end, x.start) : '';
+    const guessed = prev && GUESSED.has(prev.source) && GUESSED.has(x.source);
+    const person = guessed && prev.kind === 'PERSON' && x.kind === 'PERSON'
+      && (NAME_GAP.test(gap) || (APOSTROPHE_GAP.test(gap) && /(?<![\p{L}])\p{Lu}$/u.test(text.slice(prev.start, prev.end))));
+    const org = guessed && prev.kind === 'ORG' && x.kind === 'ORG'
+      && (ORG_GAP.test(gap) || (ORG_AND.test(gap) && /[ \t]für[ \t]/.test(text.slice(prev.start, prev.end))));
+    if (person || org) {
+      prev.end = x.end;
+      if (prev.source === 'known') prev.source = x.source;
+      continue;
+    }
+    out.push({ ...x });
+  }
+  for (let i = 0; i < out.length; i++) {
+    const x = out[i];
+    if (x.kind !== 'PERSON' || !GUESSED.has(x.source)) continue;
+    const before = INITIALS.exec(text.slice(Math.max(0, x.start - 16), x.start));
+    if (before) {
+      const start = x.start - before[0].length;
+      if (!out[i - 1] || out[i - 1].end <= start) x.start = start;
+    }
+    for (let n = 0; n < 2; n++) {
+      const m = NAME_PART.exec(text.slice(x.end));
+      if (!m || roleWord(m[1])) break;
+      const end = x.end + m[0].length;
+      // Another piece of the same name inside the rest: taken along.
+      while (out[i + 1] && out[i + 1].start < end && out[i + 1].end <= end
+        && out[i + 1].kind === 'PERSON' && GUESSED.has(out[i + 1].source)) out.splice(i + 1, 1);
+      if (out[i + 1] && out[i + 1].start < end) break;
+      x.end = end;
+    }
+  }
+  return out;
+}
+
+// Findings that show a text is about real people (letters, CVs, lists).
+const CONTACT_KINDS = new Set(['EMAIL', 'PHONE', 'IBAN', 'ADDRESS', 'ID', 'CARD']);
+
+// The writer's own site: "meine Homepage ist …", "unser Shop: …".
+const OWN_SITE = /(?<![\p{L}])(?:mein|meine|meiner|meinem|meinen|unser|unsere|unserer|unserem|unseren|my|our)[ \t]+(?:[\p{L}-]+[ \t]+){0,2}?(?:Web-?seite|Website|Homepage|Internetseite|Seite|Blog|Shop|Onlineshop|Online-Shop|Profil|Portfolio|Domain|Praxis|Kanzlei|Firma|site|page|profile)(?![\p{L}])/iu;
+
+// Words the model now and then takes for a name or a company: family terms,
+// labels, legal forms and abbreviations on their own (measured with
+// scripts/eval.js). A name next to them ("Oma Kunigunde") is still found.
+// Well-known people, companies and authorities: famous.js.
+const MODEL_NOISE = new Set([
+  'oma', 'opa', 'omi', 'opi', 'mama', 'papa', 'mami', 'papi', 'mutti', 'vati', 'tante', 'onkel', 'schwester',
+  'bruder', 'cousin', 'cousine', 'nichte', 'neffe', 'chef', 'chefin', 'kollege', 'kollegin', 'nachbar', 'nachbarin',
+  'mobil', 'tel', 'telefon', 'fax', 'handy', 'e-mail', 'mail', 'adresse', 'anschrift', 'betreff', 'datum',
+  'wg', 'ag', 'kg', 'se', 'gmbh', 'ug', 'ev', 'e.v.', 'ohg', 'gbr', 'ltd', 'inc', 'llc', 'ceo', 'cto', 'hr', 'it',
+  'ki', 'ai', 'pdf', 'faq', 'ok', 'iban', 'bic', 'vpn', 'wlan', 'eg', 'og', 'dg', 'ug', 'op', 'mrt', 'ct', 'ekg', 'kfz',
+  'pkw', 'lkw', 'feierabend', 'kunde', 'kundin', 'partner', 'partnerin', 'lehrer', 'lehrerin', 'trauzeuge', 'trauzeugin',
+  'mitglied', 'mitglieder', 'laptop', 'hund', 'katze', 'kirchensteuer', 'bedarfsgemeinschaft', 'hiring manager',
+]);
+// Mail and letter abbreviations and country codes the model takes for an
+// organisation ("Fwd: Re:", "DE-…"). Only as an organisation: "USA" stays
+// a place.
+const ORG_NOISE = new Set(['fw', 'fwd', 'aw', 're', 'cc', 'bcc', 'ps', 'pps', 'nb', 'ch', 'de', 'eu', 'uk', 'usa', 'brd', 'nrw', 'weg']);
+// A kind of university as the suffix of a degree: "Dipl.-Ing. (TH)". As a
+// name it stays one: "TH Kesselbrück".
+const DEGREE_SUFFIX = new Set(['fh', 'th', 'tu', 'uni', 'hs', 'ba']);
+
+// Roles, relations and origins: a person is meant, but the word is no name
+// ("der Vermieter K. Ochsenknecht", "die nette Italienerin"). With the endings of
+// the feminine and the cases.
+const ROLE_WORDS = [
+  'mieter', 'untermieter', 'vermieter', 'hauptmieter', 'nachmieter', 'vormieter', 'pächter', 'verpächter', 'eigentümer', 'miteigentümer',
+  'hausmeister', 'hausverwalter', 'verwalter', 'bewohner', 'mitbewohner', 'anwohner', 'nachbar', 'sachbearbeiter', 'sachverständiger',
+  'sachverständige', 'gutachter', 'inhaber', 'geschäftsführer', 'vorstand', 'vorsitzender', 'vorsitzende', 'mitarbeiter', 'angestellter',
+  'angestellte', 'arbeitgeber', 'arbeitnehmer', 'vorgesetzter', 'vorgesetzte', 'auszubildender', 'auszubildende', 'praktikant', 
+  'auftraggeber', 'auftragnehmer', 'lieferant', 'handwerker', 'techniker', 'elektriker', 'installateur', 'klempner',
+  'anwalt', 'anwältin', 'rechtsanwalt', 'rechtsanwältin', 'notar', 'kläger', 'beklagter', 'beklagte', 'zeuge', 'zeugin',
+  'mandant', 'klient', 'patient', 'arzt', 'ärztin', 'zahnarzt', 'zahnärztin', 'betreuer', 'vormund', 
+  'versicherte', 'versicherter', 'versicherungsnehmer', 'geschädigter', 'geschädigte', 'schuldner', 'gläubiger', 'absender', 'empfänger',
+  'antragsteller', 'bewerber', 'anrufer', 'besucher', 'bekannter', 'bekannte', 'ehemann', 'ehefrau',
+  'lebensgefährte', 'lebensgefährtin', 'verlobter', 'verlobte', 'tochter', 'enkel', 'enkelin', 'mutter', 'eltern',
+  'großvater', 'großmutter', 'schwager', 'schwägerin', 'schwiegervater', 'schwiegermutter', 'nachfolger', 'vorgänger',
+  'franzose', 'französin', 'deutscher', 'deutsche', 'italiener', 'spanier', 'portugiese', 'engländer', 'brite', 'britin', 
+  'schotte', 'schottin', 'amerikaner', 'kanadier', 'mexikaner', 'brasilianer', 'argentinier', 'niederländer', 'holländer', 'belgier',
+  'österreicher', 'däne', 'dänin', 'schwede', 'schwedin', 'norweger', 'finne', 'finnin', 'isländer', 'pole',
+  'polin', 'tscheche', 'tschechin', 'slowake', 'slowakin', 'rumäne', 'rumänin', 'bulgare', 'bulgarin', 'kroate', 'kroatin',
+  'serbe', 'serbin', 'bosnier', 'albaner', 'grieche', 'griechin', 'türke', 'türkin', 'russe', 'russin', 'ukrainer', 'weißrusse', 'litauer',
+  'syrer', 'iraker', 'iraner', 'afghane', 'afghanin', 'libanese', 'libanesin', 'ägypter', 'marokkaner',
+  'tunesier', 'algerier', 'nigerianer', 'ghanaer', 'äthiopier', 'eritreer', 'somalier', 'inder', 'pakistaner', 'chinese', 'chinesin',
+  'japaner', 'koreaner', 'vietnamese', 'vietnamesin', 'thailänder', 'philippiner', 'indonesier', 'australier', 'europäer', 'afrikaner',
+  'asiate', 'asiatin', 'araber', 'kurde', 'kurdin', 'muslim', 'muslima', 'ausländer', 'einheimischer',
+  
+  'ruhrpottler',
+];
+// Only for persons found by the model: "Franzosen" may be a place's people,
+// never a person's name; places and companies are not touched by it.
+const ROLES = new Set();
+for (const w of ROLE_WORDS) {
+  ROLES.add(w);
+  // feminine and plural or case endings: "Mieterin", "Mietern", "Franzosen"
+  for (const end of ['in', 'innen', 'n', 'en', 's']) ROLES.add(w + end);
+}
+// "DE-Steuer-Nr", "Kunden-ID": a label, also when the model found only a piece of it.
+const LABEL_END = /-(?:Nr|Nummer|ID|Id|Code|Nr\.)$/u;
+
+function modelNoise(text, x) {
+  const value = text.slice(x.start, x.end).trim();
+  // single letters and broken pieces ("Z", "n", "Fr")
+  if (value.replace(/[^\p{L}\p{N}]/gu, '').length < 2 || (value.length < 3 && /^\p{Lu}\p{Ll}$/u.test(value))) return true;
+  if (LABEL_END.test(value)) return true;
+  if (x.kind === 'ORG' && ORG_NOISE.has(value.toLowerCase())) return true;
+  if (DEGREE_SUFFIX.has(value.toLowerCase()) && text[x.start - 1] === '(' && text[x.end] === ')') return true;
+  if (x.kind === 'PERSON' && ROLES.has(value.toLowerCase())) return true;
+  // "Frau Wunderlich’ Garten": one word right after a genitive is what
+  // belongs to the person, not a name.
+  if (x.kind === 'PERSON' && !/\s/.test(value) && /\p{L}['’][ \t]+$/u.test(text.slice(Math.max(0, x.start - 40), x.start))) return true;
+  return MODEL_NOISE.has(value.toLowerCase()) || notPersonal(text, x);
+}
+
+/** A role or origin word ("Vermieter", "Italienerin"): never part of a name. */
+const roleWord = (w) => ROLES.has(String(w).toLowerCase());
+
+function tokenRanges(text) {
+  return [...text.matchAll(TOKEN_PATTERN)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+/**
+ * @param {string} text
+ * @param {object} o
+ * @param {'full'|'text'|'token'} o.mode
+ * @param {Array<{start,end,kind}>} [o.modelHits]  findings of the local model (full only)
+ * @param {Array<{value,kind}>} [o.dictionary]    "always protect"
+ * @param {string[]} [o.exceptions]               "never replace"
+ * @param {string[]} [o.allow]                    let through as they are, whatever found them
+ *                                                 (typed into a sign-in field on purpose)
+ * @param {Array} [o.profile]                      matchers of "Meine Angaben" (profile.buildMatchers)
+ * @param {Object<string,boolean>} o.kinds        which kinds are switched on
+ * @param {Object<string,boolean>} [o.presets]    predefined lists switched off (id: false)
+ * @param {boolean} [o.suggest]                    also return suggestions (full only): places,
+ *                                                 web addresses and insurers/banks that are
+ *                                                 not replaced at this level, as { suggest, off }
+ * @param {import('./vault').Vault} [o.vault]
+ * @returns {Array<{start,end,kind,source,value,suggest?,off?}>} sorted, without overlaps
+ */
+function analyze(text, o) {
+  if (typeof text !== 'string' || !text) return [];
+  const kinds = o.kinds || {};
+  const on = (k) => kinds[k] !== false;
+  const candidates = [];
+  const suggestions = [];
+
+  const patterns = detectPatterns(text);
+  const prose = o.mode === 'full' || o.mode === 'text';
+  for (const x of patterns) {
+    if (!(prose || STRONG_KINDS.includes(x.kind))) continue;
+    if (x.kind === 'PERSON' && notPersonal(text, x)) continue; // "Frau Holle"
+    if (on(x.kind) || x.birth) candidates.push(wholeCompound(text, x)); // birth dates even with "Datum" off
+    else if (x.kind === 'URL') suggestions.push(x);
+  }
+  const modelHits = o.mode === 'full'
+    ? (o.modelHits || []).filter((x) => x && isKind(x.kind) && !modelNoise(text, x)) : [];
+  for (const x of modelHits) {
+    if (!on(x.kind)) continue;
+    const w = wholeCompound(text, { start: x.start, end: x.end, kind: x.kind, source: 'model' });
+    if (w === x || !modelNoise(text, w)) candidates.push(w);
+  }
+  // First names from the lists, in any spelling the user types ("petra").
+  // Public people ("Angela Merkel") are dropped once the whole name is known.
+  const listed = o.mode === 'full' && on('PERSON')
+    ? completeNames(text, findNames(text, { presets: o.presets })).filter((x) => !notPersonal(text, x)) : [];
+  for (const x of listed) candidates.push(wholeCompound(text, x));
+  if (prose) {
+    const persons = [...patterns, ...modelHits, ...listed].filter((x) => x.kind === 'PERSON');
+    // A web address in a sentence about the writer's own site ("meine
+    // Homepage ist musterseite.de") is replaced at every level.
+    if (!on('URL')) {
+      for (const s of personalSentences(text, [])) {
+        if (!OWN_SITE.test(text.slice(s.start, s.end))) continue;
+        for (const x of suggestions) if (x.kind === 'URL' && x.start >= s.start && x.start < s.end) x.own = true;
+      }
+      for (let i = suggestions.length - 1; i >= 0; i--) {
+        if (suggestions[i].own) candidates.push(...suggestions.splice(i, 1).map(({ own, ...x }) => x));
+      }
+    }
+    // A letter, CV or list: contact data or several people.
+    const personalText = patterns.some((x) => CONTACT_KINDS.has(x.kind)) || new Set(persons.map((x) => x.start)).size >= 2;
+    // Where someone lives or comes from is personal even with "Orte" off
+    // ("ich wohne in Regensburg"); other places only with "Orte" on,
+    // else they are suggested.
+    for (const x of findPlaces(text, { modelHits, persons, personalText, anywhere: on('LOCATION') || (o.suggest && o.mode === 'full') })) {
+      const place = { start: x.start, end: x.end, kind: 'LOCATION', source: 'pattern' };
+      if (x.context || on('LOCATION')) candidates.push(place);
+      else suggestions.push(place);
+    }
+    // Insurers and banks: replaced in a sentence about someone, else suggested.
+    if (o.mode === 'full' && on('ORG')) {
+      for (const x of findOrgs(text, { presets: o.presets, persons })) {
+        const org = { start: x.start, end: x.end, kind: 'ORG', source: 'list' };
+        (x.context ? candidates : suggestions).push(org);
+      }
+    }
+    // Health, religion, orientation, membership, record in a sentence about someone.
+    if (on('OTHER')) for (const x of findSpecial(text, { persons })) candidates.push(x);
+  }
+
+  // In single values (ids, time zones, paths) a known name may only replace
+  // the whole value: "Europe/Berlin" must stay intact, "Berlin" alone not.
+  const lower = text.toLowerCase();
+  const whole = normalize(text).toLowerCase();
+  const occurrences = (value) => {
+    if (o.mode !== 'token') return findTerm(text, value);
+    if (normalize(value).toLowerCase() !== whole) return [];
+    const start = text.length - text.trimStart().length;
+    return [{ start, end: start + text.trim().length }];
+  };
+  for (const entry of o.dictionary || []) {
+    if (!entry || !lower.includes(String(entry.value).trim().toLowerCase().split(/\s+/)[0])) continue;
+    const kind = isKind(entry.kind) ? entry.kind : 'OTHER';
+    for (const r of occurrences(entry.value)) {
+      candidates.push({ ...r, kind, source: 'dictionary', canonical: entry.value.trim() });
+    }
+  }
+  // The user's own data: every spelling, always the same placeholder.
+  for (const x of findProfile(text, o.profile, o.mode)) {
+    candidates.push({ start: x.start, end: x.end, kind: x.kind, source: 'profile', canonical: x.value, alias: true });
+  }
+  if (o.vault) {
+    // Something found here itself, apart from known values.
+    const seen = [...patterns, ...modelHits, ...listed];
+    const flagged = (r) => seen.some((y) => (y.kind === 'PERSON' || y.kind === 'ORG') && r.start < y.end && r.end > y.start);
+    for (const e of o.vault.list()) {
+      if (e.value.length < 3 || TITLE_WORD.test(e.value) || !lower.includes(e.value.toLowerCase())) continue;
+      const person = e.kind === 'PERSON' && o.mode !== 'token';
+      const single = (e.kind === 'PERSON' || e.kind === 'ORG') && !/[\s-]/.test(e.value.trim());
+      for (const r of person ? findTerm(text, e.value, { inflect: true }) : occurrences(e.value)) {
+        // A single remembered word used as a common noun ("auf den Berg",
+        // "am Rhein") is no name there, unless this text's own analysis
+        // finds a person or organisation at that spot.
+        if (single && o.mode !== 'token' && COMMON_BEFORE.test(text.slice(Math.max(0, r.start - 12), r.start)) && !flagged(r)) continue;
+        candidates.push({ ...r, kind: e.kind, source: 'known', canonical: e.value });
+      }
+    }
+  }
+
+  // Never touch placeholders that are already in the text.
+  const tokens = tokenRanges(text);
+  const untouched = (x) => !tokens.some((t) => x.start < t.end && x.end > t.start);
+
+  const exceptions = new Set((o.exceptions || []).map((e) => normalize(e).toLowerCase()).filter(Boolean));
+  const allow = new Set((o.allow || []).map((e) => normalize(e).toLowerCase()).filter(Boolean));
+  const allowed = (x) => allow.size > 0
+    && (allow.has(normalize(x.value).toLowerCase()) || allow.has(normalize(text.slice(x.start, x.end)).toLowerCase()));
+  const finish = (spans) => spans
+    .map((x) => ({ ...x, value: x.canonical && (x.alias || x.end - x.start === x.canonical.length) ? x.canonical : text.slice(x.start, x.end) }))
+    .filter((x) => !allowed(x))
+    .filter((x) => x.source === 'dictionary' || x.source === 'manual' || x.source === 'profile'
+      || !exceptions.has(normalize(x.value).toLowerCase()))
+    .filter((x) => /[\p{L}\p{N}]/u.test(x.value))
+    .map(({ canonical, alias, ...x }) => x);
+  const resolve = (list) => finish(completeNames(text, dropEndings(text, resolveSpans(text, list.filter(untouched)))))
+    // a listed first name with the surname after it: "Angela Merkel" is public
+    .filter((x) => x.source !== 'list' || x.kind !== 'PERSON' || !notPersonal(text, x));
+  let found = resolve(candidates);
+  // A name found once is replaced wherever it occurs in this text, also with
+  // a German ending ("Hannes" found in one sentence, then „Hannes’“, "van der
+  // Wehlens"); same case only, so "Berg" as a name leaves "berg" alone.
+  if (prose) {
+    const repeats = [];
+    const done = new Set();
+    for (const x of found) {
+      if ((x.kind !== 'PERSON' && x.kind !== 'ORG') || !GUESSED.has(x.source) || x.source === 'known') continue;
+      for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value)] : [x.value]) {
+        if (done.has(value) || value.replace(/[^\p{L}]/gu, '').length < 3 || TITLE_WORD.test(value)) continue;
+        done.add(value);
+        for (const r of findTerm(text, value, { exact: true, inflect: x.kind === 'PERSON' })) {
+          const blocked = found.some((y) => r.start < y.end && r.end > y.start
+            && !(y.kind === x.kind && y.start === r.start && y.end > r.end && ONLY_ENDING.test(text.slice(r.end, y.end))));
+          if (!blocked) repeats.push({ ...r, kind: x.kind, source: x.source, canonical: value });
+        }
+      }
+    }
+    // A place found as personal here ("geb. in Meppen") and the street of a
+    // found address ("Kastanienstraße 17b") are replaced wherever they occur
+    // in this text: "„Meppen“ mit zwei p", "die Kastanienstraße" alone. Same
+    // case only; place names that are also common words are left out.
+    for (const x of found) {
+      const values = [];
+      if (x.kind === 'LOCATION' && x.source !== 'known' && !commonPlaceWord(x.value)) values.push(x.value);
+      if (x.kind === 'ADDRESS') values.push(...streetsOf(x.value));
+      for (const value of values) {
+        if (done.has(`${x.kind}|${value}`) || value.replace(/[^\p{L}]/gu, '').length < 4) continue;
+        done.add(`${x.kind}|${value}`);
+        for (const r of findTerm(text, value, { exact: true })) {
+          if (!found.some((y) => r.start < y.end && r.end > y.start)) repeats.push({ ...r, kind: x.kind, source: 'pattern', canonical: value });
+        }
+      }
+    }
+    if (repeats.length) {
+      // "Pfannenstiel-Wunderlichs" found as a name of its own gives way to
+      // "Pfannenstiel-Wunderlich" + "s": one person, one placeholder.
+      const inflected = (c) => repeats.some((r) => r.start === c.start && c.end > r.end && r.kind === c.kind
+        && ONLY_ENDING.test(text.slice(r.end, c.end)));
+      found = resolve([...candidates.filter((c) => !inflected(c)), ...repeats]);
+    }
+  }
+  if (!o.suggest || o.mode !== 'full' || !suggestions.length) return found;
+  // Suggestions never cut into a finding.
+  const free = suggestions.filter((x) => untouched(x) && !found.some((y) => x.start < y.end && x.end > y.start));
+  const suggested = finish(resolveSpans(text, free)).map((x) => ({ ...x, suggest: true, off: true }));
+  return [...found, ...suggested].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Replaces the findings (except those switched off) by placeholders.
+ * @returns {{ text: string, replaced: Array<{token,kind,value,created}> }}
+ */
+function apply(text, spans, vault) {
+  const out = [];
+  const replaced = [];
+  let at = 0;
+  for (const x of [...spans].sort((a, b) => a.start - b.start)) {
+    if (x.off || x.start < at) continue;
+    const value = x.value || text.slice(x.start, x.end);
+    const { token, created } = vault.tokenFor(x.kind, value);
+    out.push(text.slice(at, x.start), token);
+    replaced.push({ token, kind: x.kind, value, created });
+    at = x.end;
+  }
+  out.push(text.slice(at));
+  return { text: out.join(''), replaced };
+}
+
+module.exports = { analyze, apply, findTerm, normalize, isProse, completeNames };

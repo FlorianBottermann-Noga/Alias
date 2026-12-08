@@ -1,0 +1,66 @@
+# Krankenkassen und Versicherungen
+# Statutory and private health insurers and other insurers. In a sentence
+# about someone ("ich bin bei der Barmer versichert") they are replaced,
+# elsewhere only suggested. Used by src/protect/names.js.
+AOK
+AOK Bayern
+AOK Baden-Württemberg
+AOK Niedersachsen
+AOK Nordost
+AOK NordWest
+AOK Plus
+AOK Rheinland/Hamburg
+AOK Hessen
+AOK Bremen/Bremerhaven
+AOK Sachsen-Anhalt
+AOK Rheinland-Pfalz/Saarland
+Techniker Krankenkasse
+Barmer
+Barmer GEK
+DAK
+DAK-Gesundheit
+KKH
+hkk
+IKK classic
+IKK
+IKK Südwest
+IKK gesund plus
+Knappschaft
+BKK
+Audi BKK
+BKK firmus
+Bosch BKK
+mhplus
+Mobil Krankenkasse
+SBK
+Siemens-Betriebskrankenkasse
+Viactiv
+Debeka
+Allianz
+Allianz Private Krankenversicherung
+AXA
+ERGO
+DKV
+Signal Iduna
+HUK-Coburg
+HUK
+R+V
+Generali
+Gothaer
+Barmenia
+Hanse-Merkur
+HanseMerkur
+LVM
+Provinzial
+DEVK
+WGV
+Alte Leipziger
+VHV
+Helsana
+Swica
+ÖGK
+Österreichische Gesundheitskasse
+SVS
+BVAEB
+Uniqa
+Wiener Städtische
