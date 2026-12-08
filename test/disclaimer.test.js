@@ -64,7 +64,9 @@ test('the composer notice sits right under "So kommt es an", above the buttons',
 });
 
 test('terms in the app and in docs say the same', () => {
-  const app = text(part('<div class="page-sec help terms" data-page="terms"', '</section>'));
+  // The note shown only in English (the German version is binding) is not part of the German terms.
+  const app = text(part('<div class="page-sec help terms" data-page="terms"', '</section>')
+    .replace(/<p [^>]*data-only-lang="en"[^>]*>[\s\S]*?<\/p>/g, ''));
   const md = read('docs/NUTZUNGSBEDINGUNGEN.md')
     .replace(/^#+ /gm, '').replace(/\*\*|\*/g, '').replace(/^- /gm, '')
     .replace(/\s+/g, ' ');
@@ -79,8 +81,8 @@ test('terms in the app and in docs say the same', () => {
 test('terms reachable: navigation, gear menu, links', () => {
   assert.match(HTML, /class="page-nav-item" data-page="terms"/);
   assert.ok((HTML.match(/data-goto-page="terms"/g) || []).length >= 2);
-  assert.match(read('src/main/menus.js'), /label: 'Nutzungsbedingungen', click: page\('terms'\)/);
-  assert.match(read('src/renderer/renderer.js'), /terms: \{ title: 'Nutzungsbedingungen'/);
+  assert.match(read('src/main/menus.js'), /label: (t\()?'Nutzungsbedingungen'\)?, click: page\('terms'\)/);
+  assert.match(read('src/renderer/renderer.js'), /terms: \{ title: (tk?\()?'Nutzungsbedingungen'/);
 });
 
 test('README carries the notice and links the terms', () => {

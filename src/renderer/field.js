@@ -3,10 +3,11 @@
 // Called by the main process (executeJavaScript, src/main/field-overlay.js);
 // returns the size needed. s = { mode, kind, single, text, start, end, marks }.
 
+const { t } = window.aliasI18n;
 const TAGS = {
-  ready: 'Pseudonymisiert – tipp einfach los',
-  login: 'Anmeldefeld – du tippst direkt in die Seite',
-  secret: 'Passwortfeld – du tippst direkt in die Seite',
+  ready: t('Pseudonymisiert – tipp einfach los'),
+  login: t('Anmeldefeld – du tippst direkt in die Seite'),
+  secret: t('Passwortfeld – du tippst direkt in die Seite'),
 };
 
 /** The text split at marks, selection and caret. */

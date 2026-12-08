@@ -35,6 +35,7 @@ const { kindOf, unsupportedReason } = require('../protect/files');
 const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
+const { t, tk } = require('./i18n');
 
 const MAGIC = Buffer.from('ADL1');
 const BACKUP_MAGIC = Buffer.from('ADLB1');
@@ -50,14 +51,14 @@ const SKIP_FILE = /^(~\$|\.~lock|~WRL)|\.(tmp|temp|crdownload|part|partial|lnk)$
 const SKIP_DIR = /^(\.|\$recycle\.bin$|system volume information$|node_modules$)/i;
 
 const SORTS = ['new', 'old', 'changed', 'az', 'za'];
-const TYPES = { note: 'Texte', word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: 'Textdateien', photo: 'Fotos' };
+const TYPES = { note: tk('Texte'), word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: tk('Textdateien'), photo: tk('Fotos') };
 
 const newId = () => crypto.randomBytes(9).toString('base64url');
 const clean = (s, max) => String(s === null || s === undefined ? '' : s)
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max);
 const oneLine = (s, max) => clean(s, max * 2).replace(/\s+/g, ' ').trim().slice(0, max);
-const cleanTag = (t) => oneLine(t, 40).replace(/^#+/, '').trim();
-/** For search: lower case, without accents ("Müller" finds "muller" too). */
+const cleanTag = (tag) => oneLine(tag, 40).replace(/^#+/, '').trim();
+// For search: lower case, without accents ("Müller" finds "muller" too).
 const fold = (s) => String(s || '').toLocaleLowerCase('de').normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const baseOf = (name) => { const ext = path.extname(name); return name.slice(0, name.length - ext.length) || name; };
 const withSuffix = (name, suffix) => {
@@ -115,7 +116,7 @@ function sealBackup(password, payload) {
 function unsealBackup(password, buf) {
   const m = BACKUP_MAGIC.length;
   if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
-    throw new Error('Das ist keine Sicherung der Alias-Bibliothek.');
+    throw new Error(t('Das ist keine Sicherung der Alias-Bibliothek.'));
   }
   const key = crypto.scryptSync(String(password), buf.subarray(m, m + 16), 32, SCRYPT);
   try {
@@ -123,7 +124,7 @@ function unsealBackup(password, buf) {
     d.setAuthTag(buf.subarray(m + 28, m + 44));
     return Buffer.concat([d.update(buf.subarray(m + 44)), d.final()]);
   } catch (_) {
-    throw new Error('Das Passwort stimmt nicht (oder die Sicherung ist beschädigt).');
+    throw new Error(t('Das Passwort stimmt nicht (oder die Sicherung ist beschädigt).'));
   }
 }
 
@@ -164,7 +165,7 @@ class Library {
     this.problem = null;
     this.unreadable = false;
     if (!this.crypt.isEncryptionAvailable()) {
-      this.problem = 'Die Bibliothek braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.';
+      this.problem = tk('Die Bibliothek braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.');
       return;
     }
     const keyFile = path.join(this.root, 'key.bin');
@@ -188,7 +189,7 @@ class Library {
       // backup helps. The user can start a new library (resetUnreadable).
       this.key = null;
       this.unreadable = true;
-      this.problem = 'Die Bibliothek lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst eine neue anlegen und eine Sicherung hineinladen; die alte bleibt dabei unangetastet liegen.';
+      this.problem = tk('Die Bibliothek lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst eine neue anlegen und eine Sicherung hineinladen; die alte bleibt dabei unangetastet liegen.');
       return;
     }
     // Interrupted when Alias closed: again.
@@ -201,7 +202,7 @@ class Library {
   static cleanData(raw) {
     const folders = (Array.isArray(raw.folders) ? raw.folders : [])
       .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string')
-      .map((f) => ({ id: f.id, name: oneLine(f.name, 80) || 'Ordner', parent: typeof f.parent === 'string' ? f.parent : null, created: Number(f.created) || 0 }));
+      .map((f) => ({ id: f.id, name: oneLine(f.name, 80) || 'Ordner', parent: typeof f.parent === 'string' ? f.parent : null, created: Number(f.created) || 0 })); // i18n-ignore: fallback name; the key "Ordner" is the heading "Folders"
     const ids = new Set(folders.map((f) => f.id));
     for (const f of folders) if (f.parent && !ids.has(f.parent)) f.parent = null;
     const items = (Array.isArray(raw.items) ? raw.items : [])
@@ -209,7 +210,7 @@ class Library {
       .map((it) => ({
         ...it,
         folder: ids.has(it.folder) ? it.folder : null,
-        tags: (Array.isArray(it.tags) ? it.tags : []).filter((t) => typeof t === 'string').map(cleanTag).filter(Boolean).slice(0, MAX_TAGS),
+        tags: (Array.isArray(it.tags) ? it.tags : []).filter((tag) => typeof tag === 'string').map(cleanTag).filter(Boolean).slice(0, MAX_TAGS),
         choices: cleanChoices(it.choices),
         answers: (Array.isArray(it.answers) ? it.answers : []).filter((a) => a && typeof a.id === 'string'),
         found: Array.isArray(it.found) ? it.found : [],
@@ -250,7 +251,7 @@ class Library {
   /** A library this account cannot open is set aside, never deleted. */
   resetUnreadable() {
     if (!this.unreadable) return false;
-    try { fs.renameSync(this.root, `${this.root}.nicht-lesbar-${Date.now()}`); } catch (_) { return false; }
+    try { fs.renameSync(this.root, `${this.root}.nicht-lesbar-${Date.now()}`); } catch (_) { return false; } // i18n-ignore: folder name on disk
     this.data = { version: 1, folders: [], items: [] };
     this.load();
     this.changed();
@@ -305,9 +306,9 @@ class Library {
   /** Returns { id } or { error }. */
   addFolder(name, parent = null) {
     const n = oneLine(name, 80);
-    if (!n) return { error: 'Gib dem Ordner einen Namen.' };
-    if (parent && !this.folder(parent)) return { error: 'Den übergeordneten Ordner gibt es nicht mehr.' };
-    if (parent && this.depthOf(parent) >= MAX_DEPTH) return { error: `Mehr als ${MAX_DEPTH} Ebenen gehen nicht.` };
+    if (!n) return { error: t('Gib dem Ordner einen Namen.') };
+    if (parent && !this.folder(parent)) return { error: t('Den übergeordneten Ordner gibt es nicht mehr.') };
+    if (parent && this.depthOf(parent) >= MAX_DEPTH) return { error: t('Mehr als {n} Ebenen gehen nicht.', { n: MAX_DEPTH }) };
     const same = this.data.folders.find((f) => f.parent === (parent || null) && f.name.toLowerCase() === n.toLowerCase());
     if (same) return { id: same.id, existed: true };
     const f = { id: newId(), name: n, parent: parent || null, created: Date.now() };
@@ -319,10 +320,10 @@ class Library {
   renameFolder(id, name) {
     const f = this.folder(id);
     const n = oneLine(name, 80);
-    if (!f) return { error: 'Diesen Ordner gibt es nicht mehr.' };
-    if (!n) return { error: 'Gib dem Ordner einen Namen.' };
+    if (!f) return { error: t('Diesen Ordner gibt es nicht mehr.') };
+    if (!n) return { error: t('Gib dem Ordner einen Namen.') };
     if (this.data.folders.some((x) => x !== f && x.parent === f.parent && x.name.toLowerCase() === n.toLowerCase())) {
-      return { error: 'Einen Ordner mit diesem Namen gibt es hier schon.' };
+      return { error: t('Einen Ordner mit diesem Namen gibt es hier schon.') };
     }
     f.name = n;
     this.changed();
@@ -344,8 +345,8 @@ class Library {
   /** A folder may not go below itself. */
   moveFolder(id, parent) {
     const f = this.folder(id);
-    if (!f) return { error: 'Diesen Ordner gibt es nicht mehr.' };
-    if (parent && (!this.folder(parent) || this.subtree(id).has(parent))) return { error: 'Ein Ordner kann nicht in sich selbst liegen.' };
+    if (!f) return { error: t('Diesen Ordner gibt es nicht mehr.') };
+    if (parent && (!this.folder(parent) || this.subtree(id).has(parent))) return { error: t('Ein Ordner kann nicht in sich selbst liegen.') };
     f.parent = parent || null;
     this.changed();
     return { ok: true };
@@ -369,7 +370,7 @@ class Library {
       updated: it.updated,
       size: it.size || 0,
       status: it.status,
-      reason: it.reason || '',
+      reason: it.reason ? t(it.reason) : '',
       replaced: it.replaced || 0,
       answers: it.answers.length,
       busy: this.busy && this.busy.id === it.id ? { done: this.busy.done, total: this.busy.total } : null,
@@ -387,7 +388,7 @@ class Library {
       outName: it.outName || '',
       found: it.found,
       choices: it.choices,
-      notes: it.notes,
+      notes: it.notes && it.notes.map((note) => t(note)),
       removed: it.removed,
       fileKind: it.fileKind || 'text',
       answers: it.answers.map((a) => this.answerView(a)).reverse(),
@@ -395,12 +396,12 @@ class Library {
   }
 
   answerView(a) {
-    const lookup = (t) => this.store.lookup(t);
+    const lookup = (token) => this.store.lookup(token);
     if (a.kind === 'text') {
       const r = restoreParts(a.text || '', lookup);
       return { id: a.id, at: a.at, kind: 'text', name: a.name || '', parts: r.parts, restored: r.restored, unknown: r.unknown };
     }
-    const known = (a.tokens || []).filter((t) => lookup(t) !== null).length;
+    const known = (a.tokens || []).filter((token) => lookup(token) !== null).length;
     return { id: a.id, at: a.at, kind: 'file', name: a.name, size: a.size || 0, restored: known, unknown: (a.tokens || []).length - known };
   }
 
@@ -410,7 +411,7 @@ class Library {
   async tokensOfFile(name, data) {
     const seen = new Set(tokensIn(name));
     try {
-      await this.guard.restore({ name, data }, (t) => { seen.add(t); return null; });
+      await this.guard.restore({ name, data }, (token) => { seen.add(token); return null; });
     } catch (_) { /* not readable: none */ }
     return [...seen];
   }
@@ -425,7 +426,7 @@ class Library {
     let best = null;
     for (const it of this.data.items) {
       let overlap = 0;
-      for (const t of it.tokens || []) if (wanted.has(t)) overlap += 1;
+      for (const token of it.tokens || []) if (wanted.has(token)) overlap += 1;
       if (overlap && (!best || overlap > best.overlap || (overlap === best.overlap && it.updated > best.updated))) {
         best = { id: it.id, title: it.title, overlap, updated: it.updated };
       }
@@ -442,22 +443,22 @@ class Library {
    */
   async importPaths(paths, folder = null) {
     const report = { added: 0, answers: [], skipped: [], ids: [] };
-    if (!this.available) { report.skipped.push({ name: '', reason: this.problem }); return report; }
+    if (!this.available) { report.skipped.push({ name: '', reason: this.problem && t(this.problem) }); return report; }
     const target = folder && this.folder(folder) ? folder : null;
     const files = [];
     const walk = (p, into, depth) => {
       let st;
-      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: 'Nicht mehr da.' }); return; }
+      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Nicht mehr da.') }); return; }
       if (st.isDirectory()) {
         if (depth >= MAX_DEPTH || SKIP_DIR.test(path.basename(p))) return;
-        const r = this.addFolder(path.basename(p) || 'Ordner', into);
+        const r = this.addFolder(path.basename(p) || 'Ordner', into); // i18n-ignore: as above (drive root)
         if (r.error) { report.skipped.push({ name: path.basename(p), reason: r.error }); return; }
         let names = [];
-        try { names = fs.readdirSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: 'Der Ordner lässt sich nicht lesen.' }); }
+        try { names = fs.readdirSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Der Ordner lässt sich nicht lesen.') }); }
         for (const n of names.sort((a, b) => a.localeCompare(b, 'de'))) walk(path.join(p, n), r.id, depth + 1);
       } else if (st.isFile()) {
         if (SKIP_FILE.test(path.basename(p))) return;
-        if (files.length >= MAX_IMPORT) { if (files.length === MAX_IMPORT) report.skipped.push({ name: '…', reason: `Höchstens ${MAX_IMPORT} Dateien auf einmal.` }); files.push(null); return; }
+        if (files.length >= MAX_IMPORT) { if (files.length === MAX_IMPORT) report.skipped.push({ name: '…', reason: t('Höchstens {n} Dateien auf einmal.', { n: MAX_IMPORT }) }); files.push(null); return; }
         files.push({ path: p, folder: into, size: st.size });
       }
     };
@@ -467,11 +468,11 @@ class Library {
       try {
         const fileKind = kindOf(name);
         if (!fileKind) { report.skipped.push({ name, reason: unsupportedReason(name) }); continue; }
-        if (f.size > MAX_READ) { report.skipped.push({ name, reason: 'Die Datei ist zu groß.' }); continue; }
+        if (f.size > MAX_READ) { report.skipped.push({ name, reason: t('Die Datei ist zu groß.') }); continue; }
         const data = fs.readFileSync(f.path);
         const hash = crypto.createHash('sha256').update(data).digest('hex');
         const twin = this.data.items.find((it) => it.hash === hash);
-        if (twin) { report.skipped.push({ name, reason: `Ist schon in der Bibliothek („${twin.title}“).` }); continue; }
+        if (twin) { report.skipped.push({ name, reason: t('Ist schon in der Bibliothek („{title}“).', { title: twin.title }) }); continue; }
         const tokens = fileKind === 'image' ? [] : await this.tokensOfFile(name, data);
         const owner = this.match(tokens);
         if (owner) {
@@ -490,7 +491,7 @@ class Library {
         report.added += 1;
         report.ids.push(it.id);
       } catch (err) {
-        report.skipped.push({ name, reason: (err && err.message) || 'Die Datei ließ sich nicht lesen.' });
+        report.skipped.push({ name, reason: (err && err.message) || t('Die Datei ließ sich nicht lesen.') });
       }
     }
     this.changed();
@@ -502,7 +503,7 @@ class Library {
     if (!this.available) return null;
     const now = Date.now();
     const it = {
-      id: newId(), kind: 'text', fileKind: 'text', title: oneLine(title, 200) || 'Neuer Text', name: '', folder: this.folder(folder) ? folder : null,
+      id: newId(), kind: 'text', fileKind: 'text', title: oneLine(title, 200) || t('Neuer Text'), name: '', folder: this.folder(folder) ? folder : null,
       tags: [], created: now, updated: now, size: 0, text: clean(text, MAX_TEXT), pseudo: '', pseudoStale: true,
       found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'ok', reason: '', answers: [],
     };
@@ -515,12 +516,12 @@ class Library {
   /** Title, folder, tags, a text's content, the user's choices. */
   update(id, patch = {}) {
     const it = this.item(id);
-    if (!it) return { error: 'Dieses Dokument gibt es nicht mehr.' };
+    if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
     if (typeof patch.title === 'string') it.title = oneLine(patch.title, 200) || it.title;
     if (patch.folder !== undefined) it.folder = patch.folder && this.folder(patch.folder) ? patch.folder : null;
     if (Array.isArray(patch.tags)) {
       const seen = new Set();
-      it.tags = patch.tags.map(cleanTag).filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase())).slice(0, MAX_TAGS);
+      it.tags = patch.tags.map(cleanTag).filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase())).slice(0, MAX_TAGS);
     }
     if (typeof patch.text === 'string' && it.kind === 'text') {
       it.text = clean(patch.text, MAX_TEXT);
@@ -599,7 +600,7 @@ class Library {
         },
       });
       if (!this.item(it.id)) return; // deleted meanwhile
-      if (!r.kind) { it.status = 'error'; it.reason = r.reason || 'Diese Datei kann nicht pseudonymisiert werden.'; return; }
+      if (!r.kind) { it.status = 'error'; it.reason = r.reason || tk('Diese Datei kann nicht pseudonymisiert werden.'); return; }
       const out = this.writeBlob(r.data);
       if (!this.item(it.id)) { this.removeBlob(out); return; }
       if (it.out) this.removeBlob(it.out);
@@ -610,7 +611,7 @@ class Library {
       });
       this.hay.delete(it.id);
     } catch (err) {
-      if (this.item(it.id)) { it.status = 'error'; it.reason = (err && err.message) || 'Unbekannter Fehler'; }
+      if (this.item(it.id)) { it.status = 'error'; it.reason = (err && err.message) || tk('Unbekannter Fehler'); }
     } finally {
       if (vault.size !== before) this.store.saveSoon();
     }
@@ -634,10 +635,10 @@ class Library {
     if (!it) return null;
     if (it.kind === 'text') {
       const text = await this.commitText(it);
-      return { name: `${safeName(it.title)} (pseudonymisiert).txt`, data: Buffer.from(text, 'utf8'), text };
+      return { name: t('{name} (pseudonymisiert).txt', { name: safeName(it.title) }), data: Buffer.from(text, 'utf8'), text };
     }
     if (it.status !== 'ok' || !it.out) return null;
-    return { name: withSuffix(it.outName || safeName(it.name), 'pseudonymisiert'), data: this.readBlob(it.out), text: it.pseudo || '' };
+    return { name: withSuffix(it.outName || safeName(it.name), t('pseudonymisiert')), data: this.readBlob(it.out), text: it.pseudo || '' };
   }
 
   original(id) {
@@ -651,9 +652,9 @@ class Library {
 
   addAnswerText(id, text) {
     const it = this.item(id);
-    const t = clean(text, MAX_TEXT);
-    if (!it || !t.trim()) return null;
-    const a = { id: newId(), at: Date.now(), kind: 'text', name: '', text: t, tokens: tokensIn(t) };
+    const body = clean(text, MAX_TEXT);
+    if (!it || !body.trim()) return null;
+    const a = { id: newId(), at: Date.now(), kind: 'text', name: '', text: body, tokens: tokensIn(body) };
     it.answers.push(a);
     this.touch(it);
     this.changed();
@@ -673,9 +674,9 @@ class Library {
   async addAnswerFile(id, file) {
     const name = path.basename(file);
     const kind = kindOf(name);
-    if (kind !== 'text' && kind !== 'office') return { error: kind ? 'Fotos können keine Antwort mit Platzhaltern sein.' : unsupportedReason(name) };
+    if (kind !== 'text' && kind !== 'office') return { error: kind ? t('Fotos können keine Antwort mit Platzhaltern sein.') : unsupportedReason(name) };
     const st = fs.statSync(file);
-    if (st.size > MAX_READ) return { error: 'Die Datei ist zu groß.' };
+    if (st.size > MAX_READ) return { error: t('Die Datei ist zu groß.') };
     const data = fs.readFileSync(file);
     return { id: this.addAnswerData(id, { name, data, tokens: await this.tokensOfFile(name, data) }) };
   }
@@ -698,14 +699,14 @@ class Library {
   async answerRestored(id, aid) {
     const { it, a } = this.answer(id, aid);
     if (!a) return null;
-    const lookup = (t) => this.store.lookup(t);
+    const lookup = (token) => this.store.lookup(token);
     if (a.kind === 'text') {
       const text = restoreParts(a.text, lookup).text;
-      return { name: `${safeName(it.title)} – Antwort (mit echten Angaben).txt`, data: Buffer.from(text, 'utf8'), text };
+      return { name: t('{name} – Antwort (mit echten Angaben).txt', { name: safeName(it.title) }), data: Buffer.from(text, 'utf8'), text };
     }
     const r = await this.guard.restore({ name: a.name, data: this.readBlob(a.blob) }, lookup);
     if (!r) return null;
-    return { name: withSuffix(safeName(r.name), 'mit echten Angaben'), data: r.data };
+    return { name: withSuffix(safeName(r.name), t('mit echten Angaben')), data: r.data };
   }
 
   // --------------------------------------------------------------- list ---
@@ -738,7 +739,7 @@ class Library {
    */
   list({ scope = 'all', query = '', sort = 'new' } = {}) {
     const base = {
-      available: this.available, problem: this.problem, unreadable: this.unreadable,
+      available: this.available, problem: this.problem && t(this.problem), unreadable: this.unreadable,
       total: this.data.items.length, folders: [], tags: [], types: [], items: [], subfolders: [], busy: null, pending: 0,
     };
     if (!this.available) return base;
@@ -753,7 +754,7 @@ class Library {
       items = items.filter((it) => inside.has(it.folder));
       if (!words.length) subfolders = this.data.folders.filter((f) => f.parent === arg);
     } else if (kind === 'tag') {
-      items = items.filter((it) => it.tags.some((t) => t.toLowerCase() === arg.toLowerCase()));
+      items = items.filter((it) => it.tags.some((tag) => tag.toLowerCase() === arg.toLowerCase()));
     } else if (kind === 'type' && TYPES[arg]) {
       items = items.filter((it) => typeOf(it) === arg);
     }
@@ -770,9 +771,9 @@ class Library {
     const counts = new Map();
     for (const it of this.data.items) if (it.folder) counts.set(it.folder, (counts.get(it.folder) || 0) + 1);
     const tagCount = new Map();
-    for (const it of this.data.items) for (const t of it.tags) {
-      const k = t.toLowerCase();
-      tagCount.set(k, { name: (tagCount.get(k) || { name: t }).name, count: ((tagCount.get(k) || {}).count || 0) + 1 });
+    for (const it of this.data.items) for (const tag of it.tags) {
+      const k = tag.toLowerCase();
+      tagCount.set(k, { name: (tagCount.get(k) || { name: tag }).name, count: ((tagCount.get(k) || {}).count || 0) + 1 });
     }
     const typeCount = new Map();
     for (const it of this.data.items) typeCount.set(typeOf(it), (typeCount.get(typeOf(it)) || 0) + 1);
@@ -782,7 +783,7 @@ class Library {
       folders: this.data.folders.map((f) => ({ ...f, count: [...this.subtree(f.id)].reduce((n, id) => n + (counts.get(id) || 0), 0) }))
         .sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })),
       tags: [...tagCount.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')),
-      types: Object.entries(TYPES).filter(([id]) => typeCount.get(id)).map(([id, label]) => ({ id, label, count: typeCount.get(id) })),
+      types: Object.entries(TYPES).filter(([id]) => typeCount.get(id)).map(([id, label]) => ({ id, label: t(label), count: typeCount.get(id) })),
       subfolders: subfolders.map((f) => ({ id: f.id, name: f.name })).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })),
       items: items.slice(0, 1000).map((it) => ({ ...this.view(it), snippet: words.length ? Library.snippet(String(it.text || ''), words) : '' })),
       count: items.length,
@@ -795,8 +796,8 @@ class Library {
 
   /** Everything, in one file encrypted with the user's password. */
   backup(password) {
-    if (!this.available) throw new Error(this.problem || 'Die Bibliothek ist nicht verfügbar.');
-    if (typeof password !== 'string' || password.length < 8) throw new Error('Das Passwort braucht mindestens 8 Zeichen.');
+    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('Die Bibliothek ist nicht verfügbar.'));
+    if (typeof password !== 'string' || password.length < 8) throw new Error(t('Das Passwort braucht mindestens 8 Zeichen.'));
     this.flush();
     const blobs = {};
     let size = 0;
@@ -804,18 +805,18 @@ class Library {
       if (!id || blobs[id]) return;
       const data = this.readBlob(id);
       size += data.length;
-      if (size > MAX_BACKUP) throw new Error('Die Bibliothek ist für eine Sicherung zu groß (höchstens 1 GB).');
+      if (size > MAX_BACKUP) throw new Error(t('Die Bibliothek ist für eine Sicherung zu groß (höchstens 1 GB).'));
       blobs[id] = data.toString('base64');
     };
     const tokens = new Set();
     for (const it of this.data.items) {
       take(it.blob);
       take(it.out);
-      for (const t of it.tokens || []) tokens.add(t);
-      for (const a of it.answers) { take(a.blob); for (const t of a.tokens || []) tokens.add(t); }
+      for (const token of it.tokens || []) tokens.add(token);
+      for (const a of it.answers) { take(a.blob); for (const token of a.tokens || []) tokens.add(token); }
     }
     // The mappings of the placeholders in documents and answers.
-    const entries = [...tokens].map((t) => this.store.documents().entryOf(t) || this.lookupEntry(t)).filter(Boolean);
+    const entries = [...tokens].map((token) => this.store.documents().entryOf(token) || this.lookupEntry(token)).filter(Boolean);
     const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ version: 1, at: Date.now(), data: this.data, blobs, entries }), 'utf8'));
     return sealBackup(password, payload);
   }
@@ -832,9 +833,9 @@ class Library {
    * is here stays. Returns { added, skipped, conflicts }.
    */
   restoreBackup(buf, password) {
-    if (!this.available) throw new Error(this.problem || 'Die Bibliothek ist nicht verfügbar.');
+    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('Die Bibliothek ist nicht verfügbar.'));
     const raw = JSON.parse(zlib.gunzipSync(unsealBackup(password, buf)).toString('utf8'));
-    if (!raw || raw.version !== 1 || !raw.data) throw new Error('Diese Sicherung kann Alias nicht lesen.');
+    if (!raw || raw.version !== 1 || !raw.data) throw new Error(t('Diese Sicherung kann Alias nicht lesen.'));
     const data = Library.cleanData(raw.data);
     const blobs = raw.blobs && typeof raw.blobs === 'object' ? raw.blobs : {};
     const { conflicts } = this.store.documents().adopt(Array.isArray(raw.entries) ? raw.entries : []);

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { analyze, normalize } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
+const { tk } = require('./i18n');
 
 const CHUNK = 2000;
 const TEMP_PREFIX = 'adk-upload-';
@@ -45,16 +46,16 @@ class FileGuard {
   async modelHits(texts, onProgress) {
     const hits = texts.map(() => []);
     const units = [];
-    texts.forEach((t, i) => {
-      if (!/\p{L}/u.test(t)) return;
-      for (let at = 0; at < t.length;) {
-        let end = Math.min(t.length, at + CHUNK);
-        if (end < t.length) {
-          const nl = t.lastIndexOf('\n', end);
-          const sp = t.lastIndexOf(' ', end);
+    texts.forEach((text, i) => {
+      if (!/\p{L}/u.test(text)) return;
+      for (let at = 0; at < text.length;) {
+        let end = Math.min(text.length, at + CHUNK);
+        if (end < text.length) {
+          const nl = text.lastIndexOf('\n', end);
+          const sp = text.lastIndexOf(' ', end);
           end = nl > at + CHUNK / 2 ? nl : sp > at + CHUNK / 2 ? sp : end;
         }
-        units.push({ i, at, s: t.slice(at, end) });
+        units.push({ i, at, s: text.slice(at, end) });
         at = end;
       }
     });
@@ -128,9 +129,9 @@ class FileGuard {
       return kept.sort((a, b) => a.start - b.start);
     };
     const token = (kind, value) => {
-      const t = vault.tokenFor(kind, value).token;
-      used.add(t);
-      return t;
+      const placeholder = vault.tokenFor(kind, value).token;
+      used.add(placeholder);
+      return placeholder;
     };
     const analyzeAll = async (texts) => {
       const { hits, missing } = await this.modelHits(texts, onProgress);
@@ -155,12 +156,12 @@ class FileGuard {
     const r = await pseudonymiseFile(file, a);
     if (!r.kind) return r;
     const notes = [...r.notes];
-    if (a.state.missing && r.kind !== 'image') notes.unshift('Die Namenserkennung war nicht verfügbar: Namen wurden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.');
+    if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar: Namen wurden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.'));
     // The texts before and after (the first call is the file name's).
     const ext = path.extname(file.name);
     const readable = file.name.slice(0, file.name.length - ext.length).replace(/[_.+-]/g, ' ');
     const calls = a.captured.filter((c, i) => !(i === 0 && c.texts.length === 1 && c.texts[0] === readable));
-    const pieces = calls.flatMap((c) => c.texts.map((t, i) => ({ before: t, after: applyReps(t, c.reps[i] || []) })));
+    const pieces = calls.flatMap((c) => c.texts.map((text, i) => ({ before: text, after: applyReps(text, c.reps[i] || []) })));
     return {
       ...r, notes, tokens: [...a.used], modelMissing: a.state.missing,
       found: [...a.found.values()],
@@ -172,9 +173,9 @@ class FileGuard {
   /** Real values back into a file (download from a protected tab). */
   async restore(file, lookup) {
     if (!kindOf(file.name) || kindOf(file.name) === 'image') return null;
-    return restoreFile(file, (t) => {
-      const v = lookup(t);
-      return v === null || v === undefined ? t : v;
+    return restoreFile(file, (token) => {
+      const v = lookup(token);
+      return v === null || v === undefined ? token : v;
     });
   }
 

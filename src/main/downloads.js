@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, shell } = require('electron');
 const { isRiskyFile, hostOf } = require('./urls');
+const { t } = require('./i18n');
 
 const MAX_ITEMS = 50;
 const ZONE_IDENTIFIER = '[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n';
@@ -92,15 +93,17 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
         rec.state = 'completed';
         rec.received = rec.total || rec.received;
         rec.marked = markOfTheWeb(rec.file);
-        const restored = rec.restored ? ` – ${rec.restored === 1 ? 'eine echte Angabe' : `${rec.restored} echte Angaben`} wieder eingesetzt` : '';
-        notify({ text: `Heruntergeladen: ${rec.name}${restored}`, action: { id: `download-show:${rec.id}`, label: 'Im Ordner zeigen' } });
+        const text = !rec.restored ? t('Heruntergeladen: {name}', { name: rec.name })
+          : rec.restored === 1 ? t('Heruntergeladen: {name} – eine echte Angabe wieder eingesetzt', { name: rec.name })
+            : t('Heruntergeladen: {name} – {n} echte Angaben wieder eingesetzt', { name: rec.name, n: rec.restored });
+        notify({ text, action: { id: `download-show:${rec.id}`, label: t('Im Ordner zeigen') } });
       } else if (rec.state === 'discarded' || rec.state === 'cancelled') {
         // The user's own decision: nothing to report.
       } else if (state === 'cancelled') {
         rec.state = 'cancelled';
       } else {
         rec.state = 'failed';
-        notify({ text: `Download fehlgeschlagen: ${rec.name}`, level: 'error' });
+        notify({ text: t('Download fehlgeschlagen: {name}', { name: rec.name }), level: 'error' });
       }
       trim();
       onChange();
@@ -115,13 +118,17 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
     try {
       keep = await confirm({
         type: 'warning',
-        buttons: ['Verwerfen', 'Behalten'],
+        buttons: [t('Verwerfen'), t('Behalten')],
         defaultId: 0,
         cancelId: 0,
         noLink: true,
-        title: 'Datei behalten?',
-        message: `„${rec.name}“ kann Programme auf deinem PC ausführen.`,
-        detail: `Von: ${rec.host || 'unbekannt'}\n\nBehalte die Datei nur, wenn du der Quelle vertraust und sie erwartet hast. Windows prüft sie beim Öffnen zusätzlich (SmartScreen).${sandbox && sandbox.available() ? '\n\nTipp: In der Download-Liste kannst du sie danach in der Windows-Sandbox öffnen – abgeschottet vom Rest deines PCs.' : ''}`,
+        title: t('Datei behalten?'),
+        message: t('„{name}“ kann Programme auf deinem PC ausführen.', { name: rec.name }),
+        detail: [
+          t('Von: {host}', { host: rec.host || t('unbekannt') }),
+          t('Behalte die Datei nur, wenn du der Quelle vertraust und sie erwartet hast. Windows prüft sie beim Öffnen zusätzlich (SmartScreen).'),
+          ...(sandbox && sandbox.available() ? [t('Tipp: In der Download-Liste kannst du sie danach in der Windows-Sandbox öffnen – abgeschottet vom Rest deines PCs.')] : []),
+        ].join('\n\n'),
       });
     } catch (_) { keep = false; }
     if (!handles.has(rec.id)) return; // finished or gone meanwhile
@@ -160,7 +167,7 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
       track(item, rec, partition);
       trim();
       if (rec.risky) holdRisky(item, rec);
-      else notify({ text: `Download gestartet: ${rec.name}` });
+      else notify({ text: t('Download gestartet: {name}', { name: rec.name }) });
       onChange();
     });
   }
@@ -185,7 +192,7 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
     else if (action === 'sandbox' && rec.state === 'completed' && sandbox) {
       const result = sandbox.open(rec.file);
       notify(result.ok
-        ? { text: `Windows-Sandbox startet mit „${rec.name}“. Öffne die Datei dort; beim Schließen der Sandbox ist alles weg.` }
+        ? { text: t('Windows-Sandbox startet mit „{name}“. Öffne die Datei dort; beim Schließen der Sandbox ist alles weg.', { name: rec.name }) }
         : { text: result.error, level: 'error' });
     }
     else if (action === 'remove' && !item) records.delete(id);
@@ -198,7 +205,7 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
     onChange();
   }
 
-  /** Toast button "Im Ordner zeigen". */
+  // Toast button "Im Ordner zeigen".
   function runAction(actionId) {
     const m = /^download-show:(.+)$/.exec(String(actionId));
     if (m) act(m[1], 'show');

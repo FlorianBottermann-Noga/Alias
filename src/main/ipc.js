@@ -13,6 +13,7 @@ const { TabManager } = require('./tabs');
 const { restoreParts } = require('../protect/vault');
 const { DOCUMENTS_TAB } = require('./shield');
 const { DOCUMENTS } = require('./shield-store');
+const { t } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
 // its sandboxed world, it could send any message on any channel. So every
@@ -40,6 +41,7 @@ function registerIpc(ctx) {
   const BEFORE_TERMS = new Set([
     'state:get', 'shield:get', 'lists:get', 'app:permissions',
     'layout:viewport', 'page:set', 'overlay:enter', 'overlay:exit', 'badge:set',
+    'settings:language',
   ]);
   const allowed = (channel) => BEFORE_TERMS.has(channel) || ctx.termsAccepted();
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => (allowed(channel) ? fn(e, ...args) : null));
@@ -89,8 +91,8 @@ function registerIpc(ctx) {
         ok: false,
         duplicateOf: existing.id,
         error: kind === 'service'
-          ? `„${existing.title || 'Dieser Dienst'}“ ist schon in der Liste. Ein zweiter Tab bekommt eine eigene Anmeldung, z. B. für ein zweites Konto.`
-          : `„${existing.title || 'Diese Seite'}“ ist schon in der Liste.`,
+          ? t('„{name}“ ist schon in der Liste. Ein zweiter Tab bekommt eine eigene Anmeldung, z. B. für ein zweites Konto.', { name: existing.title || t('Dieser Dienst') })
+          : t('„{name}“ ist schon in der Liste.', { name: existing.title || t('Diese Seite') }),
       };
     }
 
@@ -105,7 +107,7 @@ function registerIpc(ctx) {
   handle('tab:update', async (e, id, data = {}) => {
     if (!fromUi(e)) return { ok: false };
     const tab = store.find(id);
-    if (!tab) return { ok: false, error: 'Dieser Tab existiert nicht mehr.' };
+    if (!tab) return { ok: false, error: t('Dieser Tab existiert nicht mehr.') };
     let url;
     try {
       url = tab.kind === 'web' ? addressToUrl(data.url, ctx.searchEngine().search) : normalizeUrl(data.url);
@@ -113,7 +115,7 @@ function registerIpc(ctx) {
     const kind = tab.kind === 'web' ? 'web' : kindForUrl(url);
     const other = store.findByUrl(url);
     if (other && other.id !== id && kind === 'artifact') {
-      return { ok: false, error: 'Dieses Artefakt ist bereits in der Liste.' };
+      return { ok: false, error: t('Dieses Artefakt ist bereits in der Liste.') };
     }
 
     const urlChanged = url !== tab.url;
@@ -240,8 +242,8 @@ function registerIpc(ctx) {
     const value = tab && ctx.protectOf(tab) ? shield.valueOf(id, token) : null;
     if (!value) { tabs.hideTip(); return; }
     const note = shield.showTokens
-      ? `Nur bei dir sichtbar – der Dienst hat ${token}`
-      : `Nur bei dir eingesetzt – der Dienst hat ${token}`;
+      ? t('Nur bei dir sichtbar – der Dienst hat {token}', { token })
+      : t('Nur bei dir eingesetzt – der Dienst hat {token}', { token });
     tabs.showTip(id, rect, value, note).catch(() => {});
   });
   // ------------------------------------------------- "Geschützte Eingabe" ---
@@ -400,13 +402,13 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text) || typeof send !== 'boolean') return { ok: false };
     const tab = store.find(id);
     const entry = tabs.entry(id);
-    if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: 'Dieser Tab ist nicht pseudonymisiert.' };
+    if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht pseudonymisiert.') };
     const result = await shield.composeSubmit(id, text, choicesOf(choices));
     if (result.cancelled) return { ok: false, cancelled: true };
     const wc = entry.view.webContents;
     if (wc.isDestroyed()) return { ok: false };
     const inserted = await insertIntoPage(id, wc, result.text);
-    if (!inserted) return { ok: false, error: 'Das Eingabefeld der Seite ist nicht mehr da. Klick hinein und versuch es noch einmal.' };
+    if (!inserted) return { ok: false, error: t('Das Eingabefeld der Seite ist nicht mehr da. Klick hinein und versuch es noch einmal.') };
     wc.focus();
     if (send) {
       if (result.text.trim()) shield.onSubmit(id, result.text);
@@ -508,7 +510,7 @@ function registerIpc(ctx) {
     ctx.broadcast();
   });
   handle('lists:category-add', (e, label) => {
-    if (!fromUi(e) || !isText(40)(label)) return { error: 'Ungültiger Name.' };
+    if (!fromUi(e) || !isText(40)(label)) return { error: t('Ungültiger Name.') };
     const r = shieldStore.addCustomKind(label);
     ctx.broadcast();
     return r;
@@ -562,7 +564,7 @@ function registerIpc(ctx) {
   handle('folders:add', async (e) => {
     if (!fromUi(e)) return { ok: false };
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: 'Ordner wählen, der im Hintergrund pseudonymisiert wird',
+      title: t('Ordner wählen, der im Hintergrund pseudonymisiert wird'),
       properties: ['openDirectory'],
     });
     if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
@@ -591,15 +593,15 @@ function registerIpc(ctx) {
     const res = await dialog.showSaveDialog(ctx.getWindow(), {
       title,
       defaultPath: path.join(app.getPath('documents'), name),
-      filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: 'Alle Dateien', extensions: ['*'] }] : [],
+      filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: t('Alle Dateien'), extensions: ['*'] }] : [],
     });
     if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
-    try { fs.writeFileSync(res.filePath, data); } catch (_) { return { ok: false, error: 'Die Datei konnte dort nicht gespeichert werden.' }; }
+    try { fs.writeFileSync(res.filePath, data); } catch (_) { return { ok: false, error: t('Die Datei konnte dort nicht gespeichert werden.') }; }
     return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
   };
   const confirm = async (message, detail, yes) => {
     const r = await dialog.showMessageBox(ctx.getWindow(), {
-      type: 'warning', message, detail, buttons: [yes, 'Abbrechen'], defaultId: 1, cancelId: 1, noLink: true,
+      type: 'warning', message, detail, buttons: [yes, t('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true,
     });
     return r.response === 0;
   };
@@ -609,12 +611,12 @@ function registerIpc(ctx) {
   handle('library:import-pick', async (e, folder, folders) => {
     if (!fromUi(e) || !isFolderId(folder) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), folders === true
-      ? { title: 'Ordner in die Bibliothek übernehmen (mit Unterordnern)', defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
+      ? { title: t('Ordner in die Bibliothek übernehmen (mit Unterordnern)'), defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
       : {
-        title: 'Dateien in die Bibliothek übernehmen',
+        title: t('Dateien in die Bibliothek übernehmen'),
         defaultPath: startDir(),
         properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Text, Office und Fotos', extensions: DOC_TYPES }, { name: 'Alle Dateien', extensions: ['*'] }],
+        filters: [{ name: t('Text, Office und Fotos'), extensions: DOC_TYPES }, { name: t('Alle Dateien'), extensions: ['*'] }],
       });
     if (res.canceled || !res.filePaths.length) return null;
     return lib().importPaths(res.filePaths, folder || null);
@@ -635,7 +637,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !lib()) return false;
     const it = lib().item(id);
     if (!it) return false;
-    const ok = await confirm(`„${it.title}“ löschen?`, 'Das Original in der Bibliothek, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.', 'Löschen');
+    const ok = await confirm(t('„{name}“ löschen?', { name: it.title }), t('Das Original in der Bibliothek, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.'), t('Löschen'));
     if (ok) lib().remove(id);
     return ok;
   });
@@ -645,40 +647,40 @@ function registerIpc(ctx) {
   handle('library:folder-delete', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib() || !lib().folder(id)) return null;
     const f = lib().folder(id);
-    const ok = await confirm(`Ordner „${f.name}“ löschen?`, 'Was darin liegt, wandert eine Ebene nach oben – gelöscht wird kein Dokument.', 'Ordner löschen');
+    const ok = await confirm(t('Ordner „{name}“ löschen?', { name: f.name }), t('Was darin liegt, wandert eine Ebene nach oben – gelöscht wird kein Dokument.'), t('Ordner löschen'));
     return ok ? lib().removeFolder(id) : null;
   });
   handle('library:export', async (e, id, which) => {
     if (!fromUi(e) || !isId(id) || !['pseudo', 'original'].includes(which) || !lib()) return null;
     const out = which === 'pseudo' ? await lib().pseudonymised(id) : lib().original(id);
-    if (!out) return { ok: false, error: 'Die pseudonymisierte Fassung ist noch nicht fertig.' };
-    return saveAs(which === 'pseudo' ? 'Pseudonymisierte Fassung speichern' : 'Original speichern (mit allen echten Angaben)', out.name, out.data);
+    if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+    return saveAs(which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
   });
   handle('library:copy', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return null;
     const out = await lib().pseudonymised(id);
-    if (!out || !out.text) return { ok: false, error: out ? 'Diese Datei hat keinen Text zum Kopieren – exportier sie.' : 'Die pseudonymisierte Fassung ist noch nicht fertig.' };
-    try { await clipboard.writeText(out.text); } catch (_) { return { ok: false, error: 'Das konnte nicht kopiert werden.' }; }
+    if (!out || !out.text) return { ok: false, error: out ? t('Diese Datei hat keinen Text zum Kopieren – exportier sie.') : t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+    try { await clipboard.writeText(out.text); } catch (_) { return { ok: false, error: t('Das konnte nicht kopiert werden.') }; }
     return { ok: true };
   });
   handle('library:answer-text', (e, id, text) => (fromUi(e) && isId(id) && isText(MAX_TEXT)(text) && lib() ? lib().addAnswerText(id, text) : null));
   handle('library:answer-pick', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: 'Antwort mit Platzhaltern wählen',
+      title: t('Antwort mit Platzhaltern wählen'),
       defaultPath: app.getPath('downloads'),
       properties: ['openFile'],
-      filters: [{ name: 'Text und Office', extensions: DOC_TYPES.filter((x) => !['jpg', 'jpeg', 'png', 'webp'].includes(x)) }, { name: 'Alle Dateien', extensions: ['*'] }],
+      filters: [{ name: t('Text und Office'), extensions: DOC_TYPES.filter((x) => !['jpg', 'jpeg', 'png', 'webp'].includes(x)) }, { name: t('Alle Dateien'), extensions: ['*'] }],
     });
     if (res.canceled || !res.filePaths.length) return null;
-    try { return await lib().addAnswerFile(id, res.filePaths[0]); } catch (_) { return { error: 'Die Datei ließ sich nicht lesen.' }; }
+    try { return await lib().addAnswerFile(id, res.filePaths[0]); } catch (_) { return { error: t('Die Datei ließ sich nicht lesen.') }; }
   });
   handle('library:answer-delete', (e, id, aid) => { if (fromUi(e) && isId(id) && isId(aid) && lib()) lib().removeAnswer(id, aid); return true; });
   handle('library:answer-export', async (e, id, aid) => {
     if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return null;
     const out = await lib().answerRestored(id, aid);
-    if (!out) return { ok: false, error: 'Diese Antwort lässt sich nicht zurückholen.' };
-    return saveAs('Antwort mit echten Angaben speichern', out.name, out.data);
+    if (!out) return { ok: false, error: t('Diese Antwort lässt sich nicht zurückholen.') };
+    return saveAs(t('Antwort mit echten Angaben speichern'), out.name, out.data);
   });
   handle('library:answer-copy', async (e, id, aid) => {
     if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return null;
@@ -693,27 +695,27 @@ function registerIpc(ctx) {
     let data;
     try { data = lib().backup(password); } catch (err) { return { ok: false, error: err.message }; }
     const day = new Date().toISOString().slice(0, 10);
-    return saveAs('Sicherung der Bibliothek speichern', `Alias-Bibliothek ${day}.aliasbackup`, data);
+    return saveAs(t('Sicherung der Bibliothek speichern'), t('Alias-Bibliothek {day}.aliasbackup', { day }), data);
   });
   handle('library:restore', async (e, password) => {
     if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: 'Sicherung der Bibliothek laden',
+      title: t('Sicherung der Bibliothek laden'),
       properties: ['openFile'],
-      filters: [{ name: 'Sicherung der Alias-Bibliothek', extensions: ['aliasbackup'] }, { name: 'Alle Dateien', extensions: ['*'] }],
+      filters: [{ name: t('Sicherung der Alias-Bibliothek'), extensions: ['aliasbackup'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
     });
     if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
     try {
-      if (fs.statSync(res.filePaths[0]).size > 2 * 1024 * 1024 * 1024) return { ok: false, error: 'Die Datei ist zu groß.' };
+      if (fs.statSync(res.filePaths[0]).size > 2 * 1024 * 1024 * 1024) return { ok: false, error: t('Die Datei ist zu groß.') };
       return { ok: true, ...lib().restoreBackup(fs.readFileSync(res.filePaths[0]), password) };
     } catch (err) {
-      return { ok: false, error: (err && err.message) || 'Die Sicherung ließ sich nicht laden.' };
+      return { ok: false, error: (err && err.message) || t('Die Sicherung ließ sich nicht laden.') };
     }
   });
   // A library this Windows account cannot open: set aside, start anew.
   handle('library:reset', async (e) => {
     if (!fromUi(e) || !ctx.library || !ctx.library.unreadable) return false;
-    const ok = await confirm('Neue Bibliothek anlegen?', 'Die alte wird nicht gelöscht: Sie bleibt im Datenordner liegen („library.nicht-lesbar-…“). Eine Sicherung kannst du danach laden.', 'Neue Bibliothek anlegen');
+    const ok = await confirm(t('Neue Bibliothek anlegen?'), t('Die alte wird nicht gelöscht: Sie bleibt im Datenordner liegen („library.nicht-lesbar-…“). Eine Sicherung kannst du danach laden.'), t('Neue Bibliothek anlegen'));
     return ok ? ctx.library.resetUnreadable() : false;
   });
 
@@ -722,26 +724,26 @@ function registerIpc(ctx) {
   handle('files:restore-pick', async (e) => {
     if (!fromUi(e)) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: 'Datei mit Platzhaltern wählen',
+      title: t('Datei mit Platzhaltern wählen'),
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Text und Office', extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm'] }, { name: 'Alle Dateien', extensions: ['*'] }],
+      filters: [{ name: t('Text und Office'), extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
     });
     if (res.canceled || !res.filePaths.length) return null;
     const results = [];
     for (const file of res.filePaths.slice(0, 50)) {
       try {
         const data = fs.readFileSync(file);
-        const r = await ctx.guard.restore({ name: path.basename(file), data }, (t) => shieldStore.lookup(t));
-        if (!r) { results.push({ name: path.basename(file), error: 'Dieser Dateityp wird nicht unterstützt.' }); continue; }
+        const r = await ctx.guard.restore({ name: path.basename(file), data }, (token) => shieldStore.lookup(token));
+        if (!r) { results.push({ name: path.basename(file), error: t('Dieser Dateityp wird nicht unterstützt.') }); continue; }
         if (!r.restored) { results.push({ name: path.basename(file), restored: 0 }); continue; }
         const ext = path.extname(r.name);
         const base = r.name.slice(0, r.name.length - ext.length).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
-        let target = path.join(path.dirname(file), `${base} (mit echten Angaben)${ext}`);
-        for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), `${base} (mit echten Angaben ${n})${ext}`);
+        let target = path.join(path.dirname(file), t('{base} (mit echten Angaben){ext}', { base, ext }));
+        for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), t('{base} (mit echten Angaben {n}){ext}', { base, ext, n }));
         fs.writeFileSync(target, r.data);
         results.push({ name: path.basename(file), restored: r.restored, file: target, copy: path.basename(target) });
       } catch (err) {
-        results.push({ name: path.basename(file), error: (err && err.message) || 'Fehler' });
+        results.push({ name: path.basename(file), error: (err && err.message) || t('Fehler') });
       }
     }
     const first = results.find((r) => r.file);
@@ -757,6 +759,7 @@ function registerIpc(ctx) {
   });
 
   on('settings:pseudo-all', [isBool], (value) => ctx.actions.setPseudoAll(value));
+  on('settings:language', [isText(10)], (value) => ctx.actions.setLanguage(value));
   on('settings:web', [isText(40), (v) => ['boolean', 'string'].includes(typeof v) && String(v).length <= 40],
     (key, value) => ctx.actions.setWebSetting(key, value));
   on('settings:sidebar', [isObj], (data) => {
@@ -837,7 +840,7 @@ function registerIpc(ctx) {
     if (IS_MAC) { app.setBadgeCount(n); return; }
     const image = n && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')
       ? nativeImage.createFromDataURL(dataUrl) : null;
-    win.setOverlayIcon(image, n ? `${n} ungelesen` : '');
+    win.setOverlayIcon(image, n ? t('{n} ungelesen', { n }) : '');
   });
 }
 

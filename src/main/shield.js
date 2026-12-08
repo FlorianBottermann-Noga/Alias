@@ -30,6 +30,7 @@ const { isPromptEndpoint, authKind } = require('../protect/providers');
 const { buildMatchers, findProfile } = require('../protect/profile');
 const { siteOf } = require('./urls');
 const { DOCUMENTS } = require('./shield-store');
+const { t } = require('./i18n');
 
 // The page "Dokumente" uses the right panel without a page: its id there,
 // and the documents vault (the same placeholders as "Geschützte Ordner").
@@ -80,7 +81,7 @@ function decodeLoose(text) {
   return s;
 }
 
-/** Query values of a URL; a query with Latin-1 escapes ("q=M%FCller") is read as such. */
+// Query values of a URL; a query with Latin-1 escapes ("q=M%FCller") is read as such.
 function queryOf(url) {
   if (!url.protocol.startsWith('http')) return { values: [], latin1: false };
   const raw = url.search.slice(1);
@@ -242,7 +243,7 @@ class Shield {
     try {
       await send('DOM.setFileInputFiles', { files, backendNodeId: p.backendNodeId });
     } catch (_) {
-      this.notify(tab.id, 'Die Datei konnte nicht an die Seite übergeben werden. Versuch es noch einmal.', 'error');
+      this.notify(tab.id, t('Die Datei konnte nicht an die Seite übergeben werden. Versuch es noch einmal.'), 'error');
     }
   }
 
@@ -316,7 +317,7 @@ class Shield {
         if (intercepted) return resume();
         if (tab.closing || tab.wc.isDestroyed()) return;
         tab.blocked += 1;
-        this.warn(tab, 'frame', 'Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.', 'error');
+        this.warn(tab, 'frame', t('Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
         this.onActivity(tab.id);
       };
       Promise.race([ready, new Promise((resolve) => setTimeout(resolve, CHILD_ENABLE_TIMEOUT))])
@@ -361,7 +362,7 @@ class Shield {
       tab.sharedPending.delete(watched);
       if (ok || tab.closing || tab.wc.isDestroyed()) return;
       tab.blocked += 1;
-      this.warn(tab, 'frame', 'Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.', 'error');
+      this.warn(tab, 'frame', t('Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
       this.onActivity(tab.id);
     });
   }
@@ -372,11 +373,11 @@ class Shield {
   onTyped(tabId, text) {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
-    const t = normalize(text).slice(0, 100000);
-    if (t.length < 3) { tab.live = null; this.onActivity(tabId); return; }
+    const typed = normalize(text).slice(0, 100000);
+    if (typed.length < 3) { tab.live = null; this.onActivity(tabId); return; }
     const now = Date.now();
-    tab.typed = tab.typed.filter((x) => now - x.at < TYPED_TTL && !t.startsWith(x.text) && x.text !== t);
-    tab.typed.push({ text: t, at: now });
+    tab.typed = tab.typed.filter((x) => now - x.at < TYPED_TTL && !typed.startsWith(x.text) && x.text !== typed);
+    tab.typed.push({ text: typed, at: now });
     if (tab.typed.length > 20) tab.typed.shift();
     // Typed text arrives on every keystroke; the live count needs the model,
     // so it waits for a short pause.
@@ -394,11 +395,11 @@ class Shield {
       this.early.set(tabId, { text: String(text || ''), at: Date.now() });
       return;
     }
-    const t = normalize(text);
-    if (t.length < 1) return;
+    const sent = normalize(text);
+    if (sent.length < 1) return;
     this.onTyped(tabId, text);
     tab.submits = tab.submits.filter((x) => Date.now() - x.at < SUBMIT_TTL);
-    tab.submits.push({ text: t, at: Date.now() });
+    tab.submits.push({ text: sent, at: Date.now() });
     // The live count is about text still in the field: once sent, a pending
     // count must not come back after the request has cleared it.
     clearTimeout(tab.previewTimer);
@@ -414,10 +415,10 @@ class Shield {
   onLoginTyped(tabId, text) {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
-    const t = normalize(text);
-    if (t.length < 3 || t.length > 120) return;
-    if (/\s/.test(t) && !/^\+?[\d\s/()-]{6,}$/.test(t)) return;
-    const value = t.toLowerCase();
+    const typed = normalize(text);
+    if (typed.length < 3 || typed.length > 120) return;
+    if (/\s/.test(typed) && !/^\+?[\d\s/()-]{6,}$/.test(typed)) return;
+    const value = typed.toLowerCase();
     // Every keystroke sends the field again: keep only the whole value.
     for (const v of tab.allowed.keys()) if (value.startsWith(v) || v.startsWith(value)) tab.allowed.delete(v);
     tab.allowed.set(value, Date.now() + LOGIN_TTL);
@@ -430,7 +431,7 @@ class Shield {
     return [...tab.allowed.keys()];
   }
 
-  /** Live count while typing ("3 Angaben werden geschützt"). */
+  // Live count while typing ("3 Angaben werden geschützt").
   async preview(tab, text) {
     const token = (tab.previewToken = (tab.previewToken || 0) + 1);
     try {
@@ -443,11 +444,11 @@ class Shield {
 
   static matches(n, list) {
     return list.some((x) => {
-      const t = x.text;
-      if (t.length < 3 || n.length < 3) return false;
-      if (n === t) return true;
-      const shorter = Math.min(n.length, t.length);
-      return shorter >= Math.min(8, n.length) && (t.includes(n) || n.includes(t));
+      const other = x.text;
+      if (other.length < 3 || n.length < 3) return false;
+      if (n === other) return true;
+      const shorter = Math.min(n.length, other.length);
+      return shorter >= Math.min(8, n.length) && (other.includes(n) || n.includes(other));
     });
   }
 
@@ -546,7 +547,7 @@ class Shield {
       if (tab.closing || tab.wc.isDestroyed()) return;
       try { await send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); } catch (_) { /* gone */ }
       tab.blocked += 1;
-      this.warn(tab, 'unchecked', 'Eine Anfrage wurde blockiert, weil die Pseudonymisierung sie nicht prüfen konnte.', 'error');
+      this.warn(tab, 'unchecked', t('Eine Anfrage wurde blockiert, weil die Pseudonymisierung sie nicht prüfen konnte.'), 'error');
       this.onActivity(tab.id);
     }
   }
@@ -655,11 +656,11 @@ class Shield {
     for (const x of findProfile(decoded, own)) {
       const value = normalize(x.value).toLowerCase();
       if (tab.released.has(value) || tab.allowed.has(value) || found.some((f) => f.value === value)) continue;
-      found.push({ value, label: vault.peek(x.kind, x.value) || 'eine deiner Angaben' });
+      found.push({ value, label: vault.peek(x.kind, x.value) || t('eine deiner Angaben') });
     }
     for (const [value, label] of guarded) {
       if (!lower.includes(value.split(' ')[0])) continue;
-      if (findTerm(decoded, value).length) found.push({ value, label: label || 'eine Angabe aus „Immer schützen“' });
+      if (findTerm(decoded, value).length) found.push({ value, label: label || t('eine Angabe aus „Immer schützen“') });
     }
     return found;
   }
@@ -668,7 +669,7 @@ class Shield {
     return this.guardedIn(tab, text, opts).map((x) => x.label);
   }
 
-  /** Compiled matchers of "Meine Angaben", rebuilt when the profile changes. */
+  // Compiled matchers of "Meine Angaben", rebuilt when the profile changes.
   profileMatchers() {
     const profile = this.store.settings.profile;
     const key = JSON.stringify(profile || {});
@@ -737,7 +738,7 @@ class Shield {
   /** Blocks a request that still holds a guarded value, and says so. */
   blockPlain(tab, leaked) {
     const what = [...new Set(leaked)].slice(0, 3).join(', ');
-    this.warn(tab, 'plain', `Eine Anfrage wurde blockiert: Die Seite wollte ${what} im Klartext an einer Stelle senden, die die Pseudonymisierung nicht ersetzen kann (z. B. im Pfad der Adresse oder in einer Kopfzeile).`);
+    this.warn(tab, 'plain', t('Eine Anfrage wurde blockiert: Die Seite wollte {what} im Klartext an einer Stelle senden, die die Pseudonymisierung nicht ersetzen kann (z. B. im Pfad der Adresse oder in einer Kopfzeile).', { what }));
     return { block: true };
   }
 
@@ -796,7 +797,7 @@ class Shield {
     const hasBody = method !== 'GET' && method !== 'HEAD' && (request.hasPostData || request.postData || request.postDataEntries);
     const signIn = prompt ? null : this.signInOf(tab, p, sessionId);
     if (signIn) {
-      if (tab.signInHint) this.warn(tab, 'sign-in', 'Du meldest dich in einem geschützten Tab an. Der Anbieter weiß dann, wer du bist – die Pseudonymisierung schützt weiter deine Texte, aber nicht deine Identität.');
+      if (tab.signInHint) this.warn(tab, 'sign-in', t('Du meldest dich in einem geschützten Tab an. Der Anbieter weiß dann, wer du bist – die Pseudonymisierung schützt weiter deine Texte, aber nicht deine Identität.'));
       if (signIn === 'provider') return {};
       // Not rewritten, but no protected value of someone else leaves here:
       // only what the user signs in with (e-mail, phone, "Meine Angaben").
@@ -867,7 +868,7 @@ class Shield {
     // Name recognition failed or is still loading: say so, the request
     // was only checked with patterns and lists (the preview says it too).
     if ([...plans.values()].some((x) => x && x.modelMissing && !x.needsReview)) {
-      this.warn(tab, 'model', 'Die Namenserkennung ist gerade nicht verfügbar: Was du gesendet hast, wurde nur mit Mustern und Listen geprüft. Namen können dabei durchrutschen.');
+      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar: Was du gesendet hast, wurde nur mit Mustern und Listen geprüft. Namen können dabei durchrutschen.'));
     }
 
     // Files the user checked in Alias and let go pass as they are.
@@ -883,7 +884,7 @@ class Shield {
     if (!own && (format === 'binary' || files)) {
       const leaked = this.leaks(tab, bodyText(body));
       if (leaked.length) {
-        this.warn(tab, 'unreadable', 'Eine Anfrage mit geschützten Angaben in unlesbarer Form wurde blockiert.', 'error');
+        this.warn(tab, 'unreadable', t('Eine Anfrage mit geschützten Angaben in unlesbarer Form wurde blockiert.'), 'error');
         return { block: true };
       }
       if (this.store.settings.askUnreadable === true && (files || body.length > LARGE_UPLOAD)) {
@@ -972,7 +973,7 @@ class Shield {
       const outgoing = [result.url || request.url, sentReferer, body && format !== 'binary' ? bodyText(result.body || body) : ''].join('\n');
       const hidden = this.hiddenLeaks(tab, outgoing, analysed.join('\n'));
       if (hidden.length) {
-        this.warn(tab, 'encoded', 'Eine Anfrage wurde blockiert: Sie enthielt geschützte Angaben in kodierter Form.');
+        this.warn(tab, 'encoded', t('Eine Anfrage wurde blockiert: Sie enthielt geschützte Angaben in kodierter Form.'));
         return { block: true };
       }
     }
@@ -1057,7 +1058,7 @@ class Shield {
     if (typeof payload !== 'string' || !payload) return;
     if (!this.leaks(tab, payload).length) return;
     // WebSocket frames cannot be changed through the protocol; warn instead.
-    this.warn(tab, 'websocket', 'Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung (WebSocket) gesendet, die die Pseudonymisierung nicht verändern kann.');
+    this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung (WebSocket) gesendet, die die Pseudonymisierung nicht verändern kann.'));
   }
 
   /**
@@ -1152,7 +1153,7 @@ class Shield {
     return this.docs;
   }
 
-  /** A protected tab, or the page "Dokumente". */
+  // A protected tab, or the page "Dokumente".
   composeTab(tabId) {
     return tabId === DOCUMENTS_TAB ? this.documentsTab : this.tabs.get(tabId);
   }

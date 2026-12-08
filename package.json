@@ -14,6 +14,7 @@
     "icons": "electron scripts/make-icons.js",
     "smoke": "electron scripts/smoke.js",
     "smoke:shield": "electron scripts/smoke-shield.js",
+    "smoke:i18n": "electron scripts/smoke-i18n.js",
     "model": "node scripts/model-assets.js",
     "dist": "node scripts/model-assets.js && node scripts/installer-license.js && electron-builder --win nsis && node scripts/checksums.js",
     "cbom": "node scripts/cbom.js",

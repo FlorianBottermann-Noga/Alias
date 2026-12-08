@@ -9,6 +9,7 @@
 // Electron-free: desktopCapturer, the window and the tabs come in as deps,
 // so the choice logic is unit-tested (test/screenshare.test.js).
 
+const { t } = require('./i18n');
 const THUMB = { width: 320, height: 180 };
 
 /**
@@ -91,19 +92,19 @@ function createScreenShare(deps) {
       if (win && win.isMinimized()) win.restore();
       deps.command('share', {
         requestId: id,
-        title: info.title || info.host || 'Dieser Tab',
+        title: info.title || info.host || t('Dieser Tab'),
         host: info.host || '',
         protect: Boolean(info.protect),
         audio: Boolean(request.audioRequested),
-        tabs: tabs.map((t) => ({ id: t.id, title: t.title, host: t.host, self: t.id === tabId })),
+        tabs: tabs.map((tab) => ({ id: tab.id, title: tab.title, host: tab.host, self: tab.id === tabId })),
         windows: windows.map((s) => ({ id: s.id, name: s.name, thumb: thumb(s) })),
-        screens: screens.map((s, i) => ({ id: s.id, name: screens.length > 1 ? `Bildschirm ${i + 1}` : 'Ganzer Bildschirm', thumb: thumb(s) })),
+        screens: screens.map((s, i) => ({ id: s.id, name: screens.length > 1 ? t('Bildschirm {n}', { n: i + 1 }) : t('Ganzer Bildschirm'), thumb: thumb(s) })),
       });
       const choice = await answer;
       if (!choice || (wc && wc.isDestroyed && wc.isDestroyed())) { finish(null); return; }
       const frameOf = (tid) => {
-        const t = deps.liveTabs().find((x) => x.id === tid);
-        return t ? t.frame : null;
+        const tab = deps.liveTabs().find((x) => x.id === tid);
+        return tab ? tab.frame : null;
       };
       finish(streamsFor(choice, { sources, frameOf, audioRequested: request.audioRequested }));
     } catch (_) {

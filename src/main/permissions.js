@@ -8,6 +8,7 @@
 const { session, dialog } = require('electron');
 const { ASKABLE_PERMISSIONS, ALWAYS_ALLOWED_PERMISSIONS, isPersistentPartition } = require('./config');
 const { originOf, hostOf } = require('./urls');
+const { t, tk } = require('./i18n');
 
 const ALWAYS_ALLOWED = new Set(ALWAYS_ALLOWED_PERMISSIONS);
 
@@ -15,8 +16,8 @@ const ALWAYS_ALLOWED = new Set(ALWAYS_ALLOWED_PERMISSIONS);
 // as they are, the clipboard may hold real values (copied answers). They are
 // asked for every time and never remembered.
 const BYPASSING = {
-  media: 'Ton und Bild (z. B. Spracheingabe, Kamera, Bildsuche) werden nicht pseudonymisiert: Was du sagst oder zeigst, kommt so beim Anbieter an – auch dein Name.',
-  'clipboard-read': 'Die Zwischenablage kann echte Angaben enthalten (z. B. eine kopierte Antwort mit Namen). Die Seite würde sie lesen.',
+  media: tk('Ton und Bild (z. B. Spracheingabe, Kamera, Bildsuche) werden nicht pseudonymisiert: Was du sagst oder zeigst, kommt so beim Anbieter an – auch dein Name.'),
+  'clipboard-read': tk('Die Zwischenablage kann echte Angaben enthalten (z. B. eine kopierte Antwort mit Namen). Die Seite würde sie lesen.'),
 };
 
 /**
@@ -58,17 +59,17 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
     if (pending.has(key)) return new Promise((resolve) => pending.get(key).push(resolve));
     pending.set(key, []);
 
-    const tab = store.tabs.find((t) => originOf(t.url) === origin);
+    const tab = store.tabs.find((item) => originOf(item.url) === origin);
     const name = (tab && tab.title) || hostOf(origin);
     const options = {
       type: 'question',
-      buttons: ['Erlauben', 'Blockieren'],
+      buttons: [t('Erlauben'), t('Blockieren')],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
-      title: 'Berechtigung',
-      message: `„${name}“ möchte ${ASKABLE_PERMISSIONS[permission]}.`,
-      detail: `${origin}\n\nDu kannst das später per Rechtsklick auf den Tab → „Freigaben zurücksetzen“ ändern.`,
+      title: t('Berechtigung'),
+      message: t('„{name}“ möchte {what}.', { name, what: t(ASKABLE_PERMISSIONS[permission]) }),
+      detail: origin + '\n\n' + t('Du kannst das später per Rechtsklick auf den Tab → „Freigaben zurücksetzen“ ändern.'),
     };
     let allowed = false;
     try {
@@ -86,20 +87,20 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
   /** A protected tab wants something that bypasses the pseudonymisation: ask now, keep nothing. */
   async function askProtected(origin, permission, details) {
     const what = permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.length
-      ? (details.mediaTypes.includes('video') && details.mediaTypes.includes('audio') ? 'dein Mikrofon und deine Kamera verwenden'
-        : details.mediaTypes.includes('video') ? 'deine Kamera verwenden' : 'dein Mikrofon verwenden')
-      : ASKABLE_PERMISSIONS[permission];
+      ? (details.mediaTypes.includes('video') && details.mediaTypes.includes('audio') ? t('dein Mikrofon und deine Kamera verwenden')
+        : details.mediaTypes.includes('video') ? t('deine Kamera verwenden') : t('dein Mikrofon verwenden'))
+      : t(ASKABLE_PERMISSIONS[permission]);
     const options = {
       type: 'warning',
-      buttons: ['Nur dieses Mal erlauben', 'Blockieren'],
+      buttons: [t('Nur dieses Mal erlauben'), t('Blockieren')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: 'Berechtigung im geschützten Tab',
-      message: `„${hostOf(origin)}“ möchte ${what}.`,
-      detail: `${BYPASSING[permission]}
+      title: t('Berechtigung im geschützten Tab'),
+      message: t('„{name}“ möchte {what}.', { name: hostOf(origin), what }),
+      detail: `${t(BYPASSING[permission])}
 
-Diese Entscheidung gilt nur für diese eine Anfrage.`,
+${t('Diese Entscheidung gilt nur für diese eine Anfrage.')}`,
     };
     const { response } = await prompt(options);
     return response === 0;

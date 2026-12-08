@@ -345,7 +345,7 @@
           <!-- The way back for text from anywhere: which document is it? -->
           <div id="lib-back-view" class="lib-view" hidden>
             <h2>Antwort zurückholen</h2>
-            <p class="fine">Füg eine Antwort mit Platzhaltern wie <span class="token-mark">[[PERSON_K7QM2X]]</span> ein. Du siehst sie mit den echten Angaben, und Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört – dort kannst du sie ablegen.</p>
+            <p class="fine">Füg eine Antwort mit Platzhaltern wie <span class="token-mark" translate="no">[[PERSON_K7QM2X]]</span> ein. Du siehst sie mit den echten Angaben, und Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört – dort kannst du sie ablegen.</p>
             <div class="lib-cols">
               <div class="lib-col">
                 <div class="lib-col-head"><span class="composer-label">Mit Platzhaltern</span></div>
@@ -475,7 +475,7 @@
         </div>
         </div>
         <div id="composer-back" class="composer-view composer-back" role="tabpanel" aria-labelledby="composer-mode-back" hidden>
-          <p class="fine composer-back-intro">Füge einen Text mit Platzhaltern wie <span class="token-mark">[[PERSON_K7QM2X]]</span> ein, zum Beispiel eine Antwort, die du ohne Alias kopiert hast. Du bekommst ihn mit den echten Angaben zurück – nur hier auf deinem PC, die Seite erfährt davon nichts.</p>
+          <p class="fine composer-back-intro">Füge einen Text mit Platzhaltern wie <span class="token-mark" translate="no">[[PERSON_K7QM2X]]</span> ein, zum Beispiel eine Antwort, die du ohne Alias kopiert hast. Du bekommst ihn mit den echten Angaben zurück – nur hier auf deinem PC, die Seite erfährt davon nichts.</p>
           <textarea id="composer-back-text" spellcheck="false" aria-label="Text mit Platzhaltern" placeholder="Text mit Platzhaltern hier einfügen (Strg+V)"></textarea>
           <div class="composer-block">
             <span class="composer-label">Mit echten Angaben <span id="composer-back-count" class="composer-sum"></span></span>
@@ -525,6 +525,14 @@
         <h1 id="page-title">Allgemein</h1>
 
         <div class="page-sec" data-page="general" id="settings">
+          <h2>Sprache</h2>
+          <p class="fine">Sprache der Oberfläche. Die Pseudonymisierung erkennt deutsche und englische Texte, egal welche Sprache du hier wählst.</p>
+          <div id="setting-language" class="segmented" role="radiogroup" aria-label="Sprache">
+            <button type="button" data-lang="auto" role="radio">Wie Windows</button>
+            <button type="button" data-lang="de" role="radio" lang="de" translate="no">Deutsch</button>
+            <button type="button" data-lang="en" role="radio" lang="en" translate="no">English</button>
+          </div>
+
           <h2>Standard-Suchmaschine</h2>
           <p class="fine">Für Suchbegriffe in der Adressleiste und für „Im Web suchen“ im Rechtsklick-Menü.</p>
           <div id="engine-list" class="engine-list" role="radiogroup" aria-label="Standard-Suchmaschine"></div>
@@ -756,7 +764,7 @@
           </dl>
 
           <h2>Pseudonymisierung</h2>
-          <p>Ist sie an, ersetzt Alias Namen, Adressen, Kontonummern und andere persönliche Angaben durch Platzhalter wie <span class="token-mark">[[PERSON_K7QM2X]]</span>, bevor etwas gesendet wird. Antworten zeigt Alias dir wieder mit den echten Angaben. Alles läuft auf diesem PC.</p>
+          <p>Ist sie an, ersetzt Alias Namen, Adressen, Kontonummern und andere persönliche Angaben durch Platzhalter wie <span class="token-mark" translate="no">[[PERSON_K7QM2X]]</span>, bevor etwas gesendet wird. Antworten zeigt Alias dir wieder mit den echten Angaben. Alles läuft auf diesem PC.</p>
           <ul class="plain-list">
             <li><strong>Oben links:</strong> Pseudonymisierung für alle Tabs. Ist der Schalter aus, gilt der Schalter jedes Tabs in der Seitenleiste.</li>
             <li><strong>Rechte Leiste:</strong> In geschützten Tabs schreibst du dort. „Geschützt einfügen und senden“ setzt den Text mit Platzhaltern ein und sendet ihn; über den Pfeil daneben geht „Nur geschützt einfügen“. „Ohne Schutz einfügen“ setzt den Text einmal unverändert ein.</li>
@@ -822,6 +830,7 @@
 
         <div class="page-sec help terms" data-page="terms" hidden>
           <p class="page-intro">Stand: 8. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an.</p>
+          <p class="terms-translation" data-only-lang="en" lang="en" translate="no" hidden><strong>This is a translation.</strong> Only the German version of these terms of use is legally binding; this English translation is provided for your convenience. If the two differ, the German version prevails. To read it, switch the language to Deutsch in Settings › General.</p>
 
           <h2>1. Was Alias ist</h2>
           <p>Alias zeigt Web-Dienste, KI-Assistenten und Webseiten als Tabs und kann persönliche Angaben auf deinem PC durch Platzhalter ersetzen, bevor sie gesendet werden („Pseudonymisierung“). Alias ist ein inoffizielles Projekt und mit keinem Anbieter der angezeigten Dienste verbunden.</p>
@@ -1001,6 +1010,10 @@
     <div class="terms-gate-drag" aria-hidden="true"></div>
     <div class="terms-gate-box">
       <header class="terms-gate-head">
+        <div id="terms-gate-lang" class="segmented small terms-gate-lang" role="radiogroup" aria-label="Sprache">
+          <button type="button" data-lang="de" role="radio" lang="de" translate="no">Deutsch</button>
+          <button type="button" data-lang="en" role="radio" lang="en" translate="no">English</button>
+        </div>
         <h1 id="terms-gate-title">Nutzungsbedingungen</h1>
         <p id="terms-gate-lead">Bitte lies die Nutzungsbedingungen von Alias. Du kannst Alias erst nutzen, wenn du ihnen zustimmst. Lehnst du ab, wird Alias beendet.</p>
       </header>
@@ -1013,6 +1026,11 @@
     </div>
   </section>
 
+  <script src="i18n/i18n.js"></script>
+  <script src="i18n/en-html.js"></script>
+  <script src="i18n/en-renderer.js"></script>
+  <script src="i18n/en-main.js"></script>
+  <script src="i18n/page.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

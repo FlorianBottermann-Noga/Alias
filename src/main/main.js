@@ -46,6 +46,8 @@ const { Library } = require('./library');
 const { createUploads } = require('./uploads');
 const { registerIpc } = require('./ipc');
 const menus = require('./menus');
+const i18n = require('./i18n');
+const { t, tk } = i18n;
 const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine } = require('./urls');
 const { KINDS, KIND_IDS } = require('../protect/kinds');
 const { presetList, presetEntries: namesOf, PRESET_IDS } = require('../protect/names');
@@ -126,14 +128,14 @@ const protectOf = (tab) => Boolean(tab) && (pseudoAll() || Boolean(tab.protect))
  * not encrypted); our own UI shows them with the real values.
  */
 const shownTitle = (tab) => {
-  const t = (tab && tab.title) || '';
-  if (!shield || t.indexOf('[[') < 0) return t;
-  return shield.restore(TabManager.partitionOf({ ...tab, protect: true }), t);
+  const title = (tab && tab.title) || '';
+  if (!shield || title.indexOf('[[') < 0) return title;
+  return shield.restore(TabManager.partitionOf({ ...tab, protect: true }), title);
 };
 
 /** Every time a browser tab becomes protected: it gets a session of its own. */
-const PROTECTED_TAB_NOTE = 'Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.';
-const PROTECTED_SESSION_NOTE = ' Cookies und Anmeldungen deiner ungeschützten Tabs sind in geschützten Browser-Tabs nicht gültig.';
+const PROTECTED_TAB_NOTE = tk('Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.');
+const PROTECTED_SESSION_NOTE = tk('Cookies und Anmeldungen deiner ungeschützten Tabs sind in geschützten Browser-Tabs nicht gültig.');
 
 /**
  * Once per installation: the user's name and Microsoft account e-mail from
@@ -152,7 +154,7 @@ async function suggestProfileFromAccount() {
   if (!added) return;
   shieldStore.setProfile({ ...profile, emails: [...emails] });
   broadcast();
-  toast('Dein Name und deine E-Mail-Adresse aus dem Windows-Konto werden ab jetzt immer pseudonymisiert. Prüfen und ergänzen kannst du das unter „Meine Angaben“.', 'info', { id: 'shield-panel', label: 'Meine Angaben' });
+  toast(t('Dein Name und deine E-Mail-Adresse aus dem Windows-Konto werden ab jetzt immer pseudonymisiert. Prüfen und ergänzen kannst du das unter „Meine Angaben“.'), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
 }
 
 /** The search engine of the address bar: { id, name, search }. */
@@ -196,7 +198,7 @@ const linkTarget = () => {
   return LINK_TARGETS.includes(value) ? value : 'external';
 };
 
-const partitionInUse = (partition, exceptId) => store.tabs.some((t) => t.id !== exceptId && TabManager.partitionOf(t) === partition);
+const partitionInUse = (partition, exceptId) => store.tabs.some((tab) => tab.id !== exceptId && TabManager.partitionOf(tab) === partition);
 
 // --------------------------------------------------------------- actions ---
 
@@ -252,10 +254,10 @@ const actions = {
     const tab = store.find(id);
     const e = tabs.entry(id);
     if (!tab || !e || e.status.blank) return;
-    const name = String(shownTitle(tab) || hostOf(tab.url) || 'Seite').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
+    const name = String(shownTitle(tab) || hostOf(tab.url) || t('Seite')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
     const w = getWindow();
     const options = {
-      title: 'Als PDF speichern',
+      title: t('Als PDF speichern'),
       defaultPath: path.join(app.getPath('downloads'), `${name}.pdf`),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     };
@@ -264,10 +266,24 @@ const actions = {
     try {
       const data = await e.view.webContents.printToPDF({ printBackground: true });
       fs.writeFileSync(filePath, data);
-      toast(`Als PDF gespeichert: ${path.basename(filePath)}`, 'info', { id: `file-show:${filePath}`, label: 'Im Ordner zeigen' });
+      toast(t('Als PDF gespeichert: {name}', { name: path.basename(filePath) }), 'info', { id: `file-show:${filePath}`, label: t('Im Ordner zeigen') });
     } catch (err) {
-      toast(`Das PDF konnte nicht gespeichert werden (${err.message}).`, 'error');
+      toast(t('Das PDF konnte nicht gespeichert werden ({error}).', { error: err.message }), 'error');
     }
+  },
+
+  /**
+   * Language of the interface: "auto" (like Windows), "de" or "en". Our
+   * pages are loaded again in the new language; tabs stay as they are.
+   */
+  setLanguage(value) {
+    if (!i18n.SETTINGS.includes(value)) return;
+    store.setSetting('language', value);
+    const before = i18n.lang();
+    if (i18n.setLanguage(value, i18n.systemLanguages(app)) === before) { broadcast(); return; }
+    const w = getWindow();
+    if (w) w.webContents.loadFile(PATHS.ui, i18n.pageOptions());
+    if (tabs) tabs.field.reload();
   },
 
   /** Browser-tab protections in the settings. */
@@ -297,15 +313,15 @@ const actions = {
     if (tab.kind !== 'web') {
       const { response } = await messageBox({
         type: 'question',
-        buttons: ['Schließen und löschen', 'Abbrechen'],
+        buttons: [t('Schließen und löschen'), t('Abbrechen')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
-        title: 'Tab schließen',
-        message: `„${shownTitle(tab) || hostOf(tab.url)}“ schließen und aus der Liste löschen?`,
+        title: t('Tab schließen'),
+        message: t('„{name}“ schließen und aus der Liste löschen?', { name: shownTitle(tab) || hostOf(tab.url) }),
         detail: tab.kind === 'service'
-          ? 'Die Anmeldung und alle gespeicherten Daten dieses Tabs werden von diesem PC gelöscht, auch die Zuordnungen der Pseudonymisierung (alte Chats zeigen danach Platzhalter). Dein Konto beim Anbieter bleibt unverändert.'
-          : 'Das Artefakt selbst bleibt unverändert. Nur der Eintrag in Alias wird gelöscht.',
+          ? t('Die Anmeldung und alle gespeicherten Daten dieses Tabs werden von diesem PC gelöscht, auch die Zuordnungen der Pseudonymisierung (alte Chats zeigen danach Platzhalter). Dein Konto beim Anbieter bleibt unverändert.')
+          : t('Das Artefakt selbst bleibt unverändert. Nur der Eintrag in Alias wird gelöscht.'),
       });
       if (response !== 0) return;
     }
@@ -333,13 +349,13 @@ const actions = {
     if (!tab || tab.kind !== 'service') return;
     const { response } = await messageBox({
       type: 'question',
-      buttons: ['Abmelden', 'Abbrechen'],
+      buttons: [t('Abmelden'), t('Abbrechen')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: 'Abmelden',
-      message: `Von „${shownTitle(tab) || hostOf(tab.url)}“ abmelden?`,
-      detail: 'Anmeldung, Cookies und gespeicherte Daten dieses Tabs werden von diesem PC gelöscht. Der Tab und die Zuordnungen der Pseudonymisierung bleiben erhalten.',
+      title: t('Abmelden'),
+      message: t('Von „{name}“ abmelden?', { name: shownTitle(tab) || hostOf(tab.url) }),
+      detail: t('Anmeldung, Cookies und gespeicherte Daten dieses Tabs werden von diesem PC gelöscht. Der Tab und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
     });
     if (response !== 0) return;
     await TabManager.clearPartition(TabManager.partitionOf(tab)).catch(() => {});
@@ -349,13 +365,13 @@ const actions = {
   async clearAllSessions() {
     const { response } = await messageBox({
       type: 'warning',
-      buttons: ['Löschen', 'Abbrechen'],
+      buttons: [t('Löschen'), t('Abbrechen')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: 'Anmeldedaten löschen',
-      message: 'Anmeldedaten und Cache aller Tabs löschen?',
-      detail: 'Du wirst bei claude.ai, im Browser und bei allen Diensten in Alias abgemeldet. Deine Tab-Liste und die Zuordnungen der Pseudonymisierung bleiben erhalten.',
+      title: t('Anmeldedaten löschen'),
+      message: t('Anmeldedaten und Cache aller Tabs löschen?'),
+      detail: t('Du wirst bei claude.ai, im Browser und bei allen Diensten in Alias abgemeldet. Deine Tab-Liste und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
     });
     if (response !== 0) return;
     const partitions = new Set([ARTIFACT_PARTITION, config.BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, ...store.tabs.map(TabManager.partitionOf)]);
@@ -368,7 +384,7 @@ const actions = {
     const tab = store.find(id);
     if (!tab || Boolean(tab.protect) === protect) return;
     if (pseudoAll()) {
-      toast('Die Pseudonymisierung ist global eingeschaltet. Schalte sie oben aus, um Tabs einzeln einzustellen.', 'warning');
+      toast(t('Die Pseudonymisierung ist global eingeschaltet. Schalte sie oben aus, um Tabs einzeln einzustellen.'), 'warning');
       broadcast();
       return;
     }
@@ -376,9 +392,9 @@ const actions = {
     uploadsAllowed.delete(id);
     tabs.syncProtection(); // the page reloads with or without pseudonymisation
     const name = shownTitle(tab) || hostOf(tab.url);
-    const which = name ? `„${name}“` : 'diesen Tab';
-    if (protect && tab.kind === 'web' && !tab.private) toast(PROTECTED_TAB_NOTE, 'info', null, true);
-    else toast(protect ? `Pseudonymisierung für ${which} eingeschaltet.` : `Pseudonymisierung für ${which} ausgeschaltet.`);
+    if (protect && tab.kind === 'web' && !tab.private) toast(t(PROTECTED_TAB_NOTE), 'info', null, true);
+    else if (name) toast(protect ? t('Pseudonymisierung für „{name}“ eingeschaltet.', { name }) : t('Pseudonymisierung für „{name}“ ausgeschaltet.', { name }));
+    else toast(protect ? t('Pseudonymisierung für diesen Tab eingeschaltet.') : t('Pseudonymisierung für diesen Tab ausgeschaltet.'));
     broadcast();
   },
 
@@ -388,10 +404,11 @@ const actions = {
     store.setSetting('pseudoAll', on);
     uploadsAllowed.clear();
     const reloaded = tabs.syncProtection();
-    const sessionNote = on && store.tabs.some((t) => t.kind === 'web' && !t.private && !t.protect) ? PROTECTED_SESSION_NOTE : '';
-    const note = reloaded ? ` ${reloaded === 1 ? 'Ein Tab lädt' : `${reloaded} Tabs laden`} dafür neu.` : '';
-    if (on) toast(`Pseudonymisierung global an: Alle Tabs werden pseudonymisiert.${note}${sessionNote}`, 'info', null, Boolean(sessionNote));
-    else toast(`Pseudonymisierung global aus: Jeder Tab folgt wieder seinem eigenen Schalter.${note}`);
+    const sessionNote = on && store.tabs.some((tab) => tab.kind === 'web' && !tab.private && !tab.protect) ? ` ${t(PROTECTED_SESSION_NOTE)}` : '';
+    const reloadNote = reloaded === 1 ? t('Ein Tab lädt dafür neu.') : t('{n} Tabs laden dafür neu.', { n: reloaded });
+    const note = reloaded ? ` ${reloadNote}` : '';
+    if (on) toast(t('Pseudonymisierung global an: Alle Tabs werden pseudonymisiert.') + note + sessionNote, 'info', null, Boolean(sessionNote));
+    else toast(t('Pseudonymisierung global aus: Jeder Tab folgt wieder seinem eigenen Schalter.') + note);
     broadcast();
   },
 
@@ -422,13 +439,13 @@ const actions = {
     if (!tab) return;
     const { response } = await messageBox({
       type: 'warning',
-      buttons: ['Zuordnungen löschen', 'Abbrechen'],
+      buttons: [t('Zuordnungen löschen'), t('Abbrechen')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
-      title: 'Zuordnungen löschen',
-      message: 'Alle Zuordnungen dieses Kontos löschen?',
-      detail: 'Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Namen.',
+      title: t('Zuordnungen löschen'),
+      message: t('Alle Zuordnungen dieses Kontos löschen?'),
+      detail: t('Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Namen.'),
     });
     if (response !== 0) return;
     const partition = TabManager.partitionOf(tab);
@@ -450,8 +467,8 @@ const actions = {
 // and quit". Fails closed: an unreadable or old record means locked.
 
 function termsRecord() {
-  const t = store ? store.getSetting('termsAccepted', null) : null;
-  return t && typeof t === 'object' && t.version === config.TERMS_VERSION ? t : null;
+  const consent = store ? store.getSetting('termsAccepted', null) : null;
+  return consent && typeof consent === 'object' && consent.version === config.TERMS_VERSION ? consent : null;
 }
 
 function termsAccepted() { return Boolean(termsRecord()); }
@@ -485,7 +502,7 @@ function snapshot() {
   const terms = termsRecord();
   return {
     terms: { accepted: Boolean(terms), at: terms ? String(terms.at || '') : '', version: config.TERMS_VERSION },
-    tabs: store.tabs.map((t) => ({ ...t, title: shownTitle(t), host: hostOf(t.url) })),
+    tabs: store.tabs.map((tab) => ({ ...tab, title: shownTitle(tab), host: hostOf(tab.url) })),
     activeId: store.activeId,
     statuses: tabs.statuses(),
     settings: {
@@ -504,6 +521,8 @@ function snapshot() {
       trackingProtection: store.getSetting('trackingProtection', true) !== false,
       serviceLinks: linkTarget(),
       devTools: store.getSetting('devTools', false) === true,
+      language: store.getSetting('language', 'auto'),
+      uiLanguage: i18n.lang(),
       version: app.getVersion(),
       engines: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}`,
     },
@@ -521,7 +540,7 @@ function snapshot() {
 /** Built-in kinds and the user's own categories ({ id, label, one, custom }). */
 function kindList() {
   return [
-    ...KIND_IDS.map((id) => ({ id, label: KINDS[id].label, one: KINDS[id].one })),
+    ...KIND_IDS.map((id) => ({ id, label: t(KINDS[id].label), one: t(KINDS[id].one) })),
     ...shieldStore.settings.customKinds.map((k) => ({ id: k.id, label: k.label, one: k.label, custom: true })),
   ];
 }
@@ -529,8 +548,8 @@ function kindList() {
 /** Settings › Pseudonymisierung › Listen: own entries, categories, predefined lists. */
 function listsSnapshot() {
   const lists = shieldStore.lists();
-  const presets = presetList().map((p) => ({ ...p, on: lists.presets[p.id] !== false }));
-  presets.push({ id: 'places', label: 'Orte in Deutschland, Österreich und der Schweiz (GeoNames)', kind: 'LOCATION', count: placeCount(), on: true, fixed: true });
+  const presets = presetList().map((p) => ({ ...p, label: t(p.label), on: lists.presets[p.id] !== false }));
+  presets.push({ id: 'places', label: t('Orte in Deutschland, Österreich und der Schweiz (GeoNames)'), kind: 'LOCATION', count: placeCount(), on: true, fixed: true });
   return { ...lists, kinds: kindList(), presets };
 }
 
@@ -545,7 +564,7 @@ function shieldSnapshot() {
   return {
     settings: shieldStore.settings,
     kinds: kindList(),
-    model: { state: recognizer.state, detail: recognizer.detail },
+    model: { state: recognizer.state, detail: recognizer.detail && t(recognizer.detail) },
     showTokens: shield.showTokens,
     persistent: shieldStore.persistent,
     tab: active ? {
@@ -570,7 +589,7 @@ async function restoreDownload(rec, partition) {
   const st = await fs.promises.stat(rec.file);
   if (st.size > 100 * 1024 * 1024) return null;
   const data = await fs.promises.readFile(rec.file);
-  const r = await guard.restore({ name: rec.name, data }, (t) => shieldStore.lookup(t, partition));
+  const r = await guard.restore({ name: rec.name, data }, (token) => shieldStore.lookup(token, partition));
   if (!r || (!r.restored && r.name === rec.name)) return null;
   if (r.restored) await fs.promises.writeFile(rec.file, r.data);
   let file = rec.file;
@@ -634,7 +653,7 @@ function review(tabId, payload) {
       title: shownTitle(tab) || hostOf(tab.url),
       model: recognizer.state,
       items: payload.items,
-      kinds: KIND_IDS.map((k) => ({ id: k, one: KINDS[k].one })),
+      kinds: KIND_IDS.map((k) => ({ id: k, one: t(KINDS[k].one) })),
     });
   });
 }
@@ -660,14 +679,14 @@ function askUpload(tabId, info) {
   const tab = store.find(tabId);
   const prompt = messageBox({
     type: 'warning',
-    buttons: ['Hochladen', 'Blockieren'],
+    buttons: [t('Hochladen'), t('Blockieren')],
     defaultId: 1,
     cancelId: 1,
     noLink: true,
-    title: 'Datei hochladen?',
-    message: `„${(tab && (shownTitle(tab) || hostOf(tab.url))) || 'Dieser Tab'}“ möchte eine Datei hochladen.`,
-    detail: `Die Pseudonymisierung prüft keine Dateiinhalte (z. B. PDF, Bilder, Word). Persönliche Angaben darin werden unverändert gesendet.\n\n${hostOf(info.url)}`,
-    checkboxLabel: 'Für diesen Tab bis zum Neustart nicht mehr fragen',
+    title: t('Datei hochladen?'),
+    message: t('„{name}“ möchte eine Datei hochladen.', { name: (tab && (shownTitle(tab) || hostOf(tab.url))) || t('Dieser Tab') }),
+    detail: t('Die Pseudonymisierung prüft keine Dateiinhalte (z. B. PDF, Bilder, Word). Persönliche Angaben darin werden unverändert gesendet.') + '\n\n' + hostOf(info.url),
+    checkboxLabel: t('Für diesen Tab bis zum Neustart nicht mehr fragen'),
   }).then(({ response, checkboxChecked }) => {
     const ok = response === 0;
     if (ok && checkboxChecked) uploadsAllowed.add(tabId);
@@ -789,7 +808,7 @@ function createWindow() {
     win = null;
   });
 
-  win.loadFile(PATHS.ui);
+  win.loadFile(PATHS.ui, i18n.pageOptions());
 
   // Start loading the last open tab right away; it is shown as soon as the
   // UI has reported where the content area is. Not before the terms of
@@ -802,7 +821,7 @@ function createWindow() {
 // Shared context for menus.js and ipc.js.
 const ctx = {
   getWindow,
-  /** Opens Alias's own input ("Geschützte Eingabe") for a protected tab. */
+  // Opens Alias's own input ("Geschützte Eingabe") for a protected tab.
   openComposer(id, text, extra) {
     const w = getWindow();
     if (!w) return;
@@ -865,10 +884,11 @@ if (!app.requestSingleInstanceLock()) {
 
     const dataDir = app.getPath('userData');
     store = new Store(dataDir);
+    i18n.setLanguage(store.getSetting('language', 'auto'), i18n.systemLanguages(app));
     shieldStore = new ShieldStore(dataDir);
     shieldStore.onSaveError = (err) => toast(err
-      ? 'Die Zuordnungen der Pseudonymisierung konnten gerade nicht gespeichert werden (Datei gesperrt oder Datenträger voll). Alias versucht es weiter.'
-      : 'Die Zuordnungen der Pseudonymisierung sind wieder gespeichert.', err ? 'error' : 'info');
+      ? t('Die Zuordnungen der Pseudonymisierung konnten gerade nicht gespeichert werden (Datei gesperrt oder Datenträger voll). Alias versucht es weiter.')
+      : t('Die Zuordnungen der Pseudonymisierung sind wieder gespeichert.'), err ? 'error' : 'info');
     // Mappings made in browser tabs before they got a protected session of
     // their own (0.9): keep the placeholders the services already know.
     shieldStore.adoptVault(BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION);
@@ -880,8 +900,8 @@ if (!app.requestSingleInstanceLock()) {
       tabOf: (wc) => (tabs ? tabs.idForWebContents(wc) : null),
       liveTabs: () => (tabs ? tabs.shareable() : []),
       describe: (id) => {
-        const t = store.find(id);
-        return t ? { title: shownTitle(t), host: hostOf(t.url), protect: protectOf(t) } : null;
+        const tab = store.find(id);
+        return tab ? { title: shownTitle(tab), host: hostOf(tab.url), protect: protectOf(tab) } : null;
       },
       activate: (id) => { if (tabs && store.activeId !== id) tabs.activate(id, { focus: false }); },
     });
@@ -914,7 +934,7 @@ if (!app.requestSingleInstanceLock()) {
       notify: (_tabId, text, level) => toast(text, level),
       onActivity: () => broadcastSoon(),
       onBroken: (id) => {
-        toast('Die Pseudonymisierung wurde unterbrochen. Der Tab wird zur Sicherheit neu geladen.', 'error');
+        toast(t('Die Pseudonymisierung wurde unterbrochen. Der Tab wird zur Sicherheit neu geladen.'), 'error');
         if (store.find(id)) tabs.recreate(id);
       },
     });
@@ -957,7 +977,7 @@ if (!app.requestSingleInstanceLock()) {
       dialog,
       partitionOf: (id) => TabManager.partitionOf(store.find(id)),
       activate: (id) => { if (store.activeId !== id) tabs.activate(id, { focus: false }); },
-      titleOf: (id) => { const t = store.find(id); return (t && (shownTitle(t) || hostOf(t.url))) || ''; },
+      titleOf: (id) => { const tab = store.find(id); return (tab && (shownTitle(tab) || hostOf(tab.url))) || ''; },
     });
     configureSession(ARTIFACT_PARTITION);
     tabs = new TabManager({
@@ -971,7 +991,7 @@ if (!app.requestSingleInstanceLock()) {
       openExternal,
       onOpenTab: (url, opts) => actions.openWebTab(url, opts),
       onServiceLink: (url, fromId) => actions.openServiceLink(url, fromId),
-      onShieldError: (_id, reason) => toast(`Die Pseudonymisierung konnte nicht gestartet werden (${reason}). Der Tab bleibt geschlossen.`, 'error'),
+      onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte nicht gestartet werden ({reason}). Der Tab bleibt geschlossen.', { reason }), 'error'),
       onNotice: (text, level) => toast(text, level),
       protectOf,
       unlocked: termsAccepted,

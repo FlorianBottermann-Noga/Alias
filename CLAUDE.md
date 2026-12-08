@@ -126,6 +126,8 @@ npm start                     # run the app
 npm test                      # unit tests (node:test, no Electron): test/*.test.js
 npm run smoke:shield          # offline end-to-end test: shield, sidebar, web security, downloads (mock servers)
 npm run smoke                 # end-to-end test of the real app (needs internet)
+npm run smoke:i18n            # offline: switches to English, checks every page for German left, back to German
+node scripts/i18n-scan.js     # texts of the UI without English, German literals not passed through t()
 npm run cbom                  # regenerate docs/cbom.cdx.json from crypto-policy.js (a test checks it is current)
 npm run eval                  # detection quality on test/corpus/*.txt: P/R/F1 per kind, misses (rules only)
 npm run eval:model            # the same with the NER model (Electron, offline)
@@ -150,6 +152,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/urls.js` | Pure link/title helpers – Electron-free, unit-tested |
 | `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |
 | `src/main/tabs.js` | `TabManager`: views, visibility, popups, find, zoom, favicons |
+| `src/main/i18n.js` | Language of the main process (`t`, `tk`, setting "language": auto/de/en, `pageOptions()` for our pages) |
+| `src/renderer/i18n/` | Languages of the interface: `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `en-html.js`, `en-renderer.js`, `en-main.js` |
 | `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
 | `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
 | `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret, `safeStorage`-encrypted `shield.bin` |
@@ -630,9 +634,38 @@ Alias is unusable until the user accepts the current terms
 - scripts/smoke.js tests the gate (locked, decline, accept);
   smoke-shield seeds the acceptance.
 
+## Languages of the interface
+
+German and English; setting *Allgemein › Sprache*: "Wie Windows" (default:
+German if Windows prefers German, English otherwise), Deutsch, English, also
+on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
+
+- German is the key. In scripts every UI text goes through `t('…')` with
+  named values (`t('{n} Dateien', { n })`, never a template literal);
+  plurals are separate keys. Texts kept in tables are marked `tk('…')` and
+  shown with `t(x)`. In the main process translate when showing, not in
+  module constants (the language can change at runtime).
+- Static HTML is translated at load by exact lookup: text, `title`,
+  `aria-label`, `placeholder`, `alt`; text with markup inside is one key
+  with numbered elements (`<0>Downloads</0> aus …`, `<1/>` for an element
+  without text). `translate="no"` keeps an element as it is.
+- `t` is a function name in renderer.js and every main module that imports
+  it: never name a variable `t` there.
+- `test/i18n.test.js` fails on a missing English text, a German literal not
+  passed through `t()` (mark deliberate German with `// i18n-ignore`), the
+  notice weakened ("Alias can make mistakes when pseudonymising."), German
+  letters in English, two different translations of one key.
+- The English terms of use are a translation; the German text is binding
+  (note `p.terms-translation`, shown in English only). `TERMS_VERSION`
+  follows the German text.
+- Detection does not depend on the language of the interface.
+
 ## Conventions
 
-- UI text in German (informal "du"), code and comments in English.
+- UI text in German (informal "du") and English (informal "you", British
+  spelling), code and comments in English. German is the source: write the
+  German text, then its English in `src/renderer/i18n/en-*.js` (see
+  "Languages of the interface").
 - CommonJS, `'use strict'`, no build step, no runtime dependencies.
 - New pure logic goes into an Electron-free module (`urls.js`, `store.js`,
   `src/protect/*`) with tests in `test/`. New user flows get a smoke step.

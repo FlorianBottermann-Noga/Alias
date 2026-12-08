@@ -3,6 +3,7 @@
 // Central constants. Nothing in here has side effects.
 
 const path = require('path');
+const { tk } = require('./i18n'); // texts translated where shown (permissions.js)
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -84,9 +85,9 @@ module.exports = {
 
   // Permissions a page may ask for; the user decides once per site.
   ASKABLE_PERMISSIONS: {
-    notifications: 'Benachrichtigungen anzeigen',
-    media: 'dein Mikrofon bzw. deine Kamera verwenden',
-    'clipboard-read': 'die Zwischenablage lesen',
+    notifications: tk('Benachrichtigungen anzeigen'),
+    media: tk('dein Mikrofon bzw. deine Kamera verwenden'),
+    'clipboard-read': tk('die Zwischenablage lesen'),
   },
   // Harmless permissions granted without asking (as in every browser):
   // fullscreen for videos and shared screens, keeping the screen on during a

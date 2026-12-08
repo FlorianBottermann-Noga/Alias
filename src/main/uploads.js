@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { kindOf } = require('../protect/files');
 const { tokensIn } = require('../protect/vault');
+const { t } = require('./i18n');
 
 const MAX_FILES = 20;
 const MAX_READ = 200 * 1024 * 1024;
@@ -53,8 +54,8 @@ function filtersFor(accept) {
       for (const [ext, type] of Object.entries(MIME)) if (type === a) exts.add(ext);
     }
   }
-  const all = { name: 'Alle Dateien', extensions: ['*'] };
-  return exts.size ? [{ name: 'Von der Seite erlaubt', extensions: [...exts] }, all] : [all];
+  const all = { name: t('Alle Dateien'), extensions: ['*'] };
+  return exts.size ? [{ name: t('Von der Seite erlaubt'), extensions: [...exts] }, all] : [all];
 }
 
 function createUploads(deps) {
@@ -72,7 +73,7 @@ function createUploads(deps) {
   async function prepareOne(req, i, input, vault, persist) {
     const summary = (r, extra = {}) => ({
       state: 'ok', kind: r.kind, name: input.name, newName: r.name, replaced: r.replaced || 0,
-      removed: r.removed || [], notes: r.notes || [], excerpt: r.excerpt || '', ...extra,
+      removed: r.removed || [], notes: (r.notes || []).map((note) => t(note)), excerpt: r.excerpt || '', ...extra,
     });
     // The ready copy of a protected folder (not for private tabs: their
     // placeholders must not match the rest).
@@ -80,7 +81,7 @@ function createUploads(deps) {
       const hit = folders.lookup(input.path);
       if (hit) {
         const docs = shieldStore.documents();
-        const entries = (hit.entry.tokens || []).map((t) => docs.entryOf(t)).filter(Boolean);
+        const entries = (hit.entry.tokens || []).map((token) => docs.entryOf(token)).filter(Boolean);
         const { conflicts } = vault.adopt(entries);
         if (!conflicts.length) {
           const data = fs.readFileSync(hit.file);
@@ -92,14 +93,14 @@ function createUploads(deps) {
     let data = input.data;
     if (!data) {
       const st = fs.statSync(input.path);
-      if (st.size > MAX_READ) return { view: { state: 'unsupported', name: input.name, reason: 'Die Datei ist zu groß.' } };
+      if (st.size > MAX_READ) return { view: { state: 'unsupported', name: input.name, reason: t('Die Datei ist zu groß.') } };
       data = fs.readFileSync(input.path);
     }
     req.originals[i] = data;
     const r = await guard.process({ name: input.name, data }, vault, {
       onProgress: (done, total) => update(req.id, i, { state: 'working', name: input.name, done, total }),
     });
-    if (!r.kind) return { view: { state: 'unsupported', name: input.name, reason: r.reason } };
+    if (!r.kind) return { view: { state: 'unsupported', name: input.name, reason: r.reason && t(r.reason) } };
     return { data: r.data, name: r.name, view: summary(r) };
   }
 
@@ -128,7 +129,7 @@ function createUploads(deps) {
       try {
         req.prepared[i] = await prepareOne(req, i, list[i], vault, persist);
       } catch (err) {
-        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message) || 'Unbekannter Fehler' } };
+        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message && t(err.message)) || t('Unbekannter Fehler') } };
       }
       update(id, i, req.prepared[i].view);
     }
@@ -178,9 +179,9 @@ function createUploads(deps) {
       // Placeholders in the copies: their values must be in this tab's vault
       // (the hover tip and answers), also for the ready copies.
       const used = new Set(out.flatMap((f) => (kindOf(f.name) === 'text' ? tokensIn(f.data.toString('utf8')) : tokensIn(f.name))));
-      if ([...used].some((t) => vault.valueOf(t) === null)) {
+      if ([...used].some((token) => vault.valueOf(token) === null)) {
         const docs = shieldStore.documents();
-        vault.adopt([...used].map((t) => docs.entryOf(t)).filter(Boolean));
+        vault.adopt([...used].map((token) => docs.entryOf(token)).filter(Boolean));
         shieldStore.saveSoon();
         shield.pushMap(partition);
       }
@@ -195,7 +196,7 @@ function createUploads(deps) {
     const w = getWindow();
     if (!w) return null;
     const res = await dialog.showOpenDialog(w, {
-      title: 'Datei wählen – sie wird vor dem Hochladen pseudonymisiert',
+      title: t('Datei wählen – sie wird vor dem Hochladen pseudonymisiert'),
       defaultPath: folders.defaultPath(),
       properties: ['openFile', ...(multiple ? ['multiSelections'] : [])],
       filters: filtersFor(accept),

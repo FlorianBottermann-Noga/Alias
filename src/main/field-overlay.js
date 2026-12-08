@@ -17,6 +17,7 @@
 
 const { WebContentsView } = require('electron');
 const { PATHS } = require('./config');
+const { pageOptions } = require('./i18n');
 
 const MIN_MIRROR_H = 34;
 const SINGLE_LINE_H = 44; // CSS px: shorter fields are one line
@@ -96,7 +97,14 @@ class FieldOverlay {
     // A click on the mark: to Alias's input (or back to the page).
     view.webContents.on('focus', () => { if (this.shown) this.onClick(this.shown.id, this.shown.mode); });
     this.view = view;
-    this.ready = view.webContents.loadFile(PATHS.field).then(() => true, () => false);
+    this.ready = view.webContents.loadFile(PATHS.field, pageOptions()).then(() => true, () => false);
+  }
+
+  /** After the language changed: the mark's own text is in the page. */
+  reload() {
+    if (!this.view) return;
+    this.hide();
+    this.ready = this.view.webContents.loadFile(PATHS.field, pageOptions()).then(() => true, () => false);
   }
 
   async draw() {

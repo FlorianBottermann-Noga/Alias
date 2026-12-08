@@ -66,7 +66,8 @@ test('main process: no tab, shortcut, command or UI channel before acceptance', 
   const open = /const BEFORE_TERMS = new Set\(\[([\s\S]*?)\]\);/.exec(ipc)[1].match(/'[^']+'/g).map((x) => x.slice(1, -1));
   assert.ok(open.includes('state:get'));
   for (const channel of open) {
-    assert.match(channel, /^(state|shield|lists):get$|^app:permissions$|^layout:viewport$|^page:set$|^overlay:(enter|exit)$|^badge:set$/,
+    // settings:language: the terms can be read in English before accepting them.
+    assert.match(channel, /^(state|shield|lists):get$|^app:permissions$|^layout:viewport$|^page:set$|^overlay:(enter|exit)$|^badge:set$|^settings:language$/,
       `${channel} must wait for the terms`);
   }
 });

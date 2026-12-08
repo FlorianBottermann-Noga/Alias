@@ -21,6 +21,7 @@ const path = require('path');
 const os = require('os');
 const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/files');
 const { safeName } = require('./files');
+const { t, tk } = require('./i18n');
 
 const INDEX_FILE = 'folders.bin';
 const MAX_FILES = 20000;
@@ -101,24 +102,24 @@ class Folders {
   /** Where the copies of a folder go: next to it, "<Name> (pseudonymisiert)". */
   static outFor(folder) {
     const parent = path.dirname(folder);
-    const name = path.basename(folder) || 'Laufwerk';
-    if (parent && parent !== folder) return path.join(parent, `${name} (pseudonymisiert)`);
-    return path.join(os.homedir(), 'Documents', 'SlowAutomatics Alias', `${name.replace(/[:\\]/g, '')} (pseudonymisiert)`);
+    const name = path.basename(folder) || t('Laufwerk');
+    if (parent && parent !== folder) return path.join(parent, t('{name} (pseudonymisiert)', { name }));
+    return path.join(os.homedir(), 'Documents', 'SlowAutomatics Alias', t('{name} (pseudonymisiert)', { name: name.replace(/[:\\]/g, '') }));
   }
 
   /** Checks a folder the user picked; returns an error text or null. */
   problemWith(folder) {
     const p = path.resolve(folder);
-    if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return 'Diesen Ordner gibt es nicht.';
-    if (path.dirname(p) === p) return 'Wähl einen bestimmten Ordner, nicht ein ganzes Laufwerk.';
+    if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return t('Diesen Ordner gibt es nicht.');
+    if (path.dirname(p) === p) return t('Wähl einen bestimmten Ordner, nicht ein ganzes Laufwerk.');
     const home = os.homedir();
     if (key(p) === key(home) || key(p) === key(path.join(home, 'Desktop')) || key(p) === key(path.join(home, 'Documents'))
-      || key(p) === key(path.join(home, 'Downloads'))) return 'Wähl einen Unterordner mit den Dateien, um die es geht – nicht den ganzen Benutzer-, Desktop-, Dokumente- oder Download-Ordner.';
-    if (/\\windows(\\|$)|\\program files/i.test(p)) return 'Systemordner können nicht geschützt werden.';
+      || key(p) === key(path.join(home, 'Downloads'))) return t('Wähl einen Unterordner mit den Dateien, um die es geht – nicht den ganzen Benutzer-, Desktop-, Dokumente- oder Download-Ordner.');
+    if (/\\windows(\\|$)|\\program files/i.test(p)) return t('Systemordner können nicht geschützt werden.');
     for (const f of this.folders) {
-      if (key(f.path) === key(p)) return 'Dieser Ordner ist schon geschützt.';
-      if (inside(p, f.path) || inside(f.path, p)) return 'Dieser Ordner liegt in einem geschützten Ordner (oder umgekehrt).';
-      if (inside(p, f.out)) return 'Das ist ein Ordner mit pseudonymisierten Kopien.';
+      if (key(f.path) === key(p)) return t('Dieser Ordner ist schon geschützt.');
+      if (inside(p, f.path) || inside(f.path, p)) return t('Dieser Ordner liegt in einem geschützten Ordner (oder umgekehrt).');
+      if (inside(p, f.out)) return t('Das ist ein Ordner mit pseudonymisierten Kopien.');
     }
     return null;
   }
@@ -129,7 +130,7 @@ class Folders {
     const p = path.resolve(folder);
     const out = Folders.outFor(p);
     try { fs.mkdirSync(out, { recursive: true }); } catch (err) {
-      return { ok: false, error: `Der Ordner für die Kopien kann nicht angelegt werden: ${out}` };
+      return { ok: false, error: t('Der Ordner für die Kopien kann nicht angelegt werden: {folder}', { folder: out }) };
     }
     this.store.setFolders([...this.folders, { path: p, out }]);
     this.watch({ path: p, out });
@@ -165,7 +166,7 @@ class Folders {
     this.stopped = true;
     clearInterval(this.rescanTimer);
     for (const f of this.folders) this.unwatch(f);
-    for (const t of this.timers.values()) clearTimeout(t);
+    for (const timer of this.timers.values()) clearTimeout(timer);
     if (this.saveTimer) { try { this.save(); } catch (_) { /* ignore */ } }
   }
 
@@ -222,7 +223,7 @@ class Folders {
   async scan(f) {
     if (this.stopped || !this.folders.some((x) => key(x.path) === key(f.path))) return;
     if (!fs.existsSync(f.path)) {
-      this.status.set(key(f.path), { error: 'Der Ordner ist nicht erreichbar.' });
+      this.status.set(key(f.path), { error: tk('Der Ordner ist nicht erreichbar.') });
       this.onChange();
       return;
     }
@@ -313,7 +314,7 @@ class Folders {
       for (const d of dirs) outDirs.push(safeName((await pseudonymiseName(`${d}.x`, a.analyzeAll)).slice(0, -2)));
       const outRel = path.join(...outDirs, safeName(r.name));
       const target = path.join(f.out, outRel);
-      if (!inside(target, f.out)) throw new Error('Ungültiger Dateiname.');
+      if (!inside(target, f.out)) throw new Error(tk('Ungültiger Dateiname.'));
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const tmp = `${target}.adk-tmp`;
       fs.writeFileSync(tmp, r.data);
@@ -326,7 +327,7 @@ class Folders {
     } catch (err) {
       // No copy rather than an outdated one.
       if (old && old.out) this.removeOutput(f, old.out);
-      files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: (err && err.message) || 'Unbekannter Fehler' };
+      files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: (err && err.message) || tk('Unbekannter Fehler') };
     } finally {
       if (vault.size !== before) {
         this.store.saveSoon();
@@ -398,10 +399,10 @@ class Folders {
         failed: files.filter((e) => e.status === 'error').length,
         pending: pending + (busy ? 1 : 0),
         busy: busy ? { name: path.basename(busy.rel), done: busy.done, total: busy.total } : null,
-        error: (this.status.get(key(f.path)) || {}).error || null,
+        error: ((this.status.get(key(f.path)) || {}).error && t(this.status.get(key(f.path)).error)) || null,
         problems: Object.entries((this.index.folders[key(f.path)] || { files: {} }).files)
           .filter(([, e]) => e.status !== 'ok').slice(0, 50)
-          .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason || '' })),
+          .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason ? t(e.reason) : '' })),
       };
     });
   }

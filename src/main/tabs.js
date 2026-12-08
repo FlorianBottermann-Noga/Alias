@@ -21,6 +21,7 @@ const { sidebarOrder } = require('./store');
 const { needsOriginalUserAgent } = require('./useragent');
 const { authKind } = require('../protect/providers');
 const { FieldOverlay } = require('./field-overlay');
+const { t } = require('./i18n');
 
 const MAX_ICON_BYTES = 40000;
 const ZOOM_STEPS = [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3];
@@ -334,7 +335,7 @@ class TabManager {
             y: Math.round(bounds.y + Math.max(0, (bounds.height - size.height) / 2)),
           } : {}),
           parent: win || undefined,
-          title: 'Anmelden',
+          title: t('Anmelden'),
           icon: PATHS.icon,
           minimizable: false,
           autoHideMenuBar: true,
@@ -374,7 +375,7 @@ class TabManager {
         if (leaving) return;
         leaving = true;
         setImmediate(() => { if (!child.isDestroyed()) child.destroy(); });
-        if (this.onNotice) this.onNotice('Das Anmeldefenster wurde geschlossen: Es wollte eine Seite außerhalb der Anmeldung öffnen, und dort gäbe es keine Pseudonymisierung. Ist die Anmeldung fertig, lade den Tab neu.', 'warning');
+        if (this.onNotice) this.onNotice(t('Das Anmeldefenster wurde geschlossen: Es wollte eine Seite außerhalb der Anmeldung öffnen, und dort gäbe es keine Pseudonymisierung. Ist die Anmeldung fertig, lade den Tab neu.'), 'warning');
       };
       const check = (e) => {
         if (!e.isMainFrame || authKind(e.url)) return;
@@ -646,7 +647,7 @@ class TabManager {
   cycle(step) {
     const list = sidebarOrder(this.store.tabs);
     if (list.length < 2) return;
-    const index = list.findIndex((t) => t.id === this.store.activeId);
+    const index = list.findIndex((tab) => tab.id === this.store.activeId);
     this.activate(list[(index + step + list.length) % list.length].id);
   }
 

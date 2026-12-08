@@ -4,6 +4,7 @@
 // covered by test/urls.test.js.
 
 const { ARTIFACT_HOSTS, AUTH_HOSTS, GENERIC_TITLES } = require('./config');
+const { t } = require('./i18n');
 
 const GENERIC = new Set(GENERIC_TITLES);
 const UNREAD_PATTERN = /\((\d{1,4})\+?\)/;
@@ -43,18 +44,18 @@ function isExternalSafe(url) {
   return /^(https?|mailto):/i.test(String(url || ''));
 }
 
-/** Turns user input into a full http(s) link or throws a German message. */
+/** Turns user input into a full http(s) link or throws a message for the UI. */
 function normalizeUrl(input) {
   let text = String(input || '').trim();
-  if (!text) throw new Error('Bitte gib einen Link ein.');
+  if (!text) throw new Error(t('Bitte gib einen Link ein.'));
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
   const url = parse(text);
-  if (!url) throw new Error('Das sieht nicht nach einem gültigen Link aus.');
+  if (!url) throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('Es werden nur http- und https-Links unterstützt.');
+    throw new Error(t('Es werden nur http- und https-Links unterstützt.'));
   }
   if (!url.hostname.includes('.') && url.hostname !== 'localhost') {
-    throw new Error('Das sieht nicht nach einem gültigen Link aus.');
+    throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
   }
   return url.toString();
 }
@@ -62,7 +63,7 @@ function normalizeUrl(input) {
 /** Address bar input: a link if it looks like one, otherwise a web search. */
 function addressToUrl(input, searchTemplate) {
   const text = String(input || '').trim();
-  if (!text) throw new Error('Bitte gib eine Adresse oder einen Suchbegriff ein.');
+  if (!text) throw new Error(t('Bitte gib eine Adresse oder einen Suchbegriff ein.'));
   const noSpace = !/\s/.test(text);
   // Bare IP addresses and localhost (routers, NAS, dev servers) usually
   // speak plain http; everything else defaults to https.
@@ -83,12 +84,12 @@ function addressToUrl(input, searchTemplate) {
  */
 function normalizeSearchTemplate(input) {
   let text = String(input || '').trim().replace(/\{searchTerms\}/gi, '%s');
-  if (!text) throw new Error('Bitte gib die Adresse der Suchmaschine ein.');
-  if (!text.includes('%s')) throw new Error('Die Adresse braucht %s an der Stelle des Suchbegriffs, z. B. https://example.org/suche?q=%s');
+  if (!text) throw new Error(t('Bitte gib die Adresse der Suchmaschine ein.'));
+  if (!text.includes('%s')) throw new Error(t('Die Adresse braucht %s an der Stelle des Suchbegriffs, z. B. https://example.org/suche?q=%s'));
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
   const u = parse(text.replace(/%s/g, 'test'));
   if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.')) {
-    throw new Error('Das sieht nicht nach einer gültigen Web-Adresse aus.');
+    throw new Error(t('Das sieht nicht nach einer gültigen Web-Adresse aus.'));
   }
   return text.slice(0, 500);
 }
@@ -100,7 +101,7 @@ function normalizeSearchTemplate(input) {
 function resolveSearchEngine(engines, key, custom, fallbackKey) {
   if (key === 'custom' && custom && typeof custom.search === 'string') {
     try {
-      return { id: 'custom', name: cleanInputTitle(custom.name) || hostOf(custom.search.replace(/%s/g, '')) || 'Eigene Suche', search: normalizeSearchTemplate(custom.search) };
+      return { id: 'custom', name: cleanInputTitle(custom.name) || hostOf(custom.search.replace(/%s/g, '')) || t('Eigene Suche'), search: normalizeSearchTemplate(custom.search) };
     } catch (_) { /* invalid: use the default */ }
   }
   const id = engines[key] ? key : fallbackKey;

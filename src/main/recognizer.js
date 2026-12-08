@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, session, ipcMain, protocol } = require('electron');
 const { loadManifest, checkAssetAsync } = require('./integrity');
+const { t, tk } = require('./i18n');
 
 // Inside the app archive in the installed app, so covered by its integrity check.
 const MANIFEST = path.join(__dirname, '..', '..', 'model-assets.json');
@@ -87,7 +88,7 @@ class Recognizer {
       this.forget(id);
       if (result && Array.isArray(result.hits)) p.resolve(result.hits);
       else if (result && result.cancelled) p.reject(cancelledError());
-      else p.reject(new Error((result && result.error) || 'Erkennung fehlgeschlagen'));
+      else p.reject(new Error((result && result.error) || tk('Erkennung fehlgeschlagen')));
     });
     ipcMain.on('model:progress', (e, id, done, total) => {
       if (!this.win || e.sender !== this.win.webContents) return;
@@ -156,9 +157,9 @@ class Recognizer {
 
   /** A model file failed its check: stop and say so (never use the file). */
   rejectAsset(rel, problem) {
-    const why = problem === 'unknown' ? 'unbekannte Datei' : 'Datei verändert';
+    const why = problem === 'unknown' ? t('unbekannte Datei') : t('Datei verändert');
     this.tampered = { file: rel, problem };
-    this.stop('error', `Namenserkennung abgeschaltet: ${why} (${rel}). Muster und Listen arbeiten weiter. Neu installieren oder „npm run model -- --download“ behebt es.`);
+    this.stop('error', t('Namenserkennung abgeschaltet: {why} ({file}). Muster und Listen arbeiten weiter. Neu installieren oder „npm run model -- --download“ behebt es.', { why, file: rel }));
   }
 
   start() {
@@ -180,14 +181,14 @@ class Recognizer {
         backgroundThrottling: false,
       },
     });
-    this.win.webContents.on('render-process-gone', () => this.stop('error', 'Prozess beendet'));
+    this.win.webContents.on('render-process-gone', () => this.stop('error', tk('Prozess beendet')));
     this.win.on('closed', () => { this.win = null; });
     this.win.loadURL(HOST_URL).catch((err) => this.stop('error', String(err.message || err)));
   }
 
   stop(state = 'idle', detail = '') {
     clearTimeout(this.idleTimer);
-    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('Erkennung beendet')); }
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(tk('Erkennung beendet'))); }
     this.pending.clear();
     this.keyed.clear();
     for (const w of this.readyWaiters.splice(0)) w(false);
@@ -232,7 +233,7 @@ class Recognizer {
     p.timer = setTimeout(() => {
       this.forget(id);
       this.cancelInHost(id);
-      p.reject(new Error('Zeitüberschreitung der Namenserkennung'));
+      p.reject(new Error(tk('Zeitüberschreitung der Namenserkennung')));
     }, STALL_MS);
   }
 
@@ -258,7 +259,7 @@ class Recognizer {
    * the same text box) cancels this one – it rejects with err.cancelled.
    */
   async recognize(text, { onProgress = () => {}, key = null } = {}) {
-    if (this.state === 'missing') throw new Error('Namenserkennung nicht installiert');
+    if (this.state === 'missing') throw new Error(tk('Namenserkennung nicht installiert'));
     if (this.tampered) throw new Error(this.detail);
     const ticket = this.nextId++;
     if (key) {
@@ -283,11 +284,11 @@ class Recognizer {
       if (!stillWanted()) throw cancelledError();
       if (!ready) {
         if (key) this.keyed.delete(key);
-        throw new Error(this.detail || 'Die Namenserkennung startet nicht.');
+        throw new Error(this.detail || tk('Die Namenserkennung startet nicht.'));
       }
     }
     if (!stillWanted()) throw cancelledError();
-    if (!this.win || this.win.isDestroyed()) throw new Error('Namenserkennung nicht verfügbar');
+    if (!this.win || this.win.isDestroyed()) throw new Error(tk('Namenserkennung nicht verfügbar'));
     const id = ticket;
     onProgress({ phase: this.pending.size ? 'queued' : 'starting' });
     const hits = await new Promise((resolve, reject) => {
@@ -305,7 +306,7 @@ class Recognizer {
 }
 
 function cancelledError() {
-  const err = new Error('Erkennung durch einen neueren Text ersetzt');
+  const err = new Error(tk('Erkennung durch einen neueren Text ersetzt'));
   err.cancelled = true;
   return err;
 }

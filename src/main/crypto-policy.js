@@ -7,7 +7,8 @@
 //
 // docs/CRYPTO.md describes the inventory for people, docs/cbom.cdx.json is
 // generated from INVENTORY (`npm run cbom`); test/crypto-policy.test.js keeps
-// both in step. Electron-free.
+// both in step. Electron-free. The inventory is not shown in the UI: its
+// German texts are documentation and marked "i18n-ignore".
 
 // ------------------------------------------------- TLS key exchange ---
 
@@ -54,97 +55,97 @@ const INVENTORY = [
     component: 'Verbindungen aller Tabs (TLS)',
     provider: 'Chromium (BoringSSL) in Electron',
     algorithms: ['TLS 1.3', 'X25519MLKEM768', 'X25519', 'P-256', 'AES-256-GCM', 'AES-128-GCM', 'ChaCha20-Poly1305'],
-    purpose: 'Vertraulichkeit und Integrität zu Diensten und Webseiten',
+    purpose: 'Vertraulichkeit und Integrität zu Diensten und Webseiten', // i18n-ignore
     quantum: 'medium',
-    note: 'Hybrid mit ML-KEM-768, wenn der Server es anbietet; sonst klassisch. Anzeige pro Tab.',
+    note: 'Hybrid mit ML-KEM-768, wenn der Server es anbietet; sonst klassisch. Anzeige pro Tab.', // i18n-ignore
   },
   {
     id: 'webpki',
     component: 'Server-Zertifikate (Web-PKI)',
     provider: 'Chromium, Windows-Zertifikatsspeicher',
     algorithms: ['RSA', 'ECDSA'],
-    purpose: 'Echtheit der Server',
+    purpose: 'Echtheit der Server', // i18n-ignore
     quantum: 'low',
-    note: 'Nur angreifbar, solange ein Quantencomputer existiert; Umstellung durch Browser und CAs.',
+    note: 'Nur angreifbar, solange ein Quantencomputer existiert; Umstellung durch Browser und CAs.', // i18n-ignore
   },
   {
     id: 'vault',
-    component: 'Zuordnungen der Pseudonymisierung (shield.bin) und Verzeichnis der geschützten Ordner (folders.bin)',
+    component: 'Zuordnungen der Pseudonymisierung (shield.bin) und Verzeichnis der geschützten Ordner (folders.bin)', // i18n-ignore
     provider: 'Electron safeStorage → Windows DPAPI',
     algorithms: ['AES-256', 'HMAC-SHA-512'],
-    purpose: 'Vertraulichkeit der Platzhalter ↔ echten Angaben auf dem PC',
+    purpose: 'Vertraulichkeit der Platzhalter ↔ echten Angaben auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Symmetrisch mit 256 Bit; an das Windows-Konto gebunden. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte.',
+    note: 'Symmetrisch mit 256 Bit; an das Windows-Konto gebunden. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte.', // i18n-ignore
   },
   {
     id: 'library',
     component: 'Bibliothek „Dokumente“ (library/index.bin, library/blobs/*.bin): Originale, pseudonymisierte Fassungen, Antworten',
-    provider: 'Node.js crypto; Schlüssel per Electron safeStorage → Windows DPAPI',
+    provider: 'Node.js crypto; Schlüssel per Electron safeStorage → Windows DPAPI', // i18n-ignore
     algorithms: ['AES-256-GCM', 'randomBytes'],
-    purpose: 'Vertraulichkeit und Unverändertheit der Dokumente auf dem PC',
+    purpose: 'Vertraulichkeit und Unverändertheit der Dokumente auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Zufälliger 256-Bit-Schlüssel (key.bin), mit dem Windows-Konto verschlüsselt; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI legt Alias nichts ab.',
+    note: 'Zufälliger 256-Bit-Schlüssel (key.bin), mit dem Windows-Konto verschlüsselt; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI legt Alias nichts ab.', // i18n-ignore
   },
   {
     id: 'library-backup',
-    component: 'Sicherung der Bibliothek (.aliasbackup)',
+    component: 'Sicherung der Bibliothek (.aliasbackup)', // i18n-ignore
     provider: 'Node.js crypto',
     algorithms: ['scrypt', 'AES-256-GCM', 'randomBytes'],
-    purpose: 'Bibliothek und Zuordnungen auf einen anderen PC oder in ein anderes Windows-Konto mitnehmen',
+    purpose: 'Bibliothek und Zuordnungen auf einen anderen PC oder in ein anderes Windows-Konto mitnehmen', // i18n-ignore
     quantum: 'low',
-    note: 'Schlüssel aus dem Passwort des Nutzers (scrypt N=2^15, r=8, p=1, 128-Bit-Salz); Mindestlänge 8 Zeichen. Die Stärke hängt am Passwort.',
+    note: 'Schlüssel aus dem Passwort des Nutzers (scrypt N=2^15, r=8, p=1, 128-Bit-Salz); Mindestlänge 8 Zeichen. Die Stärke hängt am Passwort.', // i18n-ignore
   },
   {
     id: 'placeholders',
-    component: 'Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]])',
+    component: 'Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]])', // i18n-ignore
     provider: 'Node.js crypto',
     algorithms: ['HMAC-SHA-256', 'randomBytes'],
-    purpose: 'Platzhalter, die nichts über die echte Angabe verraten und überall gleich sind (Chats, Dateien, geschützte Ordner)',
+    purpose: 'Platzhalter, die nichts über die echte Angabe verraten und überall gleich sind (Chats, Dateien, geschützte Ordner)', // i18n-ignore
     quantum: 'low',
-    note: 'Geheimer Schlüssel (256 Bit) nur verschlüsselt in shield.bin; private Tabs bekommen einen eigenen, flüchtigen Schlüssel.',
+    note: 'Geheimer Schlüssel (256 Bit) nur verschlüsselt in shield.bin; private Tabs bekommen einen eigenen, flüchtigen Schlüssel.', // i18n-ignore
   },
   {
     id: 'cookies',
-    component: 'Cookies und Anmeldungen (installierte Version)',
-    provider: 'Chromium OSCrypt, Schlüssel per DPAPI',
+    component: 'Cookies und Anmeldungen (installierte Version)', // i18n-ignore
+    provider: 'Chromium OSCrypt, Schlüssel per DPAPI', // i18n-ignore
     algorithms: ['AES-256-GCM'],
-    purpose: 'Vertraulichkeit der Anmeldungen auf dem PC',
+    purpose: 'Vertraulichkeit der Anmeldungen auf dem PC', // i18n-ignore
     quantum: 'low',
     note: 'Electron-Fuse enableCookieEncryption.',
   },
   {
     id: 'model-integrity',
-    component: 'Modelldateien der Namenserkennung',
+    component: 'Modelldateien der Namenserkennung', // i18n-ignore
     provider: 'Node.js crypto (model-assets.json im App-Archiv)',
     algorithms: ['SHA-256'],
-    purpose: 'Unverändertheit beim Herunterladen und vor jedem Laden',
+    purpose: 'Unverändertheit beim Herunterladen und vor jedem Laden', // i18n-ignore
     quantum: 'low',
-    note: 'Zweit-Urbild-Resistenz genügt; SHA-256 ist nach TR-02102-1 Tab. 4.1 empfohlen.',
+    note: 'Zweit-Urbild-Resistenz genügt; SHA-256 ist nach TR-02102-1 Tab. 4.1 empfohlen.', // i18n-ignore
   },
   {
     id: 'asar-integrity',
     component: 'App-Archiv (installierte Version)',
     provider: 'Electron-Fuse EmbeddedAsarIntegrityValidation',
     algorithms: ['SHA-256'],
-    purpose: 'Programmcode unverändert',
+    purpose: 'Programmcode unverändert', // i18n-ignore
     quantum: 'low',
-    note: 'Prüfsumme in der Programmdatei.',
+    note: 'Prüfsumme in der Programmdatei.', // i18n-ignore
   },
   {
     id: 'updates',
-    component: 'Installer und Updates',
-    provider: '— (noch unsigniert)',
+    component: 'Installer und Updates', // i18n-ignore
+    provider: '— (noch unsigniert)', // i18n-ignore
     algorithms: [],
     purpose: 'Echtheit neuer Versionen',
     quantum: 'high',
-    note: 'Geplant (0.8.0): Authenticode + Manifest mit Ed25519 ‖ ML-DSA-65.',
+    note: 'Geplant (0.8.0): Authenticode + Manifest mit Ed25519 ‖ ML-DSA-65.', // i18n-ignore
   },
   {
     id: 'random-ids',
     component: 'Kennungen (Tabs, private Sitzungen)',
     provider: 'Node.js crypto (CSPRNG)',
     algorithms: ['randomUUID', 'randomBytes'],
-    purpose: 'Eindeutige, nicht erratbare Namen – keine Geheimnisse',
+    purpose: 'Eindeutige, nicht erratbare Namen – keine Geheimnisse', // i18n-ignore
     quantum: 'none',
     note: '',
   },

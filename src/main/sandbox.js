@@ -20,6 +20,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { t } = require('./i18n');
 
 const FOLDER_PREFIX = 'adk-sandbox-';
 const SANDBOX_DIR = 'C:\\Users\\WDAGUtilityAccount\\Desktop\\Download';
@@ -65,13 +66,13 @@ function createSandbox({
 
   /**
    * Copies the file into a fresh folder and starts the sandbox with it.
-   * Returns { ok } or { ok: false, error } (German, for the UI).
+   * Returns { ok } or { ok: false, error } (in the UI's language).
    */
   function open(file) {
     if (!available()) {
-      return { ok: false, error: 'Die Windows-Sandbox ist nicht eingeschaltet. Einschalten: Start → „Windows-Features aktivieren oder deaktivieren“ → „Windows-Sandbox“ (Windows Pro, Enterprise oder Education), danach neu starten.' };
+      return { ok: false, error: t('Die Windows-Sandbox ist nicht eingeschaltet. Einschalten: Start → „Windows-Features aktivieren oder deaktivieren“ → „Windows-Sandbox“ (Windows Pro, Enterprise oder Education), danach neu starten.') };
     }
-    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, error: 'Die Datei gibt es nicht mehr.' };
+    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, error: t('Die Datei gibt es nicht mehr.') };
     try {
       const base = path.join(tempDir, `${FOLDER_PREFIX}${crypto.randomBytes(6).toString('hex')}`);
       const shared = path.join(base, 'Download');
@@ -82,7 +83,7 @@ function createSandbox({
       api.launch(exe, [config]);
       return { ok: true, folder: base, config };
     } catch (err) {
-      return { ok: false, error: `Die Sandbox konnte nicht gestartet werden (${err.message}).` };
+      return { ok: false, error: t('Die Sandbox konnte nicht gestartet werden ({error}).', { error: err.message }) };
     }
   }
 

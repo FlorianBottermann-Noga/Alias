@@ -113,6 +113,7 @@ contextBridge.exposeInMainWorld('dock', {
   setSearchEngine: (key) => ipcRenderer.send('settings:search-engine', key),
   setCustomSearch: (data) => ipcRenderer.invoke('settings:custom-search', data),
   setPseudoAll: (on) => ipcRenderer.send('settings:pseudo-all', on),
+  setLanguage: (value) => ipcRenderer.send('settings:language', value),
   setSidebar: (data) => ipcRenderer.send('settings:sidebar', data),
   setWebSetting: (key, value) => ipcRenderer.send('settings:web', key, value),
 

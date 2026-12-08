@@ -8,10 +8,15 @@
 // The web pages themselves are rendered by the main process on top of #viewport.
 
 const api = window.dock;
+// Language of the interface (src/renderer/i18n): t('Abbrechen') → 'Cancel'.
+// Names like "t" are taken: do not use t as a variable name in this file.
+const I18N = window.aliasI18n;
+const { t, tk } = I18N;
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
-const MOD = api.platform === 'darwin' ? '⌘' : 'Strg+';
+const MOD = api.platform === 'darwin' ? '⌘' : t('Strg+');
+const SHIFT = t('Umschalt+');
 
 // Until the terms of use are accepted, nothing but the terms screen reacts:
 // no shortcut, no drop, no paste (registered first, so it runs first).
@@ -24,7 +29,7 @@ for (const type of ['keydown', 'keyup', 'drop', 'dragover', 'paste']) {
     event.stopImmediatePropagation();
   }, true);
 }
-const DEFAULT_TITLE_PLACEHOLDER = 'Wird automatisch von der Seite übernommen';
+const DEFAULT_TITLE_PLACEHOLDER = t('Wird automatisch von der Seite übernommen');
 const SHIELD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>';
 const PRIVATE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>';
 const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5H8l4.5 4v-13L8 9.5Z"/><path class="wave" d="M16 9a4.2 4.2 0 0 1 0 6"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
@@ -37,9 +42,11 @@ const MASKED_KINDS = new Set(['SECRET', 'CARD']);
 
 // Quick picks in the popover. Plain links to the providers' own web apps;
 // AI assistants are marked. Pseudonymisation starts off for every new tab.
+// Names and hints are shown with t(); "Claude-Artefakt" and "Lokale KI" are
+// also texts of index.html (test/terms.test.js reads them as plain strings).
 const PRESET_GROUPS = [
   {
-    name: 'KI-Assistenten',
+    name: tk('KI-Assistenten'),
     presets: [
       { key: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/', hue: 160, ai: true },
       { key: 'claude', name: 'Claude', url: 'https://claude.ai/new', hue: 22, ai: true },
@@ -50,12 +57,12 @@ const PRESET_GROUPS = [
     ],
   },
   {
-    name: 'Dienste',
+    name: tk('Dienste'),
     presets: [
       { key: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com/', hue: 142 },
       { key: 'gmail', name: 'Gmail', url: 'https://mail.google.com/mail/u/0/', hue: 4 },
       { key: 'outlook', name: 'Outlook', url: 'https://outlook.live.com/mail/', hue: 199 },
-      { key: 'calendar', name: 'Google Kalender', url: 'https://calendar.google.com/', hue: 220 },
+      { key: 'calendar', name: tk('Google Kalender'), translated: true, url: 'https://calendar.google.com/', hue: 220 },
       { key: 'drive', name: 'Google Drive', url: 'https://drive.google.com/drive/my-drive', hue: 45 },
       { key: 'docs', name: 'Google Docs', url: 'https://docs.google.com/document/u/0/', hue: 214 },
       { key: 'linkedin', name: 'LinkedIn', url: 'https://www.linkedin.com/feed/', hue: 207 },
@@ -65,37 +72,39 @@ const PRESET_GROUPS = [
     ],
   },
   {
-    name: 'Sonstiges',
+    name: tk('Sonstiges'),
     presets: [
       // No fixed link: the chip says what to paste (placeholder, hint).
       { key: 'artifact', name: 'Claude-Artefakt', url: '', placeholder: 'https://claude.ai/public/artifacts/…',
-        hint: 'Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.' },
-      { key: 'local-ai', name: 'Lokale KI', url: '', ai: true, placeholder: 'z. B. http://localhost:8080',
-        hint: 'Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.' },
+        hint: tk('Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
+      { key: 'local-ai', name: 'Lokale KI', url: '', translated: true, ai: true, placeholder: tk('z. B. http://localhost:8080'),
+        hint: tk('Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.') },
     ],
   },
 ];
 const PRESETS = PRESET_GROUPS.flatMap((g) => g.presets);
-const URL_PLACEHOLDER = 'https://… (Web-App, Claude-Artefakt oder andere Adresse)';
+// Product names stay as they are; only names marked translated have an English one.
+const presetLabel = (preset) => (preset.translated ? t(preset.name) : preset.name);
+const URL_PLACEHOLDER = t('https://… (Web-App, Claude-Artefakt oder andere Adresse)');
 
 const ERROR_MESSAGES = {
-  '-105': 'Die Adresse wurde nicht gefunden. Stimmt der Link?',
-  '-106': 'Keine Internetverbindung.',
-  '-102': 'Die Verbindung wurde abgelehnt.',
-  '-118': 'Zeitüberschreitung beim Laden.',
-  '-109': 'Die Adresse ist nicht erreichbar.',
-  '-137': 'Die Adresse wurde nicht gefunden.',
-  '-20': 'Die Anfrage wurde blockiert.',
-  crashed: 'Die Seite ist abgestürzt.',
-  shield: 'Die Pseudonymisierung konnte nicht starten. Zur Sicherheit wird die Seite nicht ohne sie geladen.',
+  '-105': t('Die Adresse wurde nicht gefunden. Stimmt der Link?'),
+  '-106': t('Keine Internetverbindung.'),
+  '-102': t('Die Verbindung wurde abgelehnt.'),
+  '-118': t('Zeitüberschreitung beim Laden.'),
+  '-109': t('Die Adresse ist nicht erreichbar.'),
+  '-137': t('Die Adresse wurde nicht gefunden.'),
+  '-20': t('Die Anfrage wurde blockiert.'),
+  crashed: t('Die Seite ist abgestürzt.'),
+  shield: t('Die Pseudonymisierung konnte nicht starten. Zur Sicherheit wird die Seite nicht ohne sie geladen.'),
 };
 
 const MODEL_TEXT = {
-  ready: 'Namenserkennung bereit (lokal)',
-  idle: 'Namenserkennung bereit (lokal)',
-  loading: 'Namenserkennung startet …',
-  missing: 'Namenserkennung nicht installiert – nur Muster und Listen',
-  error: 'Namenserkennung gestört – nur Muster und Listen',
+  ready: t('Namenserkennung bereit (lokal)'),
+  idle: t('Namenserkennung bereit (lokal)'),
+  loading: t('Namenserkennung startet …'),
+  missing: t('Namenserkennung nicht installiert – nur Muster und Listen'),
+  error: t('Namenserkennung gestört – nur Muster und Listen'),
 };
 
 const els = {
@@ -143,23 +152,23 @@ let addressTabId = null; // tab whose address the field currently shows
 let findOpenFor = null;
 
 document.body.classList.add(`platform-${api.platform}`);
-$('#add-btn').title = `Tab hinzufügen (${MOD}N)`;
-$('#web-btn').title = `Neuer Browser-Tab (${MOD}T)`;
-$('#reload-btn').title = `Neu laden (${MOD}R)`;
-$('#private-btn').title = `Neuer privater Tab (${MOD}Umschalt+N) – nichts wird gespeichert`;
-$('#tabsearch-btn').title = `Tabs durchsuchen (${MOD}Umschalt+A)`;
+$('#add-btn').title = t('Tab hinzufügen ({key})', { key: `${MOD}N` });
+$('#web-btn').title = t('Neuer Browser-Tab ({key})', { key: `${MOD}T` });
+$('#reload-btn').title = t('Neu laden ({key})', { key: `${MOD}R` });
+$('#private-btn').title = t('Neuer privater Tab ({key}) – nichts wird gespeichert', { key: `${MOD}${SHIFT}N` });
+$('#tabsearch-btn').title = t('Tabs durchsuchen ({key})', { key: `${MOD}${SHIFT}A` });
 for (const node of document.querySelectorAll('.mod-key')) node.textContent = MOD;
-$('#collapse-btn').title = `Seitenleiste einklappen (${MOD}Umschalt+B)`;
-$('#expand-btn').title = `Seitenleiste ausklappen (${MOD}Umschalt+B)`;
-$('#menu-btn').title = 'Einstellungen und Hilfe';
-$('#composer-close').title = 'Einklappen';
-$('#composer-expand').title = 'Pseudonymisierung ausklappen';
+$('#collapse-btn').title = t('Seitenleiste einklappen ({key})', { key: `${MOD}${SHIFT}B` });
+$('#expand-btn').title = t('Seitenleiste ausklappen ({key})', { key: `${MOD}${SHIFT}B` });
+$('#menu-btn').title = t('Einstellungen und Hilfe');
+$('#composer-close').title = t('Einklappen');
+$('#composer-expand').title = t('Pseudonymisierung ausklappen');
 $('#pseudo-global').title = [
-  'Pseudonymisierung für alle Tabs',
-  'An: Alle Tabs werden pseudonymisiert, die Schalter der einzelnen Tabs sind gesperrt.',
-  'Aus: Jeder Tab folgt seinem eigenen Schalter.',
+  t('Pseudonymisierung für alle Tabs'),
+  t('An: Alle Tabs werden pseudonymisiert, die Schalter der einzelnen Tabs sind gesperrt.'),
+  t('Aus: Jeder Tab folgt seinem eigenen Schalter.'),
 ].join('\n');
-$('#shortcut-hint').textContent = `${MOD}N hinzufügen · ${MOD}T Browser · ${MOD}1–9 wechseln · ${MOD}F suchen`;
+$('#shortcut-hint').textContent = t('{mod}N hinzufügen · {mod}T Browser · {mod}1–9 wechseln · {mod}F suchen', { mod: MOD });
 
 // ---------------------------------------------------------------- helpers ---
 
@@ -172,11 +181,11 @@ function isBlankTab(tab, status = statusOf(tab.id)) {
 }
 
 function fallbackTitle(tab) {
-  if (tab.kind === 'web' && isBlankUrl(tab.url)) return 'Neuer Tab';
+  if (tab.kind === 'web' && isBlankUrl(tab.url)) return t('Neuer Tab');
   try {
     const url = new URL(tab.url);
     const match = url.pathname.match(/artifacts?\/([0-9a-z-]{6,})/i);
-    if (match) return `Artefakt ${match[1].slice(0, 6)}`;
+    if (match) return t('Artefakt {id}', { id: match[1].slice(0, 6) });
     return url.host + url.pathname.replace(/\/+$/, '');
   } catch (_) {
     return tab.url;
@@ -190,9 +199,9 @@ const isProtected = (tab) => pseudoAll() || Boolean(tab.protect);
 const sectionOf = (tab) => (tab.pinned ? 'pinned' : tab.kind === 'web' ? 'web' : 'services');
 const SECTION_KEYS = ['pinned', 'services', 'web'];
 /** Tabs in sidebar order (same as sidebarOrder() in src/main/store.js). */
-const orderedTabs = () => SECTION_KEYS.flatMap((key) => state.tabs.filter((t) => sectionOf(t) === key));
+const orderedTabs = () => SECTION_KEYS.flatMap((key) => state.tabs.filter((tab) => sectionOf(tab) === key));
 const statusOf = (id) => state.statuses[id] || {};
-const activeTab = () => state.tabs.find((t) => t.id === state.activeId) || null;
+const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId) || null;
 const presetForUrl = (url) => PRESETS.find((p) => p.url && p.url === String(url).trim()) || null;
 
 function hostOfInput(text) {
@@ -212,31 +221,35 @@ function initialOf(text) {
 function errorText(error) {
   const code = Number(error.code);
   if (code <= -200 && code >= -299) {
-    return `Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig (${error.description || code}). Jemand könnte die Verbindung abhören oder sich als die Seite ausgeben. Zu deinem Schutz wird sie nicht geladen.`;
+    return t('Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig ({detail}). Jemand könnte die Verbindung abhören oder sich als die Seite ausgeben. Zu deinem Schutz wird sie nicht geladen.', { detail: error.description || code });
   }
   if (error.code === 'https-only') {
-    return `„${hostOfInput(error.url)}“ bietet keine verschlüsselte Verbindung an. Unverschlüsselt können andere im Netzwerk mitlesen, was du siehst und eingibst, und Inhalte verändern. Gib dort keine Passwörter oder persönlichen Daten ein.`;
+    return t('„{host}“ bietet keine verschlüsselte Verbindung an. Unverschlüsselt können andere im Netzwerk mitlesen, was du siehst und eingibst, und Inhalte verändern. Gib dort keine Passwörter oder persönlichen Daten ein.', { host: hostOfInput(error.url) });
   }
-  return ERROR_MESSAGES[String(error.code)] || `Fehler: ${error.description || error.code}`;
+  return ERROR_MESSAGES[String(error.code)] || t('Fehler: {detail}', { detail: error.description || error.code });
 }
 
 function errorTitle(error) {
   const code = Number(error.code);
-  if (error.code === 'https-only') return 'Keine sichere Verbindung';
-  if (code <= -200 && code >= -299) return 'Unsichere Verbindung blockiert';
-  return 'Die Seite konnte nicht geladen werden';
+  if (error.code === 'https-only') return t('Keine sichere Verbindung');
+  if (code <= -200 && code >= -299) return t('Unsichere Verbindung blockiert');
+  return t('Die Seite konnte nicht geladen werden');
 }
+
+// Decimal separator of the interface language ("," in German).
+const DECIMAL = (1.5).toLocaleString(I18N.locale).charAt(1);
 
 function formatBytes(n) {
   const v = Number(n) || 0;
   if (v < 1024) return `${v} B`;
   if (v < 1024 * 1024) return `${(v / 1024).toFixed(0)} KB`;
-  if (v < 1024 ** 3) return `${(v / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-  return `${(v / 1024 ** 3).toFixed(2).replace('.', ',')} GB`;
+  if (v < 1024 ** 3) return `${(v / 1024 / 1024).toFixed(1).replace('.', DECIMAL)} MB`;
+  return `${(v / 1024 ** 3).toFixed(2).replace('.', DECIMAL)} GB`;
 }
 
-function plural(n, one, many) {
-  return `${n} ${n === 1 ? one : many}`;
+// Singular and plural: one key per form (marked with tk where called), the count is {n}.
+function tn(n, one, many, vars) {
+  return t(n === 1 ? one : many, { n, ...vars });
 }
 
 function el(tag, className, text) {
@@ -313,8 +326,8 @@ function showToast(input) {
   if (toast.sticky) {
     const read = el('button', 'toast-read');
     read.type = 'button';
-    read.title = 'Gelesen';
-    read.setAttribute('aria-label', 'Gelesen – Hinweis schließen');
+    read.title = t('Gelesen');
+    read.setAttribute('aria-label', t('Gelesen – Hinweis schließen'));
     read.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
     read.addEventListener('click', () => hideToast(node));
     node.append(read);
@@ -363,7 +376,7 @@ function render() {
  * user's real text, so they do not stay in memory until Alias quits.
  */
 function forgetClosedTabs() {
-  const open = new Set(state.tabs.map((t) => t.id));
+  const open = new Set(state.tabs.map((tab) => tab.id));
   for (const map of [composer.drafts, composer.fields, composer.marks]) {
     for (const id of [...map.keys()]) if (id !== DOCS_ID && !open.has(id)) map.delete(id);
   }
@@ -379,18 +392,18 @@ function renderTabs() {
 
   for (const key of SECTION_KEYS) {
     const box = els.sections[key];
-    const tabs = state.tabs.filter((t) => sectionOf(t) === key);
+    const tabs = state.tabs.filter((tab) => sectionOf(tab) === key);
     const isFolded = Boolean(folded[key]) && !document.body.classList.contains('sidebar-collapsed');
     box.querySelector('.section-tabs').replaceChildren(...(isFolded ? [] : tabs.map(createTabElement)));
     box.classList.toggle('empty', !tabs.length);
     box.classList.toggle('folded', isFolded);
     box.querySelector('.section-toggle').setAttribute('aria-expanded', String(!isFolded));
-    const unread = tabs.reduce((sum, t) => sum + (statusOf(t.id).unread || 0), 0);
+    const unread = tabs.reduce((sum, tab) => sum + (statusOf(tab.id).unread || 0), 0);
     const count = box.querySelector('.section-count');
     count.textContent = tabs.length ? String(tabs.length) : '';
     count.classList.toggle('unread', isFolded && unread > 0);
-    if (isFolded && unread > 0) count.textContent = `${tabs.length} · ${unread} neu`;
-    box.querySelector('.section-toggle').title = isFolded ? 'Bereich aufklappen' : 'Bereich zuklappen';
+    if (isFolded && unread > 0) count.textContent = t('{count} · {unread} neu', { count: tabs.length, unread });
+    box.querySelector('.section-toggle').title = isFolded ? t('Bereich aufklappen') : t('Bereich zuklappen');
   }
   if (focusedId) {
     const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(focusedId)}"]`);
@@ -428,9 +441,9 @@ function createTabElement(tab) {
   node.title = [
     title,
     status.url || tab.url,
-    on ? `Pseudonymisierung an${pseudoAll() && !tab.protect ? ' (global)' : ''}` : 'Pseudonymisierung aus',
-    tab.pinned ? 'Angeheftet' : '',
-    tab.private ? 'Privater Tab – wird nicht gespeichert' : '',
+    on ? (pseudoAll() && !tab.protect ? t('Pseudonymisierung an (global)') : t('Pseudonymisierung an')) : t('Pseudonymisierung aus'),
+    tab.pinned ? t('Angeheftet') : '',
+    tab.private ? t('Privater Tab – wird nicht gespeichert') : '',
   ].filter(Boolean).join('\n');
 
   const badge = el('span', 'badge');
@@ -462,7 +475,7 @@ function createTabElement(tab) {
   if (status.unread > 0 && !status.error) {
     indicator.className = 'count';
     indicator.textContent = status.unread > 99 ? '99+' : String(status.unread);
-    node.title += `\n${status.unread} ungelesen`;
+    node.title += `\n${t('{n} ungelesen', { n: status.unread })}`;
   }
 
   // Camera, microphone or screen sharing in use: a red mark, like the
@@ -472,8 +485,8 @@ function createTabElement(tab) {
     const m = status.media;
     live = el('span', 'live-mark');
     live.innerHTML = m.screen ? SCREEN_SVG : m.camera ? CAMERA_SVG : MIC_SVG;
-    const what = [m.camera && 'Kamera', m.mic && 'Mikrofon', m.screen && 'Bildschirm geteilt'].filter(Boolean).join(', ');
-    live.title = `In Verwendung: ${what}`;
+    const what = [m.camera && t('Kamera'), m.mic && t('Mikrofon'), m.screen && t('Bildschirm geteilt')].filter(Boolean).join(', ');
+    live.title = t('In Verwendung: {what}', { what });
     live.setAttribute('role', 'img');
     live.setAttribute('aria-label', live.title);
     node.title += `\n${live.title}`;
@@ -487,8 +500,8 @@ function createTabElement(tab) {
     audio.type = 'button';
     audio.tabIndex = -1;
     audio.innerHTML = SPEAKER_SVG;
-    audio.title = status.muted ? 'Stumm – klicken für Ton' : 'Spielt Ton ab – klicken zum Stummschalten';
-    audio.setAttribute('aria-label', status.muted ? `Ton für ${title} einschalten` : `${title} stummschalten`);
+    audio.title = status.muted ? t('Stumm – klicken für Ton') : t('Spielt Ton ab – klicken zum Stummschalten');
+    audio.setAttribute('aria-label', status.muted ? t('Ton für {title} einschalten', { title }) : t('{title} stummschalten', { title }));
   }
 
   // The tab's own pseudonymisation switch; locked while the global one is on.
@@ -497,18 +510,18 @@ function createTabElement(tab) {
   toggle.tabIndex = -1;
   toggle.setAttribute('role', 'switch');
   toggle.setAttribute('aria-checked', String(on));
-  toggle.setAttribute('aria-label', `Pseudonymisierung für ${title}`);
+  toggle.setAttribute('aria-label', t('Pseudonymisierung für {title}', { title }));
   toggle.setAttribute('aria-keyshortcuts', 'P');
   toggle.classList.toggle('locked', pseudoAll());
   toggle.setAttribute('aria-disabled', String(pseudoAll()));
   toggle.title = pseudoAll()
-    ? 'Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.'
-    : on ? 'Pseudonymisierung an – klicken oder Taste P zum Ausschalten (Tab lädt neu)' : 'Pseudonymisierung aus – klicken oder Taste P zum Einschalten (Tab lädt neu)';
+    ? t('Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.')
+    : on ? t('Pseudonymisierung an – klicken oder Taste P zum Ausschalten (Tab lädt neu)') : t('Pseudonymisierung aus – klicken oder Taste P zum Einschalten (Tab lädt neu)');
 
   const more = el('button', 'icon-btn more');
   more.tabIndex = -1;
-  more.title = 'Optionen';
-  more.setAttribute('aria-label', `Optionen für ${title}`);
+  more.title = t('Optionen');
+  more.setAttribute('aria-label', t('Optionen für {title}', { title }));
   more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>';
 
   node.append(badge, name, indicator, ...(live ? [live] : []), ...(audio ? [audio] : []), toggle, more);
@@ -532,7 +545,9 @@ function renderMain() {
   if (tab) addressTabId = tab.id;
   if (isWeb && (tabChanged || document.activeElement !== els.address)) {
     els.address.value = status.url && !/^about:/.test(status.url) ? status.url : '';
-    els.address.placeholder = `Mit ${state.settings.searchName || 'der Suchmaschine'} suchen oder Adresse eingeben`;
+    els.address.placeholder = state.settings.searchName
+      ? t('Mit {name} suchen oder Adresse eingeben', { name: state.settings.searchName })
+      : t('Mit der Suchmaschine suchen oder Adresse eingeben');
   }
   if (isWeb && wantAddressFocus) {
     wantAddressFocus = false;
@@ -545,8 +560,8 @@ function renderMain() {
   const stopping = Boolean(tab && status.loading && !isBlankTab(tab, status));
   reload.disabled = !tab || (isBlankTab(tab, status) && !stopping);
   reload.classList.toggle('stopping', stopping);
-  reload.title = stopping ? 'Laden stoppen (Esc)' : `Neu laden (${MOD}R)`;
-  reload.setAttribute('aria-label', stopping ? 'Laden stoppen' : 'Neu laden');
+  reload.title = stopping ? t('Laden stoppen (Esc)') : t('Neu laden ({key})', { key: `${MOD}R` });
+  reload.setAttribute('aria-label', stopping ? t('Laden stoppen') : t('Neu laden'));
   renderSecurity(tab, status);
   renderTitleSecurity(tab, status);
   $('#external-btn').disabled = !tab || isBlankTab(tab, status);
@@ -555,7 +570,7 @@ function renderMain() {
   const zoomBadge = $('#zoom-badge');
   zoomBadge.hidden = !tab || !zoom;
   zoomBadge.textContent = `${Math.round(100 * 1.2 ** zoom)} %`;
-  zoomBadge.title = `Zoom zurücksetzen (${MOD}0)`;
+  zoomBadge.title = t('Zoom zurücksetzen ({key})', { key: `${MOD}0` });
 
   renderShieldPill(tab, status);
   renderFind(tab, status);
@@ -577,11 +592,11 @@ function renderMain() {
  * What "PQ" means is explained on the help page.
  */
 function connectionText(conn) {
-  if (!conn) return { token: '', short: 'Verschlüsselt' };
-  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: 'Verschlüsselt (quantensicher)' };
-  if (conn.level === 'draft') return { token: 'draft', short: 'Verschlüsselt' };
-  if (conn.level === 'classic') return { token: 'classic', short: 'Verschlüsselt' };
-  return { token: '', short: 'Verschlüsselt' };
+  if (!conn) return { token: '', short: t('Verschlüsselt') };
+  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: t('Verschlüsselt (quantensicher)') };
+  if (conn.level === 'draft') return { token: 'draft', short: t('Verschlüsselt') };
+  if (conn.level === 'classic') return { token: 'classic', short: t('Verschlüsselt') };
+  return { token: '', short: t('Verschlüsselt') };
 }
 
 /** Lock in the title area of service, AI and artifact tabs. */
@@ -591,7 +606,7 @@ function renderTitleSecurity(tab, status) {
   box.hidden = !show;
   if (!show) return;
   box.dataset.state = connectionText(status.connection).token || 'secure';
-  box.title = 'Verschlüsselt';
+  box.title = t('Verschlüsselt');
 }
 
 /** Lock / "Nicht sicher" / private mask at the start of the address bar. */
@@ -602,12 +617,12 @@ function renderSecurity(tab, status) {
   const conn = security === 'secure' ? connectionText(status.connection) : null;
   box.dataset.state = [tab.private ? 'private' : '', security, conn && conn.token === 'pq' ? 'pq' : ''].filter(Boolean).join(' ');
   box.title = [
-    tab.private ? 'Privater Tab' : '',
-    conn ? 'Verschlüsselt' : '',
-    security === 'insecure' ? 'Nicht sicher – unverschlüsselt' : '',
-    security === 'local' ? 'Gerät im eigenen Netz' : '',
+    tab.private ? t('Privater Tab') : '',
+    conn ? t('Verschlüsselt') : '',
+    security === 'insecure' ? t('Nicht sicher – unverschlüsselt') : '',
+    security === 'local' ? t('Gerät im eigenen Netz') : '',
   ].filter(Boolean).join('\n');
-  const placeholder = tab.private ? 'Privat suchen oder Adresse eingeben' : null;
+  const placeholder = tab.private ? t('Privat suchen oder Adresse eingeben') : null;
   if (placeholder && document.activeElement !== els.address) els.address.placeholder = placeholder;
 }
 
@@ -624,27 +639,27 @@ function renderShieldPill(tab, status) {
   pill.classList.toggle('degraded', on && (model === 'missing' || model === 'error'));
 
   if (!on) {
-    label.textContent = 'Tab ungeschützt';
-    pill.title = 'Pseudonymisierung ist für diesen Tab aus. Klicken für die Einstellungen.';
+    label.textContent = t('Tab ungeschützt');
+    pill.title = t('Pseudonymisierung ist für diesen Tab aus. Klicken für die Einstellungen.');
     return;
   }
   const live = shield && shield.live;
   const replaced = shield ? shield.replaced : 0;
-  if (live && live.count) label.textContent = `${plural(live.count, 'Angabe', 'Angaben')} erkannt`;
-  else if (replaced) label.textContent = `${replaced} ersetzt`;
-  else label.textContent = 'Geschützt';
+  if (live && live.count) label.textContent = live.count === 1 ? t('1 Angabe erkannt') : t('{n} Angaben erkannt', { n: live.count });
+  else if (replaced) label.textContent = t('{n} ersetzt', { n: replaced });
+  else label.textContent = t('Geschützt');
   pill.title = [
-    `Pseudonymisierung in diesem Tab an${pseudoAll() && !tab.protect ? ' (global)' : ''}`,
-    live && live.count ? `Im Eingabefeld: ${plural(live.count, 'Angabe', 'Angaben')}, die beim Senden ersetzt werden` : '',
-    replaced ? `In dieser Sitzung ersetzt: ${replaced}` : '',
-    shield && shield.blocked ? `Blockiert: ${shield.blocked}` : '',
+    pseudoAll() && !tab.protect ? t('Pseudonymisierung in diesem Tab an (global)') : t('Pseudonymisierung in diesem Tab an'),
+    live && live.count ? (live.count === 1 ? t('Im Eingabefeld: 1 Angabe, die beim Senden ersetzt werden') : t('Im Eingabefeld: {n} Angaben, die beim Senden ersetzt werden', { n: live.count })) : '',
+    replaced ? t('In dieser Sitzung ersetzt: {n}', { n: replaced }) : '',
+    shield && shield.blocked ? t('Blockiert: {n}', { n: shield.blocked }) : '',
     MODEL_TEXT[model] || '',
   ].filter(Boolean).join('\n');
 }
 
 // Sum of all unread counters as a small red badge on the taskbar button.
 function renderTaskbarBadge() {
-  const total = state.tabs.reduce((sum, t) => sum + (statusOf(t.id).unread || 0), 0);
+  const total = state.tabs.reduce((sum, tab) => sum + (statusOf(tab.id).unread || 0), 0);
   if (total === lastBadge) return;
   lastBadge = total;
   if (!total) { api.setBadge(0, null); return; }
@@ -751,7 +766,7 @@ function renderFind(tab, status) {
   const find = status.find;
   if (!els.findInput.value) count.textContent = '';
   else if (!find) count.textContent = '';
-  else count.textContent = find.matches ? `${find.active} von ${find.matches}` : 'Keine Treffer';
+  else count.textContent = find.matches ? t('{active} von {total}', { active: find.active, total: find.matches }) : t('Keine Treffer');
   count.classList.toggle('none', Boolean(find && !find.matches));
 }
 
@@ -892,10 +907,10 @@ document.addEventListener('keydown', (event) => {
 function buildPresets() {
   const groups = PRESET_GROUPS.map((group) => {
     const box = el('div', 'preset-group');
-    box.append(el('span', 'preset-label', group.name));
+    box.append(el('span', 'preset-label', t(group.name)));
     const row = el('div', 'chips');
     for (const preset of group.presets) {
-      const chip = el('button', 'chip', preset.name);
+      const chip = el('button', 'chip', presetLabel(preset));
       chip.type = 'button';
       chip.dataset.key = preset.key;
       if (preset.ai) chip.classList.add('ai');
@@ -907,16 +922,16 @@ function buildPresets() {
   });
   // Browser and private tabs are no services: they open right away, so
   // they are links below the quick picks, not chips that fill the form.
-  const more = el('p', 'fine preset-more', 'Nur surfen? ');
-  const web = el('button', 'link-btn', 'Browser-Tab öffnen');
+  const more = el('p', 'fine preset-more', `${t('Nur surfen?')} `);
+  const web = el('button', 'link-btn', t('Browser-Tab öffnen'));
   web.type = 'button';
   web.id = 'dialog-web';
   web.addEventListener('click', () => { closeDialog({ keepSnapshot: false }); newWebTab(); });
-  const priv = el('button', 'link-btn', 'privater Tab');
+  const priv = el('button', 'link-btn', t('privater Tab'));
   priv.type = 'button';
   priv.id = 'dialog-private';
   priv.addEventListener('click', () => { closeDialog({ keepSnapshot: false }); api.addTab({ kind: 'web', private: true }); });
-  more.append(web, ` (${MOD}T) oder `, priv, ` (${MOD}Umschalt+N)`);
+  more.append(web, ` (${MOD}T) ` + t('oder') + ' ', priv, ` (${MOD}${SHIFT}N)`);
   els.presets.replaceChildren(...groups, more);
 }
 
@@ -926,9 +941,9 @@ let hintPreset = null;
 function setUrlHint(preset) {
   hintPreset = preset && preset.hint ? preset : null;
   const hint = $('#url-hint');
-  hint.textContent = hintPreset ? hintPreset.hint : '';
+  hint.textContent = hintPreset ? t(hintPreset.hint) : '';
   hint.hidden = !hintPreset;
-  els.urlInput.placeholder = hintPreset && hintPreset.placeholder ? hintPreset.placeholder : URL_PLACEHOLDER;
+  els.urlInput.placeholder = hintPreset && hintPreset.placeholder ? t(hintPreset.placeholder) : URL_PLACEHOLDER;
 }
 
 // AI assistants: the box stays unticked (the owner's choice), but it is
@@ -945,7 +960,7 @@ function pickPreset(preset) {
   setUrlHint(preset);
   showDialogError('');
   els.urlInput.value = preset.url;
-  els.titleInput.value = preset.url ? preset.name : '';
+  els.titleInput.value = preset.url ? presetLabel(preset) : '';
   markAiProtect();
   if (preset.url) $('#save-btn').focus();
   else els.urlInput.focus();
@@ -960,7 +975,7 @@ function selectPreset(key) {
 async function openDialog(mode, id) {
   if (openSheet === 'dialog') { els.urlInput.focus(); return; }
   if (openSheet) return; // the preview or the panel is open
-  const tab = id ? state.tabs.find((t) => t.id === id) : null;
+  const tab = id ? state.tabs.find((entry) => entry.id === id) : null;
   if (mode === 'edit' && !tab) return;
   dialog = { mode, id: tab ? tab.id : null, duplicateOf: null };
 
@@ -968,11 +983,11 @@ async function openDialog(mode, id) {
   if (!dialog) return;
 
   els.presets.hidden = mode !== 'add';
-  $('#dialog-title').textContent = mode === 'edit' ? 'Tab bearbeiten' : 'Tab hinzufügen';
-  $('#save-btn').textContent = mode === 'edit' ? 'Speichern' : 'Hinzufügen';
+  $('#dialog-title').textContent = mode === 'edit' ? t('Tab bearbeiten') : t('Tab hinzufügen');
+  $('#save-btn').textContent = mode === 'edit' ? t('Speichern') : t('Hinzufügen');
   els.urlInput.value = tab ? (tab.kind === 'web' ? statusOf(tab.id).url || tab.url : tab.url) : clipboardUrl;
   setUrlHint(null);
-  if (tab && tab.kind === 'web') els.urlInput.placeholder = 'Adresse oder Suchbegriff';
+  if (tab && tab.kind === 'web') els.urlInput.placeholder = t('Adresse oder Suchbegriff');
   els.titleInput.value = tab && tab.customTitle ? tab.title : '';
   els.titleInput.placeholder = tab && !tab.customTitle && tab.title ? tab.title : DEFAULT_TITLE_PLACEHOLDER;
   const preset = mode === 'add' ? presetForUrl(els.urlInput.value) : null;
@@ -1033,17 +1048,17 @@ async function save({ allowDuplicate = false } = {}) {
   const result = mode === 'edit' ? await api.updateTab(id, data) : await api.addTab(data);
   saving = false;
   if (!result.ok) {
-    showDialogError(result.error || 'Das hat nicht geklappt.', { duplicateOf: result.duplicateOf || null });
+    showDialogError(result.error || t('Das hat nicht geklappt.'), { duplicateOf: result.duplicateOf || null });
     if (!result.duplicateOf) els.urlInput.focus();
     return;
   }
   if (mode === 'edit') {
-    const tab = state.tabs.find((t) => t.id === id);
+    const tab = state.tabs.find((entry) => entry.id === id);
     if (tab && Boolean(tab.protect) !== protect) api.setProtect(id, protect);
   }
   // Editing keeps the active view; adding shows a new one that is still loading.
   closeDialog({ keepSnapshot: mode === 'edit' });
-  if (result.switched) showToast('Dieses Artefakt ist schon in der Liste.');
+  if (result.switched) showToast(t('Dieses Artefakt ist schon in der Liste.'));
 }
 
 els.dialog.addEventListener('submit', (event) => {
@@ -1115,7 +1130,7 @@ function startReview(payload) {
   const degraded = review.items.some((i) => i.modelMissing) || ['missing', 'error'].includes(review.model);
   warning.hidden = !degraded;
   warning.textContent = degraded
-    ? 'Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wurde nur, was Muster und deine Listen erkennen – prüfe Namen bitte selbst.'
+    ? t('Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wurde nur, was Muster und deine Listen erkennen – prüfe Namen bitte selbst.')
     : '';
 
   renderReview();
@@ -1127,11 +1142,13 @@ function startReview(payload) {
 function renderReview() {
   if (!review) return;
   const on = review.items.reduce((n, item) => n + item.spans.filter((s) => !s.off).length, 0);
-  $('#review-title').textContent = on ? 'Vor dem Senden geschützt' : 'Vor dem Senden prüfen';
+  $('#review-title').textContent = on ? t('Vor dem Senden geschützt') : t('Vor dem Senden prüfen');
   $('#review-sub').textContent = on
-    ? `„${review.title}“: ${plural(on, 'Angabe wird', 'Angaben werden')} durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.`
-    : `„${review.title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.`;
-  $('#review-send').textContent = on ? 'Geschützt senden' : 'Senden';
+    ? (on === 1
+      ? t('„{title}“: 1 Angabe wird durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.', { title: review.title })
+      : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.', { title: review.title, n: on }))
+    : t('„{title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.', { title: review.title });
+  $('#review-send').textContent = on ? t('Geschützt senden') : t('Senden');
 
   $('#review-items').replaceChildren(...review.items.map((item) => {
     const box = el('div', 'review-item');
@@ -1147,8 +1164,8 @@ function renderReview() {
       mark.dataset.item = String(item.id);
       mark.dataset.index = String(span.index);
       mark.title = span.off
-        ? `${kindName(span.kind)} – wird NICHT ersetzt. Klicken zum Einschalten.`
-        : `${kindName(span.kind)} – wird ersetzt. Klicken zum Ausschalten.`;
+        ? t('{kind} – wird NICHT ersetzt. Klicken zum Einschalten.', { kind: kindName(span.kind) })
+        : t('{kind} – wird ersetzt. Klicken zum Ausschalten.', { kind: kindName(span.kind) });
       mark.tabIndex = 0;
       mark.setAttribute('role', 'button');
       mark.setAttribute('aria-pressed', String(!span.off));
@@ -1232,7 +1249,7 @@ function readSelection() {
   if (end - start < 1 || end - start > 300) { review.selection = null; bar.hidden = true; return; }
   review.selection = { itemId: item.id, start, end };
   bar.hidden = false;
-  bar.querySelector('span').textContent = `„${item.text.slice(start, end).slice(0, 40)}${end - start > 40 ? '…' : ''}“ schützen als`;
+  bar.querySelector('span').textContent = t('„{text}“ schützen als', { text: `${item.text.slice(start, end).slice(0, 40)}${end - start > 40 ? '…' : ''}` });
 }
 
 document.addEventListener('selectionchange', () => { if (openSheet === 'review') readSelection(); });
@@ -1278,7 +1295,7 @@ function answerReview(action) {
   api.reviewResult(review.requestId, answer);
   review = null;
   hideSheet();
-  if (action === 'cancel') showToast('Senden abgebrochen. Dein Text ist noch im Eingabefeld.');
+  if (action === 'cancel') showToast(t('Senden abgebrochen. Dein Text ist noch im Eingabefeld.'));
   if (reviewQueue.length) setTimeout(() => startReview(reviewQueue.shift()), 250);
   else if (filesQueue.length) setTimeout(() => startFiles(filesQueue.shift()), 250);
 }
@@ -1288,8 +1305,8 @@ $('#review-cancel').addEventListener('click', () => answerReview('cancel'));
 $('#review-raw').addEventListener('click', () => answerReview('raw'));
 els.review.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-  const t = event.target;
-  if (t.closest('button, select, summary, mark, input[type="checkbox"]') && t !== $('#review-send')) return;
+  const target = event.target;
+  if (target.closest('button, select, summary, mark, input[type="checkbox"]') && target !== $('#review-send')) return;
   event.preventDefault();
   answerReview('send');
 });
@@ -1311,7 +1328,7 @@ function startFiles(payload) {
   if (findOpenFor) closeFind({ refocus: false });
   filesReq = {
     requestId: payload.requestId,
-    title: payload.title || 'Dieser Tab',
+    title: payload.title || t('Dieser Tab'),
     dropped: payload.dropped || 0,
     items: payload.items.map((x) => ({ ...x })),
     done: false,
@@ -1321,8 +1338,6 @@ function startFiles(payload) {
   showSheet('files').then(() => { if (openSheet === 'files') $('#files-cancel').focus(); });
 }
 
-const countText = (n, one, many) => (n === 1 ? `eine ${one}` : `${n} ${many}`);
-
 function fileRow(item, index) {
   const row = el('div', `file-row ${item.state}`);
   const head = el('div', 'file-head');
@@ -1330,27 +1345,33 @@ function fileRow(item, index) {
   if (item.state === 'ok' && item.newName && item.newName !== item.name) {
     head.append(el('span', 'file-arrow', '→'), el('span', 'file-new', item.newName));
   }
-  if (item.ready) head.append(el('span', 'file-badge', 'bereit'));
+  if (item.ready) head.append(el('span', 'file-badge', t('bereit')));
   row.append(head);
   if (item.state === 'working') {
     const bar = el('div', 'file-progress');
     const fill = el('span');
     fill.style.width = item.total ? `${Math.round((item.done / item.total) * 100)}%` : '8%';
     bar.append(fill);
-    row.append(bar, el('p', 'fine', 'Wird pseudonymisiert …'));
+    row.append(bar, el('p', 'fine', t('Wird pseudonymisiert …')));
   } else if (item.state === 'ok') {
     const lines = [];
-    if (item.kind !== 'image') lines.push(item.replaced ? `${countText(item.replaced, 'Angabe', 'Angaben')} ersetzt` : 'Keine persönlichen Angaben gefunden');
-    if (item.removed && item.removed.length) lines.push(`${item.kind === 'office' ? 'Ersetzt' : 'Entfernt'}: ${item.removed.join(', ')}`);
+    if (item.kind !== 'image') {
+      lines.push(!item.replaced ? t('Keine persönlichen Angaben gefunden')
+        : item.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: item.replaced }));
+    }
+    if (item.removed && item.removed.length) {
+      const list = item.removed.join(', ');
+      lines.push(item.kind === 'office' ? t('Ersetzt: {list}', { list }) : t('Entfernt: {list}', { list }));
+    }
     row.append(el('p', 'file-line', lines.join(' · ')));
     for (const n of item.notes || []) row.append(el('p', 'fine warn-text', n));
     if (item.excerpt) {
       const d = el('details', 'file-excerpt');
-      d.append(el('summary', '', 'So bekommt der Dienst den Text'), el('pre', '', item.excerpt));
+      d.append(el('summary', '', t('So bekommt der Dienst den Text')), el('pre', '', item.excerpt));
       row.append(d);
     }
   } else {
-    row.append(el('p', 'warning', item.reason || 'Diese Datei kann nicht pseudonymisiert werden.'));
+    row.append(el('p', 'warning', item.reason || t('Diese Datei kann nicht pseudonymisiert werden.')));
     const label = el('label', 'inline-check danger-check');
     const box = el('input');
     box.type = 'checkbox';
@@ -1359,7 +1380,7 @@ function fileRow(item, index) {
       if (box.checked) filesReq.include.add(index); else filesReq.include.delete(index);
       renderFilesFoot();
     });
-    label.append(box, ' Trotzdem unverändert hochladen – mit allen persönlichen Angaben');
+    label.append(box, ' ' + t('Trotzdem unverändert hochladen – mit allen persönlichen Angaben'));
     row.append(label);
   }
   return row;
@@ -1367,8 +1388,8 @@ function fileRow(item, index) {
 
 function renderFiles() {
   if (!filesReq) return;
-  $('#files-title').textContent = filesReq.items.length === 1 ? 'Datei hochladen' : `${filesReq.items.length} Dateien hochladen`;
-  $('#files-sub').textContent = `„${filesReq.title}“ bekommt nur die pseudonymisierten Kopien. Deine Originale bleiben unverändert.`;
+  $('#files-title').textContent = filesReq.items.length === 1 ? t('Datei hochladen') : t('{n} Dateien hochladen', { n: filesReq.items.length });
+  $('#files-sub').textContent = t('„{title}“ bekommt nur die pseudonymisierten Kopien. Deine Originale bleiben unverändert.', { title: filesReq.title });
   $('#files-list').replaceChildren(...filesReq.items.map(fileRow));
   renderFilesFoot();
 }
@@ -1379,9 +1400,9 @@ function renderFilesFoot() {
   const n = ok + filesReq.include.size;
   const button = $('#files-upload');
   button.disabled = !filesReq.done || n === 0;
-  button.textContent = filesReq.done ? (n > 1 ? `${n} Dateien hochladen` : 'Hochladen') : 'Wird vorbereitet …';
+  button.textContent = filesReq.done ? (n > 1 ? t('{n} Dateien hochladen', { n }) : t('Hochladen')) : t('Wird vorbereitet …');
   const notes = [];
-  if (filesReq.dropped) notes.push(`${filesReq.dropped} weitere Dateien wurden weggelassen (höchstens 20 auf einmal).`);
+  if (filesReq.dropped) notes.push(t('{n} weitere Dateien wurden weggelassen (höchstens 20 auf einmal).', { n: filesReq.dropped }));
   $('#files-note').textContent = notes.join(' ');
 }
 
@@ -1425,7 +1446,7 @@ function startShare(payload) {
   if (pageOpen) closePage();
   if (docsOpen) closeDocs();
   shareReq = { requestId: payload.requestId, audio: Boolean(payload.audio), choice: null };
-  $('#share-sub').textContent = `„${payload.title}“ möchte etwas von deinem Bildschirm zeigen. Was soll zu sehen sein?`;
+  $('#share-sub').textContent = t('„{title}“ möchte etwas von deinem Bildschirm zeigen. Was soll zu sehen sein?', { title: payload.title });
   $('#share-warn').hidden = !payload.protect;
   const list = $('#share-list');
   list.replaceChildren();
@@ -1443,7 +1464,7 @@ function startShare(payload) {
       b.dataset.kind = kind;
       b.dataset.id = item.id;
       if (kind === 'tab') {
-        b.append(el('strong', '', item.title || item.host), el('small', '', item.self ? `${item.host} · dieser Tab` : item.host));
+        b.append(el('strong', '', item.title || item.host), el('small', '', item.self ? t('{host} · dieser Tab', { host: item.host }) : item.host));
       } else {
         const img = el('img');
         img.alt = '';
@@ -1457,10 +1478,10 @@ function startShare(payload) {
     }
     list.append(grid);
   };
-  group('Tabs', payload.tabs || [], 'tab');
-  group('Fenster', payload.windows || [], 'window');
-  group('Bildschirme', payload.screens || [], 'screen');
-  if (!list.children.length) list.append(el('p', 'fine', 'Gerade gibt es nichts, das sich teilen lässt.'));
+  group(t('Tabs'), payload.tabs || [], 'tab');
+  group(t('Fenster'), payload.windows || [], 'window');
+  group(t('Bildschirme'), payload.screens || [], 'screen');
+  if (!list.children.length) list.append(el('p', 'fine', t('Gerade gibt es nichts, das sich teilen lässt.')));
   pickShare(null, null);
   showSheet('share').then(() => {
     if (openSheet !== 'share') return;
@@ -1482,7 +1503,7 @@ function pickShare(kind, id) {
   const audioRow = $('#share-audio-row');
   const canAudio = shareReq.audio && (kind === 'tab' || kind === 'screen');
   audioRow.hidden = !canAudio;
-  $('#share-audio-label').textContent = kind === 'screen' ? 'Ton des Computers teilen' : 'Ton des Tabs teilen';
+  $('#share-audio-label').textContent = kind === 'screen' ? t('Ton des Computers teilen') : t('Ton des Tabs teilen');
   if (!canAudio) $('#share-audio').checked = false;
   else if (!audioRow.dataset.touched) $('#share-audio').checked = kind === 'tab';
   $('#share-ok').disabled = !kind;
@@ -1522,17 +1543,17 @@ $('#share-list').addEventListener('keydown', (event) => {
 // a click on a tab, or Esc.
 
 const PAGES = {
-  general: { title: 'Allgemein' },
-  shield: { title: 'Pseudonymisierung' },
-  profile: { title: 'Meine Angaben', parent: 'shield' },
-  lists: { title: 'Listen', parent: 'shield' },
-  entries: { title: 'Zuordnungen', parent: 'shield' },
-  files: { title: 'Dateien und Ordner', parent: 'shield' },
-  tabs: { title: 'Tabs' },
-  security: { title: 'Sicherheit' },
-  privacy: { title: 'Datenschutz' },
-  help: { title: 'Hilfe', top: true },
-  terms: { title: 'Nutzungsbedingungen', top: true },
+  general: { title: tk('Allgemein') },
+  shield: { title: tk('Pseudonymisierung') },
+  profile: { title: tk('Meine Angaben'), parent: 'shield' },
+  lists: { title: tk('Listen'), parent: 'shield' },
+  entries: { title: tk('Zuordnungen'), parent: 'shield' },
+  files: { title: tk('Dateien und Ordner'), parent: 'shield' },
+  tabs: { title: tk('Tabs') },
+  security: { title: tk('Sicherheit') },
+  privacy: { title: tk('Datenschutz') },
+  help: { title: tk('Hilfe'), top: true },
+  terms: { title: tk('Nutzungsbedingungen'), top: true },
 };
 let pageOpen = null; // the page shown, or null
 // "Dokumente" (see below): shown instead of the tab, like a page.
@@ -1603,7 +1624,7 @@ function showPageSection(name) {
     if (item.dataset.page === name) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
-  $('#page-title').textContent = PAGES[name].title;
+  $('#page-title').textContent = t(PAGES[name].title);
   $('#page-body').scrollTop = 0;
   renderCrumbs();
   if (name === 'lists') refreshLists();
@@ -1627,26 +1648,26 @@ function renderCrumbs() {
     return b;
   };
   const tab = tabById(docsOpen ? docsTab : pageTab);
-  const back = crumb(tab ? displayTitle(tab) : 'Zurück', () => (docsOpen ? closeDocs() : closePage()));
+  const back = crumb(tab ? displayTitle(tab) : t('Zurück'), () => (docsOpen ? closeDocs() : closePage()));
   back.classList.add('crumb-back');
   back.insertAdjacentHTML('afterbegin', ARROW_LEFT_SVG);
-  back.title = tab ? `Zurück zu „${displayTitle(tab)}“ (Esc)` : 'Zurück (Esc)';
+  back.title = tab ? t('Zurück zu „{title}“ (Esc)', { title: displayTitle(tab) }) : t('Zurück (Esc)');
   const parts = [back];
   const sep = () => el('span', 'crumb-sep', '›');
   if (docsOpen) {
     const sub = lib.view === 'item' && lib.item ? lib.item.title
-      : lib.view === 'back' ? 'Antwort zurückholen' : lib.view === 'backup' ? 'Sicherung' : null;
-    if (!sub) nav.replaceChildren(back, sep(), crumb('Dokumente', null, true));
-    else nav.replaceChildren(back, sep(), crumb('Dokumente', () => { showLibView('list'); refreshLib(0); }), sep(), crumb(sub, null, true));
+      : lib.view === 'back' ? t('Antwort zurückholen') : lib.view === 'backup' ? t('Sicherung') : null;
+    if (!sub) nav.replaceChildren(back, sep(), crumb(t('Dokumente'), null, true));
+    else nav.replaceChildren(back, sep(), crumb(t('Dokumente'), () => { showLibView('list'); refreshLib(0); }), sep(), crumb(sub, null, true));
     return;
   }
   const info = PAGES[pageOpen];
   if (info.top) {
-    parts.push(sep(), crumb(info.title, null, true));
+    parts.push(sep(), crumb(t(info.title), null, true));
   } else {
-    parts.push(sep(), crumb('Einstellungen', () => showPageSection('general')));
-    if (info.parent) parts.push(sep(), crumb(PAGES[info.parent].title, () => showPageSection(info.parent)));
-    parts.push(sep(), crumb(info.title, null, true));
+    parts.push(sep(), crumb(t('Einstellungen'), () => showPageSection('general')));
+    if (info.parent) parts.push(sep(), crumb(t(PAGES[info.parent].title), () => showPageSection(info.parent)));
+    parts.push(sep(), crumb(t(info.title), null, true));
   }
   nav.replaceChildren(...parts);
 }
@@ -1718,7 +1739,7 @@ function saveProfile() {
 
 const revealedTokens = new Set(); // masked entries the user chose to see (until the page closes)
 
-/** fill: also put the saved values into the input fields ("Meine Angaben"). */
+// fill: also put the saved values into the input fields ("Meine Angaben").
 function renderPanel({ fill }) {
   if (!panel) return;
   const { settings, tab, model } = panel;
@@ -1726,23 +1747,24 @@ function renderPanel({ fill }) {
   const tabRow = $('#shield-tab-row');
   tabRow.hidden = !tab;
   if (tab) {
-    $('#shield-tab-label').textContent = `Pseudonymisierung für „${tab.title}“`;
+    $('#shield-tab-label').textContent = t('Pseudonymisierung für „{title}“', { title: tab.title });
     $('#shield-toggle').checked = tab.protect;
     $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
     tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
     $('#shield-tab-hint').textContent = panel.pseudoAll
-      ? 'Gerade für alle Tabs eingeschaltet (Schalter oben links).'
-      : 'Beim Umschalten lädt der Tab neu.';
+      ? t('Gerade für alle Tabs eingeschaltet (Schalter oben links).')
+      : t('Beim Umschalten lädt der Tab neu.');
   }
 
   const rows = [
-    ['Namenserkennung', model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
-    ['Zuordnungen', panel.persistent ? 'verschlüsselt gespeichert (Windows-Konto)' : 'nur bis zum Beenden (keine Verschlüsselung verfügbar)'],
+    [t('Namenserkennung'), model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
+    [t('Zuordnungen'), panel.persistent ? t('verschlüsselt gespeichert (Windows-Konto)') : t('nur bis zum Beenden (keine Verschlüsselung verfügbar)')],
   ];
   const live = tab ? statusOf(tab.id) : null;
-  if (live && live.security === 'secure') rows.push(['Verbindung', connectionText(live.connection).short]);
+  if (live && live.security === 'secure') rows.push([t('Verbindung'), connectionText(live.connection).short]);
   if (tab && tab.protect && tab.status) {
-    rows.push(['Dieser Tab', `${plural(tab.status.replaced, 'Angabe', 'Angaben')} ersetzt${tab.status.blocked ? ` · ${tab.status.blocked} blockiert` : ''}`]);
+    const replaced = tn(tab.status.replaced, tk('1 Angabe ersetzt'), tk('{n} Angaben ersetzt'));
+    rows.push([t('Dieser Tab'), tab.status.blocked ? replaced + ' · ' + t('{n} blockiert', { n: tab.status.blocked }) : replaced]);
   }
   $('#shield-status').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
 
@@ -1759,8 +1781,8 @@ function renderPanel({ fill }) {
     button.tabIndex = on ? 0 : -1;
   }
   $('#shield-view-note').replaceChildren(...(panel.showTokens
-    ? ['Die Seite zeigt, was der Dienst bekommen hat: ', el('span', 'token-mark', '[[PERSON_K7QM2X]]'), '. Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.']
-    : ['Echte Angaben werden in die Seite eingesetzt und ', el('span', 'real-mark', 'grün unterstrichen'), '. Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben lesen.']));
+    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', el('span', 'token-mark', '[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.')]
+    : [t('Echte Angaben werden in die Seite eingesetzt und') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben lesen.')]));
 
   // Rebuilt on every change: the keyboard focus stays on its chip.
   const focusedKind = document.activeElement && document.activeElement.closest('#shield-kinds [data-kind]');
@@ -1784,10 +1806,10 @@ function renderPanel({ fill }) {
   // "Eigene" is a state, not a choice: it only shows once single kinds differ.
   $('#shield-level [data-level="custom"]').hidden = level !== 'custom';
   $('#shield-level-note').textContent = level === 'strict'
-    ? 'Streng: Auch alle Orte, Datumsangaben und Webadressen werden ersetzt. Sicherer, aber „Wetter in Berlin“ kommt dann nur mit Platzhalter beim Dienst an.'
+    ? t('Streng: Auch alle Orte, Datumsangaben und Webadressen werden ersetzt. Sicherer, aber „Wetter in Berlin“ kommt dann nur mit Platzhalter beim Dienst an.')
     : level === 'balanced'
-      ? 'Ausgewogen: Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten werden ersetzt; Orte, wenn sie zu jemandem gehören („ich wohne in …“). Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor – ein Klick ersetzt sie.'
-      : 'Eigene Auswahl: Du hast unten einzelne Arten selbst ein- oder ausgeschaltet. „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.';
+      ? t('Ausgewogen: Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten werden ersetzt; Orte, wenn sie zu jemandem gehören („ich wohne in …“). Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor – ein Klick ersetzt sie.')
+      : t('Eigene Auswahl: Du hast unten einzelne Arten selbst ein- oder ausgeschaltet. „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.');
   $('#composer-toggle').checked = settings.composer !== false;
   $('#preview-section').hidden = settings.composer !== false;
   $('#restore-downloads').checked = settings.restoreDownloads !== false;
@@ -1804,11 +1826,11 @@ function renderPanel({ fill }) {
 
   const entries = tab && tab.protect ? tab.entries : [];
   $('#shield-entries-summary').textContent = !tab
-    ? 'Kein Tab offen.'
-    : !tab.protect ? `„${tab.title}“ ist nicht pseudonymisiert.` : `„${tab.title}“: ${plural(entries.length, 'Zuordnung', 'Zuordnungen')}`;
+    ? t('Kein Tab offen.')
+    : !tab.protect ? t('„{title}“ ist nicht pseudonymisiert.', { title: tab.title }) : tn(entries.length, tk('„{title}“: 1 Zuordnung'), tk('„{title}“: {n} Zuordnungen'), { title: tab.title });
   const list = $('#shield-entries');
   if (!entries.length) {
-    list.replaceChildren(el('p', 'fine', tab && tab.protect ? 'Noch keine. Sobald du etwas Geschütztes sendest, steht hier, welcher Platzhalter wofür steht.' : ''));
+    list.replaceChildren(el('p', 'fine', tab && tab.protect ? t('Noch keine. Sobald du etwas Geschütztes sendest, steht hier, welcher Platzhalter wofür steht.') : ''));
   } else {
     const table = el('table', 'entries');
     for (const e of entries.slice(-300).reverse()) {
@@ -1819,9 +1841,9 @@ function renderPanel({ fill }) {
         // Passwords, keys and card numbers: hidden until asked for (and
         // they stay shown while the page is open, also when it redraws).
         value.textContent = '•••••••• ';
-        const show = el('button', 'btn small subtle', 'Anzeigen');
+        const show = el('button', 'btn small subtle', t('Anzeigen'));
         show.type = 'button';
-        show.setAttribute('aria-label', `${e.token} anzeigen`);
+        show.setAttribute('aria-label', t('{token} anzeigen', { token: e.token }));
         show.addEventListener('click', () => { revealedTokens.add(e.token); value.textContent = e.value; });
         value.append(show);
       }
@@ -1837,11 +1859,11 @@ $('#shield-toggle').addEventListener('change', (event) => {
   if (panel && panel.tab) api.setProtect(panel.tab.id, event.target.checked);
 });
 
-/** "Geschützte Ordner": status of each folder (src/main/folders.js). */
+// "Geschützte Ordner": status of each folder (src/main/folders.js).
 function renderFolders(folders) {
   const list = $('#folder-list');
   if (!folders.length) {
-    list.replaceChildren(el('p', 'fine', 'Noch kein Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.'));
+    list.replaceChildren(el('p', 'fine', t('Noch kein Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
     return;
   }
   list.replaceChildren(...folders.map((f) => {
@@ -1850,28 +1872,30 @@ function renderFolders(folders) {
     info.append(el('strong', '', f.path));
     let line;
     if (f.error) line = f.error;
-    else if (f.busy) line = `Wird vorbereitet: ${f.busy.name}${f.busy.total > 1 ? ` (${Math.round((f.busy.done / f.busy.total) * 100)} %)` : ''} · noch ${f.pending}`;
-    else if (f.pending) line = `In der Warteschlange: ${f.pending}`;
-    else line = `${f.ready === 1 ? '1 Datei' : `${f.ready} Dateien`} bereit`;
+    else if (f.busy) {
+      const progress = f.busy.total > 1 ? ` (${Math.round((f.busy.done / f.busy.total) * 100)} %)` : '';
+      line = t('Wird vorbereitet: {name}{progress} · noch {pending}', { name: f.busy.name, progress, pending: f.pending });
+    } else if (f.pending) line = t('In der Warteschlange: {n}', { n: f.pending });
+    else line = tn(f.ready, tk('1 Datei bereit'), tk('{n} Dateien bereit'));
     const extra = [];
-    if (f.unsupported) extra.push(`${f.unsupported} nicht unterstützt (z. B. PDF)`);
-    if (f.failed) extra.push(`${f.failed} mit Fehler`);
+    if (f.unsupported) extra.push(t('{n} nicht unterstützt (z. B. PDF)', { n: f.unsupported }));
+    if (f.failed) extra.push(t('{n} mit Fehler', { n: f.failed }));
     info.append(el('small', f.error ? 'warn-text' : '', [line, ...extra].join(' · ')));
-    info.append(el('small', 'fine', `Kopien: ${f.out}`));
+    info.append(el('small', 'fine', t('Kopien: {path}', { path: f.out })));
     if (f.problems && f.problems.length) {
       const d = el('details', 'folder-problems');
-      d.append(el('summary', '', 'Ohne Kopie'));
+      d.append(el('summary', '', t('Ohne Kopie')));
       const ul = el('ul');
       for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${p.reason}`));
       d.append(ul);
       info.append(d);
     }
-    const open = el('button', 'btn small', 'Kopien öffnen');
+    const open = el('button', 'btn small', t('Kopien öffnen'));
     open.type = 'button';
     open.addEventListener('click', () => api.openFolder(f.out));
-    const remove = el('button', 'btn small subtle danger', 'Entfernen');
+    const remove = el('button', 'btn small subtle danger', t('Entfernen'));
     remove.type = 'button';
-    remove.title = 'Nicht mehr im Hintergrund vorbereiten. Die Kopien bleiben liegen.';
+    remove.title = t('Nicht mehr im Hintergrund vorbereiten. Die Kopien bleiben liegen.');
     remove.addEventListener('click', () => api.removeFolder(f.path));
     row.append(info, open, remove);
     return row;
@@ -1881,17 +1905,21 @@ function renderFolders(folders) {
 $('#folder-add').addEventListener('click', async () => {
   const r = await api.addFolder();
   if (r && r.error) showToast({ text: r.error, level: 'error' });
-  else if (r && r.ok) showToast({ text: `Wird im Hintergrund vorbereitet. Die Kopien landen in „${r.out}“.` });
+  else if (r && r.ok) showToast({ text: t('Wird im Hintergrund vorbereitet. Die Kopien landen in „{path}“.', { path: r.out }) });
   refreshPanelSoon();
 });
-/** "Datei zurückholen" (settings and "Dokumente"): copies with the real values. */
+// "Datei zurückholen" (settings and "Dokumente"): copies with the real values.
 async function restoreFilesPicked() {
   const results = await api.restoreFiles();
   if (!results || !results.length) return;
   const done = results.filter((r) => r.file);
   const sum = done.reduce((n, r) => n + r.restored, 0);
-  if (done.length) showToast({ text: `${done.length === 1 ? 'Eine Datei' : `${done.length} Dateien`} mit ${sum === 1 ? 'einer echten Angabe' : `${sum} echten Angaben`} gespeichert („… (mit echten Angaben)“).` });
-  else showToast({ text: results[0].error || 'In der Datei waren keine bekannten Platzhalter.', level: results[0].error ? 'error' : 'info' });
+  if (done.length) {
+    showToast({ text: t('{files} mit {values} gespeichert („… (mit echten Angaben)“).', {
+      files: tn(done.length, tk('Eine Datei'), tk('{n} Dateien')),
+      values: tn(sum, tk('einer echten Angabe'), tk('{n} echten Angaben')),
+    }) });
+  } else showToast({ text: results[0].error || t('In der Datei waren keine bekannten Platzhalter.'), level: results[0].error ? 'error' : 'info' });
 }
 $('#files-restore').addEventListener('click', () => restoreFilesPicked());
 $('#restore-downloads').addEventListener('change', (event) => {
@@ -1964,7 +1992,7 @@ async function refreshLists() {
   renderLists();
 }
 
-const formatDate = (ms) => (ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const formatDate = (ms) => (ms ? new Date(ms).toLocaleDateString(I18N.locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
 function listEntries() {
   const d = lists.data;
@@ -1976,7 +2004,7 @@ function listEntries() {
 }
 
 function catLabel(id) {
-  if (id === 'NEVER') return 'Nie ersetzen';
+  if (id === 'NEVER') return t('Nie ersetzen');
   const k = lists.data.kinds.find((x) => x.id === id);
   return k ? k.label : id;
 }
@@ -2029,8 +2057,8 @@ function renderListsNow() {
     const input = el('input');
     input.type = 'text';
     input.maxLength = 40;
-    input.placeholder = 'Name, z. B. Projekte';
-    input.setAttribute('aria-label', 'Name der neuen Kategorie');
+    input.placeholder = t('Name, z. B. Projekte');
+    input.setAttribute('aria-label', t('Name der neuen Kategorie'));
     form.append(input);
     if (lists.error) form.append(el('p', 'error', lists.error));
     form.addEventListener('submit', async (event) => {
@@ -2039,7 +2067,7 @@ function renderListsNow() {
       if (!label) { lists.adding = false; lists.error = ''; renderLists(); return; }
       const r = await api.addCategory(label);
       if (r && r.id) { lists.adding = false; lists.error = ''; lists.cat = r.id; refreshLists(); }
-      else { lists.error = (r && r.error) || 'Das hat nicht geklappt.'; renderLists(); }
+      else { lists.error = (r && r.error) || t('Das hat nicht geklappt.'); renderLists(); }
     });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); lists.adding = false; lists.error = ''; renderLists(); }
@@ -2047,21 +2075,21 @@ function renderListsNow() {
     nodes.push(form);
     requestAnimationFrame(() => input.focus());
   } else {
-    const add = el('button', 'cat-item cat-new-btn', '+ Neue Kategorie');
+    const add = el('button', 'cat-item cat-new-btn', t('+ Neue Kategorie'));
     add.type = 'button';
     add.dataset.action = 'new';
     nodes.push(add);
   }
-  nodes.push(el('div', 'cat-sep'), item('NEVER', 'Nie ersetzen', 'never'));
+  nodes.push(el('div', 'cat-sep'), item('NEVER', t('Nie ersetzen'), 'never'));
   $('#cat-list').replaceChildren(...nodes);
 
   const kind = d.kinds.find((k) => k.id === lists.cat);
   $('#cat-title').textContent = catLabel(lists.cat);
   $('#cat-remove').hidden = !(kind && kind.custom);
-  $('#list-add-input').placeholder = lists.cat === 'NEVER' ? 'Angabe, die nie ersetzt wird' : `Neuer Eintrag (${kind ? kind.one : 'Angabe'})`;
+  $('#list-add-input').placeholder = lists.cat === 'NEVER' ? t('Angabe, die nie ersetzt wird') : t('Neuer Eintrag ({kind})', { kind: kind ? kind.one : t('Angabe') });
 
   const entries = listEntries();
-  $('#list-count').textContent = entries.length ? plural(entries.length, 'eigener Eintrag', 'eigene Einträge') : '';
+  $('#list-count').textContent = entries.length ? tn(entries.length, tk('1 eigener Eintrag'), tk('{n} eigene Einträge')) : '';
   for (const b of $('#list-sort').querySelectorAll('button')) {
     const on = b.dataset.sort === lists.sort;
     b.classList.toggle('selected', on);
@@ -2073,22 +2101,23 @@ function renderListsNow() {
     const x = el('button', 'icon-btn');
     x.type = 'button';
     x.dataset.value = e.value;
-    x.title = 'Entfernen';
-    x.setAttribute('aria-label', `„${e.value}“ entfernen`);
+    x.title = t('Entfernen');
+    x.setAttribute('aria-label', t('„{value}“ entfernen', { value: e.value }));
     x.innerHTML = CROSS_SVG;
     li.append(el('span', 'v', e.value), el('span', 'd', formatDate(e.added)), x);
     return li;
   }) : [el('li', 'empty', lists.cat === 'NEVER'
-    ? 'Noch nichts. Was hier steht, lässt Alias immer stehen – z. B. den Namen deiner Firma, wenn er nicht ersetzt werden soll.'
-    : 'Noch keine eigenen Einträge.')]));
+    ? t('Noch nichts. Was hier steht, lässt Alias immer stehen – z. B. den Namen deiner Firma, wenn er nicht ersetzt werden soll.')
+    : t('Noch keine eigenen Einträge.'))]));
 
   const presets = d.presets.filter((p) => p.kind === lists.cat);
   $('#preset-box').hidden = !presets.length;
   $('#preset-list').replaceChildren(...presets.flatMap((p) => {
     const row = el('div', 'preset-row');
     const text = el('span', 't');
-    text.append(el('strong', '', p.label), el('small', '', `${p.count.toLocaleString('de-DE')} Einträge${p.fixed ? ' · immer an' : ''}`));
-    const view = el('button', 'btn small subtle', lists.open === p.id ? 'Schließen' : 'Ansehen');
+    const amount = t('{n} Einträge', { n: p.count.toLocaleString(I18N.locale) });
+    text.append(el('strong', '', p.label), el('small', '', p.fixed ? amount + ' · ' + t('immer an') : amount));
+    const view = el('button', 'btn small subtle', lists.open === p.id ? t('Schließen') : t('Ansehen'));
     view.type = 'button';
     view.dataset.view = p.id;
     row.append(text, view);
@@ -2105,9 +2134,9 @@ function renderListsNow() {
     const box = el('div', 'preset-view');
     const search = el('input');
     search.type = 'search';
-    search.placeholder = 'Suchen';
+    search.placeholder = t('Suchen');
     search.value = lists.query;
-    search.setAttribute('aria-label', `In „${p.label}“ suchen`);
+    search.setAttribute('aria-label', t('In „{list}“ suchen', { list: p.label }));
     search.addEventListener('input', () => { lists.query = search.value; loadPresetNames(); });
     const names = el('div', 'preset-names');
     const info = el('p', 'fine');
@@ -2118,15 +2147,15 @@ function renderListsNow() {
         const x = el('button');
         x.type = 'button';
         x.dataset.never = n;
-        x.title = 'Nie ersetzen';
-        x.setAttribute('aria-label', `„${n}“ nie ersetzen`);
+        x.title = t('Nie ersetzen');
+        x.setAttribute('aria-label', t('„{value}“ nie ersetzen', { value: n }));
         x.innerHTML = CROSS_SVG;
         chip.append(n, x);
         names.append(chip);
       }
       info.textContent = r.total > r.names.length
-        ? `${r.names.length} von ${r.total.toLocaleString('de-DE')} – such, um mehr zu sehen. × nimmt einen Eintrag aus („Nie ersetzen“).`
-        : `${plural(r.total, 'Eintrag', 'Einträge')}. × nimmt einen Eintrag aus („Nie ersetzen“).`;
+        ? t('{shown} von {total} – such, um mehr zu sehen. × nimmt einen Eintrag aus („Nie ersetzen“).', { shown: r.names.length, total: r.total.toLocaleString(I18N.locale) })
+        : tn(r.total, tk('1 Eintrag. × nimmt einen Eintrag aus („Nie ersetzen“).'), tk('{n} Einträge. × nimmt einen Eintrag aus („Nie ersetzen“).'));
     }
     box.append(search, names, info);
     return [row, box];
@@ -2162,7 +2191,7 @@ $('#list-add').addEventListener('submit', async (event) => {
   const value = input.value.replace(/\s+/g, ' ').trim();
   if (!value) return;
   const ok = await api.addListEntry(lists.cat, value);
-  if (!ok) { showToast({ text: 'Ein Eintrag braucht mindestens zwei Zeichen.', level: 'warning' }); return; }
+  if (!ok) { showToast({ text: t('Ein Eintrag braucht mindestens zwei Zeichen.'), level: 'warning' }); return; }
   input.value = '';
   refreshLists();
 });
@@ -2173,7 +2202,7 @@ $('#list-entries').addEventListener('click', (event) => {
   const value = x.dataset.value;
   api.removeListEntry(cat, value);
   // Removed at once, like everywhere in the lists – with a way back.
-  showToast({ text: `„${value}“ entfernt.`, action: { label: 'Rückgängig', run: async () => { await api.addListEntry(cat, value); if (pageOpen === 'lists') refreshLists(); } } });
+  showToast({ text: t('„{value}“ entfernt.', { value }), action: { label: t('Rückgängig'), run: async () => { await api.addListEntry(cat, value); if (pageOpen === 'lists') refreshLists(); } } });
   const key = value.toLowerCase();
   if (lists.cat === 'NEVER') lists.data.exceptions = lists.data.exceptions.filter((e) => e.value.toLowerCase() !== key);
   else lists.data.dictionary = lists.data.dictionary.filter((e) => e.value.toLowerCase() !== key);
@@ -2188,7 +2217,10 @@ $('#list-sort').addEventListener('click', (event) => {
 $('#cat-remove').addEventListener('click', () => {
   const n = lists.data ? lists.data.dictionary.filter((x) => x.kind === lists.cat).length : 0;
   const name = catLabel(lists.cat);
-  if (!window.confirm(n ? `Die Kategorie „${name}“ und ihre ${plural(n, 'Eintrag', 'Einträge')} löschen?` : `Die Kategorie „${name}“ löschen?`)) return;
+  const question = n
+    ? tn(n, tk('Die Kategorie „{name}“ und ihre 1 Eintrag löschen?'), tk('Die Kategorie „{name}“ und ihre {n} Einträge löschen?'), { name })
+    : t('Die Kategorie „{name}“ löschen?', { name });
+  if (!window.confirm(question)) return;
   api.removeCategory(lists.cat);
   lists.cat = 'PERSON';
   refreshLists();
@@ -2206,7 +2238,7 @@ $('#preset-list').addEventListener('click', async (event) => {
   const never = event.target.closest('button[data-never]');
   if (never) {
     const ok = await api.addListEntry('NEVER', never.dataset.never);
-    if (ok) showToast(`„${never.dataset.never}“ wird ab jetzt nie ersetzt. Rückgängig unter „Nie ersetzen“.`);
+    if (ok) showToast(t('„{value}“ wird ab jetzt nie ersetzt. Rückgängig unter „Nie ersetzen“.', { value: never.dataset.never }));
     refreshLists();
   }
 });
@@ -2218,37 +2250,37 @@ $('#preset-list').addEventListener('change', (event) => {
 // ------------------------------------------------------- tabs, help, privacy ---
 
 const TAB_MENU_HELP = [
-  ['Neu laden', 'Lädt die Seite neu.'],
-  ['Stummschalten', 'Schaltet den Ton dieses Tabs aus und wieder an.'],
-  ['Drucken, Als PDF speichern', 'Druckt die Seite oder speichert sie als PDF-Datei.'],
-  ['Im Standardbrowser öffnen', 'Öffnet die Seite in deinem normalen Browser – etwa für Netflix, Disney+, Prime Video oder Spotify, die in Alias wegen des Kopierschutzes nicht laufen.'],
-  ['Link kopieren', 'Kopiert die Adresse der Seite.'],
-  ['Pseudonymisierung', 'Schaltet den Schutz für diesen Tab ein oder aus. Ist er oben links für alle Tabs an, ist dieser Schalter gesperrt.'],
-  ['Anheften, Lösen', 'Hält den Tab oben unter „Angeheftet“.'],
-  ['Umbenennen', 'Gibt dem Tab einen eigenen Namen – auch per Doppelklick oder F2.'],
-  ['Bearbeiten', 'Ändert Adresse, Name und Pseudonymisierung des Tabs.'],
-  ['Freigaben zurücksetzen', 'Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.'],
-  ['Abmelden', 'Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.'],
-  ['Entwicklerwerkzeuge', 'Werkzeuge für Webentwickler. Erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.'],
-  ['Tab schließen', 'Schließt den Tab und nimmt ihn aus der Liste. Bei Diensten und Artefakten fragt Alias vorher.'],
+  [t('Neu laden'), t('Lädt die Seite neu.')],
+  [t('Stummschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
+  [t('Drucken, Als PDF speichern'), t('Druckt die Seite oder speichert sie als PDF-Datei.')],
+  [t('Im Standardbrowser öffnen'), t('Öffnet die Seite in deinem normalen Browser – etwa für Netflix, Disney+, Prime Video oder Spotify, die in Alias wegen des Kopierschutzes nicht laufen.')],
+  [t('Link kopieren'), t('Kopiert die Adresse der Seite.')],
+  [t('Pseudonymisierung'), t('Schaltet den Schutz für diesen Tab ein oder aus. Ist er oben links für alle Tabs an, ist dieser Schalter gesperrt.')],
+  [t('Anheften, Lösen'), t('Hält den Tab oben unter „Angeheftet“.')],
+  [t('Umbenennen'), t('Gibt dem Tab einen eigenen Namen – auch per Doppelklick oder F2.')],
+  [t('Bearbeiten'), t('Ändert Adresse, Name und Pseudonymisierung des Tabs.')],
+  [t('Freigaben zurücksetzen'), t('Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.')],
+  [t('Abmelden'), t('Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.')],
+  [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.')],
+  [t('Tab schließen'), t('Schließt den Tab und nimmt ihn aus der Liste. Bei Diensten und Artefakten fragt Alias vorher.')],
 ];
 const SHORTCUTS = [
-  [`${MOD}N`, 'Tab hinzufügen'],
-  [`${MOD}T`, 'Neuer Browser-Tab'],
-  [`${MOD}Umschalt+N`, 'Neuer privater Tab'],
-  [`${MOD}1 … 9`, 'Zu einem Tab wechseln'],
-  [`${MOD}Tab`, 'Nächster Tab'],
-  [`${MOD}W`, 'Tab schließen'],
-  [`${MOD}F`, 'Auf der Seite suchen'],
-  [`${MOD}L`, 'Zur Adressleiste'],
-  [`${MOD}Umschalt+A`, 'Tabs durchsuchen'],
-  [`${MOD}Umschalt+B`, 'Seitenleiste ein- oder ausklappen'],
-  [`${MOD}Umschalt+J`, 'Downloads'],
-  [`${MOD}R, F5`, 'Neu laden'],
-  [`${MOD}+, ${MOD}−, ${MOD}0`, 'Zoom'],
-  [`${MOD},`, 'Einstellungen'],
-  ['F1', 'Hilfe'],
-  ['Esc', 'Aus Einstellungen und Hilfe zurück zum Tab'],
+  [`${MOD}N`, t('Tab hinzufügen')],
+  [`${MOD}T`, t('Neuer Browser-Tab')],
+  [`${MOD}${SHIFT}N`, t('Neuer privater Tab')],
+  [`${MOD}1 … 9`, t('Zu einem Tab wechseln')],
+  [`${MOD}Tab`, t('Nächster Tab')],
+  [`${MOD}W`, t('Tab schließen')],
+  [`${MOD}F`, t('Auf der Seite suchen')],
+  [`${MOD}L`, t('Zur Adressleiste')],
+  [`${MOD}${SHIFT}A`, t('Tabs durchsuchen')],
+  [`${MOD}${SHIFT}B`, t('Seitenleiste ein- oder ausklappen')],
+  [`${MOD}${SHIFT}J`, t('Downloads')],
+  [`${MOD}R, F5`, t('Neu laden')],
+  [`${MOD}+, ${MOD}−, ${MOD}0`, t('Zoom')],
+  [`${MOD},`, t('Einstellungen')],
+  ['F1', t('Hilfe')],
+  ['Esc', t('Aus Einstellungen und Hilfe zurück zum Tab')],
 ];
 
 function fillHelpList(node, rows) {
@@ -2265,19 +2297,19 @@ function renderHelp() {
 }
 
 const PERMISSION_NAMES = {
-  media: 'Kamera und Mikrofon',
-  notifications: 'Benachrichtigungen',
-  geolocation: 'Standort',
-  'clipboard-read': 'Zwischenablage lesen',
-  'clipboard-sanitized-write': 'Zwischenablage schreiben',
-  'display-capture': 'Bildschirm teilen',
-  fullscreen: 'Vollbild',
-  midi: 'MIDI-Geräte',
-  midiSysex: 'MIDI-Geräte',
-  pointerLock: 'Mauszeiger',
-  openExternal: 'Programme öffnen',
-  'idle-detection': 'Abwesenheit erkennen',
-  'window-management': 'Fenster verwalten',
+  media: t('Kamera und Mikrofon'),
+  notifications: t('Benachrichtigungen'),
+  geolocation: t('Standort'),
+  'clipboard-read': t('Zwischenablage lesen'),
+  'clipboard-sanitized-write': t('Zwischenablage schreiben'),
+  'display-capture': t('Bildschirm teilen'),
+  fullscreen: t('Vollbild'),
+  midi: t('MIDI-Geräte'),
+  midiSysex: t('MIDI-Geräte'),
+  pointerLock: t('Mauszeiger'),
+  openExternal: t('Programme öffnen'),
+  'idle-detection': t('Abwesenheit erkennen'),
+  'window-management': t('Fenster verwalten'),
 };
 const permissionName = (p) => PERMISSION_NAMES[p] || p;
 
@@ -2285,15 +2317,15 @@ async function refreshPermissions() {
   const list = await api.getPermissions();
   if (pageOpen !== 'tabs') return;
   const box = $('#perm-list');
-  if (!list || !list.length) { box.replaceChildren(el('p', 'fine', 'Keine gespeicherten Freigaben.')); return; }
+  if (!list || !list.length) { box.replaceChildren(el('p', 'fine', t('Keine gespeicherten Freigaben.'))); return; }
   box.replaceChildren(...list.map((p) => {
     const row = el('div', 'perm-row');
     const text = el('span', 't');
     const parts = [];
-    if (p.allowed.length) parts.push(`Erlaubt: ${p.allowed.map(permissionName).join(', ')}`);
-    if (p.denied.length) parts.push(`Verboten: ${p.denied.map(permissionName).join(', ')}`);
+    if (p.allowed.length) parts.push(t('Erlaubt: {list}', { list: p.allowed.map(permissionName).join(', ') }));
+    if (p.denied.length) parts.push(t('Verboten: {list}', { list: p.denied.map(permissionName).join(', ') }));
     text.append(el('strong', '', p.origin.replace(/^https:\/\//, '')), el('small', '', parts.join(' · ')));
-    const reset = el('button', 'btn small', 'Zurücksetzen');
+    const reset = el('button', 'btn small', t('Zurücksetzen'));
     reset.type = 'button';
     reset.addEventListener('click', () => { api.clearPermissions(p.origin); setTimeout(refreshPermissions, 100); });
     row.append(text, reset);
@@ -2331,7 +2363,7 @@ function renderSettings() {
   if (list.childElementCount !== searchEngines.length + 1) {
     list.replaceChildren(
       ...searchEngines.map((e) => engineOption(e.id, e.name, e.host)),
-      engineOption('custom', 'Eigene Suchmaschine', customSearch ? customSearch.name || hostOfInput(customSearch.search.replace(/%s/g, '')) : 'Adresse selbst festlegen'),
+      engineOption('custom', t('Eigene Suchmaschine'), customSearch ? customSearch.name || hostOfInput(customSearch.search.replace(/%s/g, '')) : t('Adresse selbst festlegen')),
     );
   } else if (customSearch) {
     list.querySelector('input[value="custom"]').closest('.engine').querySelector('.engine-host').textContent = customSearch.name || hostOfInput(customSearch.search.replace(/%s/g, ''));
@@ -2345,6 +2377,7 @@ function renderSettings() {
   $('#setting-https').checked = state.settings.httpsFirst !== false;
   $('#setting-tracking').checked = state.settings.trackingProtection !== false;
   renderLinkSetting();
+  renderLanguageSetting();
 }
 
 $('#setting-https').addEventListener('change', (event) => {
@@ -2365,6 +2398,29 @@ function renderLinkSetting() {
     button.tabIndex = on ? 0 : -1; // one Tab stop per radio group, arrows inside
   }
 }
+// Language: "auto" (like Windows), "de" or "en". The main process loads
+// this page again in the new language.
+function renderLanguageSetting() {
+  const setting = state.settings.language || 'auto';
+  for (const group of ['#setting-language', '#terms-gate-lang']) {
+    for (const button of $(group).querySelectorAll('button')) {
+      const on = group === '#terms-gate-lang' ? button.dataset.lang === I18N.lang : button.dataset.lang === setting;
+      button.classList.toggle('selected', on);
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+  }
+}
+for (const group of ['#setting-language', '#terms-gate-lang']) {
+  $(group).addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-lang]');
+    if (!button) return;
+    state.settings = { ...state.settings, language: button.dataset.lang };
+    renderLanguageSetting();
+    api.setLanguage(button.dataset.lang);
+  });
+}
+
 $('#setting-links').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-mode]');
   if (!button) return;
@@ -2398,9 +2454,9 @@ $('#engine-list').addEventListener('change', (event) => {
 
 async function saveCustomSearch() {
   const result = await api.setCustomSearch({ name: $('#custom-name').value, url: $('#custom-url').value });
-  if (!result.ok) { showCustomError(result.error || 'Das hat nicht geklappt.'); return; }
+  if (!result.ok) { showCustomError(result.error || t('Das hat nicht geklappt.')); return; }
   showCustomError('');
-  showToast('Eigene Suchmaschine gespeichert und ausgewählt.');
+  showToast(t('Eigene Suchmaschine gespeichert und ausgewählt.'));
 }
 
 $('#custom-save').addEventListener('click', saveCustomSearch);
@@ -2427,7 +2483,7 @@ function renderTabSearch() {
   searchIndex = Math.max(0, Math.min(searchIndex, matches.length - 1));
   const list = $('#tab-search-list');
   if (!matches.length) {
-    list.replaceChildren(el('p', 'fine search-empty', 'Kein Tab gefunden.'));
+    list.replaceChildren(el('p', 'fine search-empty', t('Kein Tab gefunden.')));
     return;
   }
   list.replaceChildren(...matches.map((tab, index) => {
@@ -2443,8 +2499,8 @@ function renderTabSearch() {
     else badge.textContent = initialOf(displayTitle(tab));
     const text = el('span', 'search-text');
     text.append(el('span', 'search-title', displayTitle(tab)), el('span', 'search-host', tab.host || ''));
-    const section = { pinned: 'Angeheftet', services: 'Dienste', web: 'Browser-Tabs' }[sectionOf(tab)];
-    row.append(badge, text, el('span', 'search-section', tab.id === state.activeId ? 'Aktiv' : section));
+    const section = { pinned: t('Angeheftet'), services: t('Dienste'), web: t('Browser-Tabs') }[sectionOf(tab)];
+    row.append(badge, text, el('span', 'search-section', tab.id === state.activeId ? t('Aktiv') : section));
     return row;
   }));
   const selected = list.querySelector('.selected');
@@ -2488,14 +2544,14 @@ $('#tab-search-list').addEventListener('click', (event) => {
 // -------------------------------------------------------------- downloads ---
 
 const DOWNLOAD_STATE = {
-  progressing: 'Lädt',
-  paused: 'Angehalten',
-  held: 'Wartet auf deine Entscheidung',
-  completed: 'Fertig',
-  cancelled: 'Abgebrochen',
-  discarded: 'Verworfen',
-  interrupted: 'Unterbrochen',
-  failed: 'Fehlgeschlagen',
+  progressing: t('Lädt'),
+  paused: t('Angehalten'),
+  held: t('Wartet auf deine Entscheidung'),
+  completed: t('Fertig'),
+  cancelled: t('Abgebrochen'),
+  discarded: t('Verworfen'),
+  interrupted: t('Unterbrochen'),
+  failed: t('Fehlgeschlagen'),
 };
 const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state) && d.state !== 'completed';
 
@@ -2509,8 +2565,8 @@ function renderDownloadsButton() {
   button.classList.toggle('active', running.length > 0);
   button.style.setProperty('--p', total ? String(Math.round((received / total) * 100)) : '0');
   button.title = running.length
-    ? `Downloads: ${running.length} läuft${total ? ` (${Math.round((received / total) * 100)} %)` : ''} (${MOD}Umschalt+J)`
-    : `Downloads (${MOD}Umschalt+J)`;
+    ? t('Downloads: {n} läuft{progress} ({key})', { n: running.length, progress: total ? ` (${Math.round((received / total) * 100)} %)` : '', key: `${MOD}${SHIFT}J` })
+    : t('Downloads ({key})', { key: `${MOD}${SHIFT}J` });
 }
 
 function downloadButton(label, action, id, extra = '') {
@@ -2525,20 +2581,20 @@ function renderDownloads() {
   const list = state.downloads || [];
   const box = $('#downloads-list');
   if (!list.length) {
-    box.replaceChildren(el('p', 'fine', 'Noch keine Downloads in dieser Sitzung.'));
+    box.replaceChildren(el('p', 'fine', t('Noch keine Downloads in dieser Sitzung.')));
     return;
   }
   box.replaceChildren(...list.map((d) => {
     const row = el('div', `download ${d.state}`);
     const head = el('div', 'download-head');
     head.append(el('span', 'download-name', d.name));
-    if (d.risky) head.append(el('span', 'download-risky', 'Programmdatei'));
+    if (d.risky) head.append(el('span', 'download-risky', t('Programmdatei')));
     if (d.restored) {
-      const tag = el('span', 'download-restored', 'echte Angaben eingesetzt');
-      tag.title = `${d.restored} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.`;
+      const tag = el('span', 'download-restored', t('echte Angaben eingesetzt'));
+      tag.title = t('{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.', { n: d.restored });
       head.append(tag);
     }
-    const size = d.total ? `${formatBytes(d.received)} von ${formatBytes(d.total)}` : formatBytes(d.received);
+    const size = d.total ? t('{received} von {total}', { received: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
     const info = el('div', 'download-info', [DOWNLOAD_STATE[d.state] || d.state, d.state === 'completed' ? formatBytes(d.total || d.received) : size, d.host].filter(Boolean).join(' · '));
     row.append(head, info);
     if (isRunning(d) && d.state !== 'held') {
@@ -2550,22 +2606,22 @@ function renderDownloads() {
       row.append(bar);
     }
     const actions = el('div', 'download-actions');
-    if (d.state === 'progressing') actions.append(downloadButton('Anhalten', 'pause', d.id), downloadButton('Abbrechen', 'cancel', d.id, 'subtle'));
+    if (d.state === 'progressing') actions.append(downloadButton(t('Anhalten'), 'pause', d.id), downloadButton(t('Abbrechen'), 'cancel', d.id, 'subtle'));
     else if (d.state === 'paused' || d.state === 'interrupted') {
-      if (d.canResume) actions.append(downloadButton('Fortsetzen', 'resume', d.id, 'primary'));
-      actions.append(downloadButton('Abbrechen', 'cancel', d.id, 'subtle'));
+      if (d.canResume) actions.append(downloadButton(t('Fortsetzen'), 'resume', d.id, 'primary'));
+      actions.append(downloadButton(t('Abbrechen'), 'cancel', d.id, 'subtle'));
     } else if (d.state === 'completed') {
       if (d.exists && state.settings.sandboxAvailable) {
         // Programs: the throwaway VM first; plain files: normal opening first.
-        const sandboxBtn = downloadButton('In Sandbox öffnen', 'sandbox', d.id, d.risky ? 'primary' : '');
-        sandboxBtn.title = 'In der Windows-Sandbox öffnen: abgeschottete Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles weg.';
-        const openBtn = downloadButton('Öffnen', 'open', d.id, d.risky ? 'subtle' : '');
-        actions.append(...(d.risky ? [sandboxBtn, openBtn] : [openBtn, sandboxBtn]), downloadButton('Im Ordner zeigen', 'show', d.id, 'subtle'));
-      } else if (d.exists) actions.append(downloadButton('Öffnen', 'open', d.id), downloadButton('Im Ordner zeigen', 'show', d.id, 'subtle'));
-      else actions.append(el('span', 'fine', 'Datei nicht mehr vorhanden'));
-      actions.append(downloadButton('Entfernen', 'remove', d.id, 'subtle'));
+        const sandboxBtn = downloadButton(t('In Sandbox öffnen'), 'sandbox', d.id, d.risky ? 'primary' : '');
+        sandboxBtn.title = t('In der Windows-Sandbox öffnen: abgeschottete Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles weg.');
+        const openBtn = downloadButton(t('Öffnen'), 'open', d.id, d.risky ? 'subtle' : '');
+        actions.append(...(d.risky ? [sandboxBtn, openBtn] : [openBtn, sandboxBtn]), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
+      } else if (d.exists) actions.append(downloadButton(t('Öffnen'), 'open', d.id), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
+      else actions.append(el('span', 'fine', t('Datei nicht mehr vorhanden')));
+      actions.append(downloadButton(t('Entfernen'), 'remove', d.id, 'subtle'));
     } else if (d.state !== 'held') {
-      actions.append(downloadButton('Entfernen', 'remove', d.id, 'subtle'));
+      actions.append(downloadButton(t('Entfernen'), 'remove', d.id, 'subtle'));
     }
     row.append(actions);
     return row;
@@ -2593,13 +2649,13 @@ $('#downloads-btn').addEventListener('click', openDownloads);
 // -------------------------------------------------------------- tab list ---
 
 const tabFromEvent = (event) => event.target.closest('.tab');
-const tabById = (id) => state.tabs.find((t) => t.id === id) || null;
+const tabById = (id) => state.tabs.find((tab) => tab.id === id) || null;
 
 function toggleRowSwitch(id) {
   const tab = tabById(id);
   if (!tab) return;
   if (pseudoAll()) {
-    showToast({ text: 'Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um Tabs einzeln einzustellen.', level: 'warning' });
+    showToast({ text: t('Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um Tabs einzeln einzustellen.'), level: 'warning' });
     return;
   }
   api.setProtect(id, !tab.protect);
@@ -2782,8 +2838,8 @@ function startRename(id) {
   input.spellcheck = false;
   input.value = displayTitle(tab);
   input.placeholder = statusOf(id).pageTitle || fallbackTitle(tab);
-  input.setAttribute('aria-label', 'Neuer Name');
-  input.title = 'Enter übernimmt, Esc bricht ab. Leer lassen = Titel der Seite.';
+  input.setAttribute('aria-label', t('Neuer Name'));
+  input.title = t('Enter übernimmt, Esc bricht ab. Leer lassen = Titel der Seite.');
   node.querySelector('.name').replaceWith(input);
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
@@ -2876,19 +2932,19 @@ els.tabList.addEventListener('drop', (event) => {
   if (tab && section) {
     const key = section.dataset.section;
     const pinned = key === 'pinned';
-    const ids = orderedTabs().map((t) => t.id).filter((x) => x !== id);
+    const ids = orderedTabs().map((entry) => entry.id).filter((x) => x !== id);
     let index;
     if (target) {
       index = ids.indexOf(target.dataset.id) + (target.classList.contains('drop-after') ? 1 : 0);
     } else {
       // Dropped on the section itself: at its end.
-      const inSection = state.tabs.filter((t) => t.id !== id && sectionOf(t) === key).map((t) => t.id);
+      const inSection = state.tabs.filter((entry) => entry.id !== id && sectionOf(entry) === key).map((entry) => entry.id);
       const last = inSection[inSection.length - 1];
       index = last ? ids.indexOf(last) + 1 : SECTION_KEYS.slice(0, SECTION_KEYS.indexOf(key))
-        .reduce((n, k) => n + state.tabs.filter((t) => t.id !== id && sectionOf(t) === k).length, 0);
+        .reduce((n, k) => n + state.tabs.filter((entry) => entry.id !== id && sectionOf(entry) === k).length, 0);
     }
     ids.splice(index, 0, id);
-    const byId = new Map(state.tabs.map((t) => [t.id, t]));
+    const byId = new Map(state.tabs.map((entry) => [entry.id, entry]));
     if (Boolean(tab.pinned) !== pinned) {
       tab.pinned = pinned || undefined;
       api.setPinned(id, pinned);
@@ -2953,9 +3009,9 @@ document.addEventListener('keydown', (event) => {
 // (src/main/ipc.js composer:*). Drafts stay in memory, never on disk.
 // Fallback names; the kinds (with the user's own) come with the state.
 const KIND_ONE = {
-  PERSON: 'Person', ORG: 'Organisation', LOCATION: 'Ort', ADDRESS: 'Adresse', EMAIL: 'E-Mail', PHONE: 'Telefon',
-  IBAN: 'IBAN', CARD: 'Kartennummer', DATE: 'Datum', ID: 'Kennnummer', IP: 'IP-Adresse', URL: 'Webadresse',
-  SECRET: 'Zugangsdaten', OTHER: 'Angabe',
+  PERSON: t('Person'), ORG: t('Organisation'), LOCATION: t('Ort'), ADDRESS: t('Adresse'), EMAIL: t('E-Mail'), PHONE: t('Telefon'),
+  IBAN: 'IBAN', CARD: t('Kartennummer'), DATE: t('Datum'), ID: t('Kennnummer'), IP: t('IP-Adresse'), URL: t('Webadresse'),
+  SECRET: t('Zugangsdaten'), OTHER: t('Angabe'),
 };
 // A sidebar on the right of every protected tab, in one step: what was
 // found (click to switch it off or on), suggestions (click to replace),
@@ -2977,7 +3033,7 @@ const stateKinds = () => (state.shield && Array.isArray(state.shield.kinds) && s
 const kindOne = (id) => { const k = stateKinds().find((x) => x.id === id); return k ? k.one : KIND_ONE[id] || id; };
 const kindMany = (id) => { const k = stateKinds().find((x) => x.id === id); return k && k.label ? k.label : kindOne(id); };
 
-/** "Schützen als …": the built-in kinds and the user's own categories. */
+// "Schützen als …": the built-in kinds and the user's own categories.
 function renderKindOptions() {
   const kinds = stateKinds();
   const key = kinds.map((k) => k.id).join();
@@ -3002,7 +3058,7 @@ const composerChoices = (raw = false) => ({ off: [...composer.off], on: [...comp
  */
 function composerAvailable() {
   if (docsOpen) return false;
-  const tab = state.tabs.find((t) => t.id === state.activeId);
+  const tab = state.tabs.find((entry) => entry.id === state.activeId);
   return Boolean(tab && isProtected(tab) && !(state.shield && state.shield.composer === false));
 }
 const composerUnfolded = () => state.settings.composerPanel !== false;
@@ -3024,13 +3080,13 @@ function renderComposerMode() {
   $('#composer-pause').hidden = !paused && !(f && f.kind === 'login' && f.guarded);
   $('#composer-editor').inert = paused;
   if (f && f.kind === 'secret') {
-    $('#composer-pause-title').textContent = 'Passwortfeld – du tippst direkt in die Seite. ';
-    $('#composer-pause-text').textContent = 'Passwörter prüft Alias nie; dein Passwort-Manager kann sie ausfüllen. Sobald du wieder in einem anderen Feld schreibst, schützt die Leiste wieder.';
+    $('#composer-pause-title').textContent = t('Passwortfeld – du tippst direkt in die Seite.') + ' ';
+    $('#composer-pause-text').textContent = t('Passwörter prüft Alias nie; dein Passwort-Manager kann sie ausfüllen. Sobald du wieder in einem anderen Feld schreibst, schützt die Leiste wieder.');
   } else if (f && f.kind === 'login') {
-    $('#composer-pause-title').textContent = f.guarded ? 'Anmeldefeld – geschützt. ' : 'Anmeldefeld – du tippst direkt in die Seite. ';
+    $('#composer-pause-title').textContent = (f.guarded ? t('Anmeldefeld – geschützt.') : t('Anmeldefeld – du tippst direkt in die Seite.')) + ' ';
     $('#composer-pause-text').textContent = f.guarded
-      ? 'Die Seite bekommt Platzhalter statt deiner Angaben – für eine Anmeldung reicht das meist nicht.'
-      : 'Für die Anmeldung braucht der Dienst deine echten Angaben. Nur dieses Feld; im nächsten Feld schützt die Leiste wieder.';
+      ? t('Die Seite bekommt Platzhalter statt deiner Angaben – für eine Anmeldung reicht das meist nicht.')
+      : t('Für die Anmeldung braucht der Dienst deine echten Angaben. Nur dieses Feld; im nächsten Feld schützt die Leiste wieder.');
   }
   $('#composer-guard-row').hidden = !(f && f.kind === 'login');
   $('#composer-pause').classList.toggle('ok', Boolean(f && f.kind === 'login' && f.guarded));
@@ -3076,7 +3132,7 @@ function syncComposer() {
   const wide = state.settings.composerWide === true;
   box.classList.toggle('wide', available && visible && wide);
   $('#composer-wide').setAttribute('aria-pressed', String(wide));
-  $('#composer-wide').title = wide ? 'Leiste wieder schmal' : 'Leiste verbreitern';
+  $('#composer-wide').title = wide ? t('Leiste wieder schmal') : t('Leiste verbreitern');
   if (!visible) {
     if (composer.id !== null) { stashComposer(); composer.id = null; }
     clearTimeout(composer.timer);
@@ -3160,13 +3216,14 @@ function composerChip(x, { grouped = false } = {}) {
   chip.type = 'button';
   if (grouped) chip.append(x.value); else chip.append(el('b', '', name), x.value);
   chip.setAttribute('aria-pressed', String(!x.off));
+  const vars = { kind: name, value: x.value };
   chip.title = x.source === 'manual'
-    ? `${name}: ${x.value} – von dir geschützt. Klicken, um die Markierung zu entfernen.`
+    ? t('{kind}: {value} – von dir geschützt. Klicken, um die Markierung zu entfernen.', vars)
     : offered
-      ? `${name}: ${x.value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.`
+      ? t('{kind}: {value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.', vars)
       : x.off
-        ? `${name}: ${x.value} – bleibt, wie es ist. Klicken, um es wieder zu ersetzen.`
-        : `${name}: ${x.value} – wird ersetzt. Klicken, wenn es so bleiben soll.`;
+        ? t('{kind}: {value} – bleibt, wie es ist. Klicken, um es wieder zu ersetzen.', vars)
+        : t('{kind}: {value} – wird ersetzt. Klicken, wenn es so bleiben soll.', vars);
   chip.addEventListener('click', () => {
     const key = choiceKey(x.value);
     if (x.source === 'manual') setManual(composer.manual.filter((m) => m.value !== x.value));
@@ -3200,7 +3257,7 @@ async function checkComposer() {
   const warning = $('#composer-warning');
   warning.hidden = !res.modelMissing;
   warning.textContent = res.modelMissing
-    ? 'Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wird nur, was Muster und deine Listen erkennen – markier Namen bitte selbst.'
+    ? t('Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wird nur, was Muster und deine Listen erkennen – markier Namen bitte selbst.')
     : '';
   sendMirror();
 }
@@ -3231,7 +3288,7 @@ function renderFound(shown, offered) {
   const replaced = shown.filter((x) => !x.off).length;
   const parts = ordered.slice(0, 3).map(([kind, list]) => `${list.length} ${list.length === 1 ? kindOne(kind) : kindMany(kind)}`);
   if (ordered.length > 3) parts.push(`+${ordered.length - 3}`);
-  const extra = offered.length ? ` · ${plural(offered.length, 'Vorschlag', 'Vorschläge')}` : '';
+  const extra = offered.length ? ' · ' + tn(offered.length, tk('1 Vorschlag'), tk('{n} Vorschläge')) : '';
   $('#composer-found-sum').textContent = shown.length ? `${replaced} · ${parts.join(', ')}${extra}` : extra.replace(/^ · /, '');
   box.hidden = !shown.length && !offered.length;
   $('#composer-none').hidden = shown.length > 0;
@@ -3297,22 +3354,22 @@ async function restoreBack() {
   // An answer to a document of the library: it can be filed there.
   composer.backMatch = res.match || null;
   $('#composer-back-match').hidden = !composer.backMatch;
-  if (composer.backMatch) $('#composer-back-match-text').textContent = `Gehört zu „${composer.backMatch.title}“ in Dokumente.`;
+  if (composer.backMatch) $('#composer-back-match-text').textContent = t('Gehört zu „{title}“ in Dokumente.', { title: composer.backMatch.title });
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     if (p.value === null) {
       const span = el('span', 'token-mark', p.token);
-      span.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).';
+      span.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).');
       return span;
     }
     const span = el('span', 'real-mark', p.value);
-    span.title = `Statt ${p.token}`;
+    span.title = t('Statt {token}', { token: p.token });
     return span;
   }));
   const bits = [];
-  if (res.restored) bits.push(`${res.restored} zurückgeholt`);
-  if (res.unknown) bits.push(`${res.unknown} unbekannt`);
-  count.textContent = bits.length ? `· ${bits.join(' · ')}` : '· keine Platzhalter gefunden';
+  if (res.restored) bits.push(t('{n} zurückgeholt', { n: res.restored }));
+  if (res.unknown) bits.push(t('{n} unbekannt', { n: res.unknown }));
+  count.textContent = bits.length ? `· ${bits.join(' · ')}` : '· ' + t('keine Platzhalter gefunden');
   copy.disabled = false;
 }
 
@@ -3322,13 +3379,13 @@ $('#composer-back-file').addEventListener('click', async () => {
   const text = $('#composer-back-text').value;
   if (!m || !text.trim()) return;
   const id = await api.libraryAnswerText(m.id, text).catch(() => null);
-  showToast(id ? `Bei „${m.title}“ in Dokumente abgelegt.` : { text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' });
+  showToast(id ? t('Bei „{title}“ in Dokumente abgelegt.', { title: m.title }) : { text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' });
 });
 
 // Copy icons in the heads of "Dein Text" and "So kommt es an": the
 // user's own text, or the pseudonymised one (e.g. to check it in Word).
 const COPY_ICON = $('#composer-copy-text').innerHTML;
-const COPIED_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg><span>Kopiert</span>';
+const COPIED_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg><span>${t('Kopiert')}</span>`;
 
 function renderCopyButtons(hasPreview) {
   $('#composer-copy-text').disabled = !composerText.value.trim();
@@ -3338,7 +3395,7 @@ function renderCopyButtons(hasPreview) {
 async function copyFromPanel(button, text) {
   if (!text) return;
   const ok = await api.writeClipboard(text).catch(() => false);
-  if (!ok) { showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' }); return; }
+  if (!ok) { showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' }); return; }
   showCopied(button);
 }
 
@@ -3347,7 +3404,7 @@ function showCopied(button) {
   const label = button.getAttribute('aria-label');
   button.classList.add('done');
   button.innerHTML = COPIED_ICON;
-  button.setAttribute('aria-label', 'Kopiert');
+  button.setAttribute('aria-label', t('Kopiert'));
   clearTimeout(button.copyTimer);
   button.copyTimer = setTimeout(() => {
     button.classList.remove('done');
@@ -3364,7 +3421,7 @@ $('#composer-copy-preview').addEventListener('click', (event) => {
 $('#composer-back-copy').addEventListener('click', async () => {
   if (composer.id === null) return;
   const res = await api.composerRestore(composer.id, $('#composer-back-text').value, true).catch(() => null);
-  showToast(res ? 'Kopiert – mit den echten Angaben.' : { text: 'Das konnte nicht kopiert werden.', level: 'error' });
+  showToast(res ? t('Kopiert – mit den echten Angaben.') : { text: t('Das konnte nicht kopiert werden.'), level: 'error' });
 });
 $('#composer-back-clear').addEventListener('click', () => {
   $('#composer-back-text').value = '';
@@ -3398,7 +3455,7 @@ function readComposerSelection() {
   }
   composer.mark = text.slice(start, end);
   bar.hidden = false;
-  $('#composer-mark-text').textContent = `„${composer.mark.slice(0, 60)}${composer.mark.length > 60 ? '…' : ''}“ schützen als`;
+  $('#composer-mark-text').textContent = t('„{text}“ schützen als', { text: `${composer.mark.slice(0, 60)}${composer.mark.length > 60 ? '…' : ''}` });
 }
 
 function setManual(list) {
@@ -3418,10 +3475,10 @@ async function markComposer(learn = false) {
   const kind = $('#composer-kind').value || 'PERSON';
   if (learn) {
     const ok = await api.learnTerm(value, kind);
-    if (!ok) { showToast({ text: 'Das konnte nicht gespeichert werden.', level: 'error' }); return; }
+    if (!ok) { showToast({ text: t('Das konnte nicht gespeichert werden.'), level: 'error' }); return; }
     setManual(composer.manual.filter((m) => m.value !== value));
     const name = kindOne(kind);
-    showToast(`„${value.slice(0, 40)}${value.length > 40 ? '…' : ''}“ wird ab jetzt in allen Tabs als ${name} geschützt.`);
+    showToast(t('„{value}“ wird ab jetzt in allen Tabs als {kind} geschützt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: name }));
   } else {
     setManual([...composer.manual.filter((m) => m.value !== value), { value, kind }]);
   }
@@ -3450,11 +3507,11 @@ async function submitComposer(mode) {
     const res = await api.composerSubmit(id, text, send, composerChoices(raw));
     if (res && res.ok) {
       if (composer.id === id) { composer.drafts.delete(id); loadComposer(id); }
-      if (raw && text.trim()) showToast('Ohne Schutz eingefügt – nur dieses Mal. Danach schützt die rechte Leiste wieder.');
+      if (raw && text.trim()) showToast(t('Ohne Schutz eingefügt – nur dieses Mal. Danach schützt die rechte Leiste wieder.'));
     } else if (res && res.cancelled) {
       if (composer.id === id) composerText.focus();
     } else {
-      showToast({ text: (res && res.error) || 'Der Text konnte nicht eingefügt werden.', level: 'error' });
+      showToast({ text: (res && res.error) || t('Der Text konnte nicht eingefügt werden.'), level: 'error' });
       if (composer.id === id) composerText.focus();
     }
   } finally {
@@ -3509,7 +3566,7 @@ $('#composer-send').addEventListener('click', () => submitComposer('send'));
 $('#composer-insert').addEventListener('click', () => submitComposer('insert'));
 // "Ohne Schutz einfügen" hands the real text to the page: a second click
 // within a few seconds confirms it, so it never happens by a slip.
-const RAW_LABEL = 'Ohne Schutz einfügen';
+const RAW_LABEL = t('Ohne Schutz einfügen');
 function disarmRaw() {
   const b = $('#composer-raw');
   clearTimeout(b.disarm);
@@ -3520,7 +3577,7 @@ $('#composer-raw').addEventListener('click', () => {
   const b = $('#composer-raw');
   if (!composerText.value.trim() || b.dataset.sure) { disarmRaw(); submitComposer('raw'); return; }
   b.dataset.sure = '1';
-  b.textContent = 'Wirklich ohne Schutz? Noch einmal klicken';
+  b.textContent = t('Wirklich ohne Schutz? Noch einmal klicken');
   b.disarm = setTimeout(disarmRaw, 4000);
 });
 $('#composer-raw').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#composer-raw')) disarmRaw(); }, 0));
@@ -3582,10 +3639,10 @@ const docIcon = (type) => {
   span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${DOC_ICONS[type] || DOC_ICONS.textfile}</svg>`;
   return span;
 };
-const TYPE_ONE = { note: 'Text', word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: 'Textdatei', photo: 'Foto' };
+const TYPE_ONE = { note: t('Text'), word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: t('Textdatei'), photo: t('Foto') };
 const TOKEN_RE = /\[\[[A-Z][A-Z0-9_]*\]\]/g;
-const libDate = (t) => new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const libDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+const libDate = (ms) => new Date(ms).toLocaleString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const libDay = (ms) => new Date(ms).toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 const libFolder = (id) => (lib.data && lib.data.folders ? lib.data.folders.find((f) => f.id === id) || null : null);
 const currentFolder = () => (lib.scope.startsWith('folder:') && libFolder(lib.scope.slice(7)) ? lib.scope.slice(7) : null);
 
@@ -3666,13 +3723,13 @@ function renderLib() {
   $('#lib-gate').hidden = !gate;
   $('#lib').hidden = gate;
   if (gate) {
-    $('#lib-gate-text').textContent = data.problem || 'Die Bibliothek ist nicht verfügbar.';
+    $('#lib-gate-text').textContent = data.problem || t('Die Bibliothek ist nicht verfügbar.');
     $('#lib-reset').hidden = !data.unreadable;
     return;
   }
   renderLibNav();
   if (lib.view === 'list') renderLibList();
-  $('#lib-tag-list').replaceChildren(...data.tags.map((t) => { const o = el('option'); o.value = t.name; return o; }));
+  $('#lib-tag-list').replaceChildren(...data.tags.map((tag) => { const o = el('option'); o.value = tag.name; return o; }));
 }
 
 function navItem(scope, label, count, { depth = 0, icon = null, caret = null } = {}) {
@@ -3704,27 +3761,27 @@ function renderLibNav() {
       caret = el('span', `lib-caret toggle${lib.collapsed.has(f.id) ? ' closed' : ''}`);
       caret.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
       caret.dataset.fold = f.id;
-      caret.title = lib.collapsed.has(f.id) ? 'Aufklappen' : 'Zuklappen';
+      caret.title = lib.collapsed.has(f.id) ? t('Aufklappen') : t('Zuklappen');
     }
     const row = navItem(`folder:${f.id}`, f.name, f.count, { depth, icon: 'folder', caret });
     row.dataset.folder = f.id;
     rows.push(row);
   }
   $('#lib-folders').replaceChildren(...rows);
-  if (!rows.length) $('#lib-folders').append(el('p', 'fine lib-nav-none', 'Noch keine Ordner'));
+  if (!rows.length) $('#lib-folders').append(el('p', 'fine lib-nav-none', t('Noch keine Ordner')));
   $('#lib-types-head').hidden = !data.types.length;
-  $('#lib-types').replaceChildren(...data.types.map((t) => navItem(`type:${t.id}`, t.label, t.count, { icon: t.id })));
+  $('#lib-types').replaceChildren(...data.types.map((type) => navItem(`type:${type.id}`, type.label, type.count, { icon: type.id })));
   $('#lib-tags-head').hidden = !data.tags.length;
-  $('#lib-tags').replaceChildren(...data.tags.map((t) => navItem(`tag:${t.name}`, `#${t.name}`, t.count)));
+  $('#lib-tags').replaceChildren(...data.tags.map((tag) => navItem(`tag:${tag.name}`, `#${tag.name}`, tag.count)));
   for (const b of $$('#lib [data-lib-view]')) b.classList.toggle('selected', lib.view === b.dataset.libView);
 }
 
 function scopeTitle() {
   const [kind, arg] = [lib.scope.split(':')[0], lib.scope.slice(lib.scope.indexOf(':') + 1)];
-  if (kind === 'folder') { const f = libFolder(arg); return f ? f.name : 'Alle Dokumente'; }
+  if (kind === 'folder') { const f = libFolder(arg); return f ? f.name : t('Alle Dokumente'); }
   if (kind === 'tag') return `#${arg}`;
-  if (kind === 'type') { const t = lib.data.types.find((x) => x.id === arg); return t ? t.label : TYPE_ONE[arg] || arg; }
-  return 'Alle Dokumente';
+  if (kind === 'type') { const type = lib.data.types.find((x) => x.id === arg); return type ? type.label : TYPE_ONE[arg] || arg; }
+  return t('Alle Dokumente');
 }
 
 function folderPathText(id) {
@@ -3740,7 +3797,7 @@ function renderLibList() {
   const above = folder ? folderPathText(folder).slice(0, -1) : [];
   $('#lib-scope-path').textContent = above.length ? above.join(' › ') : '';
   $('#lib-scope-path').hidden = !above.length;
-  $('#lib-scope-count').textContent = data.count ? plural(data.count, 'Dokument', 'Dokumente') : '';
+  $('#lib-scope-count').textContent = data.count ? tn(data.count, tk('1 Dokument'), tk('{n} Dokumente')) : '';
   $('#lib-folder-actions').hidden = !folder;
   const busy = $('#lib-busy');
   busy.hidden = !data.pending;
@@ -3748,8 +3805,8 @@ function renderLibList() {
     const b = data.busy;
     const pct = b && b.total ? ` (${Math.round((b.done / b.total) * 100)} %)` : '';
     $('#lib-busy-text').textContent = b
-      ? `Wird pseudonymisiert: „${b.title}“${pct}${data.pending > 1 ? ` · noch ${data.pending - 1} in der Warteschlange` : ''}`
-      : `${plural(data.pending, 'Dokument wartet', 'Dokumente warten')} auf die Pseudonymisierung`;
+      ? `${t('Wird pseudonymisiert: „{title}“{progress}', { title: b.title, progress: pct })}${data.pending > 1 ? ` · ${t('noch {n} in der Warteschlange', { n: data.pending - 1 })}` : ''}`
+      : tn(data.pending, tk('1 Dokument wartet auf die Pseudonymisierung'), tk('{n} Dokumente warten auf die Pseudonymisierung'));
   }
   const rows = [];
   for (const f of data.subfolders) {
@@ -3761,7 +3818,7 @@ function renderLibList() {
     const info = el('span', 'lib-row-info');
     info.append(el('strong', 'lib-row-title', f.name));
     const full = libFolder(f.id);
-    info.append(el('small', 'fine', full && full.count ? plural(full.count, 'Dokument', 'Dokumente') : 'Leer'));
+    info.append(el('small', 'fine', full && full.count ? tn(full.count, tk('1 Dokument'), tk('{n} Dokumente')) : t('Leer')));
     b.append(docIcon('folder'), info);
     row.append(b);
     rows.push(row);
@@ -3772,19 +3829,19 @@ function renderLibList() {
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     empty.textContent = !data.total
-      ? 'Noch keine Dokumente. Zieh Dateien oder Ordner hierher, wähl „Dateien…“ oder schreib einen „Neuen Text“.'
-      : lib.query ? `Nichts gefunden für „${lib.query}“${lib.scope === 'all' ? '' : ' an diesem Ort – such unter „Alle Dokumente“'}.`
-        : folder ? 'Dieser Ordner ist leer. Zieh Dateien hierher oder leg mit „Neuer Text“ etwas an.' : 'Hier ist nichts.';
+      ? t('Noch keine Dokumente. Zieh Dateien oder Ordner hierher, wähl „Dateien…“ oder schreib einen „Neuen Text“.')
+      : lib.query ? (lib.scope === 'all' ? t('Nichts gefunden für „{query}“.', { query: lib.query }) : t('Nichts gefunden für „{query}“ an diesem Ort – such unter „Alle Dokumente“.', { query: lib.query }))
+        : folder ? t('Dieser Ordner ist leer. Zieh Dateien hierher oder leg mit „Neuer Text“ etwas an.') : t('Hier ist nichts.');
   }
 }
 
 function libStatus(it) {
-  if (it.status === 'queued') return { text: 'wartet', cls: 'wait' };
-  if (it.status === 'working') return { text: it.busy && it.busy.total ? `wird pseudonymisiert · ${Math.round((it.busy.done / it.busy.total) * 100)} %` : 'wird pseudonymisiert', cls: 'wait' };
-  if (it.status === 'error') return { text: 'nicht pseudonymisiert', cls: 'error' };
-  if (it.type === 'photo') return { text: 'Metadaten entfernt', cls: 'ok' };
+  if (it.status === 'queued') return { text: t('wartet'), cls: 'wait' };
+  if (it.status === 'working') return { text: it.busy && it.busy.total ? t('wird pseudonymisiert · {pct} %', { pct: Math.round((it.busy.done / it.busy.total) * 100) }) : t('wird pseudonymisiert'), cls: 'wait' };
+  if (it.status === 'error') return { text: t('nicht pseudonymisiert'), cls: 'error' };
+  if (it.type === 'photo') return { text: t('Metadaten entfernt'), cls: 'ok' };
   if (it.kind === 'text') return { text: '', cls: 'ok' };
-  return { text: it.replaced ? `${it.replaced} ersetzt` : 'nichts ersetzt', cls: 'ok' };
+  return { text: it.replaced ? t('{n} ersetzt', { n: it.replaced }) : t('nichts ersetzt'), cls: 'ok' };
 }
 
 function libRow(it) {
@@ -3798,7 +3855,7 @@ function libRow(it) {
   top.append(el('strong', 'lib-row-title', it.title));
   const st = libStatus(it);
   if (st.text) top.append(el('span', `lib-badge ${st.cls}`, st.text));
-  if (it.answers) top.append(el('span', 'lib-badge answers', plural(it.answers, 'Antwort', 'Antworten')));
+  if (it.answers) top.append(el('span', 'lib-badge answers', tn(it.answers, tk('1 Antwort'), tk('{n} Antworten'))));
   info.append(top);
   const meta = [TYPE_ONE[it.type] || '', libDay(it.created)];
   if (it.path.length && !currentFolder()) meta.push(it.path.join(' › '));
@@ -3807,7 +3864,7 @@ function libRow(it) {
   if (it.snippet) info.append(el('small', 'lib-snippet', it.snippet));
   if (it.tags.length) {
     const tags = el('span', 'lib-chips');
-    tags.append(...it.tags.map((t) => el('span', 'lib-tag', `#${t}`)));
+    tags.append(...it.tags.map((tag) => el('span', 'lib-tag', `#${tag}`)));
     info.append(tags);
   }
   b.append(docIcon(it.type), info);
@@ -3875,8 +3932,8 @@ $('#lib-items').addEventListener('dragstart', (event) => {
   event.dataTransfer.effectAllowed = 'move';
 });
 const dropFolderOf = (event) => {
-  const t = event.target.closest('.lib-nav-item[data-folder], .lib-nav-item[data-scope="all"], .lib-folder-row [data-folder]');
-  return t ? { node: t, folder: t.dataset.folder || null } : null;
+  const node = event.target.closest('.lib-nav-item[data-folder], .lib-nav-item[data-scope="all"], .lib-folder-row [data-folder]');
+  return node ? { node, folder: node.dataset.folder || null } : null;
 };
 $('#lib').addEventListener('dragover', (event) => {
   if (![...event.dataTransfer.types].includes(DOC_DRAG)) return;
@@ -3897,7 +3954,7 @@ $('#lib').addEventListener('drop', async (event) => {
   const id = event.dataTransfer.getData(DOC_DRAG);
   await api.libraryUpdate(id, { folder: target.folder });
   const f = libFolder(target.folder);
-  showToast(f ? `Verschoben nach „${f.name}“.` : 'Liegt jetzt in keinem Ordner mehr.');
+  showToast(f ? t('Verschoben nach „{name}“.', { name: f.name }) : t('Liegt jetzt in keinem Ordner mehr.'));
 });
 $('#lib').addEventListener('dragend', () => { for (const n of $$('#lib .drop-target')) n.classList.remove('drop-target'); });
 
@@ -3912,14 +3969,14 @@ function openLibAsk(kind) {
   lib.ask = { kind, id: folder };
   input.hidden = kind === 'move';
   select.hidden = kind !== 'move';
-  if (kind === 'new') { $('#lib-ask-label').textContent = 'Neuer Ordner'; input.value = ''; lib.ask.id = null; }
-  else if (kind === 'sub') { $('#lib-ask-label').textContent = `Neuer Ordner in „${f.name}“`; input.value = ''; }
-  else if (kind === 'rename') { $('#lib-ask-label').textContent = 'Neuer Name'; input.value = f.name; }
+  if (kind === 'new') { $('#lib-ask-label').textContent = t('Neuer Ordner'); input.value = ''; lib.ask.id = null; }
+  else if (kind === 'sub') { $('#lib-ask-label').textContent = t('Neuer Ordner in „{name}“', { name: f.name }); input.value = ''; }
+  else if (kind === 'rename') { $('#lib-ask-label').textContent = t('Neuer Name'); input.value = f.name; }
   else {
-    $('#lib-ask-label').textContent = `„${f.name}“ verschieben nach`;
+    $('#lib-ask-label').textContent = t('„{name}“ verschieben nach', { name: f.name });
     const inside = new Set([folder]);
     for (const { f: x } of folderTree(lib.data.folders)) if (x.parent && inside.has(x.parent)) inside.add(x.id);
-    const top = el('option', '', 'Oberste Ebene');
+    const top = el('option', '', t('Oberste Ebene'));
     top.value = '';
     select.replaceChildren(top, ...folderTree(lib.data.folders).filter(({ f: x }) => !inside.has(x.id)).map(({ f: x, depth }) => {
       const o = el('option', '', `${'   '.repeat(depth)}${x.name}`);
@@ -3928,7 +3985,7 @@ function openLibAsk(kind) {
     }));
     select.value = f.parent || '';
   }
-  $('#lib-ask-ok').textContent = kind === 'move' ? 'Verschieben' : kind === 'rename' ? 'Umbenennen' : 'Anlegen';
+  $('#lib-ask-ok').textContent = kind === 'move' ? t('Verschieben') : kind === 'rename' ? t('Umbenennen') : t('Anlegen');
   ask.hidden = false;
   if (kind === 'move') select.focus(); else { input.focus(); input.select(); }
 }
@@ -3959,7 +4016,7 @@ $('#lib-ask').addEventListener('submit', async (event) => {
   if (r && r.error) { showToast({ text: r.error, level: 'error' }); return; }
   closeLibAsk();
   if (r && r.id && (ask.kind === 'new' || ask.kind === 'sub')) {
-    if (r.existed) showToast(`„${name}“ gibt es dort schon – hier ist er.`);
+    if (r.existed) showToast(t('„{name}“ gibt es dort schon – hier ist er.', { name }));
     setScope(`folder:${r.id}`);
   } else refreshLib(0);
 });
@@ -3978,13 +4035,13 @@ $('#lib-folder-delete').addEventListener('click', async () => {
 function libImported(r) {
   if (!r) return;
   const bits = [];
-  if (r.added) bits.push(r.added === 1 ? 'Ein Dokument aufgenommen' : `${r.added} Dokumente aufgenommen`);
-  if (r.answers.length === 1) bits.push(`„${r.answers[0].name}“ ist eine Antwort zu „${r.answers[0].title}“ und liegt jetzt dort`);
-  else if (r.answers.length) bits.push(`${r.answers.length} Antworten bei ihren Dokumenten abgelegt`);
-  if (r.skipped.length === 1) bits.push(`„${r.skipped[0].name}“ nicht aufgenommen: ${r.skipped[0].reason.replace(/\.$/, '')}`);
+  if (r.added) bits.push(r.added === 1 ? t('Ein Dokument aufgenommen') : t('{n} Dokumente aufgenommen', { n: r.added }));
+  if (r.answers.length === 1) bits.push(t('„{name}“ ist eine Antwort zu „{title}“ und liegt jetzt dort', { name: r.answers[0].name, title: r.answers[0].title }));
+  else if (r.answers.length) bits.push(t('{n} Antworten bei ihren Dokumenten abgelegt', { n: r.answers.length }));
+  if (r.skipped.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: r.skipped[0].name, reason: r.skipped[0].reason.replace(/\.$/, '') }));
   else if (r.skipped.length) {
-    const names = r.skipped.slice(0, 3).map((x) => `„${x.name}“`).join(', ');
-    bits.push(`${r.skipped.length} nicht aufgenommen (${names}${r.skipped.length > 3 ? ' …' : ''}): ${r.skipped[0].reason.replace(/\.$/, '')}`);
+    const names = r.skipped.slice(0, 3).map((x) => t('„{name}“', { name: x.name })).join(', ');
+    bits.push(t('{n} nicht aufgenommen ({names}{more}): {reason}', { n: r.skipped.length, names, more: r.skipped.length > 3 ? ' …' : '', reason: r.skipped[0].reason.replace(/\.$/, '') }));
   }
   if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning' });
   if (r.added === 1 && !r.answers.length && r.ids && r.ids[0]) openLibItem(r.ids[0]);
@@ -4031,7 +4088,7 @@ $('#docs').addEventListener('drop', (event) => {
   const files = [...(event.dataTransfer ? event.dataTransfer.files : [])];
   const paths = files.map((f) => api.pathOf(f)).filter(Boolean);
   if (!paths.length) {
-    if (files.length) showToast({ text: 'Diese Dateien haben keinen Ort auf deinem PC. Speichere sie zuerst und zieh sie dann aus dem Explorer hierher.', level: 'error' });
+    if (files.length) showToast({ text: t('Diese Dateien haben keinen Ort auf deinem PC. Speichere sie zuerst und zieh sie dann aus dem Explorer hierher.'), level: 'error' });
     return;
   }
   // Dropped onto an open document: the files are taken in as usual; one
@@ -4053,7 +4110,7 @@ async function openLibItem(id) {
   const seq = ++lib.itemSeq;
   const detail = await api.libraryGet(id).catch(() => null);
   if (seq !== lib.itemSeq || !docsOpen) return;
-  if (!detail) { showToast({ text: 'Dieses Dokument gibt es nicht mehr.', level: 'error' }); refreshLib(0); return; }
+  if (!detail) { showToast({ text: t('Dieses Dokument gibt es nicht mehr.'), level: 'error' }); refreshLib(0); return; }
   showLibView('item');
   lib.openKey += 1;
   lib.textNotes = [];
@@ -4078,7 +4135,7 @@ function openNewText() {
   renderPseudo('', '–');
   renderFoundChips([]);
   lib.item = {
-    id: null, kind: 'text', type: 'note', title: 'Neuer Text', name: '', folder: currentFolder(), path: [], tags: [],
+    id: null, kind: 'text', type: 'note', title: t('Neuer Text'), name: '', folder: currentFolder(), path: [], tags: [],
     created: Date.now(), updated: Date.now(), size: 0, status: 'ok', reason: '', replaced: 0, answers: [],
     original: '', pseudo: '', found: [], choices: { off: [], on: [], manual: [] }, notes: [], removed: [], fileKind: 'text',
   };
@@ -4111,15 +4168,15 @@ function renderItem({ fill }) {
   const text = it.kind === 'text';
   const photo = it.fileKind === 'image';
   if (fill || document.activeElement !== $('#lib-item-title')) $('#lib-item-title').value = it.title;
-  const meta = [TYPE_ONE[it.type] || 'Dokument'];
+  const meta = [TYPE_ONE[it.type] || t('Dokument')];
   if (it.name && !text) meta.push(it.name);
   if (it.size && !text) meta.push(formatBytes(it.size));
-  meta.push(it.id ? `aufgenommen ${libDate(it.created)}` : 'noch nicht gespeichert');
-  if (it.id && it.updated - it.created > 60000) meta.push(`geändert ${libDate(it.updated)}`);
+  meta.push(it.id ? t('aufgenommen {date}', { date: libDate(it.created) }) : t('noch nicht gespeichert'));
+  if (it.id && it.updated - it.created > 60000) meta.push(t('geändert {date}', { date: libDate(it.updated) }));
   $('#lib-item-meta').textContent = meta.join(' · ');
   // Folder and tags.
   const select = $('#lib-item-folder');
-  const none = el('option', '', 'Kein Ordner');
+  const none = el('option', '', t('Kein Ordner'));
   none.value = '';
   select.replaceChildren(none, ...folderTree((lib.data && lib.data.folders) || []).map(({ f, depth }) => {
     const o = el('option', '', `${'   '.repeat(depth)}${f.name}`);
@@ -4134,17 +4191,20 @@ function renderItem({ fill }) {
     if (waiting) {
       const pct = it.status === 'working' && it.busy && it.busy.total ? Math.round((it.busy.done / it.busy.total) * 100) : null;
       showPseudoStatus(it.status === 'queued'
-        ? { title: 'Wartet auf die Pseudonymisierung …', detail: 'Andere Dokumente sind zuerst dran.' }
-        : { title: `Wird pseudonymisiert …${pct !== null ? ` ${pct} %` : ''}`, detail: 'Alias liest das Dokument und ersetzt die Angaben.', pct });
+        ? { title: t('Wartet auf die Pseudonymisierung …'), detail: t('Andere Dokumente sind zuerst dran.') }
+        : { title: pct !== null ? t('Wird pseudonymisiert … {pct} %', { pct }) : t('Wird pseudonymisiert …'), detail: t('Alias liest das Dokument und ersetzt die Angaben.'), pct });
     } else {
       hidePseudoStatus();
     }
   }
   $('#lib-item-error').hidden = it.status !== 'error';
-  $('#lib-item-error').textContent = it.status === 'error' ? `Nicht pseudonymisiert: ${it.reason || 'unbekannter Fehler'}` : '';
+  $('#lib-item-error').textContent = it.status === 'error' ? t('Nicht pseudonymisiert: {reason}', { reason: it.reason || t('unbekannter Fehler') }) : '';
   const notes = text ? [...lib.textNotes] : [...(it.notes || [])];
-  if (it.removed && it.removed.length) notes.push(`${it.fileKind === 'office' ? 'Ersetzt oder entfernt' : 'Entfernt'}: ${it.removed.join(', ')}.`);
-  if (photo) notes.push('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.');
+  if (it.removed && it.removed.length) {
+    const list = it.removed.join(', ');
+    notes.push(it.fileKind === 'office' ? t('Ersetzt oder entfernt: {list}.', { list }) : t('Entfernt: {list}.', { list }));
+  }
+  if (photo) notes.push(t('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));
   $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
   // The two columns.
   $('#lib-original').hidden = !text;
@@ -4155,7 +4215,7 @@ function renderItem({ fill }) {
   } else {
     renderOriginalView();
     if (!waiting) renderFoundChips(it.found.map((x) => ({ ...x, off: x.source === 'manual' ? false : lib.choices.off.includes(choiceKey(x.value)) })));
-    renderPseudo(waiting ? '' : it.pseudo, waiting ? 'Wird vorbereitet …' : it.status === 'error' ? '–' : '');
+    renderPseudo(waiting ? '' : it.pseudo, waiting ? t('Wird vorbereitet …') : it.status === 'error' ? '–' : '');
   }
   if (!text && waiting) renderFoundChips([]);
   const ready = text ? Boolean(($('#lib-original').value || '').trim()) : it.status === 'ok';
@@ -4163,18 +4223,18 @@ function renderItem({ fill }) {
   $('#lib-export').disabled = !ready;
   $('#lib-export-original').disabled = !it.id;
   $('#lib-delete').disabled = !it.id;
-  $('#lib-copy').title = photo ? 'Ein Foto hat keinen Text – exportier es.' : '';
+  $('#lib-copy').title = photo ? t('Ein Foto hat keinen Text – exportier es.') : '';
   renderAnswers();
 }
 
 function renderItemTags() {
   const it = lib.item;
-  $('#lib-item-tags').replaceChildren(...it.tags.map((t) => {
-    const chip = el('span', 'lib-tag editable', `#${t}`);
+  $('#lib-item-tags').replaceChildren(...it.tags.map((tag) => {
+    const chip = el('span', 'lib-tag editable', `#${tag}`);
     const x = el('button', 'lib-tag-x', '×');
     x.type = 'button';
-    x.setAttribute('aria-label', `Schlagwort „${t}“ entfernen`);
-    x.addEventListener('click', () => setItemTags(it.tags.filter((y) => y !== t)));
+    x.setAttribute('aria-label', t('Schlagwort „{tag}“ entfernen', { tag }));
+    x.addEventListener('click', () => setItemTags(it.tags.filter((y) => y !== tag)));
     chip.append(x);
     return chip;
   }));
@@ -4190,17 +4250,17 @@ $('#lib-tag-input').addEventListener('keydown', (event) => {
   const input = event.target;
   if ((event.key === 'Enter' || event.key === ',') && input.value.trim()) {
     event.preventDefault();
-    const t = input.value.trim().replace(/^#+/, '').replace(/,$/, '').trim();
+    const tag = input.value.trim().replace(/^#+/, '').replace(/,$/, '').trim();
     input.value = '';
-    if (t && !lib.item.tags.some((x) => x.toLowerCase() === t.toLowerCase())) setItemTags([...lib.item.tags, t]);
+    if (tag && !lib.item.tags.some((x) => x.toLowerCase() === tag.toLowerCase())) setItemTags([...lib.item.tags, tag]);
   } else if (event.key === 'Backspace' && !input.value && lib.item.tags.length) {
     setItemTags(lib.item.tags.slice(0, -1));
   }
 });
 $('#lib-tag-input').addEventListener('change', (event) => {
   // Picked from the suggestions.
-  const t = event.target.value.trim().replace(/^#+/, '');
-  if (t && lib.data && lib.data.tags.some((x) => x.name === t) && !lib.item.tags.includes(t)) { event.target.value = ''; setItemTags([...lib.item.tags, t]); }
+  const tag = event.target.value.trim().replace(/^#+/, '');
+  if (tag && lib.data && lib.data.tags.some((x) => x.name === tag) && !lib.item.tags.includes(tag)) { event.target.value = ''; setItemTags([...lib.item.tags, tag]); }
 });
 $('#lib-item-folder').addEventListener('change', (event) => {
   lib.item.folder = event.target.value || null;
@@ -4229,7 +4289,7 @@ function saveItemPatch(patch) {
       const hasText = typeof patch.text === 'string' ? patch.text.trim() : '';
       if (!hasText) return;
       item.id = await api.libraryNewText(item.folder || null);
-      if (!item.id) { showToast({ text: 'Der Text konnte nicht gespeichert werden.', level: 'error' }); return; }
+      if (!item.id) { showToast({ text: t('Der Text konnte nicht gespeichert werden.'), level: 'error' }); return; }
       patch = { ...patch, title: item.title, tags: item.tags, choices: lib.choices, folder: item.folder || null };
       if (lib.item === item) { renderCrumbs(); $('#lib-export-original').disabled = false; $('#lib-delete').disabled = false; }
       refreshLib(0); // the list, the counts and the page ("aufgenommen …")
@@ -4269,7 +4329,7 @@ function checkItemSoon(delay) {
   if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus({ phase: 'check' });
 }
 
-const MODEL_MISSING_NOTE = 'Die Namenserkennung ist gerade nicht verfügbar: Namen werden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.';
+const MODEL_MISSING_NOTE = t('Die Namenserkennung ist gerade nicht verfügbar: Namen werden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.');
 
 /**
  * A text: findings and its pseudonymised form, live (nothing stored here;
@@ -4320,8 +4380,8 @@ async function checkItem() {
   if (err || !res) {
     showPseudoStatus({
       error: true,
-      title: 'Die pseudonymisierte Fassung konnte nicht erstellt werden.',
-      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')} – ` : ''}Dein Text bleibt gespeichert. Versuch es noch einmal.`,
+      title: t('Die pseudonymisierte Fassung konnte nicht erstellt werden.'),
+      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')} – ` : ''}${t('Dein Text bleibt gespeichert. Versuch es noch einmal.')}`,
       retry: true,
     });
     return;
@@ -4335,7 +4395,7 @@ function renderCheckResult(res, { provisional }) {
   renderFoundChips(res.found.filter((x) => { const k = `${x.kind}|${choiceKey(x.value)}`; return !seen.has(k) && seen.add(k); }));
   renderPseudo(res.preview || '', '–');
   $('#lib-pseudo').classList.toggle('pending', provisional);
-  if (provisional) $('#lib-pseudo-sum').textContent = 'vorläufig';
+  if (provisional) $('#lib-pseudo-sum').textContent = t('vorläufig');
   if (!provisional) setTextNotes(res.modelMissing ? [MODEL_MISSING_NOTE] : []);
 }
 
@@ -4351,20 +4411,20 @@ function setTextButtons(ready) {
 
 /** The card for the check of a text, from what the name recognition reports. */
 function showCheckStatus(p = lib.checkPhase || { phase: 'check' }) {
-  const provisional = $('#lib-pseudo').classList.contains('pending') && $('#lib-pseudo-sum').textContent === 'vorläufig';
-  const after = provisional ? 'Darunter schon eine vorläufige Fassung; Namen folgen.' : '';
+  const provisional = $('#lib-pseudo').classList.contains('pending') && $('#lib-pseudo-sum').textContent === t('vorläufig');
+  const after = provisional ? t('Darunter schon eine vorläufige Fassung; Namen folgen.') : '';
   const join = (...parts) => parts.filter(Boolean).join(' ');
   if (p.phase === 'loading') {
-    showPseudoStatus({ title: 'Die Namenserkennung startet …', detail: join('Beim ersten Mal dauert das einige Sekunden.', after) });
+    showPseudoStatus({ title: t('Die Namenserkennung startet …'), detail: join(t('Beim ersten Mal dauert das einige Sekunden.'), after) });
   } else if (p.phase === 'queued') {
-    showPseudoStatus({ title: 'Wartet auf die Namenserkennung …', detail: join('Ein anderer Text ist gerade dran.', after) });
+    showPseudoStatus({ title: t('Wartet auf die Namenserkennung …'), detail: join(t('Ein anderer Text ist gerade dran.'), after) });
   } else if (p.phase === 'recognizing' && p.total) {
     const pct = Math.round((p.done / p.total) * 100);
-    showPseudoStatus({ title: `Namen werden erkannt … ${pct} %`, detail: join(p.total > 1 ? `Abschnitt ${Math.min(p.done + 1, p.total)} von ${p.total}.` : '', after), pct });
+    showPseudoStatus({ title: t('Namen werden erkannt … {pct} %', { pct }), detail: join(p.total > 1 ? t('Abschnitt {n} von {total}.', { n: Math.min(p.done + 1, p.total), total: p.total }) : '', after), pct });
   } else if (p.phase === 'starting' || p.phase === 'recognizing') {
-    showPseudoStatus({ title: 'Namen werden erkannt …', detail: after });
+    showPseudoStatus({ title: t('Namen werden erkannt …'), detail: after });
   } else {
-    showPseudoStatus({ title: 'Wird pseudonymisiert …', detail: join('Alias prüft den Text.', after) });
+    showPseudoStatus({ title: t('Wird pseudonymisiert …'), detail: join(t('Alias prüft den Text.'), after) });
   }
   if (!provisional && $('#lib-pseudo').textContent.trim() && $('#lib-pseudo').textContent !== '–') $('#lib-pseudo').classList.add('pending');
 }
@@ -4419,7 +4479,7 @@ async function renderPseudo(text, fallback = '') {
   // Calls overlap (provisional, then final): only the newest may draw.
   const seq = (lib.pseudoSeq = (lib.pseudoSeq || 0) + 1);
   const n = (text.match(TOKEN_RE) || []).length;
-  $('#lib-pseudo-sum').textContent = text ? (n ? plural(n, 'Platzhalter', 'Platzhalter') : 'nichts ersetzt') : '';
+  $('#lib-pseudo-sum').textContent = text ? (n ? tn(n, tk('1 Platzhalter'), tk('{n} Platzhalter')) : t('nichts ersetzt')) : '';
   $('#lib-pseudo').classList.remove('pending');
   if (!text) { delete box.dataset.text; box.textContent = fallback || '–'; return; }
   const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
@@ -4444,7 +4504,7 @@ function renderOriginalView() {
   const it = lib.item;
   const pre = $('#lib-original-view');
   const text = it.original || '';
-  if (!text) { pre.textContent = it.status === 'ok' ? '–' : 'Wird vorbereitet …'; return; }
+  if (!text) { pre.textContent = it.status === 'ok' ? '–' : t('Wird vorbereitet …'); return; }
   const values = [...new Set(it.found.filter((x) => x.source === 'manual' || !lib.choices.off.includes(choiceKey(x.value))).map((x) => x.value))]
     .filter((v) => v && v.length <= 300).sort((a, b) => b.length - a.length).slice(0, 300);
   if (!values.length) { pre.textContent = text; return; }
@@ -4468,7 +4528,7 @@ function renderFoundChips(found) {
   box.hidden = !found.length;
   const replaced = shown.filter((x) => !x.off).length;
   $('#lib-found-sum').textContent = found.length
-    ? `${replaced} von ${shown.length}${offered.length ? ` · ${plural(offered.length, 'Vorschlag', 'Vorschläge')}` : ''}` : '';
+    ? t('{active} von {total}', { active: replaced, total: shown.length }) + (offered.length ? ' · ' + tn(offered.length, tk('1 Vorschlag'), tk('{n} Vorschläge')) : '') : '';
   const groups = new Map();
   for (const x of [...shown, ...offered]) {
     const key = x.suggest && x.off ? 'suggest' : x.kind;
@@ -4479,7 +4539,7 @@ function renderFoundChips(found) {
     const group = el('div', 'composer-group');
     const chips = el('div', 'composer-found');
     chips.append(...list.slice(0, 300).map((x) => libChip(x)));
-    group.append(el('span', 'composer-group-label', `${kind === 'suggest' ? 'Vorschläge' : kindMany(kind)} · ${list.length}`), chips);
+    group.append(el('span', 'composer-group-label', (kind === 'suggest' ? t('Vorschläge') : kindMany(kind)) + ` · ${list.length}`), chips);
     return group;
   }));
   box.open = lib.foundOpen === null ? found.length <= 12 : lib.foundOpen;
@@ -4493,10 +4553,11 @@ function libChip(x) {
   chip.type = 'button';
   chip.append(el('b', '', name), x.value);
   chip.setAttribute('aria-pressed', String(!x.off));
-  chip.title = x.source === 'manual' ? `${name}: ${x.value} – von dir geschützt. Klicken, um die Markierung zu entfernen.`
-    : offered ? `${name}: ${x.value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.`
-      : x.off ? `${name}: ${x.value} – bleibt in diesem Dokument, wie es ist. Klicken, um es wieder zu ersetzen.`
-        : `${name}: ${x.value} – wird ersetzt. Klicken, wenn es in diesem Dokument so bleiben soll.`;
+  const vars = { kind: name, value: x.value };
+  chip.title = x.source === 'manual' ? t('{kind}: {value} – von dir geschützt. Klicken, um die Markierung zu entfernen.', vars)
+    : offered ? t('{kind}: {value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.', vars)
+      : x.off ? t('{kind}: {value} – bleibt in diesem Dokument, wie es ist. Klicken, um es wieder zu ersetzen.', vars)
+        : t('{kind}: {value} – wird ersetzt. Klicken, wenn es in diesem Dokument so bleiben soll.', vars);
   chip.addEventListener('click', () => {
     const c = lib.choices;
     const key = choiceKey(x.value);
@@ -4537,7 +4598,7 @@ function readLibSelection() {
   }
   lib.mark = value;
   bar.hidden = false;
-  $('#lib-mark-text').textContent = `„${value.slice(0, 60)}${value.length > 60 ? '…' : ''}“ schützen als`;
+  $('#lib-mark-text').textContent = t('„{text}“ schützen als', { text: `${value.slice(0, 60)}${value.length > 60 ? '…' : ''}` });
 }
 
 $('#lib-mark-btn').addEventListener('click', () => {
@@ -4549,7 +4610,7 @@ $('#lib-mark-btn').addEventListener('click', () => {
   lib.mark = null;
   $('#lib-mark').hidden = true;
   choicesChanged();
-  showToast(`„${value.slice(0, 40)}${value.length > 40 ? '…' : ''}“ wird in diesem Dokument überall als ${kindOne(kind)} ersetzt.`);
+  showToast(t('„{value}“ wird in diesem Dokument überall als {kind} ersetzt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: kindOne(kind) }));
 });
 
 // The pseudonymised version: copied or exported; its mappings are stored then.
@@ -4581,20 +4642,20 @@ $('#lib-copy').addEventListener('click', async (event) => {
   saveItemNow();
   await lib.saving;
   if (!lib.item || !lib.item.id) return;
-  const r = await libBusy(button, 'Wird pseudonymisiert …', () => api.libraryCopy(lib.item.id).catch(() => null));
-  if (!r || !r.ok) { showToast({ text: (r && r.error) || 'Das konnte nicht kopiert werden.', level: 'error' }); return; }
-  libButtonDone(button, 'Kopiert');
-  showToast('Pseudonymisiert kopiert. Die Antwort des Dienstes kannst du unten bei „Antworten“ einfügen.');
+  const r = await libBusy(button, t('Wird pseudonymisiert …'), () => api.libraryCopy(lib.item.id).catch(() => null));
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Das konnte nicht kopiert werden.'), level: 'error' }); return; }
+  libButtonDone(button, t('Kopiert'));
+  showToast(t('Pseudonymisiert kopiert. Die Antwort des Dienstes kannst du unten bei „Antworten“ einfügen.'));
 });
 async function libExport(which) {
   saveItemNow();
   await lib.saving;
   if (!lib.item || !lib.item.id) return;
   const button = which === 'pseudo' ? $('#lib-export') : $('#lib-export-original');
-  const r = await libBusy(button, which === 'pseudo' ? 'Wird pseudonymisiert …' : 'Einen Moment …', () => api.libraryExport(lib.item.id, which).catch(() => null));
+  const r = await libBusy(button, which === 'pseudo' ? t('Wird pseudonymisiert …') : t('Einen Moment …'), () => api.libraryExport(lib.item.id, which).catch(() => null));
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || 'Das hat nicht geklappt.', level: 'error' }); return; }
-  showToast(which === 'pseudo' ? `Gespeichert: „${r.name}“.` : `Original gespeichert: „${r.name}“ – mit allen echten Angaben.`);
+  if (!r.ok) { showToast({ text: r.error || t('Das hat nicht geklappt.'), level: 'error' }); return; }
+  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“ – mit allen echten Angaben.', { name: r.name }));
 }
 $('#lib-export').addEventListener('click', () => libExport('pseudo'));
 $('#lib-export-original').addEventListener('click', () => libExport('original'));
@@ -4604,7 +4665,7 @@ $('#lib-delete').addEventListener('click', async () => {
   if (!lib.item || !lib.item.id) return;
   const ok = await api.libraryDelete(lib.item.id).catch(() => false);
   if (!ok) return;
-  showToast('Gelöscht.');
+  showToast(t('Gelöscht.'));
   showLibView('list');
   refreshLib(0);
 });
@@ -4619,47 +4680,47 @@ function renderAnswers() {
   $('#lib-answers').replaceChildren(...answers.map((a) => {
     const li = el('li', 'lib-answer');
     const head = el('div', 'lib-answer-head');
-    head.append(el('strong', '', a.kind === 'file' ? a.name : 'Antwort'));
+    head.append(el('strong', '', a.kind === 'file' ? a.name : t('Antwort')));
     const bits = [libDate(a.at)];
     if (a.kind === 'file' && a.size) bits.push(formatBytes(a.size));
-    if (a.restored) bits.push(`${a.restored} zurückgeholt`);
-    if (a.unknown) bits.push(`${a.unknown} unbekannt`);
-    if (!a.restored && !a.unknown) bits.push('keine Platzhalter');
+    if (a.restored) bits.push(t('{n} zurückgeholt', { n: a.restored }));
+    if (a.unknown) bits.push(t('{n} unbekannt', { n: a.unknown }));
+    if (!a.restored && !a.unknown) bits.push(t('keine Platzhalter'));
     head.append(el('small', 'fine', bits.join(' · ')));
     li.append(head);
     if (a.kind === 'text') {
       const body = el('div', 'lib-answer-text');
       body.append(...a.parts.map((p) => {
         if (typeof p === 'string') return document.createTextNode(p);
-        if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'; return s; }
+        if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
         const s = el('span', 'real-mark', p.value);
-        s.title = `Statt ${p.token}`;
+        s.title = t('Statt {token}', { token: p.token });
         return s;
       }));
       li.append(body);
     }
     const actions = el('div', 'lib-answer-actions');
     if (a.kind === 'text') {
-      const copy = el('button', 'btn small primary', 'Mit echten Angaben kopieren');
+      const copy = el('button', 'btn small primary', t('Mit echten Angaben kopieren'));
       copy.type = 'button';
       copy.addEventListener('click', async () => {
         const r = await api.libraryAnswerCopy(it.id, a.id).catch(() => null);
-        if (r && r.ok) libButtonDone(copy, 'Kopiert'); else showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' });
+        if (r && r.ok) libButtonDone(copy, t('Kopiert')); else showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' });
       });
       actions.append(copy);
     }
-    const exp = el('button', 'btn small', a.kind === 'file' ? 'Mit echten Angaben exportieren…' : 'Exportieren…');
+    const exp = el('button', 'btn small', a.kind === 'file' ? t('Mit echten Angaben exportieren…') : t('Exportieren…'));
     exp.type = 'button';
     exp.addEventListener('click', async () => {
       const r = await api.libraryAnswerExport(it.id, a.id).catch(() => null);
       if (!r || r.cancelled) return;
-      showToast(r.ok ? `Gespeichert: „${r.name}“ – mit den echten Angaben.` : { text: r.error || 'Das hat nicht geklappt.', level: 'error' });
+      showToast(r.ok ? t('Gespeichert: „{name}“ – mit den echten Angaben.', { name: r.name }) : { text: r.error || t('Das hat nicht geklappt.'), level: 'error' });
     });
-    const del = el('button', 'btn small subtle danger', 'Entfernen');
+    const del = el('button', 'btn small subtle danger', t('Entfernen'));
     del.type = 'button';
     del.addEventListener('click', async () => {
       // Two steps instead of a dialog: the first click asks.
-      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich entfernen?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Entfernen'; }, 3000); return; }
+      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = t('Wirklich entfernen?'); setTimeout(() => { delete del.dataset.sure; del.textContent = t('Entfernen'); }, 3000); return; }
       await api.libraryAnswerDelete(it.id, a.id);
     });
     actions.append(exp, el('span', 'spacer'), del);
@@ -4674,19 +4735,19 @@ $('#lib-answer-add').addEventListener('click', async () => {
   if (!text.trim()) return;
   saveItemNow();
   await lib.saving;
-  if (!lib.item || !lib.item.id) { showToast({ text: 'Schreib zuerst den Text, zu dem die Antwort gehört.', level: 'error' }); return; }
+  if (!lib.item || !lib.item.id) { showToast({ text: t('Schreib zuerst den Text, zu dem die Antwort gehört.'), level: 'error' }); return; }
   const id = await api.libraryAnswerText(lib.item.id, text).catch(() => null);
-  if (!id) { showToast({ text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' }); return; }
+  if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
   $('#lib-answer-text').value = '';
   $('#lib-answer-add').disabled = true;
-  showToast('Antwort abgelegt – unten mit den echten Angaben.');
+  showToast(t('Antwort abgelegt – unten mit den echten Angaben.'));
 });
 $('#lib-answer-pick').addEventListener('click', async () => {
   if (!lib.item || !lib.item.id) return;
   const r = await api.libraryAnswerPick(lib.item.id).catch(() => null);
   if (!r) return;
   if (r.error) showToast({ text: r.error, level: 'error' });
-  else showToast('Datei als Antwort abgelegt.');
+  else showToast(t('Datei als Antwort abgelegt.'));
 });
 
 // ------------------------------------------------- "Antwort zurückholen" ---
@@ -4713,35 +4774,35 @@ async function restoreLibBack() {
   if (seq !== lib.backSeq || !res) return;
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
-    if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = 'Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'; return s; }
+    if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
     const s = el('span', 'real-mark', p.value);
-    s.title = `Statt ${p.token}`;
+    s.title = t('Statt {token}', { token: p.token });
     return s;
   }));
   const bits = [];
-  if (res.restored) bits.push(`${res.restored} zurückgeholt`);
-  if (res.unknown) bits.push(`${res.unknown} unbekannt`);
-  $('#lib-back-count').textContent = bits.length ? bits.join(' · ') : 'keine Platzhalter gefunden';
+  if (res.restored) bits.push(t('{n} zurückgeholt', { n: res.restored }));
+  if (res.unknown) bits.push(t('{n} unbekannt', { n: res.unknown }));
+  $('#lib-back-count').textContent = bits.length ? bits.join(' · ') : t('keine Platzhalter gefunden');
   $('#lib-back-copy').disabled = false;
   lib.backMatch = res.match || null;
   match.hidden = !lib.backMatch;
-  if (lib.backMatch) $('#lib-back-match-text').textContent = `Gehört zu „${lib.backMatch.title}“ (${plural(lib.backMatch.overlap, 'gemeinsamer Platzhalter', 'gemeinsame Platzhalter')}).`;
+  if (lib.backMatch) $('#lib-back-match-text').textContent = tn(lib.backMatch.overlap, tk('Gehört zu „{title}“ (1 gemeinsamer Platzhalter).'), tk('Gehört zu „{title}“ ({n} gemeinsame Platzhalter).'), { title: lib.backMatch.title });
 }
 
 $('#lib-back-text').addEventListener('input', () => restoreLibBackSoon());
 $('#lib-back-copy').addEventListener('click', async (event) => {
   const r = await api.composerRestore(DOCS_ID, $('#lib-back-text').value, true).catch(() => null);
-  if (r) libButtonDone(event.currentTarget, 'Kopiert'); else showToast({ text: 'Das konnte nicht kopiert werden.', level: 'error' });
+  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' });
 });
 $('#lib-back-file').addEventListener('click', async () => {
   const m = lib.backMatch;
   const text = $('#lib-back-text').value;
   if (!m || !text.trim()) return;
   const id = await api.libraryAnswerText(m.id, text).catch(() => null);
-  if (!id) { showToast({ text: 'Die Antwort konnte nicht abgelegt werden.', level: 'error' }); return; }
+  if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
   $('#lib-back-text').value = '';
   restoreLibBackSoon(0);
-  showToast(`Bei „${m.title}“ abgelegt.`);
+  showToast(t('Bei „{title}“ abgelegt.', { title: m.title }));
   openLibItem(m.id);
 });
 $('#lib-back-open').addEventListener('click', () => { if (lib.backMatch) openLibItem(lib.backMatch.id); });
@@ -4752,17 +4813,17 @@ $('#lib-back-restore-file').addEventListener('click', () => restoreFilesPicked()
 $('#lib-backup-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const pw = $('#lib-backup-pw').value;
-  if (pw.length < 8) { showToast({ text: 'Das Passwort braucht mindestens 8 Zeichen.', level: 'error' }); $('#lib-backup-pw').focus(); return; }
-  if (pw !== $('#lib-backup-pw2').value) { showToast({ text: 'Die beiden Passwörter sind nicht gleich.', level: 'error' }); $('#lib-backup-pw2').focus(); return; }
+  if (pw.length < 8) { showToast({ text: t('Das Passwort braucht mindestens 8 Zeichen.'), level: 'error' }); $('#lib-backup-pw').focus(); return; }
+  if (pw !== $('#lib-backup-pw2').value) { showToast({ text: t('Die beiden Passwörter sind nicht gleich.'), level: 'error' }); $('#lib-backup-pw2').focus(); return; }
   const button = $('#lib-backup-save');
   button.disabled = true;
   let r = null;
   try { r = await api.libraryBackup(pw).catch(() => null); } finally { button.disabled = false; }
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || 'Die Sicherung hat nicht geklappt.', level: 'error' }); return; }
+  if (!r.ok) { showToast({ text: r.error || t('Die Sicherung hat nicht geklappt.'), level: 'error' }); return; }
   $('#lib-backup-pw').value = '';
   $('#lib-backup-pw2').value = '';
-  showToast(`Sicherung gespeichert: „${r.name}“.`);
+  showToast(t('Sicherung gespeichert: „{name}“.', { name: r.name }));
 });
 $('#lib-restore-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -4773,11 +4834,11 @@ $('#lib-restore-form').addEventListener('submit', async (event) => {
   let r = null;
   try { r = await api.libraryRestore(pw).catch(() => null); } finally { button.disabled = false; }
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || 'Die Sicherung ließ sich nicht laden.', level: 'error' }); return; }
+  if (!r.ok) { showToast({ text: r.error || t('Die Sicherung ließ sich nicht laden.'), level: 'error' }); return; }
   $('#lib-restore-pw').value = '';
-  const bits = [r.added ? `${plural(r.added, 'Dokument', 'Dokumente')} geladen` : 'Nichts Neues – alles war schon da'];
-  if (r.skipped) bits.push(`${r.skipped} schon vorhanden`);
-  if (r.conflicts) bits.push(`${plural(r.conflicts, 'Platzhalter passte', 'Platzhalter passten')} nicht und ${r.conflicts === 1 ? 'wurde' : 'wurden'} übersprungen`);
+  const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen')) : t('Nichts Neues – alles war schon da')];
+  if (r.skipped) bits.push(t('{n} schon vorhanden', { n: r.skipped }));
+  if (r.conflicts) bits.push(tn(r.conflicts, tk('1 Platzhalter passte nicht und wurde übersprungen'), tk('{n} Platzhalter passten nicht und wurden übersprungen')));
   showToast(`${bits.join(' · ')}.`);
   refreshLib(0);
 });
@@ -4800,12 +4861,13 @@ api.onLibraryChanged(() => { if (docsOpen) refreshLib(); });
 const termsGate = $('#terms-gate');
 
 function renderTerms() {
+  renderLanguageSetting();
   const terms = (state && state.terms) || {};
   const locked = terms.accepted !== true;
   const at = $('#terms-accepted-at');
   const when = terms.at ? new Date(terms.at) : null;
   at.hidden = locked || !when || Number.isNaN(when.getTime());
-  if (!at.hidden) at.textContent = `Du hast diesen Nutzungsbedingungen am ${when.toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' })} Uhr zugestimmt.`;
+  if (!at.hidden) at.textContent = t('Du hast diesen Nutzungsbedingungen am {date} Uhr zugestimmt.', { date: when.toLocaleString(I18N.locale, { dateStyle: 'long', timeStyle: 'short' }) });
   const wasLocked = !termsGate.hidden;
   termsLocked = locked;
   termsGate.classList.remove('pending');

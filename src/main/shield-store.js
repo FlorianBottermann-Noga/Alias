@@ -23,6 +23,7 @@ const PREVIEW_MODES = ['always', 'found', 'never'];
 // holds a real value) or the real values put back into the page.
 const DISPLAY_MODES = ['tokens', 'real'];
 const { cleanProfile } = require('../protect/profile');
+const { t } = require('./i18n');
 
 function defaults() {
   return {
@@ -36,7 +37,7 @@ function defaults() {
 
 const MAX_FOLDERS = 10;
 
-/** "Geschützte Ordner": [{ path, out }] (absolute paths). */
+// "Geschützte Ordner": [{ path, out }] (absolute paths).
 function cleanFolders(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -54,7 +55,7 @@ function cleanTerm(value) {
 const MAX_CUSTOM_KINDS = 30;
 const stamp = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
 
-/** "Immer schützen": [{ value, kind, added }] (added: ms, 0 if unknown). */
+// "Immer schützen": [{ value, kind, added }] (added: ms, 0 if unknown).
 function cleanDictionary(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -174,7 +175,7 @@ class ShieldStore {
     this.saveSoon();
   }
 
-  /** "Meine Angaben" (always replaced, every spelling). */
+  // "Meine Angaben" (always replaced, every spelling).
   setProfile(profile) {
     this.data.settings.profile = cleanProfile(profile);
     this.profileVersion = (this.profileVersion || 0) + 1;
@@ -197,7 +198,7 @@ class ShieldStore {
     this.saveSoon();
   }
 
-  /** "Geschützte Eingabe": the user types in Alias, not in the page. */
+  // "Geschützte Eingabe": the user types in Alias, not in the page.
   setComposer(on) {
     this.data.settings.composer = Boolean(on);
     this.saveSoon();
@@ -242,7 +243,7 @@ class ShieldStore {
     this.saveSoon();
   }
 
-  /** "Immer schützen": a value of a kind (built-in or the user's own category). */
+  // "Immer schützen": a value of a kind (built-in or the user's own category).
   addDictionary(value, kind = 'OTHER') {
     const term = cleanTerm(value);
     if (term.length < 2) return false;
@@ -261,7 +262,7 @@ class ShieldStore {
     this.saveSoon();
   }
 
-  /** "Nie ersetzen". */
+  // "Nie ersetzen".
   addException(value) {
     const term = cleanTerm(value);
     if (term.length < 2) return false;
@@ -296,14 +297,14 @@ class ShieldStore {
     };
   }
 
-  /** A category of the user's own ("Haustiere"). Returns { id } or { error }. */
+  // A category of the user's own ("Haustiere"). Returns { id } or { error }.
   addCustomKind(label) {
     const name = cleanTerm(label).slice(0, 40);
     const id = customKindId(name);
-    if (!id) return { error: 'Der Name braucht mindestens zwei Buchstaben.' };
+    if (!id) return { error: t('Der Name braucht mindestens zwei Buchstaben.') };
     const taken = isBuiltinKind(id) || Object.values(KINDS).some((k) => customKindId(k.label) === id || customKindId(k.one) === id);
-    if (taken || this.data.settings.customKinds.some((k) => k.id === id)) return { error: `„${name}“ gibt es schon.` };
-    if (this.data.settings.customKinds.length >= MAX_CUSTOM_KINDS) return { error: 'Mehr eigene Kategorien gehen nicht.' };
+    if (taken || this.data.settings.customKinds.some((k) => k.id === id)) return { error: t('„{name}“ gibt es schon.', { name }) };
+    if (this.data.settings.customKinds.length >= MAX_CUSTOM_KINDS) return { error: t('Mehr eigene Kategorien gehen nicht.') };
     this.data.settings.customKinds = [...this.data.settings.customKinds, { id, label: name, added: Date.now() }];
     this.saveSoon();
     return { id };
