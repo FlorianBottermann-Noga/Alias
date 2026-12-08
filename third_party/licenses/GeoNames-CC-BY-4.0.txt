@@ -17,3 +17,16 @@ Landeshauptstadt" -> "München"); each name carries a size class derived from
 the population. The selection is made by scripts/places.js.
 
 The GeoNames data is provided "as is", without warranties of any kind.
+
+src/protect/places-en.txt contains place names of the United Kingdom,
+Ireland and the United States taken from the same database, files GB, IE
+and cities1000 (only country code US) from
+https://download.geonames.org/export/dump/, under the same licence.
+
+Changes made: only names were kept (no coordinates, codes or other fields):
+populated places of GB and IE, seats of administration, UK nations and
+counties (prefixes like "Borough of" removed), US places of 1 000 or more
+people; added by hand: UK nations, Irish provinces and counties (also as
+"County …" and "Co. …"), the 50 US states and the District of Columbia;
+names after a comma were cut; each name carries a size class derived from
+the population. The selection is made by scripts/places-en.js.
