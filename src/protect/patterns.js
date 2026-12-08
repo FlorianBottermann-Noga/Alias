@@ -211,7 +211,7 @@ function detectPatterns(text) {
   // Not inside a date and time ("22/09/2025 08:41" holds "09/2025 08").
   scan(/(?:\+\d{1,3}[ ()/.-]*|(?<![\p{L}\p{N}]|\d[/.-])0\d{1,4}[ ()/.-]*)(?:\d[ ()/.-]*){5,13}\d/gu, 'PHONE', 0, (v) => {
     const n = v.replace(/\D/g, '');
-    return n.length >= 7 && n.length <= 15 && !/\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}/.test(v);
+    return n.length >= 7 && n.length <= 15 && !/\d{1,2}([./])\d{1,2}\1(?:19|20)\d{2}/.test(v);
   });
   scan(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, 'IP', 0, (v) => v.split('.').every((n) => Number(n) <= 255));
   // IPv6, also shortened with "::" (2001:db8::8a2e:370:7334).

@@ -38,7 +38,8 @@ const UNIT = String.raw`(?:Flat|Apartment|Apt|Unit|Suite|Ste|Room|Rm|Floor|Fl|Bl
 const CAP_WORD = String.raw`[\p{Lu}][\p{L}'’.-]{0,30}`;
 // 221B Baker Street, 14 Larkspur Close, 4512 Oak Ridge Dr, 8841 E Cholla Vista Dr,
 // 1147 W Hays St, Unit B, 123 Main St, Apt 4B, Flat 2, 88 Abbeydale Road, 2/1, 48 Hyndland Street
-const STREET_EN = String.raw`(?:(?:${UNIT}|\d{1,3}\/\d{1,3}),?[ \t]+)?\d{1,5}[A-Za-z]?(?:[-–]\d{1,5}[A-Za-z]?)?,?[ \t]+(?:[NSEW]{1,2}\.?[ \t]+)?(?:${CAP_WORD}[ \t]+){0,3}(?:${STREET_SUFFIX})\.?(?:[ \t]+(?:[NS][EW]|[NSEW]|North|South|East|West|Upper|Lower)(?![\p{L}\p{N}]))?(?:,?[ \t]+${UNIT})?(?![\p{L}\p{N}])`;
+// … also "522 S 7th Ave", "3F2, 21 Marchmont Crescent" (Edinburgh flat: third floor, second door)
+const STREET_EN = String.raw`(?:(?:${UNIT}|\d{1,3}\/\d{1,3}|\d{1,2}F\d{1,2}),?[ \t]+)?\d{1,5}[A-Za-z]?(?:[-–]\d{1,5}[A-Za-z]?)?,?[ \t]+(?:[NSEW]{1,2}\.?[ \t]+)?(?:(?:${CAP_WORD}|\d{1,3}(?:st|nd|rd|th))[ \t]+){0,3}(?:${STREET_SUFFIX})\.?(?:[ \t]+(?:[NS][EW]|[NSEW]|North|South|East|West|Upper|Lower)(?![\p{L}\p{N}]))?(?:,?[ \t]+${UNIT})?(?![\p{L}\p{N}])`;
 
 // Labels of numbers that identify a person or their case, account or contract.
 const ID_LABEL = [
@@ -145,13 +146,36 @@ function detectEnglish(text, scan, hits, c) {
   // Streets with a house number.
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}/])${STREET_EN}`, 'gu'), 'ADDRESS', 0, (v) => {
     // "5 Ave", "3 Way" alone or "2 St" are no street; nor "100 Road miles"
-    if (!/\d[A-Za-z]?,?[ \t]+(?:[NSEW]{1,2}\.?[ \t]+)?\p{Lu}/u.test(v.replace(/^(?:\S+[ \t]+\S+?,?[ \t]+)(?=\d)/, ''))) return false;
+    if (FAMOUS_ADDRESS.test(v)) return false;
+    const bare = v.replace(/^(?:(?:Flat|Apartment|Apt|Unit|Suite|Ste|Room|Rm|Floor|Fl|Block|Lot|#)\.?[ \t]*\S+?,?[ \t]+|\d{1,3}\/\d{1,3},?[ \t]+|\d{1,2}F\d{1,2},?[ \t]+)(?=\d)/, '');
+    if (!/^\d+[A-Za-z]?(?:[-–]\d+[A-Za-z]?)?,?[ \t]+(?:[NSEW]{1,2}\.?[ \t]+)?(?:\p{Lu}|\d{1,3}(?:st|nd|rd|th)[ \t])/u.test(bare)) return false;
     const words = v.replace(/^[^A-Za-z]*\d[A-Za-z]?,?[ \t]+/, '').split(/[ \t]+/);
     return words.length >= 2;
   });
   // A street after "Address:", "live at", "lives on", "moved to …" without a known suffix:
   // "Address: 12 Bóthar na Trá", "I live at 7 Summerhill".
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:[Aa]ddress|[Hh]ome address|[Ss]ervice address|[Pp]roperty|[Ll]ive[sd]?[ \t]+at|[Ll]iving[ \t]+at|[Mm]oved[ \t]+(?:in)?to|[Rr]esiding[ \t]+at|[Ss]ituated[ \t]+at|[Pp]remises)[ \t]*:?[ \t]*)(?:${UNIT},?[ \t]+)?\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|na|of|the|on|upon|le|la|de)?[ \t]*${CAP_WORD}){0,3}`, 'gu'), 'ADDRESS');
+  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:[Aa]ddress(?:[ \t]+is)?|[Hh]ome address|[Ss]ervice address|[Pp]roperty|[Ll]ive[sd]?[ \t]+at|[Ll]iving[ \t]+at|[Mm]oved[ \t]+(?:in)?to|[Rr]esiding[ \t]+at|[Ss]ituated[ \t]+at|[Pp]remises)[ \t]*:?[ \t]*)(?:${UNIT},?[ \t]+)?\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|of|the|on|upon|le|la|de|y|yr)?[ \t]*${CAP_WORD}){0,3}`, 'gu'), 'ADDRESS', 0,
+    (v) => !FAMOUS_ADDRESS.test(v));
+  // Irish and Welsh streets, named first: "12 Bóthar na Trá", "4 Ffordd Caergybi", "3 Ard Na Gréine".
+  scan(new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,5}[A-Za-z]?,?[ \t]+(?:Bóthar|Bothar|Sráid|Sraid|Ascaill|Lána|Ard|Cnoc|Páirc|Pairc|Cúl|Bóithrín|Ffordd|Heol|Stryd|Lôn|Rhodfa|Maes|Bryn|Ystad|Plas|Clos|Cilgant)[ \t]+(?:(?:na|an|y|yr|Na|An)[ \t]+)?${CAP_WORD}(?:[ \t]+${CAP_WORD}){0,2}`, 'gu'), 'ADDRESS');
+  // Unit or flat with the street right after it: "Unit 2, Clonminch Road".
+  scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:Flat|Apartment|Apt|Unit|Suite)\.?[ \t]+[0-9A-Z]{1,4},[ \t]+(?:${CAP_WORD}[ \t]+){1,3}(?:${STREET_SUFFIX})\.?(?![\p{L}\p{N}])`, 'gu'), 'ADDRESS');
+  // A house number and name at the start of a line, over or next to a postcode:
+  // "7 Summerhill, Nenagh, Co. Tipperary E45 …", "12 Bóthar na Trá\nSalthill\nGalway\nH91 …".
+  // House names in that block: "Rose Cottage", "The Old Forge", "Taigh na Mara", "Ty Gwyn".
+  const postcodeNear = (end) => hits.some((h) => h.kind === 'ADDRESS' && h.start >= end && h.start - end <= 90
+    && /\d/.test(text.slice(h.start, h.end)) && text.slice(end, h.start).split('\n').length <= 4)
+    || /^(?:[^\n]*\n){0,3}[ \t]*Co\.?[ \t]+\p{Lu}\p{Ll}+[ \t]*(?:\n|$)/u.test(text.slice(end, end + 90));
+  scan(new RegExp(String.raw`(?<=(?:^|\n)[ \t]*)\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|y|yr|of|the)?[ \t]*${CAP_WORD}){0,3}(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
+    (v, m) => postcodeNear(m.index + v.length));
+  scan(new RegExp(String.raw`(?<=(?:^|\n|,|(?<![\p{L}])(?:of|at))[ \t]*)(?:(?:The[ \t]+)?(?:${CAP_WORD}[ \t]+){0,2}(?:Cottage|Farmhouse|Farm|House|Lodge|Barn|Mill|Forge|Grange|Manor|Mains|Croft|Rectory|Vicarage|Bungalow|Villa|Chalet|View|Cottages)|(?:Taigh|Tigh|Teach|Tŷ|Ty)[ \t]+(?:(?:na|an|y|yr)[ \t]+)?${CAP_WORD})(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
+    (v, m) => postcodeNear(m.index + v.length) && !/^(?:Crookes|Head|Main|Office|Council|Town|Court|White|Opera|Guest|Care|Nursing|Public|Open)[ \t]+House$/.test(v));
+  // A street without a number where someone lives or something happened: "on Larkspur Close",
+  // "lives on Tullow Street" (weak: replaced in a text about someone, else suggested).
+  for (const m of text.matchAll(new RegExp(String.raw`(?<=(?<![\p{L}])(?:on|along|off|in|at|near|into|onto|from|to|down|up)[ \t]+)(?:${CAP_WORD}[ \t]+){1,2}(?:Street|Road|Lane|Avenue|Close|Crescent|Drive|Terrace|Gardens|Grove|Mews|Boulevard|Cul-de-sac|Wynd)(?![\p{L}\p{N}])`, 'gu'))) {
+    if (germanAt(text, m.index) || NOT_STREET_EN.test(m[0])) continue;
+    push(m.index, m.index + m[0].length, 'ADDRESS', { weak: true });
+  }
   // Flats without a house number: "Apt 6, Riverbank House", "Flat 4, Block C, Hanover Quay".
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:Flat|Apartment|Apt|Unit)\.?[ \t]+[0-9A-Z]{1,4},?[ \t]+(?:Block[ \t]+[A-Z0-9]{1,3},?[ \t]+)?(?:${CAP_WORD}[ \t]+){0,3}(?:House|Court|Building|Lodge|Mansions|Apartments|Tower|Hall|Quay|Point|Wharf|Centre|Center|Park|Village|Place|Plaza|Business Park|Industrial Estate|Estate|Mews)(?![\p{L}\p{N}])`, 'gu'), 'ADDRESS');
 
@@ -195,7 +219,7 @@ function detectEnglish(text, scan, hits, c) {
   scan(/(?<![\p{L}\p{N}-])\d{2,3}-[A-Z]{1,2}-\d{1,6}(?![\p{L}\p{N}-])/gu, 'ID');
   // After a label: "account number 31926819", "routing 121000358", "Policy number: WCI-MTR-5521904",
   // "PPS: 8765432S", "username: rkeane04", "invoice #INV-2025-0117".
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?i:my[ \t]+|your[ \t]+|our[ \t]+|his[ \t]+|her[ \t]+|the[ \t]+)?((?i:${ID_LABEL}))(?![\p{L}])[ \t]*(?:[:#]|is|was|=)?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?#?${ID_VALUE}`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?i:my[ \t]+|your[ \t]+|our[ \t]+|his[ \t]+|her[ \t]+|the[ \t]+)?((?i:${ID_LABEL}))(?![\p{L}])[ \t]*(?:[:#]|is|was|=)?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?[#(]?${ID_VALUE}`, 'gu'))) {
     const label = m[1];
     const value = m[2];
     if (!value || value.length < 3 || value.length > 34 || !/\d/.test(value)) continue;
@@ -204,7 +228,7 @@ function detectEnglish(text, scan, hits, c) {
     // a label in a German sentence is German ("Ticket e 5" never): the German rules have it
     if (germanAt(text, m.index) && !/\d{3}/.test(value)) continue;
     if (isDate(value) || /^\d{1,2}$/.test(value) || /^\d+(?:[.,]\d+)?$/.test(value) && value.length < 5) continue;
-    if (/^(?:19|20)\d{2}$/.test(value)) continue;
+    if (/^(?:19|20)\d{2}(?:[/-]\d{2}(?:\d{2})?)?$/.test(value)) continue; // a year or season ("2025/26")
     // money, times, sizes ("account for 30 days", "ref 2pm")
     if (/^\d+(?:am|pm|st|nd|rd|th|kg|mg|ml|km|mph|k|m|%)$/i.test(value)) continue;
     if (/^(?:licen[cs]e|ID|membership|registration|reg|ticket|order|invoice|account|reference|ref)$/i.test(label.replace(/[ \t.]+/g, ' ').trim())
@@ -219,6 +243,13 @@ function detectEnglish(text, scan, hits, c) {
     if (/^(?:ABA|RTN)/i.test(label) && !abaValid(text.slice(start, end))) continue;
     push(start, end, 'ID');
   }
+
+  // User names: "Username: ottilie.fairweather-nash", "login = rkeane04", "user JMARCH58".
+  scan(/(?<![\p{L}])(?:[Uu]ser[ \t]*[Nn]ame|[Uu]ser[ \t]+ID|[Ll]ogin(?:[ \t]+(?:name|ID))?|[Hh]andle)[ \t]*[:=][ \t]*([A-Za-z0-9][A-Za-z0-9._-]{2,40}[A-Za-z0-9])(?![\p{L}\p{N}@])/gu, 'ID', 1,
+    (v) => /[\d._-]/.test(v) || v.length >= 5);
+  scan(/(?<![\p{L}])user[ \t]+([A-Za-z][A-Za-z0-9._-]*\d[A-Za-z0-9._-]*)(?![\p{L}\p{N}@])/gu, 'ID', 1);
+  // Tables with a header line: the column says what a value is ("zip", "dob", "emp no").
+  detectColumns(text, push);
 
   // ---- Dates ------------------------------------------------------------------
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${DAY_MONTH}|${MONTH_DAY})(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0, (v, m) => {
@@ -255,7 +286,10 @@ function detectEnglish(text, scan, hits, c) {
   const NAME_SEQ = String.raw`${c.NAME}(?:[ \t]+(?:(?:${c.PARTICLES}|Ó|Ní|Nic|Mhic|Uí|Ua|ap|ab)[ \t]+)?${c.NAME}){0,3}`;
   const NOT_NAME = /^(?:Ich|Er|Es|Wir|Ihr|Sie|Der|Die|Das|Ein|Eine|Mein|Meine|Bitte|Und|Oder|Aber|Wenn|Wie|Was|Wo|Hier|Danke|Hallo|Liebe|Lieber|Herr|Frau|Tel|Fax|Mobil|Handy|Telefon|E-Mail|Email|Mail|Web|Phone|Mob|Cell|Mobile|Address|Postcode|Zip|Ref|The|A|An|And|Or|To|Of|In|On|At|For|From|With|My|Your|Our|His|Her|Their|This|That|These|Those|It|I|We|You|He|She|They|Mr|Mrs|Ms|Miss|Dr|Prof|Sir|Madam|Dear|Re|Fwd|Fw|Subject|Hi|Hello|Hey|Thanks|Thank|Regards|Best|Kind|Yours|Sincerely|Please|Sorry|Yes|No|Not|Just|So|Very|All|Everyone|Team|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|June|July|August|September|October|November|December|Christmas|Easter|Today|Tomorrow|Yesterday|Morning|Afternoon|Evening|Night|Good|Great|Happy|Merry|Welcome|Congratulations)$/;
   const firstWord = (v) => v.split(/[ \t]+/)[0];
-  const ok = (v) => !NOT_NAME.test(firstWord(v)) && !ROLE_WORDS_EN.test(firstWord(v));
+  // Not a name: a function word first ("I'm"), a role or department last ("Laboratory Manager",
+  // "Claims Department", "Billing Disputes").
+  const ok = (v) => !NOT_NAME.test(firstWord(v)) && !ROLE_WORDS_EN.test(firstWord(v)) && !/^I['’]/.test(v)
+    && !ROLE_LAST.test(v.split(/[ \t]+/).pop());
   const possessive = (v) => v.replace(/['’]s$/, '');
   // Titles: "Mr Okonkwo-Barraclough", "Dr Ysolde Penhaligon", "Mrs. Castellanos-Whitby",
   // "Mr and Mrs Gallacher-Wynne", "Coach Brandvold", "Sister Ama Duckworth".
@@ -322,11 +356,11 @@ function detectEnglish(text, scan, hits, c) {
   }
   // "her name is Philomena", "under the name Ottilie Brannagh", "gave his name as Kieran Stobbart",
   // "account name Caoimhe Dunleavy-Okoro", "name Jolene Vasquez-Hartigan".
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?:(?:[Hh]is|[Hh]er|[Tt]heir|[Tt]he)[ \t]+(?:full[ \t]+)?name[ \t]+(?:is|was|as)|(?:under|in)[ \t]+the[ \t]+name(?:[ \t]+of)?|gave[ \t]+(?:his|her|their)[ \t]+name[ \t]+as|(?:account|full|maiden|legal|first|middle|last)[ \t]+name(?:[ \t]+(?:is|was))?|[Nn]ame(?:[ \t]+(?:is|was))?|named|called|known[ \t]+as|signed[ \t]+by|[Ss]igned|[Ss]ubmitted[ \t]+by|[Pp]repared[ \t]+by|[Ee]lectronically[ \t]+signed[ \t]+by|[Ii][ \t]+have[ \t]+known|confirm[ \t]+that|certify[ \t]+that|[Rr]eferring|[Pp]ayable[ \t]+to|[Tt]ransfer(?:red)?[ \t]+to|[Ss]old[ \t]+to|[Rr]eported[ \t]+by|[Ii][ \t]*,)[ \t]+(${NAME_SEQ})`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?:(?:[Hh]is|[Hh]er|[Tt]heir|[Tt]he)[ \t]+(?:full[ \t]+)?name[ \t]+(?:is|was|as)|(?:under|in)[ \t]+the[ \t]+name(?:[ \t]+of)?|gave[ \t]+(?:his|her|their)[ \t]+name[ \t]+as|(?:account|full|maiden|legal|first|middle|last)[ \t]+name(?:[ \t]+(?:is|was))?|[Nn]ame(?:[ \t]+(?:is|was))?|(?:someone|somebody|a[ \t]+(?:guy|man|woman|lady|girl|boy|bloke|lad|kid|child|baby|friend|colleague|client|patient|tenant|student))[ \t]+(?:named|called)|signed[ \t]+by|[Ss]igned|[Ss]ubmitted[ \t]+by|[Pp]repared[ \t]+by|[Ee]lectronically[ \t]+signed[ \t]+by|[Ii][ \t]+have[ \t]+known|confirm[ \t]+that|certify[ \t]+that|[Rr]eferring|[Pp]ayable[ \t]+to|[Tt]ransfer(?:red)?[ \t]+to|[Ss]old[ \t]+to|[Rr]eported[ \t]+by|[Ii][ \t]*,)[ \t]+(${NAME_SEQ})`, 'gu'))) {
     if (!english(m.index)) continue;
     const v = possessive(m[1]);
     // "named Bob" alone is fine after "her/his name"; for the looser ones a full name
-    const loose = !/name[ \t]+(?:is|was|as)$|^[Nn]amed|^called|known/.test(m[0].slice(0, m[0].length - m[1].length).trim());
+    const loose = !/name[ \t]+(?:is|was|as)$|(?:named|called)$/.test(m[0].slice(0, m[0].length - m[1].length).trim());
     if (loose && !/[ \t]/.test(v)) continue;
     if (!ok(v) || NOT_SELF.test(firstWord(v)) || RELATION_NOT_NAME.test(firstWord(v))) continue;
     const start = m.index + m[0].length - m[1].length;
@@ -346,25 +380,34 @@ function detectEnglish(text, scan, hits, c) {
   // "Ní Shúilleabháin & Co.", "Brough & Linklater Joinery" (no form: below).
   const ORG_WORDS = String.raw`(?:[\p{Lu}][\p{L}\p{N}&.'’-]{0,40}[ \t]+(?:(?:and|&|of|the|for|de|na)[ \t]+)?){0,4}[\p{Lu}][\p{L}\p{N}&.'’-]{0,40}`;
   const LEAD = /^(?:(?:The|A|An|My|Our|Your|His|Her|Their|This|That|Dear|To|From|At|In|On|Hi|Hello|And|Or|For|With|By|Re|Fwd|Please|Thanks|Every|Each|Any|Some|No|Which|What|Is|Was|Does|Did|Do|Can|Could|Should|Would|Will|When|Where|Why|How|If|Since|After|Before|Called|Rang|Phoned|Emailed|Contacted|Joined|Left|Visited|Attended|Ask|Tell)[ \t]+)+/;
-  const orgScan = (re, weak) => {
+  // weak: the engine replaces it in a text about someone and only suggests it elsewhere.
+  const orgScan = (re, weak, minWords = 2, group = 0) => {
     for (const m of text.matchAll(re)) {
-      let v = m[0];
-      let start = m.index;
+      let v = m[group];
+      if (!v) continue;
+      let start = m.index + (group ? m[0].indexOf(v) : 0);
       const lead = LEAD.exec(v);
       if (lead) { start += lead[0].length; v = v.slice(lead[0].length); }
       const w = v.split(/[ \t]+/);
-      if (w.length < 2 || !/^\p{Lu}/u.test(v)) continue;
+      if (w.length < minWords || !/^\p{Lu}/u.test(v)) continue;
       // a German sentence ("Die Bank", "Social Media Manager*in"): the German rules decide
       if (weak && (germanAt(text, m.index) || GERMAN_LEAD.test(w[0]))) continue;
       // a generic head after one generic word ("Primary School", "Local Council", "Social Media")
-      if (weak && w.length === 2 && GENERIC_FIRST.test(w[0])) continue;
-      push(start, start + v.length, 'ORG');
+      if (weak && (w.length === 2 || minWords >= 3) && (GENERIC_FIRST.test(w[0]) || /^[A-Z]{2,5}$/.test(w[0]))) continue;
+      push(start, start + v.length, 'ORG', weak ? { weak: true } : undefined);
     }
   };
+  // "University of Limerick", "Clydebank College of Art", "Bank of Scotland", "University of Wisconsin-Oshkosh"
+  orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:[\p{Lu}][\p{L}'’-]{1,30}[ \t]+){0,3}(?:University|College|Institute|Academy|School|Museum|Hospital|Infirmary|Diocese|Society|Federation|Association|Bank|Friends|Cathedral|Conservatoire|Conservatory|Faculty)[ \t]+of[ \t]+(?:the[ \t]+)?[\p{Lu}][\p{L}'’-]{1,30}(?:[ \t]+(?:and[ \t]+|&[ \t]+)?[\p{Lu}][\p{L}'’-]{1,30}){0,3}`, 'gu'), true);
+  // "Dear Northwind Airways Customer Relations,", "Dear Westcountry Insure Claims Team,"
+  orgScan(new RegExp(String.raw`(?<![\p{L}])Dear[ \t]+(${ORG_WORDS})[ \t]+(?:Customer[ \t]+(?:Relations|Services?|Care|Support)|Claims(?:[ \t]+(?:Team|Department))?|Complaints(?:[ \t]+(?:Team|Department))?|Accounts(?:[ \t]+Team)?|Billing(?:[ \t]+Department)?|Lettings(?:[ \t]+Team)?|Support(?:[ \t]+Team)?|Admissions(?:[ \t]+Team)?|Team|Department)[ \t]*[,\n]`, 'gu'), true, 1, 1);
   orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])${ORG_WORDS},?[ \t]+(?:Limited|Ltd\.?|PLC|plc|LLP|LLC|L\.L\.C\.|Inc\.?|Incorporated|Corp\.?|Corporation|(?:&|and)[ \t]+(?:Co\.?|Company|Sons|Daughters|Partners|Associates)|NHS (?:Foundation )?Trust|CIC|Credit Union|Building Society)(?![\p{L}\p{N}])`, 'gu'), false);
   // Head words that also end ordinary phrases: only in English sentences and
   // where the phrase ends ("Social Media Assistant" is a job).
-  orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])${ORG_WORDS}[ \t]+(?:Company|Holdings|Group|Partners|Partnership|Associates|Trust|Foundation|Charity|Co-op|Co-operative|Cooperative|Bank|Insurance|Assurance|Solicitors|Accountants|Chartered Accountants|Lettings|Letting Agents|Estate Agents|Property Management|Properties|Homes|Housing(?: Association)?|Homeowners Association|HOA|Surgery|Medical Practice|Medical Centre|Medical Center|Medical Group|Health Centre|Health Center|Clinic|Hospital|Infirmary|Hospice|Pharmacy|Chemist|Dental(?: Care| Practice| Clinic)?|Dentistry|Veterinary(?: Clinic| Practice| Surgery| Hospital)?|Vets|Physio(?:therapy)?|Primary(?: School)?|National School|Secondary School|High School|Elementary(?: School)?|Middle School|Grammar School|Academy|School|College|University|Nursery|Preschool|Montessori|Childcare|Creche|Church|Parish|Club|FC|GAA|Society|Association|Council|Authority|Agency|Services|Solutions|Consulting|Consultants|Logistics|Freight|Transport|Haulage|Builders|Construction|Plumbing|Electrical|Roofing|Joinery|Landscaping|Cleaning|Removals|Motors|Garage|Autos|Studio|Studios|Design|Media|Marketing|Recruitment|Talent|Staffing|Analytics|Software|Technologies|Tech|Systems|Labs|Energy|Power|Utilities|Water|Telecom|Broadband|Financial|Finance|Capital|Investments|Mortgages?|Realty|Realtors|Title(?: & Escrow)?|Escrow|Bakery|Café|Cafe|Restaurant|Hotel|Pub|Inn|Salon|Barbers|Gym|Fitness|Care Homes?|Nursing Home|Home Care|Homecare|Health(?:care)?|Health Plan|Health Insurance|Mutual|Union|Federation|Institute|Centre|Center|Hub|Works|Mills?|Farm|Farms|Store|Stores|Shop|Supplies|Merchants|Traders|Distributors|Wholesale|Components|Manufacturing|Industries|Engineering|Devices)(?![\p{L}\p{N}])(?![ \t]+\p{Lu}\p{Ll})`, 'gu'), true);
+  orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])${ORG_WORDS}[ \t]+(?:Company|Holdings|Group|Partners|Partnership|Associates|Trust|Foundation|Charity|Co-op|Co-operative|Cooperative|Bank|Insurance|Assurance|Solicitors|Accountants|Chartered Accountants|Lettings|Letting Agents|Estate Agents|Property Management|Properties|Homes|Housing(?: Association)?|Homeowners Association|HOA|Surgery|Medical Practice|Medical Centre|Medical Center|Medical Group|Health Centre|Health Center|Clinic|Hospital|Infirmary|Hospice|Pharmacy|Chemist|Dental(?: Care| Practice| Clinic)?|Dentistry|Veterinary(?: Clinic| Practice| Surgery| Hospital)?|Vets|Physio(?:therapy)?|Primary(?: School)?|National School|Secondary School|High School|Elementary(?: School)?|Middle School|Grammar School|Academy|School|College|University|Nursery|Preschool|Montessori|Childcare|Creche|Church|Parish|Club|FC|GAA|Society|Association|Council|Authority|Agency|Services|Solutions|Consulting|Consultants|Logistics|Freight|Transport|Haulage|Builders|Construction|Plumbing|Electrical|Roofing|Joinery|Landscaping|Cleaning|Removals|Motors|Garage|Autos|Studio|Studios|Design|Media|Marketing|Recruitment|Talent|Staffing|Analytics|Software|Technologies|Tech|Systems|Labs|Energy|Power|Utilities|Water|Telecom|Broadband|Financial|Finance|Capital|Investments|Mortgages?|Realty|Realtors|Title(?: & Escrow)?|Escrow|Bakery|Café|Cafe|Restaurant|Hotel|Pub|Inn|Salon|Barbers|Gym|Fitness|Care Homes?|Nursing Home|Home Care|Homecare|Health(?:care)?|Health Plan|Health Insurance|Mutual|Union|Federation|Institute|Centre|Center|Hub|Works|Mills?|Farm|Farms|Store|Stores|Shop|Supplies|Merchants|Traders|Distributors|Wholesale|Components|Manufacturing|Industries|Engineering|Devices|Airways|Airlines|Insure|Pediatrics|Paediatrics|Arborists|Contractors|Pensions|Harriers|Gallery|Theatre|Theater|Larder|Manor)(?:[ \t]+&[ \t]+[\p{Lu}][\p{L}]{1,20})?(?![\p{L}\p{N}])(?![ \t]+(?:\p{Lu}\p{Ll}|of[ \t]))`, 'gu'), true);
+  // Heads that name a ward or a field as often: three words or more ("Lochside Maternity Unit",
+  // "Green Mountain Internal Medicine", "Red River Cold Storage", "Aire Valley Pathology").
+  orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])${ORG_WORDS}[ \t]+(?:Unit|Medicine|Storage|Collection|Pathology|Imaging|Radiology|Law|Legal Aid|Estate|Castings|Payroll|Food Share|Service)(?![\p{L}\p{N}])(?![ \t]+(?:\p{Lu}\p{Ll}|of[ \t]))`, 'gu'), true, 3);
 
   // Names by layout. Not where an organisation was found ("Pratt Hoffmann Consulting, +49 …").
   const organisation = (s0, e0) => hits.some((h) => h.kind === 'ORG' && h.start < e0 && h.end > s0);
@@ -395,10 +438,18 @@ function detectEnglish(text, scan, hits, c) {
       push(start, start + possessive(v).length, 'PERSON');
     }
   }
+
+  // A US ZIP code is no German postcode: "Lexington, KY 40502\n\nTo whom …" must not
+  // take the next line along ("PLZ Ort" rule of patterns.js).
+  const zip = new RegExp(String.raw`(?:${US_STATES}|${US_STATE_NAMES})\.?,?[ \t]+$`, 'u');
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    if (h.kind === 'ADDRESS' && /^\d{5}\s/.test(text.slice(h.start, h.end)) && zip.test(before(h.start, 30))) hits.splice(i, 1);
+  }
 }
 
 const GERMAN_LEAD = /^(?:Die|Der|Das|Den|Dem|Des|Ein|Eine|Einer|Einem|Einen|Mein|Meine|Meiner|Unser|Unsere|Ihr|Ihre|Dein|Deine|Sein|Seine|Jede|Jeder|Welche|Welcher|Diese|Dieser|Bei|Zur|Zum|Vom|Im|Am|Und|Oder|Mit|Für|Auf|Aus|Nach|Von)$/;
-const GENERIC_FIRST = /^(?:Local|Nearest|New|Old|Big|Small|Private|Public|State|National|Federal|Primary|Secondary|Junior|Senior|Head|General|Main|Community|District|County|City|Town|Village|Parish|Royal|Catholic|Christian|Islamic|Jewish|Social|Digital|Online|Mobile|Mental|Health|Home|Family|Financial|Medical|Dental|Legal|Data|Software|Customer|Tech|Global|International|European|American|British|Irish|English|Scottish|Welsh|German|Graphic|Web|Content|Sales|Marketing|Product|Project|Human|Our|Your|Their|Investment|Retail|Commercial|Central|Regional|Building|Housing|Student|Students|Medical|Elementary|Middle|High|Grammar|Nursery|Sixth|Further|Higher|Art|Arts|Music|Dance|Drama|Sports?|Football|Rugby|Cricket|Golf|Tennis|Book|Film|Youth|Credit|Debit|Savings|Insurance|Energy|Water|Power|Phone|Broadband|Internet|Cloud|Care|Nursing|Day|Night|Summer|Winter|Weekend|Evening|Morning|Bank|Holiday|Food|Coffee|Pet|Car|Auto|Motor)$/;
+const GENERIC_FIRST = /^(?:Sexual|Assessment|Outpatient|Outpatients|Inpatient|Emergency|Urgent|Primary|Community|Real|Maternity|Intensive|Neonatal|Coronary|Acute|Surgical|Internal|Cold|Case|Contract|Employment|Criminal|Civil|Tax|Property|Local|Nearest|New|Old|Big|Small|Private|Public|State|National|Federal|Primary|Secondary|Junior|Senior|Head|General|Main|Community|District|County|City|Town|Village|Parish|Royal|Catholic|Christian|Islamic|Jewish|Social|Digital|Online|Mobile|Mental|Health|Home|Family|Financial|Medical|Dental|Legal|Data|Software|Customer|Tech|Global|International|European|American|British|Irish|English|Scottish|Welsh|German|Graphic|Web|Content|Sales|Marketing|Product|Project|Human|Our|Your|Their|Investment|Retail|Commercial|Central|Regional|Building|Housing|Student|Students|Medical|Elementary|Middle|High|Grammar|Nursery|Sixth|Further|Higher|Art|Arts|Music|Dance|Drama|Sports?|Football|Rugby|Cricket|Golf|Tennis|Book|Film|Youth|Credit|Debit|Savings|Insurance|Energy|Water|Power|Phone|Broadband|Internet|Cloud|Care|Nursing|Day|Night|Summer|Winter|Weekend|Evening|Morning|Bank|Holiday|Food|Coffee|Pet|Car|Auto|Motor)$/;
 
 // Words that are never the name after "I'm …" ("I'm Jewish", "I'm Irish", "I'm Sorry").
 const NOT_SELF = /^(?:Jewish|Muslim|Catholic|Christian|Protestant|Hindu|Sikh|Buddhist|Atheist|Agnostic|Mormon|Irish|British|English|Scottish|Welsh|American|Canadian|Australian|German|French|Polish|Italian|Spanish|Indian|Pakistani|Nigerian|Chinese|Japanese|Black|White|Asian|Latino|Latina|Hispanic|Gay|Lesbian|Bi|Bisexual|Trans|Queer|Straight|Vegan|Vegetarian|Sorry|Fine|Good|Okay|OK|Ok|Happy|So|Very|Really|Just|Still|Also|Currently|Not|Here|Back|Off|On|In|Out|Up|Down|Over|Afraid|Glad|Sure|Free|Busy|Available|Unable|Able|Pregnant|Disabled|Deaf|Blind|Autistic|Dyslexic|Diabetic|Epileptic|Allergic|Self-employed|Retired|Unemployed|Single|Married|Divorced|Widowed|Separated|New|Old|Late|Early|Done|Sick|Ill|Unwell|Tired|Exhausted|Stressed|Worried|Scared|Nervous|Excited|Thrilled|Delighted|Pleased|Grateful|Thankful|Hoping|Looking|Writing|Trying|Planning|Going|Applying|Interested|Based|Moving|Starting|Thinking|Wondering|Struggling|Working|Living|Considering|Due|About|Ready|Responsible|Entitled|Eligible|Aware|Unsure|Confused|Stuck|Lost|Desperate|Fed|Gutted|Absolutely|Totally|Completely|Quite|Pretty|Fairly|Rather|Sort|Kind|Always|Never|Often|Usually|Only|Even|Already|Now|Then|Literally|Honestly|Seriously|Probably|Definitely|Certainly|Wearing|Bringing|Taking|Getting|Having|Doing|Making|Feeling|Being|Head|Chair|Lead|Senior|Junior|Assistant|Deputy|Manager|Director|Owner|Founder|Partner|Member|Volunteer|Parent|Mother|Father|Mum|Mom|Dad|Teacher|Nurse|Doctor|Student|Carer|Caregiver|Tenant|Landlord|Homeowner|Customer|Client|Patient|Applicant|Candidate|Graduate|Postgraduate|Undergraduate|Freelance|Freelancer|Contractor|Consultant|Engineer|Developer|Designer|Writer|Author|Editor|Admin|Administrator|Secretary|Treasurer|President|Captain|Coach|Officer|Agent|Executor|Trustee|Guarantor|Witness|Defendant|Claimant|Plaintiff|Appellant|Respondent|Executive|Specialist|Coordinator|Supervisor|Technician|Analyst|Accountant|Solicitor|Lawyer|Attorney|Barrister|Paralegal|Pharmacist|Dentist|Surgeon|Paramedic|Midwife|Therapist|Counsellor|Counselor|Psychologist|Psychiatrist|Physio|Physiotherapist|Electrician|Plumber|Builder|Driver|Chef|Cook|Waiter|Waitress|Barista|Bartender|Cleaner|Receptionist|Cashier|Clerk|Apprentice|Intern|Trainee|Probationer|Hairdresser|Barber|Mechanic|Joiner|Carpenter|Plasterer|Painter|Decorator|Gardener|Farmer|Fisherman|Soldier|Veteran|Pensioner|Doing|First|Second|Third|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Twenty|Thirty|Forty|Fifty|Sixty|Seventy|Eighty|Ninety|Hundred)$/;
@@ -415,6 +466,14 @@ function germanText(text) {
 }
 const GERMAN_FN = /(?<![\p{L}])(?:der|die|das|und|ist|nicht|ich|wir|mit|für|auf|eine?|einen|einem|dem|den|des|sie|habe|hat|sind|wird|oder|aber|auch|noch|mein|meine|bei|zum|zur|vom|nach|aus|wie|kann|bitte|sehr|seit|über|im|zu|von|ihnen|wenn|dass|nur|uns|euch|du|dir|dich)(?![\p{L}])/giu;
 const ENGLISH_FN = /(?<![\p{L}])(?:the|and|is|are|was|were|of|to|you|for|with|my|your|it|this|that|have|has|on|at|be|will|can|please|we|our|from|not|but|if|i|me|he|she|they|his|her|their)(?![\p{L}])/giu;
+
+// Addresses from books, films and history.
+const FAMOUS_ADDRESS = /^(?:221B Baker Street|10 Downing Street|1600 Pennsylvania Avenue|742 Evergreen Terrace|4 Privet Drive|12 Grimmauld Place|7 Eccles Street|62 West Wallaby Street|31 Spooner Street|124 Conch Street|17 Cherry Tree Lane|32 Windsor Gardens)\b/;
+// Streets that everyone knows: no one's address on their own.
+const NOT_STREET_EN = /^(?:Oxford Street|Regent Street|Bond Street|Baker Street|Abbey Road|Downing Street|Carnaby Street|Grafton Street|O'Connell Street|Henry Street|Princes Street|Royal Mile|Fleet Street|Wall Street|Broadway|Fifth Avenue|Park Avenue|Madison Avenue|Sunset Boulevard|Hollywood Boulevard|Bourbon Street|Lombard Street|Penny Lane|Coronation Street|Sesame Street|Electric Avenue|Easy Street|High Street|Main Street|Church Street|Station Road|Park Lane|Mulholland Drive|Pennsylvania Avenue)$/;
+
+// Last words of job titles, departments and teams: never the end of a name.
+const ROLE_LAST = /^(?:Manager|Managers|Technician|Department|Dept|Disputes|Team|Officer|Director|Assistant|Coordinator|Co-ordinator|Administrator|Services|Service|Support|Office|Unit|Desk|Lead|Supervisor|Consultant|Specialist|Engineer|Analyst|Secretary|Treasurer|Chair|Chairperson|Clerk|Advisor|Adviser|Executive|Representative|Agent|Nurse|Practitioner|Registrar|Physician|Therapist|Teacher|Lecturer|Professor|Head|Principal|Receptionist|Worker|Operative|Inspector|Surveyor|Partner|Associate|Intern|Apprentice|Trainee|Volunteer|Committee|Board|Panel|Group|Section|Division|Branch|Admissions|Enquiries|Inquiries|Accounts|Payroll|Billing|Claims|Complaints|Resources|Relations|Operations|Development|Management|Recruitment|Procurement|Compliance|Finance|Marketing|Sales|Security|Reception|Helpdesk|Helpline|Hotline|Centre|Center)$/;
 
 // Relations and roles before a name ("my son Callum", "my landlord, Fergal Mulqueen").
 const RELATION = [
@@ -436,5 +495,81 @@ const RELATION_NOT_NAME = /^(?:Is|Was|Has|Had|And|But|Surgery|Practice|Clinic|Ce
 
 // Roles, relations and origins: a person is meant, but the word is no name.
 const ROLE_WORDS_EN = /^(?:Landlord|Landlady|Tenant|Solicitor|Claimant|Defendant|Doctor|Nurse|Midwife|Manager|Boss|Neighbour|Neighbor|Flatmate|Housemate|Roommate|Colleague|Client|Customer|Patient|Carer|Caseworker|Plumber|Electrician|Builder|Contractor|Teacher|Headteacher|Principal|Tutor|Therapist|Counsellor|Consultant|Surgeon|Dentist|Optician|Pharmacist|Paramedic|Recruiter|Employer|Employee|Applicant|Executor|Trustee|Guarantor|Witness|Accountant|Receptionist|Mum|Mom|Mam|Dad|Nan|Nana|Gran|Granny|Grandad|Grandpa|Grandma|Aunt|Auntie|Uncle|Cousin|Niece|Nephew|Son|Daughter|Husband|Wife|Partner|Boyfriend|Girlfriend|Fiancé|Fiancée|Ex|Sister|Brother|Baby|Bestie|Mate|Lad|Lads|Team|Everyone|All|Folks|Chair|Secretary|Treasurer|Coach|Captain|Officer|Sergeant|Inspector|Constable|Judge|Magistrate|Registrar|Caretaker|Janitor|Supervisor|Director|Chairman|Chairwoman|Chairperson|President|Governor|Mayor|Councillor|Senator|Pastor|Priest|Vicar|Rabbi|Imam|Father|Mother|Sir|Madam)$/;
+
+// ---- Tables -------------------------------------------------------------------
+// A header line names its columns ("Employee, Emp no, NI number, DOB"); the
+// values below it are what the column says, whatever they look like. Only
+// headers with at least two personal columns count, so a price list with a
+// "Name" column stays untouched.
+const COLUMN_KINDS = [
+  ['PERSON', /^(?:(?:full|first|last|sur|given|family|fore|employee|patient|client|customer|tenant|student|pupil|member|staff|contact|applicant|guest|resident)[ ]?name|name|employee|surname|forename|patient|client|tenant|student|pupil|member|staff member|applicant|resident)$/i],
+  ['ID', /^(?:(?:emp(?:loyee)?|staff|member|membership|student|pupil|patient|customer|account|acct|policy|payroll|client|case|claim|ref(?:erence)?|nhs|ni|nino|ssn|pps|ppsn|mrn|hospital|passport|licen[cs]e|badge|tenant|unit)\.?[ ]?(?:no\.?|nr\.?|number|num|#|id|ref)|id|nhs|ni|nino|ssn|mrn|ppsn?|tin|ein|utr)$/i],
+  ['DATE', /^(?:dob|d\.o\.b\.?|date of birth|birth[ ]?date|birthday|born)$/i],
+  ['ADDRESS', /^(?:zip|zip[ ]?code|post[ ]?code|postal[ ]?code|eircode|address|street|street address|home address|address line[ ]?\d)$/i],
+  ['PHONE', /^(?:phone|tel\.?|telephone|mobile|cell|phone[ ](?:no\.?|number)|mobile[ ](?:no\.?|number)|contact[ ]number)$/i],
+];
+const columnKind = (cell) => {
+  const name = cell.trim().replace(/[ ]+/g, ' ');
+  for (const [kind, re] of COLUMN_KINDS) if (re.test(name)) return kind;
+  return null;
+};
+const cellsOf = (line, sep) => {
+  const cells = [];
+  let at = 0;
+  for (const part of line.split(sep)) {
+    const lead = part.length - part.trimStart().length;
+    cells.push({ value: part.trim(), start: at + lead, end: at + lead + part.trim().length });
+    at += part.length + sep.length;
+  }
+  return cells;
+};
+const CELL_OK = {
+  PERSON: (v) => /^[\p{L}][\p{L}'’., -]{1,60}$/u.test(v) && !ROLE_WORDS_EN.test(v),
+  ID: (v) => /\d/.test(v) && v.length <= 30,
+  DATE: (v) => /\d/.test(v) && v.length <= 24,
+  ADDRESS: (v) => /[\p{L}\d]/u.test(v) && v.length <= 80,
+  PHONE: (v) => (v.match(/\d/g) || []).length >= 6,
+};
+
+function detectColumns(text, push) {
+  const lines = [];
+  for (const m of text.matchAll(/[^\n]+/g)) lines.push({ text: m[0], start: m.index });
+  for (let i = 0; i < lines.length; i++) {
+    const head = lines[i].text;
+    const sep = ['\t', ';', '|', ','].find((s) => head.split(s).length >= 3);
+    if (!sep) continue;
+    const header = cellsOf(head, sep);
+    if (header.some((c) => !/^[\p{L}][\p{L} .#/-]{0,30}$/u.test(c.value))) continue;
+    const kinds = header.map((c) => columnKind(c.value));
+    if (kinds.filter(Boolean).length < 2) continue;
+    const nameAt = kinds.indexOf('PERSON');
+    for (let j = i + 1; j < lines.length; j++) {
+      const line = lines[j];
+      let cells = cellsOf(line.text, sep);
+      // Thousands separators ("£2,145.00") are no column break.
+      if (sep === ',') {
+        cells = cells.reduce((out, c) => {
+          const prev = out[out.length - 1];
+          if (prev && c.start === prev.end + 1 && /^\d{3}(?:\.\d+)?$/.test(c.value) && /\d$/.test(prev.value)) {
+            out[out.length - 1] = { ...prev, end: c.end, value: line.text.slice(prev.start, c.end) };
+          } else out.push(c);
+          return out;
+        }, []);
+      }
+      // "Surname, Firstname" in a comma table takes one cell more than the header.
+      if (sep === ',' && nameAt >= 0 && cells.length === header.length + 1
+        && /^[\p{Lu}][\p{L}'’-]+$/u.test(cells[nameAt].value) && /^[\p{Lu}][\p{L}'’-]+$/u.test(cells[nameAt + 1].value)) {
+        cells = [...cells.slice(0, nameAt), { ...cells[nameAt], end: cells[nameAt + 1].end, value: '' }, ...cells.slice(nameAt + 2)];
+        cells[nameAt].value = line.text.slice(cells[nameAt].start, cells[nameAt].end);
+      }
+      if (cells.length !== header.length) break;
+      cells.forEach((c, k) => {
+        const kind = kinds[k];
+        if (!kind || !c.value || !CELL_OK[kind](c.value)) return;
+        push(line.start + c.start, line.start + c.end, kind, kind === 'DATE' ? { birth: true } : undefined);
+      });
+    }
+  }
+}
 
 module.exports = { detectEnglish, nhsValid, ppsValid, abaValid, ROLE_WORDS_EN, UK_POSTCODE, EIRCODE, US_STATES };

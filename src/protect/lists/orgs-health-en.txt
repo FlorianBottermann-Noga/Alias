@@ -1,0 +1,54 @@
+# Versicherungen (Großbritannien, Irland, USA)
+# Health insurers, health plans and other insurers in the United Kingdom,
+# Ireland and the United States, compiled for this project. In a sentence
+# about someone ("I'm covered by Bupa") they are replaced, elsewhere only
+# suggested. Used by src/protect/names.js.
+Bupa
+AXA Health
+AXA PPP
+Vitality
+VitalityHealth
+Aviva
+Simplyhealth
+WPA
+Benenden Health
+Laya Healthcare
+Laya
+Irish Life Health
+VHI
+Vhi
+Vhi Healthcare
+Level Health
+HSF Health Plan
+Direct Line
+LV=
+Hastings Direct
+Legal & General
+Royal London
+Scottish Widows
+Standard Life
+FBD
+FBD Insurance
+Irish Life
+New Ireland Assurance
+Aetna
+Cigna
+UnitedHealthcare
+United Healthcare
+Kaiser Permanente
+Blue Cross Blue Shield
+Blue Cross
+Blue Shield
+Humana
+Molina Healthcare
+Centene
+Ambetter
+Oscar Health
+State Farm
+GEICO
+Geico
+Allstate
+Liberty Mutual
+Farmers Insurance
+MetLife
+Prudential

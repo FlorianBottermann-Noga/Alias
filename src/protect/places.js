@@ -195,7 +195,7 @@ const COUNTRY = new Set(['deutschland', 'oesterreich', 'schweiz', 'europa', 'eu'
 // are no place ("I work in Sales", "based in Head Office"); only checked in
 // sentences that are not German.
 const STOP_EN = new Set([
-  'sales', 'retail', 'finance', 'marketing', 'hr', 'admin', 'logistics', 'healthcare', 'construction', 'education',
+  'sales', 'wedding', 'weddings', 'license', 'licence', 'bullet', 'retail', 'finance', 'marketing', 'hr', 'admin', 'logistics', 'healthcare', 'construction', 'education',
   'hospitality', 'tech', 'software', 'insurance', 'banking', 'accounts', 'accounting', 'procurement', 'customer',
   'operations', 'management', 'support', 'research', 'teaching', 'nursing', 'engineering', 'government', 'law', 'media',
   'design', 'events', 'it', 'ops', 'payroll', 'reception', 'security', 'catering', 'care', 'social', 'property',
@@ -556,6 +556,8 @@ function findPlaces(text, o = {}) {
       // The English list: only in English sentences; a name that is a word
       // too ("Reading", "Swords") after a preposition or standing alone.
       if (g.en && (!english || (COMMON_EN.has(name) && !prep && !alone) || !/^\p{Lu}/u.test(w.raw))) continue;
+      // German, Austrian and Swiss names in an English sentence: capitalised only ("in bullet points").
+      if (!g.en && english && !/^\p{Lu}/u.test(w.raw)) continue;
       // Without a preposition: a town of 10 000+ or a name standing alone
       // in a list or CV line ("…, Dresden", "Husum\n").
       if (!prep && g.cls < 2 && !alone) continue;
@@ -592,7 +594,7 @@ function findPlaces(text, o = {}) {
         const english = !germanAt(text, w.start);
         if (!english || COUNTRY_EN.has(name) || STOP_EN.has(name) || (COMMON_EN.has(name) && (!prep || !capital))
           || (!capital && !prep)) continue;
-      } else if (COUNTRY_EN.has(name) && !germanAt(text, w.start)) continue;
+      } else if (!germanAt(text, w.start) && (COUNTRY_EN.has(name) || STOP_EN.has(name) || !capital)) continue;
       if (!capital && (ambiguous || name.length < 4 || g.cls < (prep ? 1 : 2))) continue;
       if ((g.cls >= 2 && !ambiguous) || prep) {
         take({ start: g.start, end: g.end }, false);

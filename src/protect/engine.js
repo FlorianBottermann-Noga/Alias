@@ -318,9 +318,13 @@ function analyze(text, o) {
 
   const patterns = detectPatterns(text);
   const prose = o.mode === 'full' || o.mode === 'text';
+  // Organisations named by a head word only and streets without a number ("Riverside Clinic", "University of
+  // Limerick"): replaced in a text about someone, else suggested (below).
+  const weakHits = [];
   for (const x of patterns) {
     if (!(prose || STRONG_KINDS.includes(x.kind))) continue;
-    if (x.kind === 'PERSON' && notPersonal(text, x)) continue; // "Frau Holle"
+    if ((x.kind === 'PERSON' || x.kind === 'ORG') && notPersonal(text, x)) continue; // "Frau Holle", "Google Analytics"
+    if (x.weak) { if (on(x.kind)) weakHits.push(wholeCompound(text, x)); continue; }
     if (on(x.kind) || x.birth) candidates.push(wholeCompound(text, x)); // birth dates even with "Datum" off
     else if (x.kind === 'URL') suggestions.push(x);
   }
@@ -358,6 +362,12 @@ function analyze(text, o) {
       const place = { start: x.start, end: x.end, kind: 'LOCATION', source: 'pattern' };
       if (x.context || on('LOCATION')) candidates.push(place);
       else suggestions.push(place);
+    }
+    if (weakHits.length) {
+      const scopes = personalSentences(text, persons);
+      for (const { weak, ...x } of weakHits) {
+        (personalText || scopes.some((s) => x.start < s.end && x.end > s.start) ? candidates : suggestions).push(x);
+      }
     }
     // Insurers and banks: replaced in a sentence about someone, else suggested.
     if (o.mode === 'full' && on('ORG')) {
