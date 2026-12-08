@@ -1,0 +1,186 @@
+# English test corpus for the shield's detection (scripts/eval.js, test/eval.test.js):
+# one rule per line, British, Irish and US English. Grows with the rules.
+#
+# Every person, address, number and account here is made up. Names: invented
+# combinations; e-mail domains example.org/.com/.net; phones from the ranges
+# reserved for drama (UK 07700 900xxx, 020 7946 0xxx, 0113 496 0xxx, US
+# 555-01xx) or made up (Ireland); NI numbers with the prefix QQ; IBANs and
+# card numbers are checksum-valid test values that belong to no one.
+#
+# Markup: [text|KIND] is a finding the shield should replace.
+#         [text|LOCATION~] is a place that is not personal ("weather in Leeds"):
+#         replaced only in the strict level, unneeded otherwise.
+# A line without markup must stay unchanged (default level).
+# "## name" starts a group; groups are reported separately.
+
+## People
+Dear Mrs [Pennyfeather|PERSON], thank you for your quick reply.
+Dear Mr [Quillfeather-Oduya|PERSON], please find the documents attached.
+Hi [Tamsin|PERSON], could you help me move house on Saturday?
+Dear [Ruairí|PERSON], happy birthday from all of us!
+My name is [Orrin Blackthorne|PERSON] and I need help with a job application.
+I'm [Leontyne Ashgrove|PERSON], project lead in purchasing.
+Hi, this is [Cosmo Fairbrass|PERSON] from the third floor.
+Yesterday [Hepzibah Wrenfield|PERSON] called about the appointment.
+Can you write an email to [Bartholomew Quayle|PERSON] saying I'm off sick today?
+[Euphemia Cardew|PERSON] still hasn't sent the contract back.
+Write a rejection to Mr [Tobiah Grindrod|PERSON] about the interview.
+Dr [Ianthe Mulcahy|PERSON] confirmed the diagnosis.
+Professor [Anselm Treadwell|PERSON] supervises my dissertation.
+My colleague [Ravindra Holloway|PERSON] is on holiday this week.
+My neighbour [Philippa Ormerod|PERSON] has a key to the flat.
+Please summarise the call with [Fergal Ó Duinnshléibhe|PERSON] and [Nuala Ní Chathasaigh|PERSON].
+Kind regards,\n[Ottoline Barraclough|PERSON]
+Best wishes,\n[Jago Penhallow|PERSON]
+Thanks,\n[Wilf|PERSON]
+Cheers, [Dougie|PERSON]
+Yours sincerely,\n\n[Marisol Achterberg|PERSON]\nOffice Manager
+my nan [Ermentrude|PERSON] is coming to stay for a week
+Our son [Barnaby|PERSON] starts school in September.
+my wife [Clodagh|PERSON] and I are planning a trip
+Tell [Isadora|PERSON] I'll be late.
+I spoke to [Lysander Ploughwright|PERSON] about the invoice.
+[Cornelius Gascoigne|PERSON]'s car was towed this morning.
+The tenant, [Winifred Hollowell|PERSON], says the boiler is broken again.
+I've known [Ambrose Kettlewell|PERSON] for twelve years as a neighbour and friend.
+Re: [Philippa Hollis-Yeo|PERSON], DOB [04/02/1961|DATE]
+Patient: [Gwendolen Ashworth|PERSON]
+Name: [Caspian Thrupp|PERSON]
+From: [Leocadia Brightwater|PERSON]\nTo: [Silas Merriweather|PERSON]
+she said her name was [Perpetua|PERSON] and she lived next door
+a guy called [Thaddeus|PERSON] rang about the van
+I, [Rosamund Faircloth|PERSON], confirm that the above is true.
+Signed by [Leopold Mallory|PERSON] on behalf of the company.
+
+## Places (personal)
+I live in [Kettering|LOCATION] and work from home.
+I'm from [Ballymena|LOCATION] originally.
+We moved to [Harrogate|LOCATION] last year.
+My mum still lives in [Tralee|LOCATION].
+I grew up in [Duluth|LOCATION], [Minnesota|LOCATION].
+born and raised in [Merthyr Tydfil|LOCATION]
+we're relocating from [Sacramento|LOCATION] to [Boise|LOCATION] in the spring
+[Orrin Blackthorne|PERSON] from [Stockport|LOCATION] won the raffle.
+My brother works in [Athlone|LOCATION] at the hospital.
+
+## Places (general)
+What's the weather like in [Edinburgh|LOCATION~] in May?
+Is [Cork|LOCATION~] worth a visit for a weekend?
+Plan a road trip from [Denver|LOCATION~] to [Santa Fe|LOCATION~].
+What is the population of [Manchester|LOCATION~]?
+Write a short history of [Galway|LOCATION~] for tourists.
+How far is [Chester|LOCATION~] from [Bristol|LOCATION~]?
+
+## Contact
+Call me on [07700 900481|PHONE] after six.
+Our office number is [020 7946 0912|PHONE].
+Ring the surgery on [0113 496 0377|PHONE].
+My cell is [(312) 555-0147|PHONE].
+Text me at [+1 415 555 0163|PHONE].
+mobile: [+44 7700 900216|PHONE]
+You can reach me on [087 316 4492|PHONE] most evenings.
+Phone: [+353 1 655 2093|PHONE]
+Email me at [ottoline.barraclough@example.org|EMAIL].
+Send it to [j.penhallow@example.com|EMAIL] please.
+My address is [14 Larkspur Close|ADDRESS], [Kettering|LOCATION] [NN15 6QW|ADDRESS].
+[Flat 3, 27 Wellington Road|ADDRESS]\n[Leeds|LOCATION]\n[LS6 2RT|ADDRESS]
+[88 Elmhurst Avenue|ADDRESS], [Evanston|LOCATION], [IL 60201|ADDRESS]
+[1420 Juniper Street, Apt 5B|ADDRESS]
+[4 Ard na Gréine|ADDRESS], [Tralee|LOCATION], Co. [Kerry|LOCATION] [V92 X3K7|ADDRESS]
+Please post it to:\n[Rose Cottage|ADDRESS]\n[Fakenham|LOCATION]\n[NR21 0HN|ADDRESS]
+I live at [9 Orchard Rise|ADDRESS] near the park.
+Eircode: [D08 V2F4|ADDRESS]
+Postcode [BS3 4QP|ADDRESS], please send the parcel there.
+
+## Accounts and cards
+Please pay into [GB25 BARC 2003 5377 4512 36|IBAN].
+IBAN: [IE87 BOFI 9000 1744 2198 63|IBAN]
+My card number is [4111 1111 1111 1111|CARD], expiry 09/28.
+sort code [20-45-77|ID], account number [31926855|ID]
+account no. [40382716|ID]
+
+## IDs and access
+My NI number is [QQ 12 34 56 C|ID].
+National Insurance: [QQ 48 21 73 A|ID]
+NHS number: [999 000 7713|ID]
+PPS number [7419263F|ID]
+SSN: [987-65-4320|ID]
+passport no. [533401872|ID]
+Driving licence number: [PENHA705129J99XY|ID]
+Policy number [HC-30917|ID]
+Customer reference: [CUST-0044917|ID]
+Employee ID [EMP-40719|ID]
+Student number [s2187441|ID]
+Case ref ([SMHOA-0391|ID]) is still open.
+Username: [tamsin.wrenfield|ID]
+pension login - user [JMARCH61|ID]
+The car is registration [KX71 ZQR|ID].
+Membership no. [BE-7729105|ID]
+Password: [Kestrel!Moss57|SECRET]
+wifi password is [Lantern-Fjord-23|SECRET]
+PIN [4402|SECRET]
+Server [10.40.12.91|IP] is down again.
+See [https://example.org/u/tamsin-wrenfield|URL] for my portfolio.
+
+## Health and more
+I have [type 2 diabetes|OTHER] and take [metformin 500mg|OTHER].
+My son has [asthma|OTHER] and an [egg allergy|OTHER].
+My mum was diagnosed with [breast cancer|OTHER] last spring.
+I'm [pregnant|OTHER] and need to tell my manager.
+He has [epilepsy|OTHER] and can't drive.
+I've been signed off with [glandular fever|OTHER].
+My dad has [Parkinson's disease|OTHER].
+I'm a member of [Unison|OTHER] and want advice about a grievance.
+I'm [gay|OTHER] and my parents don't know yet.
+He has a [previous conviction|OTHER] for theft.
+She's on [sertraline 100mg|OTHER] for [anxiety|OTHER].
+My husband is [Jewish|OTHER] and we want a mixed wedding.
+What is type 2 diabetes?
+How is breast cancer treated?
+Explain coeliac disease in simple words.
+Our diabetes education course starts next week.
+We use MS Teams for all meetings.
+
+## Dates
+Born on [14 March 1985|DATE].
+Date of birth: [03/07/1979|DATE]
+DOB [11/23/1990|DATE]
+The hearing is on [Tuesday 4 November 2025|DATE].
+Our wedding is on [12 June 2027|DATE].
+Appointment: [March 3rd, 2026|DATE] at 10am.
+I started there in [September 2019|DATE] and left in [May 2023|DATE].
+He was admitted on [the 9th of February|DATE].
+
+## Organisations
+I work for [Thistledown Pensions Ltd|ORG] in the payroll team.
+The landlord is [Brackenhurst Lettings Limited|ORG].
+[Pell & Marchetti LLP|ORG] act for my ex-husband.
+My GP practice is [Fallowmere Park Surgery|ORG].
+I teach at [Larkfield Primary School|ORG].
+Our contractor, [Greaves & Ashby Roofing|ORG], hasn't finished the job.
+I applied to [Corrigan-Bose Holdings Inc.|ORG] in [Boston|LOCATION~].
+My sister works at [Hartwell Dental Care|ORG].
+I volunteer with [Lune Valley Food Share|ORG] on Fridays.
+
+## Lists and spellings
+Employee, Emp no, NI number\n[Pemberton, Clementine|PERSON], [LVB021|ID], [QQ 63 09 14 B|ID]\n[Gillespie, Jory|PERSON], [LVB027|ID], [QQ 81 05 66 C|ID]
+Name, Price, Qty\nWidget, 4.50, 2\nSprocket, 1.20, 10
+attendees: [Hepzibah Wrenfield|PERSON], [Cosmo Fairbrass|PERSON], [Leontyne Ashgrove|PERSON]
+
+## No personal data
+What's the difference between a Roth IRA and a 401(k)?
+Write a cover letter template for a junior developer role.
+Explain how the NHS waiting list works.
+Summarise the plot of Pride and Prejudice.
+Give me a recipe for Victoria sponge.
+Who was Ada Lovelace?
+What did Winston Churchill say about democracy?
+Translate "good morning" into Irish.
+What's the quickest way from [Heathrow|LOCATION~] to [Paddington|LOCATION~]?
+Is Tesco open on Boxing Day?
+Write a poem about the sea for a primary school class.
+How do I set up a standing order with my bank?
+What does a sort code look like?
+List five tips for a job interview.
+Compare Ryanair and Aer Lingus baggage rules.
+How do I reset my router?

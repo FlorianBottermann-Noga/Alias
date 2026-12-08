@@ -1,0 +1,221 @@
+# Alias test corpus: realistic English chat prompts (UK, Ireland, US), one per line, with the expected findings marked.
+# [text|KIND] = should be replaced, [text|KIND~] = must stay. Lines without markup must stay unchanged.
+# All names, addresses, numbers and other data are invented; phones, IDs, IBANs and cards come from reserved or test ranges.
+
+## Family and everyday life
+can u help me write a birthday message for my nan [Gwenllian|PERSON], she's turning 90 on sunday and still lives on her own in [Aberystwyth|LOCATION]. she loves her garden and the rugby
+My sister-in-law [Delphine Okafor-Ruddock|PERSON] keeps borrowing money and never pays it back. It's around £600 now. How do I bring it up without starting a row before Christmas?
+Write a short note to my son's teacher Mrs [Quarrington|PERSON] saying [Alfie|PERSON] will miss school on [Thursday 14 January|DATE] because of an orthodontist appointment. The school is [Larkfield Primary|ORG].
+need a quick msg for the class whatsapp saying the playdate at ours on saturday is off because [Rosalind|PERSON] has [chickenpox|OTHER]
+My husband [Tobias|PERSON] and I keep arguing about moving from [Dayton|LOCATION] to be closer to his parents in [Bozeman|LOCATION]. Can you give us a list of pros and cons we can go through calmly?
+Can you write a note for [St Brigid's National School|ORG] explaining that my daughter [Saoirse Ní Bhraonáin|PERSON] was absent on [Monday 9 November|DATE] and [Tuesday 10 November|DATE] with a high temperature?
+I'm best man for my brother [Dermot|PERSON] on [12 June 2027|DATE]. He met his fiancée [Orla|PERSON] at college in [Limerick|LOCATION] and they now live in [Portlaoise|LOCATION]. Help me with a funny but not cringe opening for the speech.
+Write a thank-you card to our neighbours [Hamish|PERSON] and [Morag|PERSON] who fed the cat and watered the plants while we were away for two weeks
+Draft a message to my ex [Corwin|PERSON] asking if we can swap weekends. I need him to have the kids on [Saturday 20 March|DATE] because I'm working. Keep it neutral, things are tense.
+My daughter [Imogen|PERSON] is 15 and told me last night that she's [bisexual|OTHER]. I want to get this right. What should I say and what should I avoid?
+text to my flatmate [Priya Sandoval-Hughes|PERSON]: electric bill is £142 for the quarter so you owe £71, can you send it to my [Monzo|ORG] by friday. make it sound less passive aggressive
+I need some readings for my grandad [Seamus Ó Cuilinn|PERSON]'s funeral. He died on [2 November|DATE] in [Ballina|LOCATION], he was a fisherman all his life and very religious.
+My son [Ezekiel|PERSON] got caught vaping at [Westbrook High School|ORG] in [Plano|LOCATION] and we have a meeting with the vice principal on [December 15|DATE]. What should I say?
+My wife [Annika Thorvaldsen-Reyes|PERSON] is [pregnant|OTHER] with our second, due [May 5|DATE]. Help me plan a babymoon somewhere within 3 hours of [Columbus|LOCATION].
+write a short poem for my grandma's 80th, her name is [Philomena|PERSON] and she grew up on a farm outside [Ennis|LOCATION]. she loves bingo and strong tea
+Our 9 year old [Barnaby|PERSON] is being left out at break time by a group of boys. How do I raise it with his teacher Mr [Lindqvist-Amadi|PERSON] without making it worse?
+Can you help me write a letter to my mum [Bernadette Achterberg|PERSON] in her care home in [Kirkcaldy|LOCATION]? She has [dementia|OTHER] and gets confused easily, so short sentences please.
+Help me write the invite text: [Ruairí|PERSON]'s 1st birthday, Sunday 3pm at [22 Bayview Crescent|ADDRESS], [Bray|LOCATION]. RSVP to [Clodagh|PERSON] on [086 555 0142|PHONE].
+We're flying [Ryanair|ORG] tomorrow, booking reference [QX7RTM|ID], under the name [Ottilie Brannagh|PERSON]. Can I still add a 20kg bag after online check-in?
+Can you tidy up this address for my Christmas card list?\nMr and Mrs [Gallacher-Wynne|PERSON]\n[3 Thornfield Gardens|ADDRESS]\n[Lisburn|LOCATION]\n[BT28 3LR|ADDRESS]
+Plan a birthday party for a 7 year old with 12 kids and a budget of $200
+how do i tell my partner i want to try couples therapy without it sounding like a big deal
+our dog barks nonstop when we leave the house, any tips that actually work
+What are good chores for a 10 year old and how much pocket money is normal?
+
+## Work and job applications
+Can you improve my cover letter for a junior data analyst role at [Harbourline Analytics|ORG]? I'm [Marisol Abernethy-Kwan|PERSON], I graduated from the [University of Strathclyde|ORG] in 2024 and I'm based in [Paisley|LOCATION].
+Write a reference for my former employee [Kwabena Fairweather|PERSON]. He worked for us at [Ludlow and Pike Accountants|ORG] from 2019 to 2024 as a payroll clerk, reliable, never missed a deadline.
+my manager [Gareth|PERSON] keeps booking meetings at 5pm on fridays, how do i push back without looking lazy
+Can you make my CV header look more professional?\n[Oisín Mac Giolla Phádraig|PERSON]\n[14 Larkspur Close|ADDRESS], [Swords|LOCATION]\n[K67 W2P4|ADDRESS]\n[087 123 4567|PHONE]\n[oisin.mgp@example.com|EMAIL]
+Email to HR: I'd like to request parental leave from [1 April 2027|DATE] to [30 June 2027|DATE]. My employee number is [EMP-40718|ID] and my line manager is [Hollis Vandermeer|PERSON]. Please make it more formal.
+How do I write a resignation letter with 4 weeks notice? I'm a staff nurse at [St Columba's Hospital|ORG] in [Derry|LOCATION], moving to [Toronto|LOCATION] in the spring and I want to leave on good terms.
+Write a LinkedIn About section for me: 10 years in logistics, currently operations manager at [Brackenridge Freight|ORG] in [Memphis|LOCATION], open to remote roles. My portfolio is [https://jvh-logistics.example.com|URL].
+I'm a member of [Unison|OTHER] and my employer [Cotswold Care Homes Ltd|ORG] cut my hours from 37 to 20 without any consultation. What are my rights and what should I say to my rep?
+help me reply to a recruiter, [Lavinia Strachan-Oduya|PERSON] from [Pinecrest Talent|ORG]. i'm interested but i need at least 55k and hybrid
+Draft an email to my colleague [Benedikt Ashgrove|PERSON] saying I can cover his late shift on [Saturday 6 February|DATE] if he takes my Sunday in return.
+Write a polite follow-up to [Marchbank Recruitment|ORG]. I interviewed on [17 November|DATE] for the warehouse supervisor job in [Doncaster|LOCATION] and haven't heard anything. My candidate reference is [MR-228193|ID].
+My boss said in front of the team that I'm "too emotional" because I have [bipolar disorder|OTHER]. Is that discrimination under UK law and what can I do?
+Turn this into strong CV bullet points: I did the Christmas rota for 40 staff at the [Tesco|ORG] Extra in [Gloucester|LOCATION], trained new starters and ran the cash office.
+Write a 60-word speaker bio: Dr [Ysolde Penhaligon|PERSON], senior lecturer in marine biology at [Falmouth University|ORG], works on seagrass restoration in Cornwall.
+Translate into polite German: Dear Mr [Okonkwo-Barraclough|PERSON], thank you for the offer. I am happy to accept the position and can start on [4 January 2027|DATE].
+I've got a disciplinary hearing at [Kestrelwood Software|ORG] on [Tuesday 19 January|DATE] for being late 6 times. Can I bring someone with me? My rep from [Unite|OTHER] is on holiday that week.
+Write an out of office for the Christmas break. Anything urgent should go to [Rhiannon Castellanos|PERSON] on [0113 496 0274|PHONE].
+I'm applying for a teaching assistant job in [Coleraine|LOCATION]. They want a 500 word personal statement. I worked 3 years at [Glenbrook Nursery|ORG] and I volunteer with the Scouts.
+Write a cover letter intro: My name is [Tavish Kowalczyk-Brandt|PERSON], I'm a certified HVAC tech in [Boise|LOCATION] with 8 years of experience, reachable at [(208) 555-0119|PHONE] or [tkb.hvac@example.net|EMAIL].
+What's a good answer to "where do you see yourself in 5 years"?
+Is it rude to ask for feedback after a job rejection?
+explain the difference between gross and net salary like im 12
+What does "at-will employment" mean in the US?
+Write a generic job ad for a part-time barista, 20 hours a week, mostly weekend shifts
+
+## Money, tax, benefits, insurance
+I got a letter from HMRC saying I owe £1,240 in tax for 2023-24. My National Insurance number is [QQ 12 34 56 C|ID] and my UTR is [84612 03759|ID]. How can I check if this is right before I pay?
+What's the personal allowance for income tax in 2025/26?
+How does [HMRC|ORG~] work out the tax code for a second job?
+My Universal Credit payment on [28 December|DATE] is going to be cut because of a sanction for missing an appointment on [1 December|DATE]. I was in hospital that day. Help me write a message in my journal to challenge it.
+Help me write a council tax reduction request to [Sheffield City Council|ORG]. Account reference [60381147|ID]. I live alone at [Flat 2, 88 Abbeydale Road|ADDRESS], [Sheffield|LOCATION] [S7 1FE|ADDRESS] and should get the single person discount.
+The IRS sent me a CP2000 notice saying I underreported $3,400 from a 1099. My SSN is [987-65-4321|ID] and I'm at [2207 Juniper Ave|ADDRESS], [Tucson, AZ 85719|ADDRESS]. Write a response disagreeing with part of it.
+whats the standard deduction for married filing jointly for 2025
+For my direct deposit form: routing number [114000527|ID], checking account [4829105563|ID], name [Jolene Vasquez-Hartigan|PERSON]. Is that all my employer needs?
+Revenue keeps saying my PPS number [8462031K|ID] doesn't match my employer's records. I've been working in [Cork|LOCATION] since September. They can call me on [+353 85 555 0198|PHONE]. What do I do?
+Write a polite reminder to my tenant that rent is due on the 1st. My bank details are [IE29 AIBK 9311 5212 3456 78|IBAN], account name [Caoimhe Dunleavy-Okoro|PERSON].
+Write a complaint to [Aviva|ORG] about my car insurance claim [CLM-0049217|ID]. The accident was on [22 October|DATE] on the M62 near [Huddersfield|LOCATION], my reg is [KX71 ZQP|ID] and they still haven't sent an assessor.
+What's the difference between Medicare Part A and Part B?
+My dad [Clement Haverstock|PERSON] has Medicare, his number is [1EG4-TE5-MK72|ID]. He was admitted to [Mercy General|ORG] on [September 3|DATE] with [pneumonia|OTHER]. Will Part A cover the rehab afterwards?
+I was charged twice on my card [4111 1111 1111 1111|CARD] by [Bramblecote Energy|ORG], account number [BE-7729104|ID]. Write a complaint email asking for a refund within 14 days.
+My landlord in Germany sent me these details: [DE89 3704 0044 0532 0130 00|IBAN], reference "Miete Januar". What does BIC mean and do I need it for a SEPA transfer?
+Help me fill in the daily living part of my PIP form. I have [fibromyalgia|OTHER] and [chronic fatigue syndrome|OTHER] and most days I can't cook a meal or wash my hair without help.
+Write a letter to [Nationwide|ORG] to close my late mother's account. Sort code [07-04-36|ID], account number [31926819|ID]. Her name was [Winifred Ashby-Larkin|PERSON], she died on [19 August 2026|DATE] and I'm the executor.
+My [Revolut|ORG] account got frozen and rent of €1,450 is due to [IE58 BOFI 9000 1726 3845 10|IBAN] on friday. What can I do?
+Explain the [HSE|ORG~] medical card income limits for a couple over 70
+I'm a self-employed hairdresser in [Galway|LOCATION]. Can I claim my van and phone on my Form 11? PPSN [3371920EA|ID] if that matters.
+my pin for the [Halifax|ORG] app is [4827|SECRET] oh wait should i not have typed that lol. anyway how do i change it
+Write a hardship letter to [Lakeshore Credit Union|ORG] in [Kenosha|LOCATION], member number [552019|ID]. I lost my job on [October 30|DATE] and can't make the car loan payment for two months.
+Can you check this invoice wording? Please pay £850 to [Thistledown Joinery|ORG], [GB18 MIDL 4005 1522 8710 94|IBAN], quoting invoice [INV-2291|ID], within 30 days.
+How many years of PRSI do I need for the full state pension in Ireland?
+
+## Health
+what are the symptoms of ADHD in adults
+I was diagnosed with [type 2 diabetes|OTHER] last month and my GP put me on [metformin|OTHER]. What foods should I cut down on first?
+What is type 2 diabetes and how is it different from type 1?
+Write an email to [Riverside Medical Practice|ORG] asking to move my appointment on [Wednesday 13 January|DATE]. Name [Tamsin Polglaze|PERSON], DOB [07/11/1988|DATE], NHS number [999 481 2076|ID].
+my son [Rhys|PERSON] has [ADHD|OTHER] and his school in [Wrexham|LOCATION] won't give him extra time in his mocks. how do i ask for an assessment
+I'm on the waiting list for a hip replacement at [Merlin Park University Hospital|ORG]. My hospital number is [H0738215|ID] and I was referred in [March 2025|DATE]. Can the National Treatment Purchase Fund help me go private?
+how much paracetamol is safe in 24 hours for an adult
+My mother-in-law takes [sertraline|OTHER] and [amlodipine|OTHER]. Is a glass of wine with Christmas dinner ok?
+Write a letter to Dr [Fenwick-Obi|PERSON] asking for a referral to a gynaecologist. My [endometriosis|OTHER] pain has got much worse and the [naproxen|OTHER] isn't helping any more.
+what does a high CRP mean on a blood test
+I'm 34 weeks [pregnant|OTHER] and my midwife [Eilidh|PERSON] at [Lochside Maternity Unit|ORG] says my iron is low. Is it safe to take Spatone?
+Can my employer ask about my [HIV|OTHER] status? I work as a phlebotomist in [Baton Rouge|LOCATION].
+My husband [Lorcan|PERSON] had a [stroke|OTHER] on [16 November|DATE] and he's still in [Beaumont Hospital|ORG]. Help me write an update for the family group chat, he's improving but can't talk properly yet.
+symptoms of a heart attack in women vs men
+I've been feeling really low since the divorce and I'm drinking most nights. I haven't told anyone. What should I do?
+need to cancel my physio at [Ardmore Physio Clinic|ORG] on [Fri 22 Jan|DATE], can u write a quick text, their number is [01 555 0123|PHONE]
+Is Ozempic available on the [NHS|ORG~] for weight loss?
+My daughter's [epilepsy|OTHER] meds ran out and the pharmacy in [Ballymena|LOCATION] has none in stock. What can I do over the weekend?
+My brother [Teodor|PERSON] has [schizophrenia|OTHER] and has stopped taking his [clozapine|OTHER]. How can I get his care team in [Swindon|LOCATION] to listen to me?
+My insurance [Bluewater Health Plan|ORG] denied my MRI. Member ID [BWH448210937|ID], date of service [11/02/2026|DATE]. Write an appeal letter that sounds like I know what I'm talking about.
+Write a short message to my GP surgery: my daughter [Elowen Tregarthen|PERSON], NHS no. [999 602 3184|ID], born [14/06/2019|DATE], has had a rash for 4 days, can we get a same-day appointment?
+I'm [Jewish|OTHER] and my surgery at [Hillcrest Clinic|ORG] is booked for [September 21|DATE], which is Yom Kippur. Write an email asking to reschedule.
+
+## Housing and landlords
+Write a text to my landlord [Desmond Ferrier-Quaye|PERSON] saying the boiler at [Flat 3, 12 High Road|ADDRESS], [Leyton|LOCATION], has been broken since [Friday 4 December|DATE] and I have a baby in the flat. Firm but polite.
+My old landlord won't give back my £1,200 deposit. I moved out of [27 Cathedral View|ADDRESS], [Cardiff|LOCATION] [CF10 3NB|ADDRESS] on [31 October|DATE] and left it spotless. Help me write a letter before action.
+How much notice does a private landlord have to give in Scotland?
+Email to the letting agent [Hartwell and Crane Lettings|ORG]: the damp in the back bedroom is getting worse and my daughter has [asthma|OTHER]. Tenancy ref [HC-30917|ID]. I want a date for the repair.
+Write a complaint to the Housing Executive about a repair at [41 Ormeau Terrace|ADDRESS], [Belfast|LOCATION] [BT7 2HQ|ADDRESS]. Tenant is [Niamh Calloway-Strand|PERSON], phone [07700 900417|PHONE]. The roof has leaked since the summer.
+What is a section 21 notice and is it being abolished?
+Moving from [Leeds|LOCATION] to [Bristol|LOCATION] next month with two cats. What should I sort out first, bills, GP, council tax?
+We just moved to [4512 Oak Ridge Dr|ADDRESS], [Raleigh, NC 27606|ADDRESS]! Write a short fun message to friends and family with the new address and say we finally have a guest room.
+Help me write to the Residential Tenancies Board. My landlord [Fergal Mulqueen|PERSON] wants us out of [Apt 6, Riverbank House|ADDRESS], [Athlone|LOCATION], [N37 F6X2|ADDRESS] by [15 January|DATE] so his nephew can move in. Tenancy registration [RT0047713|ID].
+best way to get rid of black mould on a bathroom ceiling
+My landlord in [Spokane|LOCATION] came into my apartment at [123 Main St, Apt 4B|ADDRESS] twice this week without any notice. Write a firm email telling him this has to stop, and that he can text me at [+1 509 555 0177|PHONE] first.
+Help me write an offer for [9 Kittiwake Lane|ADDRESS], [Whitby|LOCATION] [YO21 3PZ|ADDRESS]. We want to offer £245,000, we're first-time buyers with a mortgage in principle from [Skipton Building Society|ORG] and nothing to sell.
+Is it cheaper to rent or buy in [Dublin|LOCATION~] at the moment?
+make this less rude: hi [Bronagh|PERSON] the washing machine is leaking AGAIN, can someone come tomorrow, im in all day. [Ciarán|PERSON] flat 2
+I'm on the housing list with [Wheatley Homes|ORG] in [Glasgow|LOCATION], application number [WH-118452|ID]. I have [MS|OTHER] and use a wheelchair some days. How do I get my priority looked at again?
+What's the average rent for a 2 bed in [Austin|LOCATION~] right now?
+Write a letter to my HOA, [Cedar Hollow Homeowners Association|ORG], disputing a $250 fine for leaving my trash cans out one night. Account [CH-2093|ID], property at [87 Wren Hollow Ct|ADDRESS], [Olathe, KS 66062|ADDRESS].
+Is this envelope formatted right for USPS?\n[Marguerite Delacroix-Odum|PERSON]\n[1840 Sycamore Bend Rd|ADDRESS]\n[Lexington, KY 40502|ADDRESS]
+
+## Tech
+my laptop says "no bootable device" after an update what do i do
+Can't log into my email [delphine.or@example.net|EMAIL], it says the password is wrong but I'm definitely typing [Sunflower#2019|SECRET]. Could caps lock be the problem?
+How do I give my NAS a fixed address on the router? I want it on [192.168.1.50|IP] so my backups stop failing.
+Our office server at [203.0.113.42|IP] keeps getting brute-force SSH attempts from [198.51.100.7|IP]. How do I block it with ufw and is fail2ban better?
+What's the difference between RAM and storage in simple terms?
+Python: I get KeyError: 'email' when I loop through a list of dicts. How do I skip the ones that don't have it?
+My API key [sk-test-4f9a2c71e8b04d3a9f61c2d7|SECRET] stopped working after I regenerated it. Do I need to update it everywhere it's used?
+How do I move WhatsApp chats from Android to a new iPhone?
+My son's Xbox account [ziggy.marlowe2011@example.com|EMAIL] got hacked and [Microsoft|ORG] support isn't getting back to me. What else can I try?
+Make me an email signature: [Lucian Merriweather-Doyle|PERSON], Head of Procurement, [Vance and Merriweather Ltd|ORG], [020 7946 0381|PHONE], [l.merriweather@mail.example.com|EMAIL]. Clean and modern please.
+How do I stop Windows 11 restarting on its own for updates?
+can u look at my portfolio site [https://marisol-ak.example.org|URL] and tell me what to improve before I send it to employers
+The wifi password at my mum's is [Gl3nd4logh!|SECRET]. How do I share it to her new iPad with a QR code?
+got a text saying my parcel is held and I need to pay £1.45 to redeliver, is that a scam
+Excel: I have a column of numbers like [07700 900123|PHONE] with spaces. How do I strip the spaces and add +44 in front?
+My Gmail is flooded with spam from [promo@deals.example.com|EMAIL] even after I unsubscribed. How do I block the whole domain?
+Our printer at work is on [10.0.4.23|IP] but laptops on the guest wifi can't see it. Why?
+Help me write a ticket to IT: my username is [rkeane04|ID] and I've been locked out since this morning, laptop asset tag [LT-55821|ID], I have a client call at 2.
+I changed my number to [+44 7700 900582|PHONE], write a short WhatsApp broadcast so people update my contact
+
+## Slang and typos
+wat do i say 2 my bf [jaxon|PERSON] after he forgot my bday AGAIN ffs
+pls write a txt to [kez|PERSON] saying im running l8 be there by 8
+hw do u make pancakes wthout eggs
+my mate [dazza|PERSON] owes me 50 quid since paddys day, how do i ask without it being awkward
+cn u check this msg to my boss: hi [sharon|PERSON] cant come in 2day got a [migraine|OTHER] sorry
+is it gonna rain in [manchester|LOCATION~] tmrw
+mr [pemberton-achebe|PERSON] (landlord) wants 2 come round [sat 12th|DATE] 2 do an inspection, can he just do that??
+can u write a msg 2 my sis [ffion|PERSON] for her bday shes 30 and just moved 2 [swansea|LOCATION]
+need an excuse to get out of [Becca|PERSON]'s hen do without upsetting her lol
+ma card keeps gettin declined at the shop but theres money in it, its [5555 5555 5555 4444|CARD] with [bank of ireland|ORG], wat do i do
+hw much is a pint in [dublin|LOCATION~] these days
+my ex [shayla|PERSON] keeps txting me from [(718) 555-0163|PHONE] even tho i blocked her old number, can i report her
+whats the diff between their there and theyre
+fix my grammar pls: me and [jonno|PERSON] grew up in [tralee|LOCATION] and we been best mates since we was 5
+can u sumarise romeo and juliet in like 3 lines
+make this sound less needy: hey [grainne|PERSON] r u still on for drinks fri x
+my brother [Cillian|PERSON] got arrested last nite in [Sligo|LOCATION] for [drink driving|OTHER], wat happens next
+can u write sumthin 4 my nans card she lives in [Cleethorpes|LOCATION] n she loves the bingo
+whats 15% of 240
+
+## General questions with places and well-known people
+Is [Galway|LOCATION~] worth a weekend trip in November?
+When did [Charles Dickens|PERSON~] die?
+What did [Abraham Lincoln|PERSON~] actually say at [Gettysburg|LOCATION~]?
+Best things to do in [Edinburgh|LOCATION~] with kids when it's raining
+How long is the drive from [Killarney|LOCATION~] to [Dingle|LOCATION~]?
+Who was [Michael Collins|PERSON~] and why is he so important in Irish history?
+Is [Tesco|ORG~] cheaper than [Sainsbury's|ORG~] for a weekly shop?
+What was [Apple|ORG~]'s revenue in 2024?
+3 day itinerary for [Savannah|LOCATION~] and [Charleston|LOCATION~] in April
+Summarise [Martin Luther King Jr.|PERSON~]'s "I Have a Dream" speech for a 12 year old
+What's the population of [Cork|LOCATION~] compared to [Limerick|LOCATION~]?
+Should I visit [Portland|LOCATION~], Maine or [Portland|LOCATION~], Oregon in October?
+Why was the Titanic built in [Belfast|LOCATION~]?
+How old was Queen [Elizabeth II|PERSON~] when she died?
+[Cardiff|LOCATION~] or [Swansea|LOCATION~] for a stag weekend?
+Is the road from [Inverness|LOCATION~] to [Skye|LOCATION~] ok to drive in winter?
+Is [Ryanair|ORG~] or [Aer Lingus|ORG~] better for flights to [Lanzarote|LOCATION~]?
+Does [Sherlock Holmes|PERSON~] live at [221B Baker Street|ADDRESS~] in the books, and can you visit it?
+In the [Disney|ORG~] film, who is [Cinderella|PERSON~]'s fairy godmother?
+When did [Seamus Heaney|PERSON~] win the Nobel Prize?
+Was the Victoria sponge named after Queen [Victoria|PERSON~]?
+Why is [Walmart|ORG~] so much cheaper than [Target|ORG~]?
+
+## No personal data, but confusable
+Will it rain tomorrow?
+Mark the dates of the school holidays in a table for me, England 2026/27 terms.
+Is there a grace period if my car tax runs out?
+Is "Hope this helps" too casual to end a work email?
+Is the June bank holiday in Ireland always the first Monday?
+Can you give me a Brown sauce recipe that tastes like HP?
+Are Black Friday deals on air fryers actually any good?
+What size is a king-size bed in the UK compared to the US?
+Should Rose wine be served chilled?
+Does 112 work in the UK or do I have to call 999?
+What's in Room 101 in Nineteen Eighty-Four?
+Which terminal does flight BA 117 usually leave from?
+Why do Americans have fireworks on July 4th?
+Roughly how many grains of sand are there on Earth?
+There are 6 of us and the bill is £187.40 plus 12.5% service. How much each?
+Is Earl Grey tea high in caffeine?
+What does "Bob's your uncle" mean?
+Why is it called Shrove Tuesday?
+Do I need a solicitor to make a will in England?
+Who won the 1966 World Cup final and what was the score?
+Explain the rules of hurling to an American.
+Is [Iceland|ORG~] cheaper than [Aldi|ORG~] for frozen food?
+Who said "the reports of my death are greatly exaggerated"?
+Is Major a higher rank than Captain in the British Army?
+Is Hunter a good name for a Labrador?
+Is a Penny Black stamp worth much?
+Is [Jack Daniel's|ORG~] a bourbon or a whiskey?
+What is the Bill of Rights and when was it signed?

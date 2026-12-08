@@ -27,7 +27,7 @@ and this file).
 | [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 (`transformers.min.js`) | `resources/model/runtime` | Apache-2.0 | Keep the license text: `Transformers-Apache-2.0.txt` |
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (WebAssembly build, bundled in Transformers.js) | `resources/model/runtime` | MIT, plus the notices of its own components | `ONNX-Runtime-MIT.txt`, `ONNX-Runtime-ThirdPartyNotices.txt` |
 | [@huggingface/jinja](https://github.com/huggingface/huggingface.js) (bundled in Transformers.js) | `resources/model/runtime` | MIT | `Jinja-MIT.txt` |
-| Place names from [GeoNames](https://www.geonames.org), selected and shortened by `scripts/places.js` | `src/protect/places.txt` | CC BY 4.0 | Attribution and a note that the data was changed: in the file header, in the app (Settings › Help › Über Alias), here and in `GeoNames-CC-BY-4.0.txt` |
+| Place names from [GeoNames](https://www.geonames.org), selected and shortened by `scripts/places.js` (DE, AT, CH) and `scripts/places-en.js` (GB, IE, US) | `src/protect/places.txt`, `src/protect/places-en.txt` | CC BY 4.0 | Attribution and a note that the data was changed: in the file header, in the app (Settings › Help › Über Alias), here and in `GeoNames-CC-BY-4.0.txt` |
 
 The model and its runtime are not in this repository; `npm run model --
 --download` fetches them, pinned to a revision and checked against the SHA-256

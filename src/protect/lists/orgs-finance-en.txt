@@ -1,0 +1,77 @@
+# Banken (Großbritannien, Irland, USA)
+# Banks, building societies, credit unions and payment services in the United
+# Kingdom, Ireland and the United States, compiled for this project. In a
+# sentence about someone ("my account is with Nationwide") they are replaced,
+# elsewhere only suggested. Used by src/protect/names.js.
+Barclays
+Barclaycard
+HSBC
+HSBC UK
+NatWest
+Lloyds
+Lloyds Bank
+Halifax
+Santander UK
+TSB
+Metro Bank
+Monzo
+Starling
+Starling Bank
+Chase UK
+Nationwide
+Nationwide Building Society
+Coventry Building Society
+Yorkshire Building Society
+Skipton Building Society
+Leeds Building Society
+Principality Building Society
+Royal Bank of Scotland
+RBS
+Bank of Scotland
+Clydesdale Bank
+Virgin Money
+Co-operative Bank
+first direct
+First Direct
+Danske Bank
+Ulster Bank
+AIB
+Allied Irish Banks
+Bank of Ireland
+BOI
+PTSB
+permanent tsb
+Permanent TSB
+EBS
+KBC Bank Ireland
+An Post Money
+Chase
+JPMorgan Chase
+Bank of America
+Wells Fargo
+Citibank
+Citi
+Capital One
+U.S. Bank
+US Bank
+PNC
+PNC Bank
+Truist
+TD Bank
+Fifth Third Bank
+Regions Bank
+KeyBank
+Huntington Bank
+Citizens Bank
+Navy Federal
+Navy Federal Credit Union
+USAA
+Charles Schwab
+Fidelity
+Vanguard
+American Express
+Amex
+PayPal
+Venmo
+Zelle
+Cash App

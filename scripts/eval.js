@@ -1,13 +1,14 @@
 'use strict';
 
-// Measures detection against test/corpus/de.txt and prints a report.
+// Measures detection against test/corpus/*.txt and prints a report: German
+// corpora first, then the English ones (en*.txt, kontrolle-en.txt).
 //
 //   npm run eval          rules, lists and place context only (node)
 //   npm run eval:model    the same plus the local model (Electron, needs
 //                         vendor/model; runs offline in the hidden model window)
 //
 // Options: --brief (no lists of misses), --out <file> (also write the report),
-// --only <corpus> (haupt, kontrolle, kontrolle2).
+// --only <corpus> (haupt, kontrolle, kontrolle2, en, kontrolle-en).
 // Another model of the same kind (eval:model only): --model-dir <dir>
 // (ner/, runtime/), --manifest <model-assets.json for that dir>.
 // Electron's console output only shows when redirected:
@@ -16,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadCorpus, predict, score, format, LEVELS, CORPORA } = require('./eval-core');
+const { loadCorpus, predict, score, format, LEVELS, CORPORA, ENGLISH } = require('./eval-core');
 
 const args = process.argv.slice(2);
 const brief = args.includes('--brief');
@@ -29,8 +30,15 @@ async function run(recognize) {
   const parts = [];
   let ms = 0;
   let calls = 0;
-  for (const [name, files] of Object.entries(CORPORA)) {
+  // German corpora first (the report as before), then the English report.
+  const order = Object.entries(CORPORA).sort(([a], [b]) => Number(ENGLISH.has(a)) - Number(ENGLISH.has(b)));
+  let english = false;
+  for (const [name, files] of order) {
     if (!files.length || (opt('only') && opt('only') !== name)) continue;
+    if (ENGLISH.has(name) && !english) {
+      english = true;
+      parts.push(`${'='.repeat(78)}\nEnglischer Bericht (British, Irish and US English)\n${'='.repeat(78)}`);
+    }
     const items = loadCorpus(files);
     const file = files.map((f) => path.basename(f)).join(', ');
     const hits = [];

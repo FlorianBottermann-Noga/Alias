@@ -44,6 +44,60 @@ const PEOPLE = [
   'King Charles', 'Papst Franziskus', 'Jesus Christus', 'Elvis Presley',
   'The Beatles', 'John Lennon', 'Michael Jackson', 'Taylor Swift', 'Elon Musk', 'Steve Jobs', 'Bill Gates',
   'Mark Zuckerberg', 'Jeff Bezos', 'Sherlock Holmes', 'Harry Potter',
+  // British, Irish and American history, politics, royals
+  'Queen Victoria', 'Henry VIII', 'Henry the Eighth', 'Elizabeth I', 'Queen Elizabeth II', 'Queen Elizabeth I',
+  'Anne Boleyn', 'Oliver Cromwell', 'Cromwell', 'Guy Fawkes', 'Horatio Nelson', 'Lord Nelson', 'Duke of Wellington',
+  'Florence Nightingale', 'Emmeline Pankhurst', 'Margaret Thatcher', 'Thatcher', 'Tony Blair', 'Gordon Brown',
+  'David Cameron', 'Theresa May', 'Boris Johnson', 'Rishi Sunak', 'Keir Starmer', 'Liz Truss', 'Clement Attlee',
+  'Neville Chamberlain', 'Churchill', 'King Charles III', 'Charles III', 'Prince Charles', 'Prince William',
+  'Prince Harry', 'Princess Diana', 'Kate Middleton', 'Meghan Markle', 'Prince Philip', 'Prince Andrew',
+  'Michael Collins', 'Éamon de Valera', 'Eamon de Valera', 'De Valera', 'Daniel O\'Connell', 'Charles Stewart Parnell',
+  'Parnell', 'Wolfe Tone', 'Theobald Wolfe Tone', 'Patrick Pearse', 'James Connolly', 'Countess Markievicz',
+  'Constance Markievicz', 'Mary Robinson', 'Mary McAleese', 'Michael D. Higgins', 'Leo Varadkar', 'Micheál Martin',
+  'Saint Patrick', 'St Patrick', 'St. Patrick', 'Brian Boru', 'Grace O\'Malley', 'Thomas Jefferson', 'John Adams',
+  'Benjamin Franklin', 'Alexander Hamilton', 'Ulysses S. Grant', 'Theodore Roosevelt', 'Franklin D. Roosevelt',
+  'Franklin Roosevelt', 'Eleanor Roosevelt', 'Harry Truman', 'Dwight Eisenhower', 'Eisenhower', 'John F Kennedy', 'JFK',
+  'Lyndon B. Johnson', 'Richard Nixon', 'Nixon', 'Ronald Reagan', 'Reagan', 'Jimmy Carter', 'George Bush',
+  'George W. Bush', 'Bill Clinton', 'Hillary Clinton', 'Kamala Harris', 'Martin Luther King Jr.', 'Martin Luther King Jr',
+  'Rosa Parks', 'Malcolm X', 'Harriet Tubman', 'Frederick Douglass', 'Susan B. Anthony', 'Amelia Earhart',
+  'Neil Armstrong', 'Buzz Aldrin', 'Paul Revere', 'Pocahontas', 'Sitting Bull', 'Al Capone',
+  // British, Irish and American culture and science
+  'William Wordsworth', 'Lord Byron', 'Percy Shelley', 'Mary Shelley', 'John Keats', 'Geoffrey Chaucer', 'Chaucer',
+  'John Milton', 'Charlotte Brontë', 'Emily Brontë', 'Anne Brontë', 'Charlotte Bronte', 'Emily Bronte', 'George Eliot',
+  'Thomas Hardy', 'Virginia Woolf', 'George Orwell', 'Orwell', 'Aldous Huxley', 'J. R. R. Tolkien', 'J.R.R. Tolkien',
+  'Tolkien', 'C. S. Lewis', 'C.S. Lewis', 'Roald Dahl', 'Agatha Christie', 'Arthur Conan Doyle', 'J. K. Rowling',
+  'J.K. Rowling', 'JK Rowling', 'Oscar Wilde', 'James Joyce', 'W. B. Yeats', 'W.B. Yeats', 'Yeats', 'Samuel Beckett',
+  'Seamus Heaney', 'Jonathan Swift', 'Bram Stoker', 'Sally Rooney', 'Dylan Thomas', 'Robert Burns', 'Walter Scott',
+  'Sir Walter Scott', 'Robert Louis Stevenson', 'Edgar Allan Poe', 'Ernest Hemingway', 'Hemingway', 'F. Scott Fitzgerald',
+  'Scott Fitzgerald', 'John Steinbeck', 'Toni Morrison', 'Maya Angelou', 'Harper Lee', 'Emily Dickinson', 'Walt Whitman',
+  'Stephen King', 'Ada Lovelace', 'Alan Turing', 'Turing', 'Charles Babbage', 'Michael Faraday', 'James Watt',
+  'Alexander Graham Bell', 'Alexander Fleming', 'Rosalind Franklin', 'Francis Crick', 'James Watson', 'Tim Berners-Lee',
+  'Isambard Kingdom Brunel', 'Brunel', 'Captain Cook', 'James Cook', 'Edmund Hillary', 'Ernest Shackleton',
+  'David Attenborough', 'Richard Dawkins', 'Carl Sagan', 'Wright brothers', 'Henry Ford', 'Walt Disney',
+  'Andy Warhol', 'J. M. W. Turner', 'John Constable', 'Banksy', 'Freddie Mercury', 'David Bowie', 'Elton John',
+  'Paul McCartney', 'Ringo Starr', 'George Harrison', 'Mick Jagger', 'Ed Sheeran', 'Beyoncé', 'Beyonce',
+  'Madonna', 'Bob Dylan', 'Bruce Springsteen', 'Frank Sinatra', 'Johnny Cash', 'Dolly Parton', 'Bono', 'U2',
+  'Sinéad O\'Connor', 'Van Morrison', 'Hozier', 'Charlie Chaplin', 'Marilyn Monroe', 'Audrey Hepburn',
+  'Alfred Hitchcock', 'Hitchcock', 'Steven Spielberg', 'Tom Hanks', 'Meryl Streep', 'Oprah Winfrey', 'Oprah',
+  'Kim Kardashian', 'Muhammad Ali', 'Michael Jordan', 'Serena Williams', 'Tiger Woods', 'David Beckham',
+  'Wayne Rooney', 'Andy Murray', 'Roy Keane', 'George Best', 'Conor McGregor', 'Katie Taylor', 'Lionel Messi',
+  'Cristiano Ronaldo', 'Gareth Bale', 'Mo Farah',
+  // fictional figures, idioms
+  'Dr Watson', 'Doctor Watson', 'Hercule Poirot', 'Poirot', 'Miss Marple', 'James Bond', 'Bond',
+  'Oliver Twist', 'David Copperfield', 'Ebenezer Scrooge', 'Scrooge', 'Tiny Tim', 'Elizabeth Bennet', 'Mr Darcy',
+  'Mr. Darcy', 'Jane Eyre', 'Mr Rochester', 'Heathcliff', 'Romeo and Juliet', 'Hamlet', 'Macbeth',
+  'King Lear', 'Othello', 'Frankenstein', 'Dracula', 'Peter Pan', 'Tinker Bell', 'Captain Hook', 'Alice in Wonderland',
+  'Mad Hatter', 'Winnie the Pooh', 'Paddington', 'Paddington Bear', 'Peter Rabbit', 'Mary Poppins', 'Willy Wonka',
+  'Hermione Granger', 'Ron Weasley', 'Dumbledore', 'Voldemort', 'Frodo', 'Gandalf', 'Bilbo Baggins',
+  'Robin Hood', 'King Arthur', 'Lancelot', 'Cinderella', 'Snow White', 'Sleeping Beauty', 'Little Red Riding Hood',
+  'Goldilocks', 'Rumpelstiltskin', 'Hansel and Gretel', 'Jack and Jill', 'Humpty Dumpty', 'Santa', 'Santa Claus',
+  'Father Christmas', 'Easter Bunny', 'Tooth Fairy', 'Mickey Mouse', 'Donald Duck', 'Bugs Bunny', 'Homer Simpson',
+  'Bart Simpson', 'Spider-Man', 'Spiderman', 'Superman', 'Batman', 'Wonder Woman', 'Iron Man', 'Captain America',
+  'Darth Vader', 'Luke Skywalker', 'Han Solo', 'Indiana Jones', 'Forrest Gump', 'Mr Bean', 'Mr. Bean', 'Doctor Who',
+  'Uncle Sam', 'John Doe', 'Jane Doe', 'Joe Bloggs', 'Joe Public', 'John Smith', 'Tom, Dick and Harry', 'Peeping Tom',
+  'Jack the Ripper', 'Jack Frost', 'Bloody Mary', 'Typhoid Mary', 'Lady Luck', 'Mother Nature', 'Old Nick',
+  'Grim Reaper', 'Penny Black', 'Thomas Andrews', 'Shrove Tuesday', 'Pancake Tuesday', 'Good Friday', 'Boxing Day', 'St Patrick\'s Day',
+  'Thanksgiving', 'Halloween',
   // fairy tales and idioms
   'Frau Holle', 'Holle', 'Rotkäppchen', 'Schneewittchen', 'Rumpelstilzchen', 'Aschenputtel',
   'Dornröschen', 'Rapunzel', 'Hinz', 'Kunz', 'Otto Normalverbraucher', 'Lieschen Müller', 'Krethi', 'Plethi',
@@ -77,6 +131,57 @@ const ORGS = [
   'Rentenversicherung', 'Deutsche Rentenversicherung', 'Bafög-Amt', 'Elterngeldstelle', 'Hanse', 'Bundesliga',
   'FC Bayern', 'Bayern München', 'BVB', 'Borussia Dortmund', 'Schalke', 'DFB', 'FIFA', 'UEFA', 'IHK', 'HWK',
   'Kirche', 'Vatikan', 'Kölner Dom',
+  // United Kingdom, Ireland, United States: companies, brands, institutions
+  'Tesco', 'Sainsbury\'s', 'Sainsburys', 'Asda', 'Morrisons', 'Waitrose', 'Marks & Spencer', 'Marks and Spencer', 'M&S',
+  'Boots', 'Argos', 'John Lewis', 'Primark', 'Greggs', 'Pret', 'Pret A Manger', 'Costa Coffee', 'Nando\'s',
+  'Dunnes Stores', 'Dunnes', 'SuperValu', 'Centra', 'Penneys', 'Londis', 'Spar', 'Iceland', 'Co-op', 'Ocado',
+  'Walmart', 'Target', 'Costco', 'Kroger', 'Walgreens', 'CVS', 'Home Depot', 'Best Buy', 'Trader Joe\'s',
+  'Whole Foods', 'Dunkin\'', 'Dunkin', 'Wendy\'s', 'Taco Bell', 'KFC', 'Subway', 'Domino\'s', 'Pizza Hut', 'Chipotle',
+  'Disney', 'Walt Disney Company', 'Warner Bros', 'Paramount', 'HBO', 'Hulu', 'BBC', 'ITV', 'Channel 4', 'Sky News', 'Sky Sports',
+  'RTÉ', 'RTE', 'CNN', 'Fox News', 'NBC', 'CBS', 'ABC', 'NPR', 'The Guardian', 'Guardian', 'The Times', 'The Telegraph',
+  'Daily Mail', 'The Sun', 'The Irish Times', 'Irish Times', 'Irish Independent', 'New York Times', 'Washington Post',
+  'Wall Street Journal', 'Reuters', 'Associated Press', 'BT', 'EE', 'Three', 'Virgin Media', 'TalkTalk', 'Eir',
+  'Verizon', 'AT&T', 'T-Mobile', 'Comcast', 'Xfinity', 'Royal Mail', 'Parcelforce', 'Evri', 'An Post', 'USPS', 'FedEx',
+  'British Airways', 'easyJet', 'EasyJet', 'Aer Lingus', 'Virgin Atlantic', 'Jet2', 'Delta', 'United Airlines',
+  'American Airlines', 'Southwest', 'Network Rail', 'National Rail', 'Avanti', 'LNER', 'Irish Rail', 'Iarnród Éireann',
+  'Bus Éireann', 'Dublin Bus', 'Luas', 'Amtrak', 'Greyhound', 'TfL', 'Transport for London', 'British Gas',
+  'Octopus Energy', 'Octopus', 'EDF', 'E.ON Next', 'Ovo', 'OVO', 'Electric Ireland', 'Bord Gáis', 'Bord Gais Energy',
+  'SSE Airtricity', 'Thames Water', 'Irish Water', 'Uisce Éireann', 'Rolls-Royce', 'Jaguar', 'Land Rover', 'Mini',
+  'Aston Martin', 'BP', 'Unilever', 'GSK', 'AstraZeneca', 'Pfizer', 'Moderna', 'Johnson & Johnson', 'Guinness',
+  'Jameson', 'Jack Daniel\'s', 'Jack Daniel', 'Jack Daniels', 'Google Analytics', 'Google Docs', 'Google Drive',
+  'Google Maps', 'Google Sheets', 'Baileys', 'Cadbury', 'Heinz', 'Kellogg\'s', 'Walkers', 'Tayto',
+  'Barry\'s Tea', 'Yorkshire Tea', 'PG Tips', 'Worcester Bosch', 'Dyson', 'Vauxhall', 'IBM', 'Oracle', 'Cisco',
+  'Dell', 'HP', 'Lenovo', 'Adobe', 'Twitter', 'X', 'LinkedIn', 'Reddit', 'Snapchat', 'Pinterest', 'Discord',
+  'Twitch', 'Etsy', 'Deliveroo', 'Just Eat', 'Uber Eats', 'DoorDash', 'Lyft', 'Rightmove', 'Zoopla', 'Daft', 'Daft.ie',
+  'Gumtree', 'Craigslist', 'Zillow', 'Trustpilot', 'Indeed', 'Glassdoor', 'Monster', 'Experian', 'Equifax', 'TransUnion',
+  'Klarna', 'Clearpay', 'Afterpay', 'Visa', 'Mastercard', 'Barclays', 'HSBC', 'NatWest', 'Lloyds', 'Halifax',
+  'Santander', 'Monzo', 'Revolut', 'Starling', 'Nationwide', 'AIB', 'Bank of Ireland', 'Chase', 'Bank of America',
+  'Wells Fargo', 'Goldman Sachs', 'JPMorgan', 'JP Morgan', 'Morgan Stanley', 'BlackRock', 'Apple Music',
+  'Premier League', 'Manchester United', 'Man United', 'Man Utd', 'Liverpool FC', 'Arsenal', 'Chelsea FC',
+  'Manchester City', 'Man City', 'Tottenham', 'Celtic', 'Rangers', 'GAA', 'Munster Rugby', 'Leinster Rugby',
+  'NFL', 'NBA', 'MLB', 'NHL', 'Red Sox', 'Yankees', 'Lakers',
+  'NHS', 'NHS England', 'NHS Scotland', 'NHS Wales', 'NHS 111', 'HSE', 'HMRC', 'DWP', 'DVLA', 'DVSA', 'Home Office',
+  'Foreign Office', 'Ministry of Defence', 'MoD', 'Met Police', 'Metropolitan Police', 'Police Scotland', 'PSNI',
+  'Garda', 'Gardaí', 'An Garda Síochána', 'Revenue', 'Revenue Commissioners', 'Citizens Information',
+  'Citizens Advice', 'Ofsted', 'Ofcom', 'Ofgem', 'Ofwat', 'FCA', 'CQC', 'HMCTS', 'Companies House', 'UCAS', 'Student Finance England',
+  'SUSI', 'Department of Social Protection', 'Intreo', 'RTB', 'Residential Tenancies Board', 'Housing Executive',
+  'Parliament', 'House of Commons', 'House of Lords', 'Westminster', 'Downing Street', 'Number 10', 'Dáil', 'Dáil Éireann',
+  'Seanad', 'Oireachtas', 'Stormont', 'Holyrood', 'Senedd', 'Congress', 'Senate', 'White House', 'Supreme Court',
+  'Pentagon', 'FBI', 'CIA', 'IRS', 'Internal Revenue Service', 'SSA', 'Social Security Administration', 'DMV', 'FEMA', 'CDC', 'FDA', 'NASA',
+  'Medicare', 'Medicaid', 'Labour', 'Labour Party', 'Conservatives', 'Conservative Party', 'Tories', 'Tory',
+  'Lib Dems', 'Liberal Democrats', 'Reform UK', 'SNP', 'Plaid Cymru', 'Sinn Féin', 'Sinn Fein', 'Fianna Fáil',
+  'Fianna Fail', 'Fine Gael', 'DUP', 'Alliance Party', 'Democrats', 'Republicans', 'Democratic Party',
+  'Republican Party', 'GOP', 'Red Cross', 'British Red Cross', 'Oxfam', 'Salvation Army', 'Samaritans',
+  'Barnardo\'s', 'RSPCA', 'ISPCA', 'National Trust', 'English Heritage', 'Cambridge University',
+  'University of Cambridge', 'Oxford University', 'University of Oxford', 'Trinity College Dublin', 'Harvard',
+  'Harvard University', 'Yale', 'Stanford', 'MIT', 'Princeton', 'Open University', 'Church of England',
+  'Catholic Church', 'Church of Ireland', 'Bank of England', 'Central Bank of Ireland', 'Federal Reserve', 'the Fed',
+  'Big Ben', 'Buckingham Palace', 'Tower of London', 'London Eye', 'Stonehenge', 'Hadrian\'s Wall', 'Titanic',
+  'Statue of Liberty', 'Empire State Building', 'Golden Gate Bridge', 'Grand Canyon', 'Victoria sponge',
+  'Sainsbury', 'Canva', 'Mailchimp', 'Harland & Wolff', 'Harland and Wolff', 'RMS Titanic', 'Fáilte Ireland',
+  'Failte Ireland', 'Tidy Towns', 'British Army', 'Royal Navy', 'Royal Air Force', 'RAF', 'US Army', 'Scouts',
+  'Girl Guides', 'Brownies', 'Information Commissioner', 'Information Commissioner\'s Office', 'ICO',
+  'National Treatment Purchase Fund', 'NTPF', 'Earl Grey', 'Roth IRA',
 ];
 
 // Imperatives and request words at the start of a prompt that the model takes for names.
@@ -84,7 +189,10 @@ const IMPERATIVES = new Set(['prüfe', 'prüf', 'schreib', 'schreibe', 'mach', '
   'formulier', 'übersetze', 'übersetz', 'erkläre', 'erklär', 'korrigiere', 'korrigier', 'verbessere', 'verbesser',
   'kürze', 'kürz', 'hilf', 'gib', 'nenne', 'nenn', 'liste', 'erstelle', 'erstell', 'beantworte', 'antworte',
   'bitte', 'danke', 'hallo', 'hi', 'hey', 'moin', 'servus', 'grüezi', 'liebe', 'lieber', 'sehr', 'please', 'translate',
-  'write', 'check', 'summarise', 'summarize', 'make', 'help']);
+  'write', 'check', 'summarise', 'summarize', 'make', 'help', 'draft', 'fix', 'rewrite', 'reword', 'proofread',
+  'explain', 'tell', 'give', 'list', 'create', 'compose', 'reply', 'turn', 'convert', 'format', 'shorten', 'improve',
+  'polish', 'tidy', 'edit', 'review', 'can', 'could', 'would', 'hello', 'hiya', 'thanks', 'dear', 'morning', 'ok', 'okay',
+  'quick', 'urgent', 'pls', 'plz']);
 
 const fold = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const KNOWN = new Set([...PEOPLE, ...ORGS].map(fold));
@@ -96,12 +204,43 @@ const KNOWN = new Set([...PEOPLE, ...ORGS].map(fold));
 function notPersonal(text, x) {
   const value = text.slice(x.start, x.end);
   const key = fold(value.replace(/[’']s$/, ''));
-  const title = /(?:^|[^\p{L}])(Frau|Herr|Herrn|Dr\.|Prof\.|Fr\.|Hr\.|Mr\.|Mrs\.|Ms\.)[ \t]+$/u.exec(text.slice(Math.max(0, x.start - 8), x.start));
+  const title = /(?:^|[^\p{L}])(Frau|Herr|Herrn|Dr\.|Prof\.|Fr\.|Hr\.|Mr\.?|Mrs\.?|Ms\.?|Miss|Dr|Sir|Dame|Lady|Lord)[ \t]+$/u.exec(text.slice(Math.max(0, x.start - 8), x.start));
   if (title) return KNOWN.has(fold(`${title[1]} ${key}`)); // "Frau Holle" yes, "Frau Merkel" no
   if (KNOWN.has(key)) return true;
   // "Prüfe", "Hallo" at the start of the text or a line
   if (IMPERATIVES.has(key) && /(?:^|\n)[ \t"„]*$/u.test(text.slice(Math.max(0, x.start - 4), x.start))) return true;
+  // "young Charles", "Dickens died …" in a text about Charles Dickens
+  if (!/\s/.test(key) && famousParts(text).has(key)) return true;
   return false;
 }
 
-module.exports = { notPersonal };
+// Words of the well-known people named in full in a text (one text cached).
+const MULTI = PEOPLE.filter((p) => /\s/.test(p) && !/^(?:Mr|Mrs|Ms|Dr|Miss|Frau|Herr)\b/.test(p));
+let partsOf = { text: null, parts: null };
+function famousParts(text) {
+  if (partsOf.text === text) return partsOf.parts;
+  const parts = new Set();
+  for (const p of MULTI) {
+    let at = text.indexOf(p);
+    while (at >= 0 && (/[\p{L}]/u.test(text[at - 1] || '') || /[\p{L}]/u.test(text[at + p.length] || ''))) at = text.indexOf(p, at + 1);
+    if (at < 0) continue;
+    for (const w of p.split(/\s+/)) if (w.length >= 3 && /^\p{Lu}/u.test(w)) parts.add(fold(w));
+  }
+  partsOf = { text, parts };
+  return parts;
+}
+
+// Well-known names of several words, people and others ("Victoria sponge", "Harland & Wolff").
+const MULTI_KNOWN = [...MULTI, ...ORGS.filter((p) => /\s/.test(p))];
+
+/** A span inside a well-known name written out here ("Ada" in "Ada Lovelace", "Victoria" in "Victoria sponge"). */
+function insideFamous(text, start, end) {
+  for (const p of MULTI_KNOWN) {
+    for (let at = text.indexOf(p, Math.max(0, start - p.length)); at >= 0 && at <= start; at = text.indexOf(p, at + 1)) {
+      if (at + p.length >= end && !/[\p{L}]/u.test(text[at - 1] || '') && !/[\p{L}]/u.test(text[at + p.length] || '')) return true;
+    }
+  }
+  return false;
+}
+
+module.exports = { notPersonal, insideFamous };

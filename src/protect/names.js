@@ -11,7 +11,8 @@
 //   ~  also a lower-case word ("Ernst", "Will"): only capitalised; at the
 //      start of a sentence only next to a surname or after a greeting
 // A surname from the list right after a first name belongs to it, also in
-// lower case ("petra müller"). Capitalised words after a name are added by
+// lower case ("petra müller"); surnames marked * ("Brown", "Hill") only
+// when capitalised. Capitalised words after a name are added by
 // engine.completeNames.
 // Insurers and banks say something about a person only in a sentence about
 // someone ("ich bin bei der Barmer versichert"); elsewhere they are returned
@@ -26,8 +27,11 @@ const PRESETS = Object.freeze([
   { id: 'first-en', file: 'first-names-en.txt', kind: 'PERSON', role: 'first', label: 'Vornamen (englischsprachig)' },
   { id: 'first-intl', file: 'first-names-intl.txt', kind: 'PERSON', role: 'first', label: 'Vornamen (international)' },
   { id: 'last-de', file: 'surnames-de.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (nach einem Vornamen)' },
+  { id: 'last-en', file: 'surnames-en.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (englischsprachig, nach einem Vornamen)' },
   { id: 'org-health', file: 'orgs-health.txt', kind: 'ORG', role: 'org', label: 'Krankenkassen und Versicherungen' },
   { id: 'org-finance', file: 'orgs-finance.txt', kind: 'ORG', role: 'org', label: 'Banken' },
+  { id: 'org-health-en', file: 'orgs-health-en.txt', kind: 'ORG', role: 'org', label: 'Versicherungen (Großbritannien, Irland, USA)' },
+  { id: 'org-finance-en', file: 'orgs-finance-en.txt', kind: 'ORG', role: 'org', label: 'Banken (Großbritannien, Irland, USA)' },
 ]);
 const PRESET_IDS = Object.freeze(PRESETS.map((p) => p.id));
 
@@ -77,7 +81,7 @@ function build(presets) {
   const key = PRESET_IDS.map((id) => (enabled(presets, id) ? '1' : '0')).join('');
   if (built && key === builtKey) return built;
   const first = new Map(); // folded → mark ('' wins over '~' wins over '*')
-  const last = new Set();
+  const last = new Map(); // folded → mark ('' or '*': only capitalised)
   const orgs = new Map(); // first folded token → [{ toks, name }], longest first
   const strength = { '': 0, '~': 1, '*': 2 };
   for (const p of PRESETS) {
@@ -87,7 +91,7 @@ function build(presets) {
       if (p.role === 'first') {
         if (!first.has(k) || strength[e.mark] > strength[first.get(k)]) first.set(k, e.mark);
       } else if (p.role === 'last') {
-        last.add(k);
+        if (!last.has(k) || e.mark) last.set(k, e.mark);
       } else {
         const toks = k.split(/\s+/);
         const list = orgs.get(toks[0]) || [];
@@ -164,7 +168,9 @@ function findNames(text, o = {}) {
     if (GLUED_AFTER.test(text.slice(w.end, w.end + 2))) continue;
     if (/^\.(?:\s*\d)/u.test(text.slice(w.end, w.end + 3))) continue; // "Max. 5 Personen"
     if (/\d\.?[ \t]*$/u.test(text.slice(Math.max(0, w.start - 4), w.start))) continue; // "3. Jan"
-    if (/^[ \t]+(?:I{1,3}|IV|VI{0,3}|IX|XI{0,3})\.?(?![\p{L}\p{N}])/u.test(text.slice(w.end, w.end + 6))) continue; // "Wilhelm II."
+    if (/^[ \t]+(?:I{1,3}|IV|VI{0,3}|IX|XI{0,3})\.?(?![\p{L}\p{N}])/u.test(text.slice(w.end, w.end + 6)) // "Wilhelm II."
+      // but the English "I" ("Tell Isadora I'll be late", "Isadora I think")
+      && !/^[ \t]+I(?:['’]|[ \t]+(?:am|was|will|would|have|had|can|could|do|did|don['’]t|think|need|want|just|love|hope|know|got|told|said|asked|saw|met|feel|really|also|never|always|miss|owe|promise)(?![\p{L}]))/u.test(text.slice(w.end, w.end + 16))) continue;
     if (PET.test(text.slice(Math.max(0, w.start - 40), w.start))) continue; // "mein Hund heißt Bruno"
     if (ABOUT_NAME.test(text.slice(Math.max(0, w.start - 30), w.start))) continue; // "der Vorname Mathilda"
     if (MONTHS.has(w.key) && monthUse(words, i)) continue; // "from June to August"
@@ -172,7 +178,7 @@ function findNames(text, o = {}) {
     const adjacent = next && /^[ \t]{1,2}$/.test(text.slice(w.end, next.start));
     const prev = words[i - 1];
     const greeted = prev && GREETING.has(prev.key) && /^[ \t,]{1,3}$/.test(text.slice(prev.end, w.start));
-    const surnameNext = adjacent && (last.has(next.key)
+    const surnameNext = adjacent && ((last.has(next.key) && (last.get(next.key) === '' || CAPITAL.test(next.raw)))
       || (CAPITAL.test(next.raw) && (first.has(next.key) || SURNAME_END.test(next.key))));
     const context = greeted || (capital && surnameNext);
     let hit = false;
@@ -184,7 +190,7 @@ function findNames(text, o = {}) {
     if (PLACE_PREP.test(text.slice(Math.max(0, w.start - 12), w.start)) && placeClass(w.raw) >= 0) continue;
     let end = w.end;
     // "petra müller": a listed surname in the same case belongs to it.
-    if (adjacent && last.has(next.key) && (lower ? LOWER(next.raw) : CAPITAL.test(next.raw))
+    if (adjacent && last.has(next.key) && (lower ? LOWER(next.raw) && last.get(next.key) === '' : CAPITAL.test(next.raw))
       && !GLUED_AFTER.test(text.slice(next.end, next.end + 2))) {
       end = next.end;
       i++;
