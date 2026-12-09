@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" spellcheck="false">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy"
@@ -366,6 +366,8 @@
                       <button type="button" class="rt-btn" data-cmd="redo" aria-label="Wiederholen (Strg+Y)" title="Wiederholen (Strg+Y)">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 9.5h-7a4 4 0 0 0 0 8h6"/><path d="m13 6.5 3 3-3 3"/></svg>
                       </button>
+                      <span class="rt-sep"></span>
+                      <button type="button" id="lib-dictate" class="rt-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren – Alias schreibt mit, auf deinem PC"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg></button>
                       <span class="rt-link" data-link-box hidden><input type="text" aria-label="Link-Adresse" placeholder="https://…" spellcheck="false" autocomplete="off"></span>
                     </div>
                     <div id="lib-original" class="rt-area rt-doc" role="textbox" aria-multiline="true" aria-label="Original" data-placeholder="Schreib hier oder füg einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht."></div>
@@ -397,11 +399,29 @@
             </div>
             <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.</p>
             <div class="lib-actions">
-              <button type="button" id="lib-copy" class="btn primary">Pseudonymisiert kopieren</button>
+              <button type="button" id="lib-send" class="btn primary" aria-expanded="false" aria-controls="lib-send-form">An KI senden…</button>
+              <button type="button" id="lib-copy" class="btn">Pseudonymisiert kopieren</button>
               <button type="button" id="lib-export" class="btn">Pseudonymisiert exportieren…</button>
               <button type="button" id="lib-export-original" class="btn subtle">Original exportieren…</button>
               <span class="spacer"></span>
               <button type="button" id="lib-delete" class="btn subtle danger">Löschen…</button>
+            </div>
+
+            <form id="lib-send-form" class="lib-send-form" hidden>
+              <label class="field-row"><span>An den Tab</span><select id="lib-send-tab"></select></label>
+              <label class="field-row"><span>Deine Anweisung (frei)</span><input id="lib-send-instruction" type="text" maxlength="2000" list="lib-send-hints" spellcheck="true" autocomplete="off" placeholder="z. B. Fasse den Brief in drei Sätzen zusammen."></label>
+              <datalist id="lib-send-hints"></datalist>
+              <p class="fine">Alias kopiert die pseudonymisierte Fassung mit deiner Anweisung und wechselt zum Tab. Klick dort in das Eingabefeld und füg sie mit Strg+V ein: Die rechte Leiste zeigt, was gesendet wird, und ersetzt auch Angaben in deiner Anweisung. Gesendet wird erst, wenn du es dort tust.</p>
+              <p id="lib-send-none" class="fine form-error" hidden>Kein Tab mit Pseudonymisierung offen. Schalte sie bei einem KI-Tab ein (in der Seitenleiste der Schalter oder Taste P) und versuch es dann noch einmal.</p>
+              <div class="row-buttons">
+                <button type="submit" id="lib-send-submit" class="btn small primary">Kopieren und zum Tab</button>
+                <button type="button" id="lib-send-cancel" class="btn small subtle">Abbrechen</button>
+              </div>
+            </form>
+            <div id="lib-sent-box" hidden>
+              <h2 class="lib-answers-title">Gesendet <span id="lib-sent-count" class="composer-sum"></span></h2>
+              <p class="fine">Antworten aus diesen Tabs ordnet Alias diesem Dokument zu, auch wenn ein anderes Dokument dieselben Platzhalter hat.</p>
+              <ul id="lib-sent" class="lib-parts"></ul>
             </div>
 
             <div id="lib-parts-box" hidden>
@@ -541,6 +561,7 @@
         <div id="composer-editor" class="composer-editor">
           <div class="composer-label-row">
             <span class="composer-label">Dein Text</span>
+            <button type="button" id="composer-dictate" class="copy-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren – Alias schreibt mit, auf deinem PC"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg><span>Diktieren</span></button>
             <button type="button" id="composer-copy-text" class="copy-btn" aria-label="Deinen Text kopieren" title="Deinen Text kopieren – so, wie du ihn geschrieben hast"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
           </div>
           <textarea id="composer-text" spellcheck="true" aria-label="Deine Eingabe" placeholder="Klick in ein Eingabefeld der Seite und tipp los – oder schreib gleich hier. Die Seite sieht nur den Text mit Platzhaltern."></textarea>
@@ -635,7 +656,7 @@
 
         <div class="page-sec" data-page="general" id="settings">
           <h2>Sprache</h2>
-          <p class="fine">Sprache der Oberfläche. Die Pseudonymisierung erkennt deutsche und englische Texte, egal welche Sprache du hier wählst.</p>
+          <p class="fine">Sprache der Oberfläche. Die Pseudonymisierung erkennt deutsche, englische, französische und spanische Texte, egal welche Sprache du hier wählst.</p>
           <div id="setting-language" class="segmented" role="radiogroup" aria-label="Sprache">
             <button type="button" data-lang="auto" role="radio">Wie Windows</button>
             <button type="button" data-lang="de" role="radio" lang="de" translate="no">Deutsch</button>
@@ -643,6 +664,51 @@
             <button type="button" data-lang="fr" role="radio" lang="fr" translate="no">Français</button>
             <button type="button" data-lang="es" role="radio" lang="es" translate="no">Español</button>
           </div>
+
+          <h2>Schriftgröße</h2>
+          <label class="switch-row select-row">
+            <span><strong>Größe der Oberfläche von Alias</strong><small>Seiten in den Tabs vergrößerst du mit Strg und + oder −.</small></span>
+            <select id="setting-ui-zoom">
+              <option value="0.9">90 %</option>
+              <option value="1">100 %</option>
+              <option value="1.1">110 %</option>
+              <option value="1.25">125 %</option>
+              <option value="1.5">150 %</option>
+              <option value="1.75">175 %</option>
+              <option value="2">200 %</option>
+            </select>
+          </label>
+
+          <h2>Rechtschreibung</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Rechtschreibung prüfen</strong>
+              <small>In der rechten Leiste und im Editor unter Dokumente. Alias prüft auf deinem PC – mit der Rechtschreibprüfung von Windows und mitgelieferten Wörterbüchern, ohne Internet. Namen, die Alias kennt, gelten als richtig geschrieben; ein Rechtsklick auf ein rot unterstrichenes Wort schlägt bekannte Namen zuerst vor.</small>
+            </span>
+            <input id="spell-enabled" type="checkbox" role="switch">
+          </label>
+          <div id="spell-languages" class="kind-chips" role="group" aria-label="Sprachen der Rechtschreibprüfung"></div>
+          <details id="spell-words-box" class="spell-words">
+            <summary>Eigenes Wörterbuch <span id="spell-words-count" class="fine"></span></summary>
+            <p class="fine">Wörter, die du mit „Zum Wörterbuch hinzufügen“ aufgenommen hast. Alias speichert sie verschlüsselt und nur für sich – nicht im Wörterbuch von Windows, das alle Programme lesen.</p>
+            <form id="spell-add" class="list-add" autocomplete="off">
+              <input id="spell-add-input" type="text" maxlength="60" aria-label="Wort für das eigene Wörterbuch" placeholder="Wort hinzufügen">
+              <button type="submit" class="btn small primary">Hinzufügen</button>
+            </form>
+            <ul id="spell-words" class="entry-list" aria-label="Eigenes Wörterbuch"></ul>
+          </details>
+
+          <h2 id="dictation">Diktat</h2>
+          <p class="fine">Sprich, statt zu tippen – in der rechten Leiste und im Editor unter „Dokumente“. Die Spracherkennung (Whisper) läuft auf deinem PC: Ton und Text verlassen ihn nicht. Namen, die Alias kennt, schreibt sie richtig, damit die Pseudonymisierung sie findet.</p>
+          <p id="dictation-status" class="fine" role="status"></p>
+          <div id="dictation-tiers" class="dictation-tiers" role="radiogroup" aria-label="Sprachmodell"></div>
+          <progress id="dictation-progress" max="1" value="0" hidden></progress>
+          <div class="row-buttons">
+            <button type="button" id="dictation-install" class="btn small primary">Herunterladen und einrichten</button>
+            <button type="button" id="dictation-cancel" class="btn small subtle" hidden>Abbrechen</button>
+            <button type="button" id="dictation-remove" class="btn small subtle danger" hidden>Sprachmodell löschen</button>
+          </div>
+          <p class="fine">Das Sprachmodell kommt einmal von Hugging Face (OpenAI Whisper, MIT-Lizenz), nur auf deinen Klick; Alias prüft jede Datei. Diktieren mit Windows (Win+H) direkt in eine Seite geht auch: Alias holt den Text dann in die rechte Leiste.</p>
 
           <h2>Standard-Suchmaschine</h2>
           <p class="fine">Für Suchbegriffe in der Adressleiste und für „Im Web suchen“ im Rechtsklick-Menü.</p>
@@ -769,8 +835,63 @@
         <div class="page-sec" data-page="entries" hidden>
           <p class="page-intro">Welcher Platzhalter wofür steht – im Konto des Tabs, aus dem du gekommen bist.</p>
           <p id="shield-entries-summary" class="fine"></p>
+          <div id="entries-tools" class="entries-tools" hidden>
+            <input type="search" id="entries-search" placeholder="Suchen" aria-label="Zuordnungen nach echter Angabe durchsuchen" autocomplete="off" spellcheck="false">
+            <button type="button" id="entries-reveal-all" class="btn small subtle">Alle anzeigen</button>
+          </div>
+          <p class="fine">Die echten Angaben sind verdeckt, damit niemand sie nebenbei sieht. „Anzeigen“ fragt vorher Windows Hello (Gesicht, Fingerabdruck oder PIN), wenn es auf diesem PC eingerichtet ist; danach bleiben sie sichtbar, bis du die Einstellungen schließt.</p>
+          <form id="entries-password" class="list-add" autocomplete="off" hidden>
+            <input type="password" id="entries-password-input" maxlength="1024" autocomplete="current-password" aria-label="Passwort von Alias" placeholder="Passwort von Alias">
+            <button type="submit" class="btn small primary">Bestätigen</button>
+          </form>
           <div id="shield-entries"></div>
+          <p class="fine">Zwei Platzhalter für dieselbe Person? Zeig die Angaben an und wähle bei einem „Zusammenführen“. Falsch geschrieben? Mit „Korrigieren“ werden Antworten mit diesem Platzhalter ab jetzt mit der neuen Schreibweise zurückgeholt.</p>
           <div><button type="button" id="shield-clear" class="btn small subtle danger">Zuordnungen löschen…</button></div>
+
+          <h2>Eine Person überall</h2>
+          <p class="fine">Was Alias zu einer Person oder Angabe gespeichert hat – in allen Tabs, in „Dokumente“ und in deinen Listen. Für eine Auskunft an diese Person (Art. 15 DSGVO) oder um alles zu ihr zu löschen (Art. 17). Alias fragt vorher Windows Hello.</p>
+          <form id="person-form" class="list-add" autocomplete="off">
+            <input type="search" id="person-input" maxlength="200" spellcheck="false" aria-label="Name oder Angabe" placeholder="Name, E-Mail, Telefonnummer …">
+            <button type="submit" class="btn small">Suchen</button>
+          </form>
+          <div id="person-result" class="person-result" hidden>
+            <p id="person-summary"></p>
+            <div id="person-rows"></div>
+            <label class="check-row" id="person-docs-row" hidden>
+              <input type="checkbox" id="person-docs">
+              <span><strong id="person-docs-label"></strong><small>Sonst bleiben sie in „Dokumente“; dort kannst du sie einzeln ansehen und löschen.</small></span>
+            </label>
+            <div class="row-buttons">
+              <button type="button" id="person-save" class="btn small">Als Datei speichern…</button>
+              <button type="button" id="person-forget" class="btn small subtle danger">Überall löschen…</button>
+            </div>
+          </div>
+
+          <h2>Speichern und aufbewahren</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Platzhalter je Konto trennen</strong>
+              <small>Jeder Tab mit eigener Anmeldung bekommt eigene Platzhalter, „Dokumente“ ebenso. So kann kein Dienst seine Platzhalter mit denen eines anderen verknüpfen. Bisherige Zuordnungen behalten ihre Platzhalter.</small>
+            </span>
+            <input id="shield-domains" type="checkbox" role="switch">
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>Personen wiedererkennen</strong>
+              <small>Steht später nur der Vor- oder Nachname einer bekannten Person da, bekommt er ihren Platzhalter mit _V oder _N, etwa [[PERSON_K7QM2X_N]]. So erkennt die KI, dass es dieselbe Person ist. Passen mehrere Personen, gibt es einen eigenen Platzhalter.</small>
+            </span>
+            <input id="shield-person-memory" type="checkbox" role="switch">
+          </label>
+          <label class="switch-row select-row" for="shield-retention">
+            <span><strong>Ungenutzte Zuordnungen löschen</strong>
+              <small>Zuordnungen, die so lange nicht mehr gebraucht wurden. Platzhalter in „Dokumente“ und in geschützten Ordnern bleiben. Danach zeigen alte Chats an diesen Stellen nur noch Platzhalter.</small></span>
+            <select id="shield-retention"><option value="90">nach 3 Monaten</option><option value="180">nach 6 Monaten</option><option value="365">nach einem Jahr</option><option value="730">nach zwei Jahren</option><option value="0">nie</option></select>
+          </label>
+          <label class="switch-row select-row" for="shield-upload-days">
+            <span><strong>Hochgeladene Dateien in „Dokumente“ löschen</strong>
+              <small>Was Alias beim Hochladen unter „Hochgeladen“ abgelegt hat, wenn du es so lange nicht mehr geöffnet hast.</small></span>
+            <select id="shield-upload-days"><option value="30">nach einem Monat</option><option value="90">nach 3 Monaten</option><option value="365">nach einem Jahr</option><option value="0">nie</option></select>
+          </label>
         </div>
 
         <div class="page-sec" data-page="files" hidden>
@@ -828,6 +949,61 @@
             </span>
             <input id="setting-https" type="checkbox" role="switch">
           </label>
+          <h2>Mitlesen verhindern</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Vor Bildschirmaufnahmen schützen</strong>
+              <small>Bildschirmfotos, Aufnahmen und Bildschirmteilen zeigen das Fenster von Alias nur schwarz – auch für Programme und KI-Agenten, die den Bildschirm mitlesen. Schalte es kurz aus, wenn du selbst ein Bildschirmfoto von Alias brauchst. Screenreader funktionieren weiter.</small>
+            </span>
+            <input id="setting-capture" type="checkbox" role="switch">
+          </label>
+          <p class="fine">Programme, die sich von außen an Alias anhängen wollen (Fernsteuerung über die Entwickler-Schnittstelle, wie sie Automatisierungs-Werkzeuge und KI-Agenten nutzen), lässt Alias nicht starten.</p>
+          <h2>App-Sperre</h2>
+          <p class="fine">Ein Passwort nur für Alias, zusätzlich zu deiner Windows-Anmeldung. Ohne das Passwort bleiben die Zuordnungen, „Meine Angaben“, deine Listen, „Dokumente“ und die geschützten Ordner verschlüsselt – auch für Programme, die unter deinem Windows-Konto laufen.</p>
+          <p id="applock-unavailable" class="fine" hidden>Auf diesem PC nicht verfügbar: Die Verschlüsselung von Windows fehlt.</p>
+          <div id="applock-off" class="row-buttons">
+            <button type="button" id="applock-set" class="btn small">Passwort festlegen…</button>
+          </div>
+          <div id="applock-on" hidden>
+            <label class="switch-row">
+              <span>
+                <strong>Mit Windows sperren</strong>
+                <small>Sperrst du Windows (Win+L) oder geht der PC in den Ruhezustand, sperrt sich auch Alias.</small>
+              </span>
+              <input id="applock-windows" type="checkbox" role="switch">
+            </label>
+            <label class="switch-row select-row">
+              <span><strong>Bei Inaktivität sperren</strong><small>Ohne Eingabe an diesem PC sperrt sich Alias nach dieser Zeit – nicht, solange ein Tab Kamera, Mikrofon oder Bildschirmteilen nutzt.</small></span>
+              <select id="applock-idle">
+                <option value="5">nach 5 Minuten</option>
+                <option value="15">nach 15 Minuten</option>
+                <option value="30">nach 30 Minuten</option>
+                <option value="60">nach 1 Stunde</option>
+                <option value="0">nie</option>
+              </select>
+            </label>
+            <div class="row-buttons">
+              <button type="button" id="applock-now" class="btn small">Jetzt sperren</button>
+              <button type="button" id="applock-change" class="btn small subtle">Passwort ändern…</button>
+              <button type="button" id="applock-clear" class="btn small subtle danger">Passwort entfernen…</button>
+            </div>
+            <p class="fine">Sperren geht auch mit Strg+Umschalt+L. Gesperrt schließt Alias alle Seiten; nach dem Entsperren laden sie neu.</p>
+          </div>
+          <form id="applock-form" class="applock-form" autocomplete="off" hidden>
+            <label id="applock-old-row" class="field-row"><span>Bisheriges Passwort</span><input type="password" id="applock-old" maxlength="1024" autocomplete="current-password"></label>
+            <label id="applock-new-row" class="field-row"><span>Neues Passwort (mindestens 8 Zeichen)</span><input type="password" id="applock-new" maxlength="1024" autocomplete="new-password"></label>
+            <label id="applock-repeat-row" class="field-row"><span>Neues Passwort noch einmal</span><input type="password" id="applock-repeat" maxlength="1024" autocomplete="new-password"></label>
+            <label id="applock-ack-row" class="check-row">
+              <input type="checkbox" id="applock-ack">
+              <span><strong>Ich weiß: Es gibt keine Wiederherstellung.</strong><small>Vergisst du das Passwort, kann niemand die geschützten Daten öffnen, auch Alias nicht. Dann beginnst du neu. Ein Passwort-Manager hilft beim Merken.</small></span>
+            </label>
+            <p id="applock-error" class="form-error" role="alert"></p>
+            <div class="row-buttons">
+              <button type="submit" id="applock-submit" class="btn small primary">Festlegen</button>
+              <button type="button" id="applock-cancel" class="btn small subtle">Abbrechen</button>
+            </div>
+          </form>
+
           <h2>Passwörter und Passkeys</h2>
           <p class="fine">Alias speichert keine Passwörter und füllt nichts automatisch aus. Nutze deinen Passwort-Manager oder Passkeys mit Windows Hello – bei Passkeys verlässt kein Geheimnis deinen PC.</p>
           <h2>Private Tabs</h2>
@@ -847,8 +1023,10 @@
             <li>Deine Tabs und Einstellungen.</li>
             <li>Die Zuordnungen der Pseudonymisierung, deine Listen und „Meine Angaben“ – verschlüsselt mit deinem Windows-Konto.</li>
             <li>Anmeldungen und Cookies der Dienste, getrennt je Tab. Private Tabs speichern nichts.</li>
+            <li>„Dokumente“: deine Dokumente, ihre pseudonymisierten Fassungen und die Antworten – verschlüsselt.</li>
+            <li>Das Sprachmodell für das Diktat, wenn du es einrichtest. Ton und Text des Diktats speichert Alias nicht.</li>
           </ul>
-          <p class="fine">Alles bleibt auf diesem PC. Alias sendet keine Nutzungsdaten, hat keinen Server und lädt zur Laufzeit nichts nach.</p>
+          <p class="fine">Alles bleibt auf diesem PC. Alias sendet keine Nutzungsdaten und hat keinen Server. Aus dem Internet lädt es nur, was du selbst anstößt: das Sprachmodell für das Diktat (einmal, geprüft) und die Symbole der Webseiten.</p>
           <div class="settings-row">
             <span><strong>Datenordner</strong><small>Hier liegt alles, was Alias speichert.</small></span>
             <button type="button" id="data-folder" class="btn small">Öffnen</button>
@@ -902,10 +1080,42 @@
             <li><strong>Aufnehmen:</strong> Dateien oder ganze Ordner hierher ziehen, „Dateien…“ / „Ordner…“ wählen oder mit „Neuer Text“ selbst schreiben. Alias bewahrt das Original verschlüsselt auf und legt die pseudonymisierte Fassung daneben. Deine Dateien auf dem PC bleiben, wo sie sind – löschen musst du sie dort selbst, wenn du sie nur noch hier haben willst.</li>
             <li><strong>Prüfen:</strong> Ein Dokument zeigt links das Original und rechts die pseudonymisierte Fassung. Unter „Wird ersetzt“ schaltest du einzelne Angaben für dieses Dokument aus; was fehlt, markierst du links und schützt es. Einen Text schreibst du links, rechts siehst du ihn sofort mit Platzhaltern.</li>
             <li><strong>Verwenden:</strong> „Pseudonymisiert kopieren“ oder „Pseudonymisiert exportieren…“ und dann im Dienst einfügen oder hochladen.</li>
+            <li><strong>An KI senden:</strong> Wähl einen Tab mit Pseudonymisierung und schreib dazu, was die KI tun soll. Alias kopiert beides, wechselt zum Tab und merkt sich, wohin das Dokument ging. Im Tab fügst du es mit Strg+V ins Eingabefeld ein und sendest es selbst. Die Antworten aus diesem Tab ordnet Alias dann diesem Dokument zu.</li>
             <li><strong>Zurückholen:</strong> Die Antwort des Dienstes fügst du beim Dokument unter „Antworten“ ein, oder unter „Antwort zurückholen“: Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört, legt sie dort ab und zeigt sie mit den echten Angaben. Eine Datei mit den Platzhaltern eines Dokuments, die du in die Bibliothek ziehst, wird von selbst zu seiner Antwort.</li>
             <li><strong>Ordnen:</strong> Ordner und Unterordner, Schlagwörter, Arten (Texte, Word, Excel, …), Suche im ganzen Inhalt, sortiert nach Datum oder Name.</li>
             <li><strong>Sicherung:</strong> Der Schlüssel der Bibliothek gehört zu deinem Windows-Konto auf diesem PC. Für einen neuen PC brauchst du eine Sicherung mit deinem eigenen Passwort.</li>
             <li><strong>Geschützte Ordner</strong> (Einstellungen › Dateien und Ordner) gibt es weiter für Fortgeschrittene: Alias legt Kopien neben den Dateien eines Ordners auf deinem PC an.</li>
+          </ul>
+
+          <h2>Diktat</h2>
+          <p>Sprechen statt tippen – in der rechten Leiste und beim Schreiben in „Dokumente“. Die Spracherkennung läuft ganz auf diesem PC: Ton und Text verlassen ihn nicht, und was du diktierst, wird wie Getipptes pseudonymisiert.</p>
+          <ul class="plain-list">
+            <li><strong>Einrichten:</strong> Einstellungen › Allgemein › Diktat. Alias schlägt eine Genauigkeit vor, die zu deinem PC passt, und lädt die Spracherkennung einmal herunter (geprüft, danach offline).</li>
+            <li><strong>Diktieren:</strong> Mikrofon-Knopf neben dem Eingabefeld, noch einmal klicken oder Esc beendet. Sprich in ganzen Sätzen; nach einer kurzen Pause erscheint der Text.</li>
+            <li><strong>Namen:</strong> Namen aus „Meine Angaben“, deinen Listen und den Zuordnungen schreibt das Diktat eher richtig.</li>
+          </ul>
+
+          <h2>Zuordnungen</h2>
+          <p>Unter Einstellungen › Pseudonymisierung › Zuordnungen siehst du, welcher Platzhalter für welche Angabe steht. Die echten Angaben sind verdeckt; „Anzeigen“ fragt vorher Windows Hello.</p>
+          <ul class="plain-list">
+            <li><strong>Korrigieren:</strong> Ist eine Angabe falsch geschrieben, holen Antworten sie ab jetzt mit der neuen Schreibweise zurück.</li>
+            <li><strong>Zusammenführen:</strong> Zwei Platzhalter für dieselbe Person werden einer.</li>
+            <li><strong>Eine Person überall:</strong> Alles, was Alias zu einer Person gespeichert hat, auf einen Blick – als Datei für eine Auskunft (Art. 15 DSGVO) oder überall gelöscht (Art. 17).</li>
+          </ul>
+
+          <h2>Schutz vor Mitlesen</h2>
+          <ul class="plain-list">
+            <li><strong>Bildschirmaufnahmen:</strong> Bildschirmfotos, Aufnahmen und Bildschirmteilen zeigen Alias nur schwarz (Einstellungen › Sicherheit).</li>
+            <li><strong>App-Sperre:</strong> Ein eigenes Passwort für Alias. Gesperrt (Strg+Umschalt+L, oder mit Windows) bleiben Zuordnungen, Listen, „Dokumente“ und Ordner verschlüsselt, auch für andere Programme unter deinem Konto. Vergisst du es, gibt es keine Wiederherstellung.</li>
+            <li><strong>Fernsteuerung:</strong> Mit Schaltern, über die Programme Alias von außen steuern könnten, startet Alias nicht.</li>
+          </ul>
+
+          <h2>Barrierefreiheit</h2>
+          <ul class="plain-list">
+            <li><strong>Tastatur:</strong> Alles geht ohne Maus. F6 springt zwischen Seitenleiste, Adressleiste, Seite und rechter Leiste, Umschalt+F6 zurück. Alle Kürzel stehen unten.</li>
+            <li><strong>Schriftgröße:</strong> Einstellungen › Allgemein › Schriftgröße vergrößert die ganze Oberfläche von Alias.</li>
+            <li><strong>Screenreader:</strong> Platzhalter werden als „Platzhalter Person …“ vorgelesen, Meldungen angesagt.</li>
+            <li><strong>Kontrast und Bewegung:</strong> Alias folgt den Kontrastdesigns von Windows und „Animationen reduzieren“.</li>
           </ul>
 
           <h2>Listen</h2>
@@ -943,7 +1153,7 @@
           <p><button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button></p>
           <p class="fine">Inoffizielles Projekt: mit keinem Anbieter verbunden und von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, alle anderen Namen gehören ihren Inhabern.</p>
           <p class="fine">© 2026 Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Lizenz: PolyForm Noncommercial 1.0.0 – private und andere nicht-kommerzielle Nutzung frei, kommerzielle Nutzung nur mit eigener Lizenz. Kontakt: Bottermann-Noga@SlowAutomatics.com</p>
-          <p class="fine">Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), der PDF-Leser PDF.js von Mozilla (Apache-2.0) mit seinen Schriften und Bilddecodern (BSD, MIT, GPL-2.0 mit Schriftausnahme, CC0), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland, die USA, Frankreich, Belgien, Luxemburg, Monaco, Spanien und Andorra sowie für große Städte in Québec und Lateinamerika (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.</p>
+          <p class="fine">Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), die Spracherkennung Whisper von OpenAI (MIT) für das Diktat, der PDF-Leser PDF.js von Mozilla (Apache-2.0) mit seinen Schriften und Bilddecodern (BSD, MIT, GPL-2.0 mit Schriftausnahme, CC0), Wörterbücher für die Rechtschreibprüfung (Deutsch: igerman98, GPL-2.0; Englisch: SCOWL; Französisch: Dicollecte, MPL-2.0; Spanisch: GPL), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland, die USA, Frankreich, Belgien, Luxemburg, Monaco, Spanien und Andorra sowie für große Städte in Québec und Lateinamerika (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.</p>
         </div>
 
         <div class="page-sec help terms" data-page="terms" hidden>
@@ -1127,6 +1337,19 @@
        the terms of use are accepted. Shown until the main process says they
        are; empty ("pending") until it has answered. The text is the terms
        page's, copied in by renderer.js. -->
+  <section id="lock-gate" role="dialog" aria-modal="true" aria-labelledby="lock-gate-title" aria-describedby="lock-gate-lead" hidden>
+    <div class="terms-gate-drag" aria-hidden="true"></div>
+    <form id="lock-form" class="lock-box" autocomplete="off">
+      <svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <h1 id="lock-gate-title">Alias ist gesperrt</h1>
+      <p id="lock-gate-lead">Gib dein Passwort für Alias ein. Bis dahin bleiben die Zuordnungen, „Meine Angaben“ und „Dokumente“ verschlüsselt.</p>
+      <input type="password" id="lock-password" maxlength="1024" autocomplete="current-password" aria-label="Passwort" placeholder="Passwort">
+      <p id="lock-error" class="form-error" role="alert"></p>
+      <button type="submit" id="lock-submit" class="btn primary">Entsperren</button>
+      <button type="button" id="lock-forgot" class="link-btn">Passwort vergessen?</button>
+    </form>
+  </section>
+
   <section id="terms-gate" class="pending" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title" aria-describedby="terms-gate-lead">
     <div class="terms-gate-drag" aria-hidden="true"></div>
     <div class="terms-gate-box">
@@ -1162,7 +1385,10 @@
   <script src="i18n/es-renderer.js"></script>
   <script src="i18n/es-main.js"></script>
   <script src="i18n/es-protect.js"></script>
+  <!-- Announcements for screen readers (renderer.js announce). -->
+  <div id="sr-announce" class="sr-only" role="status" aria-live="polite"></div>
   <script src="i18n/page.js"></script>
+  <script src="speech-core.js"></script>
   <script src="editor.js"></script>
   <script src="renderer.js"></script>
 </body>

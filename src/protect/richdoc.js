@@ -38,7 +38,7 @@ const LIMITS = Object.freeze({
 const TEXT_TYPES = new Set(['p', 'h1', 'h2', 'h3']);
 const ALIGNS = new Set(['left', 'center', 'right', 'justify']);
 const MARKS = ['b', 'i', 'u', 's'];
-const TOKEN = /\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]/g;
+const TOKEN = /\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]/g; // as vault.js TOKEN_PATTERN
 
 // What the editor cannot keep of a Word file: German UI keys (English in
 // src/renderer/i18n/en-protect.js), in the order they are reported.

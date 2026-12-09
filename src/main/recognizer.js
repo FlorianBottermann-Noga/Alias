@@ -315,4 +315,4 @@ function cancelledError() {
   return err;
 }
 
-module.exports = { Recognizer, registerScheme, cancelledError };
+module.exports = { Recognizer, registerScheme, cancelledError, modelDir, isInside, SCHEME };

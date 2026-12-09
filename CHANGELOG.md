@@ -1,5 +1,54 @@
 # Änderungen
 
+## 0.23.0 – 2026-12-09
+
+### Diktat, ganz auf deinem PC
+- **Sprechen statt tippen** in der rechten Leiste und im Editor unter *Dokumente*: Mikrofon-Knopf drücken, in ganzen Sätzen sprechen, nach einer kurzen Pause steht der Text da; noch einmal klicken oder Esc beendet. Der Text läuft wie Getipptes durch die Pseudonymisierung.
+- **Lokal:** Die Spracherkennung Whisper von OpenAI (MIT-Lizenz) läuft in einem abgeschotteten Fenster ohne Netz. Ton und Text verlassen den PC nicht und werden nicht gespeichert. Das Mikrofon darf nur die Oberfläche von Alias selbst nutzen.
+- **Passend zum PC:** Unter *Einstellungen › Allgemein › Diktat* misst Alias Grafikkarte, Arbeitsspeicher und Tempo und schlägt eine von drei Stufen vor – mit tauglicher Grafikkarte die genaueste (large-v3-turbo), sonst eine kleinere, die den PC nicht ausbremst. Das Modell lädt Alias einmal per Klick von Hugging Face, nennt vorher die Größe und prüft jede Datei (SHA-256); Abbrechen und Entfernen gehen jederzeit.
+- **Namen richtig geschrieben:** Namen aus *Meine Angaben*, deinen Listen und den Zuordnungen gibt Alias der Erkennung als Schreibhilfe mit. Erfundene Sätze, die Whisper in Pausen gern einfügt („Vielen Dank fürs Zuschauen“, „[Musik]“), fallen weg.
+- **Statt des Mikrofons der Seite:** Will eine Seite in einem geschützten Tab das Mikrofon, bietet Alias neben „Erlauben“ und „Blockieren“ auch **Lokal in Alias diktieren** an. Die Seite bekommt dann kein Mikrofon, die rechte Leiste hört zu.
+- **Windows-Diktat und Eingabemethoden** (Win+H, Chinesisch, Japanisch …) schreiben, solange ein Wort entsteht, kurz in das Feld der Seite. Sobald es fertig ist, nimmt Alias es dort wieder heraus und gibt es an die rechte Leiste, die für den nächsten Satz den Fokus hat.
+
+### Dokumente: An KI senden
+- **An KI senden…** neben „Pseudonymisiert kopieren“: Du wählst einen Tab mit Pseudonymisierung und schreibst dazu, was die KI tun soll (Vorschläge wie „Fasse den Text kurz zusammen.“). Alias kopiert Anweisung und pseudonymisierte Fassung, gibt dem Tab die Platzhalter des Dokuments und wechselt dorthin. Du fügst mit Strg+V ins Eingabefeld ein – die rechte Leiste zeigt, was hinausgeht, und schützt auch Angaben in deiner Anweisung – und sendest selbst. Alias sendet nie von sich aus.
+- **Gesendet:** Das Dokument zeigt, wann es an welchen Dienst ging (nur dessen Adresse), mit „Zum Tab“. Antworten aus diesem Tab ordnet *Zurückholen* diesem Dokument zu, auch wenn ein anderes Dokument dieselben Platzhalter hat.
+
+### Zuordnungen: getrennt, wiedererkannt, gepflegt, befristet
+- **Platzhalter je Konto:** Jeder Tab mit eigener Anmeldung und *Dokumente* bekommen eigene Platzhalter aus einem eigenen Schlüssel. So kann kein Dienst seine Platzhalter mit denen eines anderen verknüpfen (nach den Pseudonymisierungs-Leitlinien des EDSA, 01/2025). Ein Platzhalter steht in Alias trotzdem überall für genau eine Angabe. Bisherige Zuordnungen behalten ihre Platzhalter. Abschaltbar unter *Speichern und aufbewahren*.
+- **Personen wiedererkennen:** Steht später nur der Vor- oder Nachname einer bekannten Person da, bekommt er ihren Platzhalter mit `_V` oder `_N` (`[[PERSON_K7QM2X_N]]`). So weiß die KI, dass es dieselbe Person ist. Das geschieht nur, wenn es eindeutig ist, sonst gibt es einen eigenen Platzhalter.
+- **Aufbewahren:** Zuordnungen, die ein Jahr nicht gebraucht wurden, löscht Alias; was *Dokumente* und geschützte Ordner noch brauchen, bleibt. Unter *Hochgeladen* abgelegte Dateien gehen nach 3 Monaten ohne Öffnen. Beides ist einstellbar, auch auf „nie“.
+- **Korrigieren und Zusammenführen:** Eine falsch geschriebene Angabe korrigieren (Antworten kommen ab jetzt mit der neuen Schreibweise zurück) oder zwei Platzhalter derselben Person zu einem machen.
+- **Eine Person überall:** Alles, was Alias zu einer Person gespeichert hat (alle Tabs, *Dokumente*, Listen), auf einen Blick. Es lässt sich als Datei für eine Auskunft (Art. 15 DSGVO) speichern oder überall löschen (Art. 17).
+
+### Schutz vor Mitlesen
+- **Bildschirmaufnahmen:** Bildschirmfotos, Aufnahmen und Bildschirmteilen zeigen das Fenster von Alias nur schwarz – auch für Programme und KI-Agenten, die den Bildschirm lesen (*Einstellungen › Sicherheit*, an; Screenreader funktionieren weiter).
+- **Zuordnungen verdeckt:** Die echten Angaben sind verdeckt. *Anzeigen* fragt vorher Windows Hello (Gesicht, Fingerabdruck oder PIN), wo es eingerichtet ist. Danach bleiben sie sichtbar, bis du die Einstellungen schließt.
+- **Keine Fernsteuerung:** Die installierte App startet nicht mit Schaltern, über die Programme sie von außen steuern könnten (`--remote-debugging-port`, `--inspect`, Proxys …).
+- **App-Sperre** (freiwillig, *Einstellungen › Sicherheit*): Ein eigenes Passwort verschlüsselt Zuordnungen, Listen, *Meine Angaben*, *Dokumente* und die geschützten Ordner ein zweites Mal (scrypt, AES-256-GCM, unter der Windows-Verschlüsselung). Alias sperrt sich mit Strg+Umschalt+L, mit Windows (Win+L, Ruhezustand) und nach einer Zeit ohne Eingabe (15 Minuten, einstellbar; nicht, solange ein Tab Kamera, Mikrofon oder Bildschirmteilen nutzt). Gesperrt schließt Alias alle Seiten. Auch Programme unter deinem Windows-Konto kommen ohne das Passwort nicht an die Daten. Eine Wiederherstellung gibt es nicht.
+
+### Rechtschreibung ohne Google
+- **Wörterbücher mitgeliefert** (Deutsch, Englisch britisch und amerikanisch, Französisch, Spanisch; Hunspell aus Chromium, Lizenzen unter `third_party/licenses/dictionaries`). Electron hätte sie sonst bei Bedarf von einem Google-Server geladen; jede Sitzung hat dafür jetzt eine tote Adresse.
+- **In der rechten Leiste und im Editor** unterstreicht Alias falsch geschriebene Wörter, mit der Prüfung von Windows oder Hunspell. Namen, die Alias kennt, gelten als richtig und stehen bei den Vorschlägen vorn („Elfride“ → „Elfriede“). Korrigierst du einen Namen, der schon einen Platzhalter hat, bietet Alias an, den Platzhalter mitzunehmen.
+- **Eigene Wörter verschlüsselt:** Sie liegen in `shield.bin`. Wörter aus Chromiums Klartext-Datei übernimmt Alias einmal und löscht sie dort. „Zum Wörterbuch hinzufügen“ ist in den Tabs entfernt: Unter Windows schrieb es zusätzlich ins Benutzerwörterbuch von Windows, das jedes Programm im Klartext lesen kann.
+
+### Barrierefreiheit
+- **F6 / Umschalt+F6** springt zwischen Seitenleiste, Adressleiste, Seite und rechter Leiste, auch aus einer Webseite heraus.
+- **Schriftgröße** der ganzen Oberfläche: *Einstellungen › Allgemein › Schriftgröße*, 90 bis 200 %. Die Seite in den Tabs bleibt pixelgenau an ihrem Platz.
+- **Screenreader:** Platzhalter werden als „Platzhalter Person K 7 Q M 2 X“ vorgelesen statt als Zeichenfolge mit Klammern. Der Wechsel in die rechte Leiste wird angesagt. Echte Angaben deckst du per Tastatur unter *Zuordnungen* auf statt nur mit der Maus.
+- **Kontrastdesigns von Windows** werden übernommen (Systemfarben), Bedienelemente sind mindestens 24 × 24 Pixel groß oder haben genug Abstand (WCAG 2.5.8).
+- **Automatisch geprüft:** Jeder Smoke-Test prüft in hellem und dunklem Design jede Ansicht. Jedes Bedienelement braucht einen Namen und genug Größe oder Abstand, Verweise müssen stimmen, keine ID darf doppelt sein. Eine Gegenprobe zeigt, dass die Prüfung Fehler findet.
+- **Erklärung zur Barrierefreiheit:** [docs/BARRIEREFREIHEIT.md](docs/BARRIEREFREIHEIT.md) mit Maßstab (WCAG 2.2 AA, EN 301 549), Stand und Grenzen. Ein Prüftest nach BITV steht aus.
+- **Hilfe** mit neuen Abschnitten: Diktat, Zuordnungen, Schutz vor Mitlesen, Barrierefreiheit; die Tastenkürzel nennen F6 und Strg+Umschalt+L.
+
+### Datenschutz-Unterlagen
+- [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) für alle, die Alias beruflich nutzen: Rollen, welche Daten wo liegen, Datenflüsse, technische und organisatorische Maßnahmen, die Rechte der Betroffenen mit den Werkzeugen in Alias, eine Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung (mit EuGH C-413/23 P und EDSA-Leitlinien 01/2025), KI-Verordnung und Cyberresilienz-Verordnung.
+
+### Unter der Haube
+- `npm run speech -- --download [--tier …]` und `npm run eval:speech` (Diktat gemessen mit den Stimmen von Windows: Wortfehler, Namen, Tempo, Speicher, Wirkung auf die Pseudonymisierung), `npm run dictionaries -- --download` (festgelegte Revision, SHA-256).
+- Tastenkürzel aus einer Seite kennen jetzt ihre Quelle (Electron setzt `event.sender` bei `before-input-event` nicht): F6 und F12 wirken dort, wo sie gedrückt wurden.
+- Smoke-Tests: Diktat mit simuliertem Mikrofon (nie das echte), App-Sperre, Zuordnungen-Werkzeuge, An KI senden, Schriftgröße, Barrierefreiheit; `SMOKE_ONLY=a11y` prüft nur die Barrierefreiheit.
+
 ## 0.22.0 – 2026-12-09
 
 ### Alias spricht Französisch und Spanisch

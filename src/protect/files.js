@@ -26,7 +26,7 @@ const TEXT_EXT = new Set(['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json',
 const OFFICE_EXT = new Set(['docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx']);
 const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp']);
 const LIMITS = { text: 20 * 1024 * 1024, office: 100 * 1024 * 1024, image: 50 * 1024 * 1024, pdf: 100 * 1024 * 1024, mail: 150 * 1024 * 1024 };
-const TOKEN = /\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]/g;
+const TOKEN = /\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]/g; // as vault.js TOKEN_PATTERN
 
 const extOf = (name) => path.extname(String(name || '')).slice(1).toLowerCase();
 

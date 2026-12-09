@@ -1,0 +1,112 @@
+{
+  "description": "Hunspell spell-check dictionaries in Chromium's .bdic format for German, English (US, UK), French and Spanish. Alias gives them to Chromium itself, so spell checking never downloads anything.",
+  "repository": "https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries",
+  "revision": "cee14e319bb7603a1157bb4d1e216be64ee82b77",
+  "pinnedBy": "Chromium 156.0.8078.129 DEPS (src/third_party/hunspell_dictionaries)",
+  "wanted": [
+    "de-DE-3-0.bdic",
+    "en-GB-10-2.bdic",
+    "en-US-10-2.bdic",
+    "es-ES-3-0.bdic",
+    "fr-FR-3-0.bdic",
+    "README_de_DE.txt",
+    "README_en_GB.txt",
+    "README_en_US.txt",
+    "README_es_ES.txt",
+    "README_fr_FR.txt",
+    "COPYING",
+    "COPYING.LESSER",
+    "COPYING.LGPL",
+    "COPYING.MPL",
+    "COPYING.GPL3",
+    "LICENSE",
+    "README.chromium"
+  ],
+  "files": [
+    {
+      "path": "de-DE-3-0.bdic",
+      "size": 6811094,
+      "sha256": "076a470700dbd0aa62bb8b3d24c34e1340bdfe83cbbcfc035ce972f23c140400"
+    },
+    {
+      "path": "en-GB-10-2.bdic",
+      "size": 452008,
+      "sha256": "e014c23d2215f093205343b9b8805e17c8d8e115d314d93fd5ba51eadf05cff2"
+    },
+    {
+      "path": "en-US-10-2.bdic",
+      "size": 451982,
+      "sha256": "b0d80e6b6c5491879365e176ecbd98074602a663429bcfcfb0a5a8375c051f13"
+    },
+    {
+      "path": "es-ES-3-0.bdic",
+      "size": 785066,
+      "sha256": "e6334dcf080aaeca679db70565762a2c296ff5780c1af263530ac7345736bfa9"
+    },
+    {
+      "path": "fr-FR-3-0.bdic",
+      "size": 1074744,
+      "sha256": "6cffc13b549c33d44180a3a7b13943fe0eadfbe80bcdbccc76f67c55c2012968"
+    },
+    {
+      "path": "README_de_DE.txt",
+      "size": 18767,
+      "sha256": "b45a23299baa504f16579dd701b5b5e9437d747261436a0f23259e1d114e5d0f"
+    },
+    {
+      "path": "README_en_GB.txt",
+      "size": 15740,
+      "sha256": "0bcf1616b29dee3fbcbef1428b0c3d4d77f6a36cc88b9e130ee65e5382899029"
+    },
+    {
+      "path": "README_en_US.txt",
+      "size": 15732,
+      "sha256": "168b4c01cb841f766a72f310b065c04d09cff46376c37a81d799593ce751c371"
+    },
+    {
+      "path": "README_es_ES.txt",
+      "size": 6090,
+      "sha256": "fd1c372edc60847a4c60b5a368864e760e39117adb0a5a80a4bf96a128620f2a"
+    },
+    {
+      "path": "README_fr_FR.txt",
+      "size": 3227,
+      "sha256": "c22ed899c73989a145655cf7401422a5a682e88da0574e4a8e8c9c1b274b9b60"
+    },
+    {
+      "path": "COPYING",
+      "size": 108204,
+      "sha256": "cde91164e09e33e94e1db4529aa77f89bc0c392b1ed138d689c66dfbd11d9701"
+    },
+    {
+      "path": "COPYING.LESSER",
+      "size": 7795,
+      "sha256": "d7137682540000e5f57ff3cb0b4943b66aa3ac4ecca28614ce46991fc291bd15"
+    },
+    {
+      "path": "COPYING.LGPL",
+      "size": 26532,
+      "sha256": "5bbcbb737e60fe9deba08ecbd00920cfcc3403ba2e534c64fdeea49d6bb87509"
+    },
+    {
+      "path": "COPYING.MPL",
+      "size": 25755,
+      "sha256": "53692a2ed6c6a2c6ec9b32dd0b820dfae91e0a1fcdf625ca9ed0bdf8705fcc4f"
+    },
+    {
+      "path": "COPYING.GPL3",
+      "size": 35148,
+      "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+    },
+    {
+      "path": "LICENSE",
+      "size": 108158,
+      "sha256": "d63c6240d6f6330a025aade63d317d7ff04f95fc3325fe6aea3848ca452f64ea"
+    },
+    {
+      "path": "README.chromium",
+      "size": 10059,
+      "sha256": "9a461fec92db85f1388e4334b6744d0582e0d9f220fbdf8babfe772bd21d790c"
+    }
+  ]
+}

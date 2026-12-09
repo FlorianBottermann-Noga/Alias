@@ -1,0 +1,240 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { SpeechModels, loadSpeechManifest, downloadFile, TIERS, PART } = require('../src/main/speech-models');
+const { checkedStream } = require('../src/main/integrity');
+
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const made = [];
+const tmpDir = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adk-speech-test-')); made.push(dir); return dir; };
+test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
+
+/** A fake tier: files with random bytes, a manifest and a fake fetch serving them. */
+function fixture({ sizes = [1000, 250000, 30], tier = 'base' } = {}) {
+  const blobs = new Map();
+  const files = sizes.map((size, i) => {
+    const bytes = crypto.randomBytes(size);
+    const rel = `${tier}/${i === 1 ? 'onnx/' : ''}file${i}.bin`;
+    const url = `https://models.example.org/${rel}`;
+    blobs.set(url, bytes);
+    return { path: rel, size, sha256: sha(bytes), url };
+  });
+  const manifest = { version: 1, tiers: { [tier]: { model: 'example/whisper', revision: 'a'.repeat(40), files, measure: [] } } };
+  const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    calls.push(url);
+    const bytes = blobs.get(url);
+    if (!bytes) return new Response('not found', { status: 404 });
+    // Served in chunks, so cancelling mid-file can be tested.
+    let at = 0;
+    const body = new ReadableStream({
+      async pull(controller) {
+        if (init.signal && init.signal.aborted) { controller.error(new Error('aborted')); return; }
+        if (at >= bytes.length) { controller.close(); return; }
+        controller.enqueue(new Uint8Array(bytes.subarray(at, at + 16384)));
+        at += 16384;
+        await new Promise((r) => setImmediate(r));
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+  return { manifest, files, blobs, fetchFn, calls };
+}
+
+test('speech-assets.json: every tier pinned, https sources of one revision, inside its own folder', () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'speech-assets.json'), 'utf8'));
+  const { tiers, map } = loadSpeechManifest(raw);
+  assert.deepEqual(Object.keys(tiers).sort(), [...TIERS].sort());
+  for (const tier of TIERS) {
+    const t = tiers[tier];
+    assert.match(t.revision, /^[0-9a-f]{40}$/, tier);
+    assert.ok(t.license, tier);
+    assert.ok(t.dtype && t.device, tier);
+    for (const f of [...t.files, ...t.measure]) {
+      assert.ok(f.path.startsWith(`${tier}/`), f.path);
+      assert.ok(f.url.startsWith(`https://huggingface.co/${t.onnx}/resolve/${t.revision}/`), f.url);
+      assert.ok(f.url.endsWith(f.path.slice(tier.length + 1)), f.url);
+      assert.ok(map.has(f.path), f.path);
+    }
+    // What a user installs: the configs, the tokenizer and two ONNX files.
+    assert.ok(t.files.some((f) => f.path === `${tier}/tokenizer.json`));
+    assert.equal(t.files.filter((f) => f.path.endsWith('.onnx')).length, 2, tier);
+  }
+});
+
+test('loadSpeechManifest: broken input gives nothing; paths outside the tier are not served', () => {
+  assert.deepEqual(Object.keys(loadSpeechManifest(path.join(tmpDir(), 'missing.json')).tiers), []);
+  const entry = (p) => ({ path: p, size: 1, sha256: '0'.repeat(64), url: 'https://example.org/x' });
+  const m = loadSpeechManifest({ tiers: { base: { files: [entry('base/a.json'), entry('large/b.onnx')] }, small: { files: [entry('small/../x')] } } });
+  assert.ok(m.map.has('base/a.json'));
+  assert.ok(!m.map.has('large/b.onnx'));
+  assert.ok(!m.tiers.small);
+});
+
+test('install: fetches every file, checks it, reports progress; installed() and sizeOf()', async () => {
+  const root = tmpDir();
+  const fx = fixture();
+  const models = new SpeechModels({ root, manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => 1e12 });
+  assert.equal(models.installed('base'), false);
+  assert.equal(models.sizeOf('base'), 251030);
+  const progress = [];
+  const result = await models.install('base', { onProgress: (p) => progress.push(p) });
+  assert.equal(result.fetched, 251030);
+  assert.equal(models.installed('base'), true);
+  assert.deepEqual(models.installedTiers(), ['base']);
+  for (const f of fx.files) assert.equal(sha(fs.readFileSync(path.join(root, ...f.path.split('/')))), f.sha256);
+  const last = progress[progress.length - 1];
+  assert.equal(last.done, last.total);
+  assert.equal(models.installing, null);
+  // Again: nothing to fetch.
+  fx.calls.length = 0;
+  assert.equal((await models.install('base')).fetched, 0);
+  assert.equal(fx.calls.length, 0);
+});
+
+test('install: a file with wrong bytes is refused and leaves no file behind', async () => {
+  const root = tmpDir();
+  const fx = fixture();
+  const bad = fx.files[1];
+  const bytes = Buffer.from(fx.blobs.get(bad.url));
+  bytes[100] ^= 0xff;
+  fx.blobs.set(bad.url, bytes);
+  const models = new SpeechModels({ root, manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null });
+  await assert.rejects(models.install('base'), (err) => err.code === 'hash');
+  const dest = path.join(root, ...bad.path.split('/'));
+  assert.equal(fs.existsSync(dest), false);
+  assert.equal(fs.existsSync(dest + PART), false);
+  assert.equal(models.installed('base'), false);
+});
+
+test('install: too many or too few bytes, HTTP errors and a non-https source', async () => {
+  const fx = fixture({ sizes: [500] });
+  const url = fx.files[0].url;
+  fx.blobs.set(url, Buffer.concat([fx.blobs.get(url), Buffer.from('x')]));
+  await assert.rejects(new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null }).install('base'), (err) => err.code === 'size');
+  fx.blobs.set(url, fx.blobs.get(url).subarray(0, 400));
+  await assert.rejects(new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null }).install('base'), (err) => err.code === 'size');
+  fx.blobs.delete(url);
+  await assert.rejects(new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null }).install('base'), (err) => err.code === 'http');
+  const offline = async () => { throw new TypeError('fetch failed'); };
+  fx.blobs.set(url, Buffer.alloc(500));
+  await assert.rejects(new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: offline, freeBytes: () => null }).install('base'), (err) => err.code === 'network');
+  await assert.rejects(downloadFile({ ...fx.files[0], url: 'http://models.example.org/x' }, path.join(tmpDir(), 'x')), (err) => err.code === 'source');
+});
+
+test('install: cancel stops it, deletes the half file, keeps finished files', async () => {
+  const root = tmpDir();
+  const fx = fixture({ sizes: [1000, 3000000] });
+  let models = null;
+  let stopped = false;
+  // The second file stops halfway; the user cancels meanwhile.
+  const fetchFn = async (url, init) => {
+    if (url !== fx.files[1].url || stopped) return fx.fetchFn(url, init);
+    fx.calls.push(url);
+    const bytes = fx.blobs.get(url);
+    let sent = 0;
+    const body = new ReadableStream({
+      async pull(controller) {
+        if (sent >= 500000) {
+          stopped = true;
+          models.cancel();
+          await new Promise((r) => setTimeout(r, 50));
+          controller.error(new Error('aborted'));
+          return;
+        }
+        controller.enqueue(new Uint8Array(bytes.subarray(sent, sent + 65536)));
+        sent += 65536;
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+  models = new SpeechModels({ root, manifest: fx.manifest, fetchFn, freeBytes: () => null });
+  const promise = models.install('base');
+  assert.equal(models.installing, 'base');
+  await assert.rejects(promise, (err) => err.code === 'aborted');
+  assert.equal(models.installing, null);
+  const first = path.join(root, ...fx.files[0].path.split('/'));
+  const second = path.join(root, ...fx.files[1].path.split('/'));
+  assert.equal(fs.existsSync(first), true);
+  assert.equal(fs.existsSync(second), false);
+  assert.equal(fs.existsSync(second + PART), false);
+  // Resumes: only the missing file is fetched.
+  fx.calls.length = 0;
+  await models.install('base');
+  assert.deepEqual(fx.calls, [fx.files[1].url]);
+});
+
+test('install: one at a time, unknown tiers, not enough disk space', async () => {
+  const fx = fixture();
+  const models = new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null });
+  const first = models.install('base');
+  await assert.rejects(models.install('base'), (err) => err.code === 'busy');
+  await first;
+  await assert.rejects(models.install('large'), (err) => err.code === 'unknown-tier');
+  const full = new SpeechModels({ root: tmpDir(), manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => 300 * 1024 * 1024 });
+  await assert.rejects(full.install('base'), (err) => err.code === 'disk-space');
+  assert.equal(fx.calls.length, 3);
+});
+
+test('install: a damaged file in place is fetched again; leftover .part files are removed', async () => {
+  const root = tmpDir();
+  const fx = fixture();
+  const models = new SpeechModels({ root, manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null });
+  await models.install('base');
+  const file = path.join(root, ...fx.files[0].path.split('/'));
+  const bytes = fs.readFileSync(file);
+  bytes[0] ^= 0xff;
+  fs.writeFileSync(file, bytes); // same size: installed() cannot tell, the deep check can
+  fs.writeFileSync(path.join(root, 'base', 'onnx', `stale.onnx${PART}`), 'x');
+  assert.equal(models.installed('base'), true);
+  fx.calls.length = 0;
+  await models.install('base');
+  assert.deepEqual(fx.calls, [fx.files[0].url]);
+  assert.equal(sha(fs.readFileSync(file)), fx.files[0].sha256);
+  assert.equal(fs.existsSync(path.join(root, 'base', 'onnx', `stale.onnx${PART}`)), false);
+});
+
+test('remove: deletes the tier, never while it installs', async () => {
+  const root = tmpDir();
+  const fx = fixture();
+  const models = new SpeechModels({ root, manifest: fx.manifest, fetchFn: fx.fetchFn, freeBytes: () => null });
+  await models.install('base');
+  const again = models.install('base');
+  assert.throws(() => models.remove('base'), (err) => err.code === 'busy');
+  await again;
+  models.remove('base');
+  assert.equal(fs.existsSync(path.join(root, 'base')), false);
+  assert.equal(models.installed('base'), false);
+  assert.throws(() => models.remove('../x'), (err) => err.code === 'unknown-tier');
+});
+
+test('checkedStream: serves a pinned file whole, refuses changed bytes after the last chunk', async () => {
+  const dir = tmpDir();
+  const good = crypto.randomBytes(200000);
+  const file = path.join(dir, 'model.onnx');
+  fs.writeFileSync(file, good);
+  const manifest = new Map([['base/model.onnx', { size: good.length, sha256: sha(good) }]]);
+  const read = async (stream) => { const parts = []; for await (const c of stream) parts.push(c); return Buffer.concat(parts); };
+  const ok = checkedStream(manifest, 'base/model.onnx', file);
+  assert.equal(ok.size, good.length);
+  assert.ok((await read(ok.stream)).equals(good));
+  assert.deepEqual(checkedStream(manifest, 'base/other.onnx', file), { problem: 'unknown' });
+  assert.deepEqual(checkedStream(manifest, 'base/model.onnx', path.join(dir, 'nope')), { problem: 'missing' });
+  fs.writeFileSync(file, good.subarray(1));
+  assert.deepEqual(checkedStream(manifest, 'base/model.onnx', file), { problem: 'size' });
+  const bad = Buffer.from(good);
+  bad[bad.length - 1] ^= 1;
+  fs.writeFileSync(file, bad);
+  const problems = [];
+  const res = checkedStream(manifest, 'base/model.onnx', file, (p) => problems.push(p));
+  let got = Buffer.alloc(0);
+  await assert.rejects(async () => { got = await read(res.stream); });
+  assert.deepEqual(problems, ['hash']);
+  // The last chunk is held back until the hash is known: never the whole file.
+  assert.ok(got.length < bad.length);
+});

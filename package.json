@@ -1,7 +1,7 @@
 {
   "name": "slowautomatics-alias",
   "productName": "SlowAutomatics Alias",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "SlowAutomatics Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
   "main": "src/main/main.js",
   "private": true,
@@ -15,9 +15,12 @@
     "smoke": "electron scripts/smoke.js",
     "smoke:shield": "electron scripts/smoke-shield.js",
     "smoke:i18n": "electron scripts/smoke-i18n.js",
+    "eval:speech": "electron scripts/eval-speech.js",
     "model": "node scripts/model-assets.js",
+    "speech": "node scripts/speech-assets.js",
     "pdfjs": "node scripts/pdfjs.js",
-    "dist": "node scripts/model-assets.js && node scripts/pdfjs.js && node scripts/installer-license.js && electron-builder --win nsis && node scripts/checksums.js",
+    "dictionaries": "node scripts/dictionaries.js",
+    "dist": "node scripts/model-assets.js && node scripts/pdfjs.js && node scripts/dictionaries.js && node scripts/installer-license.js && electron-builder --win nsis && node scripts/checksums.js",
     "cbom": "node scripts/cbom.js",
     "places": "node scripts/places.js",
     "places:en": "node scripts/places-en.js",
@@ -34,6 +37,8 @@
       "assets/icon.png",
       "package.json",
       "model-assets.json",
+      "dictionaries-assets.json",
+      "speech-assets.json",
       "vendor/pdfjs/**/*"
     ],
     "directories": {
@@ -69,6 +74,10 @@
           "**/*",
           "!licenses/**"
         ]
+      },
+      {
+        "from": "vendor/dictionaries",
+        "to": "dictionaries"
       },
       {
         "from": "third_party/licenses",

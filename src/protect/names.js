@@ -88,6 +88,12 @@ let builtKey = '';
 function build(presets) {
   const key = PRESET_IDS.map((id) => (enabled(presets, id) ? '1' : '0')).join('');
   if (built && key === builtKey) return built;
+  built = compute(presets);
+  builtKey = key;
+  return built;
+}
+
+function compute(presets) {
   const first = new Map(); // folded → mark ('' wins over '~' wins over '*')
   const last = new Map(); // folded → mark ('' or '*': only capitalised)
   const orgs = new Map(); // first folded token → [{ toks, name }], longest first
@@ -109,9 +115,7 @@ function build(presets) {
     }
   }
   for (const list of orgs.values()) list.sort((a, b) => b.toks.length - a.toks.length);
-  built = { first, last, orgs };
-  builtKey = key;
-  return built;
+  return { first, last, orgs };
 }
 
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’+]*(?:[-/][\p{L}\p{N}][\p{L}\p{M}\p{N}'’+]*)*/gu;
@@ -258,4 +262,27 @@ function findOrgs(text, o = {}) {
   return out;
 }
 
-module.exports = { findNames, findOrgs, presetList, presetEntries, PRESETS, PRESET_IDS };
+/**
+ * Is a word a first name or surname of any list (switched on or not)?
+ * For the spell checker: such names are not misspellings.
+ */
+let everyList = null;
+function listedName(word) {
+  if (!everyList) everyList = compute(null);
+  const all = everyList;
+  const k = fold(String(word || '').trim());
+  return all.first.has(k) || all.last.has(k);
+}
+
+let allNames = null;
+/** Every first name and surname of the lists (as written there), for spelling suggestions. */
+function listedNames() {
+  if (!allNames) {
+    const set = new Set();
+    for (const p of PRESETS) if (p.role === 'first' || p.role === 'last') for (const e of entriesOf(p.id)) set.add(e.name);
+    allNames = [...set];
+  }
+  return allNames;
+}
+
+module.exports = { findNames, findOrgs, presetList, presetEntries, listedName, listedNames, PRESETS, PRESET_IDS };

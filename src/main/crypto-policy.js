@@ -75,7 +75,7 @@ const INVENTORY = [
     algorithms: ['AES-256', 'HMAC-SHA-512'],
     purpose: 'Vertraulichkeit der Platzhalter ↔ echten Angaben auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Symmetrisch mit 256 Bit; an das Windows-Konto gebunden. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte.', // i18n-ignore
+    note: 'Symmetrisch mit 256 Bit; an das Windows-Konto gebunden. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte. Mit App-Sperre zusätzlich `app-lock`.', // i18n-ignore
   },
   {
     id: 'library',
@@ -84,7 +84,7 @@ const INVENTORY = [
     algorithms: ['AES-256-GCM', 'randomBytes'],
     purpose: 'Vertraulichkeit und Unverändertheit der Dokumente auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Zufälliger 256-Bit-Schlüssel (key.bin), mit dem Windows-Konto verschlüsselt; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI legt Alias nichts ab.', // i18n-ignore
+    note: 'Zufälliger 256-Bit-Schlüssel (key.bin), mit dem Windows-Konto verschlüsselt (mit App-Sperre zusätzlich `app-lock`); jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI legt Alias nichts ab.', // i18n-ignore
   },
   {
     id: 'library-backup',
@@ -96,13 +96,22 @@ const INVENTORY = [
     note: 'Schlüssel aus dem Passwort des Nutzers (scrypt N=2^15, r=8, p=1, 128-Bit-Salz); Mindestlänge 8 Zeichen. Die Stärke hängt am Passwort.', // i18n-ignore
   },
   {
+    id: 'app-lock',
+    component: 'App-Sperre mit Passwort (lock.bin; zusätzliche Schicht in shield.bin, folders.bin, library/key.bin)', // i18n-ignore
+    provider: 'Node.js crypto, darunter weiter Electron safeStorage → Windows DPAPI', // i18n-ignore
+    algorithms: ['scrypt', 'AES-256-GCM', 'randomBytes'],
+    purpose: 'Zuordnungen, „Meine Angaben“ und den Schlüssel der Bibliothek auch gegen Programme im selben Windows-Konto schützen (opt-in)', // i18n-ignore
+    quantum: 'low',
+    note: 'Passwort → scrypt (N=2^17, r=8, p=1, 128-Bit-Salz, Parameter in lock.bin) → 256-Bit-Schlüssel, der einen zufälligen 256-Bit-Hauptschlüssel mit AES-256-GCM verpackt; der Hauptschlüssel verschlüsselt jede Datei (AES-256-GCM, eigener IV, Zweck der Datei als AAD). Ohne Passwort keine Wiederherstellung.', // i18n-ignore
+  },
+  {
     id: 'placeholders',
-    component: 'Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]])', // i18n-ignore
+    component: 'Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]], [[PERSON_K7QM2X_N]])', // i18n-ignore
     provider: 'Node.js crypto',
     algorithms: ['HMAC-SHA-256', 'randomBytes'],
-    purpose: 'Platzhalter, die nichts über die echte Angabe verraten und überall gleich sind (Chats, Dateien, geschützte Ordner)', // i18n-ignore
+    purpose: 'Platzhalter, die nichts über die echte Angabe verraten; je Konto eigene (Pseudonymisierungsdomänen), so dass Dienste sie nicht verknüpfen können', // i18n-ignore
     quantum: 'low',
-    note: 'Geheimer Schlüssel (256 Bit) nur verschlüsselt in shield.bin; private Tabs bekommen einen eigenen, flüchtigen Schlüssel.', // i18n-ignore
+    note: 'Geheimer Schlüssel (256 Bit) nur verschlüsselt in shield.bin; je gespeichertem Konto ein eigener Schlüssel HMAC-SHA-256(Geheimnis, "adk-domain\\0" + Partition) (Einstellung separateDomains); private Tabs bekommen einen eigenen, flüchtigen Schlüssel.', // i18n-ignore
   },
   {
     id: 'cookies',

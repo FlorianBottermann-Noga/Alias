@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const { kindOf } = require('../protect/files');
 const { tokensIn } = require('../protect/vault');
+const { DOCUMENTS } = require('./shield-store');
 const { t, tm } = require('./i18n');
 
 const MAX_FILES = 20;
@@ -76,7 +77,7 @@ function createUploads(deps) {
   };
 
   /** One file → what the sheet shows, plus the data to hand over. */
-  async function prepareOne(req, i, input, vault, persist) {
+  async function prepareOne(req, i, input, vault, persist, partition) {
     const summary = (r, extra = {}) => ({
       state: 'ok', kind: r.kind, name: input.name, newName: r.name, replaced: r.replaced || 0,
       removed: (r.removed || []).map((x) => tm(x)), notes: (r.notes || []).map((note) => tm(note)), excerpt: r.excerpt || '', ...extra,
@@ -86,10 +87,10 @@ function createUploads(deps) {
     if (input.path && persist) {
       const hit = folders.lookup(input.path);
       if (hit) {
-        const docs = shieldStore.documents();
-        const entries = (hit.entry.tokens || []).map((token) => docs.entryOf(token)).filter(Boolean);
-        const { conflicts } = vault.adopt(entries);
-        if (!conflicts.length) {
+        // Its placeholders come from the documents vault; used only if this
+        // tab's vault takes every one of them over without a clash.
+        const r = shieldStore.adoptTokens(partition, hit.entry.tokens || [], { from: DOCUMENTS });
+        if (!r.conflicts.length && !r.ambiguous.length && !r.missing.length) {
           const data = fs.readFileSync(hit.file);
           const excerpt = hit.entry.kind === 'text' ? data.toString('utf8').slice(0, 1500) : '';
           return { data, name: hit.name, view: summary({ ...hit.entry, name: hit.name, excerpt }, { ready: true }) };
@@ -135,7 +136,7 @@ function createUploads(deps) {
    * user.
    * Returns { list, req, a } (a: the user's answer).
    */
-  async function runSheet({ inputs, vault, persist, title, onVault }) {
+  async function runSheet({ inputs, vault, persist, partition, title, onVault }) {
     const lib = persist ? library() : null;
     const w = getWindow();
     const list = inputs.slice(0, MAX_FILES);
@@ -155,7 +156,7 @@ function createUploads(deps) {
     for (let i = 0; i < list.length; i++) {
       if (req.cancelled) break;
       try {
-        req.prepared[i] = await prepareOne(req, i, list[i], vault, persist);
+        req.prepared[i] = await prepareOne(req, i, list[i], vault, persist, partition);
       } catch (err) {
         req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message && tm(err.message)) || t('Unbekannter Fehler') } };
       }
@@ -185,7 +186,7 @@ function createUploads(deps) {
       const persist = partition.startsWith('persist:');
       activate(tabId);
       const { list, req, a } = await runSheet({
-        inputs, vault, persist, title: titleOf(tabId), onVault: () => shield.pushMap(partition),
+        inputs, vault, persist, partition, title: titleOf(tabId), onVault: () => shield.pushMap(partition),
       });
       if (!a || a.action !== 'upload' || req.cancelled) return null;
       const out = [];
@@ -221,9 +222,7 @@ function createUploads(deps) {
       // Placeholders in the copies: their values must be in this tab's vault
       // (the hover tip and answers), also for the ready copies.
       const used = new Set(out.flatMap((f) => (kindOf(f.name) === 'text' ? tokensIn(f.data.toString('utf8')) : tokensIn(f.name))));
-      if ([...used].some((token) => vault.valueOf(token) === null)) {
-        const docs = shieldStore.documents();
-        vault.adopt([...used].map((token) => docs.entryOf(token)).filter(Boolean));
+      if ([...used].some((token) => vault.valueOf(token) === null) && shieldStore.adoptTokens(partition, [...used]).added) {
         shieldStore.saveSoon();
         shield.pushMap(partition);
       }

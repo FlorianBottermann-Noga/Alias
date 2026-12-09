@@ -22,7 +22,7 @@
 //   protected value shows in it, otherwise it passes (or the user is asked,
 //   setting askUnreadable).
 
-const { analyze, apply, normalize, isProse, findTerm } = require('../protect/engine');
+const { analyze, apply, tokensFor, normalize, isProse, findTerm } = require('../protect/engine');
 const { resolveSpans } = require('../protect/patterns');
 const { isKind } = require('../protect/kinds');
 const { rewriteBody, rewriteString, rewriteUrl, rewriteForm, bodyText, multipartFiles, decodePercent, decodeFormValue } = require('../protect/body');
@@ -997,14 +997,18 @@ class Shield {
     const key = plans.map((x) => normalize(x.s)).join('\n');
     if (tab.pendingReviews.has(key)) return tab.pendingReviews.get(key);
     const run = this.reviewChain.then(async () => {
-      const vault = this.store.vault(tab.partition);
-      const items = plans.map((x, i) => ({
-        id: i,
-        text: x.s,
-        // token: only for the preview's "So sieht es der Dienst".
-        spans: x.spans.map(({ start, end, kind, source, value }) => ({ start, end, kind, source, value, token: vault.predict(kind, value) })),
-        modelMissing: x.modelMissing,
-      }));
+      // A copy of the vault: the placeholders the texts would get (person memory included), unstored.
+      const vault = this.store.vault(tab.partition).clone();
+      const items = plans.map((x, i) => {
+        const tokens = tokensFor(x.spans, vault);
+        return {
+          id: i,
+          text: x.s,
+          // token: only for the preview's "So sieht es der Dienst".
+          spans: x.spans.map(({ start, end, kind, source, value }, j) => ({ start, end, kind, source, value, token: tokens[j].token })),
+          modelMissing: x.modelMissing,
+        };
+      });
       const answer = (await this.review(tab.id, { items })) || { action: 'cancel' };
       if (answer.action === 'send') {
         for (const item of items) {
@@ -1068,6 +1072,7 @@ class Shield {
    * Only the opt-in "real" view sends the values.
    */
   mapFor(partition) {
+    if (this.store.locked) return [];
     const real = !this.showTokens;
     return this.store.vault(partition).list().map((e) => [e.token, real ? e.value : e.token]);
   }
@@ -1213,7 +1218,10 @@ class Shield {
     this.decide(tab, r.text, []);
     tab.live = null;
     if (r.replaced.length) tab.replaced += r.replaced.length;
-    if (r.replaced.some((x) => x.created)) {
+    // Placeholders pasted from elsewhere (a document's, another chat's):
+    // this tab gets to know them (hover tip, restoring).
+    const adopted = this.store.adoptTokens(tab.partition, r.text).added;
+    if (r.replaced.some((x) => x.created) || adopted) {
       this.store.saveSoon();
       this.pushMap(tab.partition);
     }
@@ -1236,6 +1244,27 @@ class Shield {
     return { text: r.text, replaced: r.replaced.length };
   }
 
+  /**
+   * Alias is locked (src/main/applock.js): forget what users typed, decided
+   * and released, and the compiled "Meine Angaben". Main registers this as
+   * a lock participant (dropSecrets).
+   */
+  dropSecrets() {
+    this.profileCache = null;
+    this.profileKey = null;
+    this.early = null;
+    for (const tab of [...this.tabs.values(), this.docs].filter(Boolean)) {
+      tab.typed = [];
+      tab.submits = [];
+      tab.decisions.clear();
+      tab.released.clear();
+      tab.allowed.clear();
+      tab.live = null;
+      // The pages' placeholder tables go too (main still reloads or hides them).
+      if (tab.wc && !tab.wc.isDestroyed()) tab.wc.send('shield:map', []);
+    }
+  }
+
   /** Tells every protected tab whether typing goes through the composer. */
   setComposer(on) {
     this.store.setComposer(on);
@@ -1254,7 +1283,7 @@ class Shield {
   /** Real value of one placeholder of a protected tab, for the hover tip. */
   valueOf(tabId, token) {
     const tab = this.tabs.get(tabId);
-    if (!tab || typeof token !== 'string') return null;
+    if (!tab || typeof token !== 'string' || this.store.locked) return null;
     const value = this.store.vault(tab.partition).restore(token);
     return value !== token ? value : null;
   }
@@ -1270,7 +1299,8 @@ class Shield {
       replaced: tab.replaced,
       blocked: tab.blocked,
       live: tab.live,
-      known: this.store.vault(tab.partition).size,
+      // Locked (src/main/applock.js): no vault in memory.
+      known: this.store.locked ? 0 : this.store.vault(tab.partition).size,
     };
   }
 }

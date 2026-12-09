@@ -22,7 +22,25 @@
 // tabs, one shared browsing session; private browser tabs get an in-memory
 // session of their own). Any tab can be pseudonymised (the "shield").
 
-const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, screen, session, safeStorage, desktopCapturer, webContents } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, screen, session, safeStorage, desktopCapturer, webContents, powerMonitor, clipboard } = require('electron');
+const launchGuard = require('./launch-guard');
+
+// Before anything else: the installed app refuses switches that would let
+// other programs attach to it (DevTools protocol, inspector, certificate
+// checks off …; src/main/launch-guard.js). ADK_LAUNCH_GUARD=1 tests it in
+// development.
+if (app.isPackaged || process.env.ADK_LAUNCH_GUARD === '1') {
+  const refused = [
+    ...launchGuard.blockedSwitches((name) => app.commandLine.hasSwitch(name), process.argv.slice(1)),
+    ...launchGuard.blockedEnv(process.env),
+  ];
+  if (refused.length) {
+    try { process.stderr.write(`Alias: start refused because of ${refused.join(', ')}\n`); } catch (_) { /* no console */ }
+    app.exit(78);
+    process.exit(78);
+  }
+}
+
 const config = require('./config');
 const { Store } = require('./store');
 const { TabManager } = require('./tabs');
@@ -37,7 +55,12 @@ const { userAgentFor, needsOriginalUserAgent } = require('./useragent');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { ShieldStore } = require('./shield-store');
+const { ShieldStore, DOCUMENTS } = require('./shield-store');
+const spellingModule = require('./spelling');
+const { Reauth } = require('./reauth');
+const { AppLock } = require('./applock');
+const { Speech } = require('./speech');
+const speechCore = require('../renderer/speech-core');
 const { Shield } = require('./shield');
 const { Recognizer, registerScheme } = require('./recognizer');
 const { FileGuard } = require('./files');
@@ -68,6 +91,17 @@ if (path.basename(app.getPath('userData')) === app.getName()) {
   app.setPath('userData', path.join(app.getPath('appData'), config.DATA_DIR));
 }
 
+// Spell checking: the dictionaries Alias ships, never Google's servers, no
+// plain-text word lists (src/main/spelling.js). Every session is cut off
+// from dictionary downloads the moment it exists.
+spellingModule.installDictionaries();
+let spelling = null;
+const earlySessions = [];
+app.on('session-created', (ses) => {
+  try { ses.setSpellCheckerDictionaryDownloadURL(spellingModule.NO_DOWNLOAD); } catch (_) { /* ignore */ }
+  if (spelling) spelling.configureSession(ses); else earlySessions.push(ses);
+});
+
 // Every renderer runs in Chromium's sandbox, also ones we do not create
 // ourselves (sign-in popups, DevTools); pages can never embed <webview>.
 app.enableSandbox();
@@ -79,6 +113,11 @@ let win = null;
 let store = null;
 let tabs = null;
 let shieldStore = null;
+// The optional app lock (src/main/applock.js); null until the app is ready.
+let appLock = null;
+// Dictation (src/main/speech.js): Whisper in a hidden, network-less window.
+let speech = null;
+const isLocked = () => Boolean(appLock && appLock.locked);
 let shield = null;
 let recognizer = null;
 let pdf = null; // PDF text and the reader (pdf.js in sandboxed pages, src/main/pdf.js)
@@ -113,6 +152,42 @@ function openExternal(url) {
 function messageBox(options) {
   const w = getWindow();
   return w ? dialog.showMessageBox(w, options) : dialog.showMessageBox(options);
+}
+
+/** Every remembered value of every vault (saved accounts, documents, private tabs). */
+function allVaultEntries() {
+  if (!shieldStore || shieldStore.locked) return [];
+  const out = [];
+  const parts = new Set([DOCUMENTS, ...Object.keys(shieldStore.data.vaults), ...shieldStore.vaults.keys()]);
+  for (const p of parts) for (const e of shieldStore.vault(p).list()) out.push(e);
+  return out;
+}
+
+// A spelling correction in our own fields ("Elfride" → "Elfriede") whose old
+// spelling already has a placeholder: the user may let that placeholder
+// stand for the corrected value from now on (one click on the notice).
+const pendingCorrections = new Map(); // id → targets
+let correctionSeq = 0;
+function afterCorrection(oldWord, newWord) {
+  if (!spelling || typeof shieldStore.relabel !== 'function') return;
+  const targets = spelling.corrections(oldWord, newWord);
+  if (!targets.length) return;
+  const id = String(++correctionSeq);
+  pendingCorrections.set(id, targets);
+  setTimeout(() => pendingCorrections.delete(id), 10 * 60 * 1000).unref();
+  const first = targets[0];
+  toast(targets.length === 1
+    ? t('„{old}“ hat schon einen Platzhalter. Soll er ab jetzt für „{new}“ stehen? Bisherige Texte mit diesem Platzhalter werden dann mit der neuen Schreibweise zurückgeholt.', { old: first.value, new: first.corrected })
+    : t('{n} gemerkte Angaben enthalten „{old}“. Sollen ihre Platzhalter ab jetzt für die Schreibweise „{new}“ stehen?', { n: targets.length, old: oldWord, new: newWord }),
+  'info', { id: `spell-relabel:${id}`, label: t('Platzhalter anpassen') });
+}
+function applyCorrection(id) {
+  const targets = pendingCorrections.get(id);
+  pendingCorrections.delete(id);
+  if (!targets || typeof shieldStore.relabel !== 'function') return;
+  for (const target of targets) shieldStore.relabel(target.token, target.corrected);
+  if (spelling) spelling.changed();
+  toast(t('Platzhalter angepasst.'), 'info');
 }
 
 /** sticky: stays until the user ticks it off as read. */
@@ -207,6 +282,17 @@ const partitionInUse = (partition, exceptId) => store.tabs.some((tab) => tab.id 
 // --------------------------------------------------------------- actions ---
 
 const actions = {
+  afterCorrection,
+  /** Context menu of our fields: a name the checker does not know goes into the own dictionary and the always-protect list. */
+  protectName(word) {
+    if (!spelling) return;
+    spelling.addWord(word);
+    if (shieldStore.addDictionary(word, 'PERSON')) {
+      broadcast();
+      toast(t('„{word}“ steht jetzt im Wörterbuch und wird immer als Name ersetzt (Einstellungen › Pseudonymisierung › Listen).', { word }), 'info');
+    }
+  },
+
   /** Bring the window to the front and show a tab (e.g. after a notification click). */
   showTab(id) {
     const w = getWindow();
@@ -293,7 +379,9 @@ const actions = {
   /** Browser-tab protections in the settings. */
   setWebSetting(key, value) {
     if (['httpsFirst', 'trackingProtection', 'devTools'].includes(key)) store.setSetting(key, value === true);
+    else if (key === 'captureProtection') { store.setSetting(key, value === true); applyCaptureProtection(); }
     else if (key === 'serviceLinks' && LINK_TARGETS.includes(value)) store.setSetting(key, value);
+    else if (key === 'uiZoom' && UI_ZOOMS.includes(Number(value))) { store.setSetting(key, Number(value)); applyUiZoom(); }
     else return;
     broadcast();
   },
@@ -480,13 +568,116 @@ function termsAccepted() { return Boolean(termsRecord()); }
 let started = false;
 /** What runs once the terms are accepted (at start or right after). */
 function startUsing() {
-  if (started || !termsAccepted()) return;
+  if (started || !termsAccepted() || isLocked()) return;
   started = true;
   if (store.activeId && getWindow()) tabs.activate(store.activeId, { focus: false });
   suggestProfileFromAccount();
   folders.start();
   library.load();
+  startRetention();
   send('library-changed');
+}
+
+/**
+ * Unused mappings are deleted after retentionDays, uploaded documents after
+ * uploadDays (src/main/shield-store.js, library.purgeUploads). Placeholders
+ * of documents and folder copies stay.
+ */
+function startRetention() {
+  shieldStore.startRetention({
+    before: () => { if (library && !library.locked) library.purgeUploads(shieldStore.settings.uploadDays); },
+  });
+}
+
+// ------------------------------------------------------------- app lock ---
+
+/**
+ * Locks Alias (a password is set): pending data is written, every decrypted
+ * value and key leaves memory, every page is closed (they may hold real
+ * values), private tabs end, open sheets cancel. Our UI shows the lock
+ * screen until the password is entered.
+ */
+function lockApp() {
+  if (!appLock || !appLock.enabled || appLock.locked) return;
+  shieldStore.stopRetention();
+  cancelWaiting();
+  appLock.lock();
+  reauth.reset();
+  for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
+  tabs.destroyAll();
+  if (speech) speech.dispose();
+  if (opener) opener.stopAll();
+  if (guard) guard.cleanTemp(true);
+  send('locked');
+  broadcast();
+}
+
+/** Main's part after the password was entered (or forgotten: a new start). */
+function afterUnlock() {
+  if (!started) startUsing();
+  else {
+    startRetention();
+    if (store.activeId) tabs.activate(store.activeId, { focus: false });
+  }
+  if (spelling) spelling.changed();
+  send('library-changed');
+  broadcast();
+}
+
+function closePrivateTab(tab) {
+  const partition = TabManager.partitionOf(tab);
+  tabs.destroy(tab.id);
+  store.remove(tab.id);
+  uploadsAllowed.delete(tab.id);
+  if (!partitionInUse(partition, tab.id)) {
+    TabManager.clearPartition(partition).catch(() => {});
+    shieldStore.deleteVault(partition);
+    permissions.forget(partition);
+  }
+}
+
+// Minutes without input on the PC after which Alias locks itself (0 = never).
+const IDLE_CHOICES = [0, 5, 15, 30, 60];
+const lockIdle = () => { const m = Number(store.getSetting('lockIdle', 15)); return IDLE_CHOICES.includes(m) ? m : 15; };
+let lastSpeechAt = 0; // dictation counts as activity
+
+const lockState = () => ({
+  available: Boolean(appLock && appLock.available),
+  enabled: Boolean(appLock && appLock.enabled),
+  locked: isLocked(),
+  withWindows: store.getSetting('lockWithWindows', true) !== false,
+  idle: lockIdle(),
+});
+
+/**
+ * Locks after the chosen time without keyboard or mouse input anywhere on
+ * the PC – not while a tab uses the camera, microphone or screen sharing,
+ * shows something full screen, or the user dictates.
+ */
+function lockWhenIdle({ now = Date.now() } = {}) {
+  const minutes = lockIdle();
+  if (!minutes || !appLock || !appLock.enabled || appLock.locked || !tabs) return;
+  if (Object.values(tabs.statuses()).some((s) => s.media)) return;
+  if (tabs.fullscreenId) return;
+  const idle = Math.min(powerMonitor.getSystemIdleTime(), (now - lastSpeechAt) / 1000);
+  if (idle >= minutes * 60) lockApp();
+}
+
+/** The lock screen's "Passwort vergessen": Alias starts over, after a clear question. */
+async function forgetPassword() {
+  if (!isLocked()) return { ok: false, error: 'busy' };
+  const { response } = await messageBox({
+    type: 'warning',
+    buttons: [t('Neu beginnen'), t('Abbrechen')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: t('Passwort vergessen'),
+    message: t('Ohne das Passwort kann niemand die geschützten Daten öffnen, auch Alias nicht.'),
+    detail: t('Neu beginnen heißt: Die Zuordnungen der Platzhalter, „Meine Angaben“, die eigenen Listen, „Dokumente“ und die geschützten Ordner beginnen leer. Die alten Dateien werden nicht gelöscht, sondern als unlesbar zur Seite gelegt. Deine Tabs und Anmeldungen bleiben.'),
+  });
+  if (response !== 0) return { ok: false, error: 'canceled' };
+  return appLock.forgetPassword();
 }
 
 function acceptTerms() {
@@ -506,6 +697,7 @@ function snapshot() {
   const terms = termsRecord();
   return {
     terms: { accepted: Boolean(terms), at: terms ? String(terms.at || '') : '', version: config.TERMS_VERSION },
+    lock: lockState(),
     tabs: store.tabs.map((tab) => ({ ...tab, title: shownTitle(tab), host: hostOf(tab.url) })),
     activeId: store.activeId,
     statuses: tabs.statuses(),
@@ -523,9 +715,11 @@ function snapshot() {
       httpsFirst: store.getSetting('httpsFirst', true) !== false,
       sandboxAvailable: Boolean(sandbox && sandbox.available()),
       trackingProtection: store.getSetting('trackingProtection', true) !== false,
+      captureProtection: captureProtected(),
       serviceLinks: linkTarget(),
       devTools: store.getSetting('devTools', false) === true,
       language: store.getSetting('language', 'auto'),
+      uiZoom: uiZoom(),
       uiLanguage: i18n.lang(),
       version: app.getVersion(),
       engines: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}`,
@@ -568,6 +762,237 @@ function presetEntries(id, query) {
   return PRESET_IDS.includes(id) ? namesOf(id, query) : null;
 }
 
+// Zuordnungen are shown masked; a real value only comes with revealEntries,
+// after Windows Hello where it is set up.
+const reauth = new Reauth();
+
+/**
+ * Real values of placeholders of the active tab, for our settings page.
+ * Asks Windows Hello first (one prompt counts for a few minutes); without
+ * Windows Hello on this PC the values come as before.
+ * Returns { values } or { refused: 'canceled' | 'failed' }.
+ */
+async function revealEntries(tokens, password) {
+  const active = store.activeId && store.find(store.activeId);
+  const partition = active && protectOf(active) ? TabManager.partitionOf(active) : null;
+  if (!partition || shieldStore.locked) return { values: {} };
+  const answer = await confirmIdentity(password);
+  if (answer !== 'verified') return answer === 'password' ? { password: true } : { refused: answer };
+  const vault = shieldStore.vault(partition);
+  const values = {};
+  for (const token of tokens) {
+    const value = vault.valueOf(token);
+    if (value !== null && value !== undefined) values[token] = value;
+  }
+  return { values };
+}
+
+/**
+ * Before real values are shown or reported: Windows Hello; without it the
+ * app password, if one is set (the UI asks for it: 'password'). Without
+ * either the Windows sign-in is the only protection and the values come.
+ * Returns 'verified' | 'canceled' | 'failed' | 'password' | 'wait'.
+ */
+async function confirmIdentity(password) {
+  if (reauth.fresh) return 'verified';
+  if (typeof password === 'string' && appLock && appLock.enabled) {
+    const res = await appLock.verify(password);
+    if (res.ok) { reauth.markVerified(); return 'verified'; }
+    return res.error === 'wait' ? 'wait' : 'failed';
+  }
+  const answer = await reauth.verify(t('Alias möchte die echten Angaben hinter Platzhaltern anzeigen.'));
+  if (answer === 'unavailable') return appLock && appLock.enabled ? 'password' : 'verified';
+  return answer;
+}
+
+/** Where a vault belongs, in words for our UI. */
+function partitionLabel(partition) {
+  if (partition === DOCUMENTS) return t('Dokumente und geschützte Ordner');
+  const tabsThere = store.tabs.filter((tab) => TabManager.partitionOf(tab) === partition);
+  if (tabsThere.length) return tabsThere.map((tab) => shownTitle(tab) || hostOf(tab.url)).join(', ');
+  if (/^adk-private-/.test(partition)) return t('Privater Tab');
+  return t('Früherer Tab (geschlossen)');
+}
+
+/**
+ * Everything Alias keeps about one person or value (a name, an e-mail …):
+ * the mappings in every vault, documents that contain it, own lists. For
+ * the right of access and erasure (GDPR Art. 15, 17) of the people in the
+ * user's texts. Real values: only after confirmIdentity.
+ */
+function personReport(value) {
+  const rows = shieldStore.report(value, { words: true });
+  const docs = library && !library.locked ? library.containing(value, { words: true }) : [];
+  const term = String(value).trim().toLowerCase();
+  const lists = shieldStore.settings.dictionary.filter((d) => d.value.toLowerCase() === term).length;
+  return {
+    value: String(value).trim(),
+    // report() gives at/used in ms already.
+    rows: rows.map((r) => ({ token: r.token, kind: r.kind, value: r.value, at: r.at, used: r.used, where: partitionLabel(r.partition) })),
+    documents: docs.map((d) => ({ id: d.id, title: d.title })),
+    lists,
+  };
+}
+
+async function reportPerson(value, password) {
+  if (shieldStore.locked) return null;
+  const answer = await confirmIdentity(password);
+  if (answer !== 'verified') return answer === 'password' ? { password: true } : { refused: answer };
+  return personReport(value);
+}
+
+/** The report as a text file the user chooses (to answer a request for access). */
+async function saveReport(value) {
+  // Shown right before, after a confirmation; saved within its grace time only.
+  if (shieldStore.locked || !reauth.fresh) return { ok: false };
+  const rep = personReport(value);
+  const date = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const none = '  ' + t('keine');
+  const lines = [
+    t('Auskunft aus SlowAutomatics Alias zu „{value}“', { value: rep.value }),
+    t('Erstellt am {date} auf diesem PC.', { date: date(Date.now()) }),
+    '',
+    t('Zuordnungen (Platzhalter → echte Angabe):'),
+    ...(rep.rows.length ? rep.rows.map((r) => `  ${r.token} → ${r.value}  (${r.where}; ${t('angelegt {date}', { date: date(r.at) })}, ${t('zuletzt genutzt {date}', { date: date(r.used) })})`) : [none]),
+    '',
+    t('Dokumente, die die Angabe enthalten:'),
+    ...(rep.documents.length ? rep.documents.map((d) => `  ${d.title}`) : [none]),
+    '',
+    rep.lists ? t('Steht in der Liste „Immer schützen“.') : t('Steht in keiner eigenen Liste.'),
+    '',
+    t('Alias speichert diese Angaben nur verschlüsselt auf diesem PC. An KI-Dienste gingen nur die Platzhalter.'),
+  ];
+  const w = getWindow();
+  const opts = { title: t('Auskunft speichern'), defaultPath: `${t('Auskunft')}.txt`, filters: [{ name: t('Text'), extensions: ['txt'] }] };
+  const res = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts);
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  try {
+    await fs.promises.writeFile(res.filePath, `\ufeff${lines.join('\r\n')}\r\n`, 'utf8');
+  } catch (_) {
+    return { ok: false };
+  }
+  return { ok: true };
+}
+
+/**
+ * Deletes one person or value everywhere: every mapping (also values that
+ * contain it as whole words), its entry in "Immer ersetzen", and with
+ * documents: true the documents that contain it. Placeholders already sent
+ * stay placeholders. Needs a fresh confirmIdentity.
+ */
+async function forgetPerson(value, { documents = false } = {}) {
+  if (shieldStore.locked || !reauth.fresh) return { ok: false };
+  const docs = documents && library && !library.locked ? library.containing(value, { words: true }) : [];
+  const rep = personReport(value);
+  const { response } = await messageBox({
+    type: 'warning',
+    buttons: [t('Überall löschen'), t('Abbrechen')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: t('Überall löschen'),
+    message: t('Alles zu „{value}“ löschen?', { value: rep.value }),
+    detail: [
+      t('Zuordnungen: {n}', { n: rep.rows.length }),
+      t('Dokumente: {n}', { n: docs.length }),
+      '',
+      t('Platzhalter, die schon gesendet wurden, bleiben Platzhalter: Alte Chats und Antworten zeigen an diesen Stellen danach keine echte Angabe mehr. Das lässt sich nicht rückgängig machen.'),
+    ].join('\n'),
+  });
+  if (response !== 0) return { ok: false, canceled: true };
+  const removed = shieldStore.forget(value, { words: true });
+  const term = String(value).trim().toLowerCase();
+  if (shieldStore.settings.dictionary.some((d) => d.value.toLowerCase() === term)) shieldStore.removeDictionary(String(value).trim());
+  for (const d of docs) library.remove(d.id);
+  if (spelling) spelling.changed();
+  broadcast();
+  return { ok: true, mappings: removed.length, documents: docs.length };
+}
+
+/**
+ * "An KI senden" from Dokumente: the pseudonymised text (with the user's
+ * instruction before it) goes to the clipboard, the document's placeholders
+ * into the tab's mappings (so its answers show the real values there), and
+ * the sending is kept with the document. The user pastes it into the chat
+ * field; the right panel shows what goes out. Alias never sends by itself.
+ */
+async function sendDocument(id, tabId, instruction = '') {
+  if (!library || !library.available) return { ok: false, error: 'library' };
+  const tab = store.find(tabId);
+  if (!tab || tab.private || !protectOf(tab)) return { ok: false, error: 'tab' };
+  const out = await library.pseudonymised(id, 'txt');
+  if (!out || !out.text) return { ok: false, error: out ? 'no-text' : 'not-ready' };
+  const text = instruction ? `${instruction}\n\n${out.text}` : out.text;
+  const adopted = shieldStore.adoptTokens(TabManager.partitionOf(tab), out.text, { from: DOCUMENTS });
+  try { await clipboard.writeText(text); } catch (_) { return { ok: false, error: 'clipboard' }; }
+  let host = '';
+  try { host = new URL(tab.url).hostname; } catch (_) { /* none */ }
+  library.markSent(id, { tab: tab.id, host });
+  tabs.activate(tab.id);
+  broadcast();
+  return { ok: true, host, conflicts: adopted.conflicts.length + adopted.ambiguous.length };
+}
+
+/** Correct (relabel) or merge mappings from the settings: only within the grace time of a confirmation. */
+function relabelEntry(token, value) {
+  if (shieldStore.locked || !reauth.fresh) return { ok: false, error: 'refused' };
+  const res = shieldStore.relabel(token, value);
+  if (res.ok) { if (spelling) spelling.changed(); broadcast(); }
+  return res;
+}
+
+function mergeEntries(tokens, keep) {
+  if (shieldStore.locked || !reauth.fresh) return { ok: false, error: 'refused' };
+  const res = shieldStore.merge(tokens, keep);
+  if (res.ok) broadcast();
+  return res;
+}
+
+/**
+ * Names Whisper should spell right (a prompt; it never leaves the PC): the
+ * user's own, "Immer schützen" people, then the people of the active tab
+ * and of Dokumente, most recently used first. Right spelling also lets the
+ * pseudonymisation find them in the dictated text.
+ */
+function dictationNames() {
+  if (!shieldStore || shieldStore.locked) return '';
+  const settings = shieldStore.settings;
+  const names = [];
+  if (settings.profile && settings.profile.name) names.push(settings.profile.name);
+  for (const d of settings.dictionary) if (d.kind === 'PERSON') names.push(d.value);
+  const active = store.activeId && store.find(store.activeId);
+  const parts = [active && protectOf(active) ? TabManager.partitionOf(active) : null, DOCUMENTS].filter(Boolean);
+  const people = [];
+  for (const part of parts) {
+    for (const e of shieldStore.vault(part).list()) if (e.kind === 'PERSON' && !/_[A-Z]\]\]$/.test(e.token)) people.push(e);
+  }
+  people.sort((a, b) => (b.used || 0) - (a.used || 0));
+  for (const e of people) names.push(e.value);
+  return speechCore.namesPrompt(names);
+}
+
+/** One utterance from our UI (16 kHz mono) → { text, language } or { error }. */
+async function transcribe(samples) {
+  if (!speech) return { error: 'not-installed' };
+  try {
+    lastSpeechAt = Date.now();
+    const r = await speech.transcribe(samples, { prompt: dictationNames() });
+    return { text: speechCore.cleanTranscript(r.text), language: r.language };
+  } catch (err) {
+    return { error: err.code || 'failed' };
+  }
+}
+
+/** Zuordnungen search: placeholders of the active tab whose value contains term. */
+function findEntries(term) {
+  const active = store.activeId && store.find(store.activeId);
+  const partition = active && protectOf(active) ? TabManager.partitionOf(active) : null;
+  if (!partition || shieldStore.locked) return [];
+  const fold = (x) => String(x).toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const want = fold(term);
+  return shieldStore.vault(partition).list().filter((e) => fold(e.value).includes(want)).map((e) => e.token);
+}
+
 /** Everything the shield panel shows; real values only go to our own UI. */
 function shieldSnapshot() {
   const active = store.activeId && store.find(store.activeId);
@@ -584,7 +1009,8 @@ function shieldSnapshot() {
       protect: protectOf(active),
       own: Boolean(active.protect),
       status: shield.status(active.id),
-      entries: protectOf(active) && partition ? shieldStore.vault(partition).list() : [],
+      // Placeholders and kinds only: the values come with revealEntries.
+      entries: protectOf(active) && partition && !shieldStore.locked ? shieldStore.vault(partition).list().map((e) => ({ token: e.token, kind: e.kind })) : [],
     } : null,
     pseudoAll: pseudoAll(),
     folders: folders ? folders.list() : [],
@@ -596,7 +1022,7 @@ function shieldSnapshot() {
  * service as .docx, .csv, …): the real values go back in, on this PC only.
  */
 async function restoreDownload(rec, partition) {
-  if (!guard || shieldStore.settings.restoreDownloads === false) return null;
+  if (!guard || shieldStore.locked || shieldStore.settings.restoreDownloads === false) return null;
   const st = await fs.promises.stat(rec.file);
   if (st.size > 100 * 1024 * 1024) return null;
   const data = await fs.promises.readFile(rec.file);
@@ -627,7 +1053,7 @@ function broadcastSoon() {
 
 function command(name, arg) {
   const w = getWindow();
-  if (!w || !termsAccepted()) return;
+  if (!w || !termsAccepted() || isLocked()) return;
   // Commands open something in our UI (find bar, preview, …): give it the
   // keyboard focus, which may be inside a page view right now.
   w.webContents.focus();
@@ -709,8 +1135,11 @@ function askUpload(tabId, info) {
 
 // ------------------------------------------------------------- shortcuts ---
 
-function handleShortcut(event, input) {
-  if (input.type !== 'keyDown' || tabs.overlayOpen || !termsAccepted()) return;
+// source: the webContents the keys went to (event.sender is not set on
+// these events). Our window passes its own, tabs pass theirs (tabs.js).
+function handleShortcut(event, input, source = null) {
+  if (input.type !== 'keyDown' || tabs.overlayOpen || !termsAccepted() || isLocked()) return;
+  const inPage = Boolean(source) && source !== (win && win.webContents);
   const mod = IS_MAC ? input.meta : input.control;
   const key = input.key.length === 1 ? input.key.toLowerCase() : input.key;
   const active = store.activeId;
@@ -724,11 +1153,11 @@ function handleShortcut(event, input) {
   else if (mod && !input.shift && key === 't') actions.openWebTab('');
   else if (mod && key === 'w') { if (active) actions.removeTab(active); }
   else if ((mod && key === 'r') || key === 'F5') { if (active) tabs.reload(active); }
-  else if (key === 'Escape' && active && event.sender !== (win && win.webContents) && tabs.isLoading(active)) { tabs.stop(active); handled = true; }
+  else if (key === 'Escape' && active && inPage && tabs.isLoading(active)) { tabs.stop(active); handled = true; }
   else if (mod && key === 'Tab') tabs.cycle(input.shift ? -1 : 1);
   else if (mod && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
   else if (mod && key === 'f') command('find');
-  else if (mod && key === 'l') command('focus-address');
+  else if (mod && !input.shift && key === 'l') command('focus-address');
   else if (mod && key === ',') command('settings');
   else if (mod && input.shift && key === 'b') actions.toggleSidebar();
   else if (mod && (key === '+' || key === '=')) { if (active) tabs.zoom(active, 1); }
@@ -736,8 +1165,12 @@ function handleShortcut(event, input) {
   else if (mod && key === '0') { if (active) tabs.zoom(active, 0); }
   else if (input.alt && key === 'ArrowLeft') { if (active) tabs.goBack(active); }
   else if (input.alt && key === 'ArrowRight') { if (active) tabs.goForward(active); }
-  else if (key === 'F12' && store.getSetting('devTools', false) === true) event.sender.toggleDevTools();
+  else if (key === 'F12' && store.getSetting('devTools', false) === true) { if (source) source.toggleDevTools(); }
   else if (key === 'F1') command('help');
+  else if (mod && input.shift && key === 'l' && appLock && appLock.enabled) lockApp();
+  // F6 / Shift+F6: to the next / previous part of the window (sidebar, top
+  // bar, page, right panel), also out of a tab's page.
+  else if (key === 'F6' && !mod && !input.alt) command('region', { back: Boolean(input.shift), fromTab: inPage });
   else handled = false;
 
   if (handled) event.preventDefault();
@@ -752,6 +1185,23 @@ function restoredBounds(saved) {
     saved.x < d.x + d.width - 80 && saved.x + saved.width > d.x + 80
     && saved.y >= d.y - 20 && saved.y < d.y + d.height - 80);
   return onScreen ? { ...size, x: saved.x, y: saved.y } : size;
+}
+
+// Screenshots, screen recordings, screen sharing and programs that read the
+// screen (AI agents working by screenshot) see Alias's window as black
+// (Windows: SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE). On by
+// default; the user turns it off for a screenshot of their own. Screen
+// readers are not affected (they use the accessibility tree).
+const captureProtected = () => store.getSetting('captureProtection', true) !== false;
+// Text size of Alias's own window (Allgemein › Schriftgröße); pages keep their own zoom.
+const UI_ZOOMS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const uiZoom = () => { const z = Number(store.getSetting('uiZoom', 1)); return UI_ZOOMS.includes(z) ? z : 1; };
+function applyUiZoom() {
+  if (win && !win.isDestroyed()) win.webContents.setZoomFactor(uiZoom());
+}
+
+function applyCaptureProtection() {
+  if (win && !win.isDestroyed()) win.setContentProtection(captureProtected());
 }
 
 function createWindow() {
@@ -781,11 +1231,12 @@ function createWindow() {
   const wc = win.webContents;
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.on('before-input-event', handleShortcut);
+  wc.on('before-input-event', (event, input) => handleShortcut(event, input, wc));
   wc.on('context-menu', (_e, params) => {
     if (params.isEditable) menus.showPageMenu(ctx, null, wc, params);
   });
   win.on('page-title-updated', (e) => e.preventDefault());
+  applyCaptureProtection();
 
   win.once('ready-to-show', () => {
     if (saved && saved.maximized) win.maximize();
@@ -800,7 +1251,7 @@ function createWindow() {
   // later one waiting behind them.
   let uiLoaded = false;
   let lastCrash = 0;
-  wc.on('did-finish-load', () => { uiLoaded = true; });
+  wc.on('did-finish-load', () => { uiLoaded = true; applyUiZoom(); });
   wc.on('did-start-loading', () => { if (uiLoaded) cancelWaiting(); });
   wc.on('render-process-gone', (_e, details) => {
     cancelWaiting();
@@ -849,6 +1300,29 @@ const ctx = {
   broadcast,
   snapshot,
   shieldSnapshot,
+  revealEntries,
+  findEntries,
+  forgetReveal: () => reauth.reset(),
+  confirmIdentity,
+  transcribe,
+  sendDocument,
+  uiZoom,
+  getSpeech: () => speech,
+  reportPerson,
+  saveReport,
+  forgetPerson,
+  relabelEntry,
+  mergeEntries,
+  isLocked,
+  lockState,
+  lockApp,
+  forgetPassword,
+  getAppLock: () => appLock,
+  setLockSetting(key, value) {
+    if (key === 'lockWithWindows') store.setSetting(key, value === true);
+    else if (key === 'lockIdle' && IDLE_CHOICES.includes(Number(value))) store.setSetting(key, Number(value));
+    broadcast();
+  },
   listsSnapshot,
   presetEntries,
   updateTitleBar,
@@ -861,6 +1335,7 @@ const ctx = {
   declineTerms,
   runToastAction: (id) => {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
+    if (String(id).startsWith('spell-relabel:')) { applyCorrection(String(id).slice(14)); return; }
     const m = /^file-show:(.+)$/.exec(String(id));
     if (m) { if (fs.existsSync(m[1])) shell.showItemInFolder(m[1]); return; }
     downloads.runAction(id);
@@ -876,6 +1351,7 @@ const ctx = {
   get library() { return library; },
   get opener() { return opener; },
   get guard() { return guard; },
+  get spelling() { return spelling; },
   restoreDownload,
 };
 
@@ -898,13 +1374,24 @@ if (!app.requestSingleInstanceLock()) {
     const dataDir = app.getPath('userData');
     store = new Store(dataDir);
     i18n.setLanguage(store.getSetting('language', 'auto'), i18n.systemLanguages(app));
-    shieldStore = new ShieldStore(dataDir);
+    appLock = new AppLock(dataDir, { crypt: safeStorage });
+    shieldStore = new ShieldStore(dataDir, { lock: appLock });
     shieldStore.onSaveError = (err) => toast(err
       ? t('Die Zuordnungen der Pseudonymisierung konnten gerade nicht gespeichert werden (Datei gesperrt oder Datenträger voll). Alias versucht es weiter.')
       : t('Die Zuordnungen der Pseudonymisierung sind wieder gespeichert.'), err ? 'error' : 'info');
     // Mappings made in browser tabs before they got a protected session of
     // their own (0.9): keep the placeholders the services already know.
     shieldStore.adoptVault(BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION);
+    spelling = new spellingModule.Spelling({
+      shieldStore,
+      entries: allVaultEntries,
+      getSetting: (key, fallback) => store.getSetting(key, fallback),
+      setSetting: (key, value) => store.setSetting(key, value),
+      onImported: (n) => toast(t('{n} eigene Wörter aus dem Wörterbuch des Browsers sind jetzt verschlüsselt in Alias gespeichert und dort gelöscht.', { n }), 'info'),
+    });
+    spelling.onChange(() => send('spell-changed'));
+    for (const ses of earlySessions.splice(0)) spelling.configureSession(ses);
+    spelling.configureSession(session.defaultSession);
     share = createScreenShare({
       getWindow,
       command,
@@ -926,6 +1413,14 @@ if (!app.requestSingleInstanceLock()) {
         return Boolean(id) && protectOf(store.find(id));
       },
       onDisplayMedia: (request, callback) => share.handle(request, callback),
+      // "Lokal in Alias diktieren": the tab is shown, the right panel listens.
+      onDictate: (wc) => {
+        const id = tabs && tabs.idForWebContents(wc);
+        if (!id) return;
+        tabs.activate(id, { focus: false });
+        const w = getWindow();
+        if (w) { w.webContents.focus(); send('command', 'dictate', id); }
+      },
     });
     sandbox = createSandbox();
     try { sandbox.cleanup(); } catch (_) { /* best effort */ }
@@ -938,6 +1433,17 @@ if (!app.requestSingleInstanceLock()) {
     });
     websec = createWebSecurity({ getSetting: (key, fallback) => store.getSetting(key, fallback) });
     recognizer = new Recognizer({ onStatus: () => broadcastSoon() });
+    speech = new Speech({ onStatus: (st) => send('speech-status', st) });
+    // Our own UI may use the microphone (dictation), nothing else; pages
+    // have their own sessions and rules (permissions.js).
+    const ourUi = (wc) => Boolean(wc) && wc === (win && win.webContents);
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details = {}) => {
+      // The microphone only (no camera), only for our window's own page (not the PDF frame).
+      const audioOnly = Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every((m) => m === 'audio');
+      const ownPage = details.isMainFrame !== false && String(details.requestingUrl || '').startsWith('file:');
+      callback(ourUi(wc) && ownPage && permission === 'media' && audioOnly);
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission) => ourUi(wc) && permission === 'media');
     pdf = new pdfModule.PdfService();
     pdf.serveViewer();
     shield = new Shield({
@@ -967,6 +1473,7 @@ if (!app.requestSingleInstanceLock()) {
       modelReady: () => recognizer.available,
       dir: dataDir,
       crypt: safeStorage,
+      lock: appLock,
       onChange: () => broadcastSoon(),
     });
     // "Dokumente": the encrypted library (src/main/library.js); opened once
@@ -975,6 +1482,7 @@ if (!app.requestSingleInstanceLock()) {
     library = new Library({
       dir: dataDir,
       crypt: safeStorage,
+      lock: appLock,
       guard,
       store: shieldStore,
       fingerprint: () => shieldStore.fingerprint() + (recognizer.available ? '' : '-nomodel'),
@@ -993,6 +1501,15 @@ if (!app.requestSingleInstanceLock()) {
       onEvent: (ev) => send('library-opened', ev),
     });
     library.onRemove = (id) => opener.forget(id);
+    // Retention keeps every placeholder a document or a folder copy uses
+    // (null: cannot tell right now, nothing is deleted).
+    shieldStore.keepTokens = () => {
+      const a = library.tokens();
+      const b = folders.tokens();
+      return a && b ? new Set([...a, ...b]) : null;
+    };
+    appLock.register({ dropSecrets: () => shield.dropSecrets() });
+    appLock.register({ afterUnlock: () => setImmediate(afterUnlock) });
     uploads = createUploads({
       guard,
       folders,
@@ -1021,7 +1538,7 @@ if (!app.requestSingleInstanceLock()) {
       onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte nicht gestartet werden ({reason}). Der Tab bleibt geschlossen.', { reason }), 'error'),
       onNotice: (text, level) => toast(text, level),
       protectOf,
-      unlocked: termsAccepted,
+      unlocked: () => termsAccepted() && !isLocked(),
       httpsFallback: (webContentsId, url, code) => websec.fallbackFor(webContentsId, url, code),
       onNavigated: (webContentsId) => websec.forget(webContentsId),
       connections: new ConnectionInfo({ onChange: () => broadcastSoon() }),
@@ -1039,6 +1556,11 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc(ctx);
     createWindow();
     startUsing();
+    // With a password set, Alias locks with Windows (setting lockWithWindows).
+    const lockWithWindows = () => { if (lockState().withWindows) lockApp(); };
+    powerMonitor.on('lock-screen', lockWithWindows);
+    powerMonitor.on('suspend', lockWithWindows);
+    setInterval(lockWhenIdle, 30 * 1000).unref();
 
     nativeTheme.on('updated', () => {
       const w = getWindow();
@@ -1050,6 +1572,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('before-quit', () => {
+    if (shieldStore) shieldStore.stopRetention();
+    if (speech) speech.dispose();
+    if (spelling) spelling.dispose();
     if (folders) folders.stop();
     if (library) library.stop();
     if (opener) opener.stopAll();
@@ -1073,6 +1598,8 @@ module.exports = {
   getStore: () => store,
   getShield: () => shield,
   getShieldStore: () => shieldStore,
+  getReauth: () => reauth,
+  getSpelling: () => spelling,
   getFolders: () => folders,
   getLibrary: () => library,
   getPdf: () => pdf,
@@ -1083,5 +1610,8 @@ module.exports = {
   getSandbox: () => sandbox,
   getWebSecurity: () => websec,
   getRecognizer: () => recognizer,
+  getSpeech: () => speech,
+  getAppLock: () => appLock,
+  lockWhenIdle,
   actions,
 };

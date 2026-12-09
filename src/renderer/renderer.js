@@ -22,9 +22,10 @@ const SHIFT = t('Umschalt+');
 // no shortcut, no drop, no paste (registered first, so it runs first).
 // The main process enforces the same (main.js, "terms").
 let termsLocked = true;
+let appLocked = false; // the app lock's screen is up (renderTerms)
 for (const type of ['keydown', 'keyup', 'drop', 'dragover', 'paste']) {
   window.addEventListener(type, (event) => {
-    if (!termsLocked) return;
+    if (!termsLocked && !appLocked) return;
     if (type === 'drop' || type === 'dragover') event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
@@ -37,8 +38,6 @@ const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9
 const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3"/></svg>';
 const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg>';
 const SCREEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/><path d="M12 16.5V20"/></svg>';
-// Placeholder kinds whose real values are masked in the panel until shown.
-const MASKED_KINDS = new Set(['SECRET', 'CARD']);
 
 // Quick picks in the popover. Plain links to the providers' own web apps;
 // AI assistants are marked. Pseudonymisation starts off for every new tab.
@@ -257,6 +256,16 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/** Says something to screen readers without showing it (polite, once). */
+let announceTimer = null;
+function announce(text) {
+  const box = $('#sr-announce');
+  if (!box) return;
+  box.textContent = '';
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { box.textContent = text; }, 60);
 }
 
 // ------------------------------------------------------------------ toast ---
@@ -1662,7 +1671,9 @@ function closePage({ stayHidden = false } = {}) {
   pageOpen = null;
   pageTab = null;
   panel = null;
-  revealedTokens.clear();
+  revealedValues.clear();
+  entryMatches = null;
+  $('#entries-search').value = '';
   lists.adding = false;
   document.body.classList.remove('page-open');
   $('#page').hidden = true;
@@ -1685,6 +1696,7 @@ function showPageSection(name) {
   $('#page-body').scrollTop = 0;
   renderCrumbs();
   if (name === 'lists') refreshLists();
+  if (name === 'general') { renderSpelling(); refreshDictation({ recommend: true }); }
   if (name === 'tabs') refreshPermissions();
   if (name === 'tabs' || name === 'help') renderHelp();
 }
@@ -1794,7 +1806,8 @@ function saveProfile() {
   panel.settings = { ...panel.settings, profile };
 }
 
-const revealedTokens = new Set(); // masked entries the user chose to see (until the page closes)
+const revealedValues = new Map(); // Zuordnungen the user chose to see: token → value (until the page closes)
+let entryMatches = null; // tokens whose value matches the search, or null
 
 // fill: also put the saved values into the input fields ("Meine Angaben").
 function renderPanel({ fill }) {
@@ -1838,7 +1851,7 @@ function renderPanel({ fill }) {
     button.tabIndex = on ? 0 : -1;
   }
   $('#shield-view-note').replaceChildren(...(panel.showTokens
-    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', el('span', 'token-mark', '[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.')]
+    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', tokenSpan('[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.')]
     : [t('Echte Angaben werden in die Seite eingesetzt und') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben lesen.')]));
 
   // Rebuilt on every change: the keyboard focus stays on its chip.
@@ -1872,6 +1885,10 @@ function renderPanel({ fill }) {
   $('#restore-downloads').checked = settings.restoreDownloads !== false;
   $('#file-uploads').checked = settings.fileUploads !== false;
   $('#ask-unreadable').checked = settings.askUnreadable === true;
+  $('#shield-domains').checked = settings.separateDomains !== false;
+  $('#shield-person-memory').checked = settings.personMemory !== false;
+  selectDays($('#shield-retention'), settings.retentionDays);
+  selectDays($('#shield-upload-days'), settings.uploadDays);
   renderFolders(panel.folders || []);
 
   if (fill) {
@@ -1882,36 +1899,288 @@ function renderPanel({ fill }) {
     }
   }
 
-  const entries = tab && tab.protect ? tab.entries : [];
+  renderEntries(tab);
+}
+
+/**
+ * Zuordnungen: placeholders with their kind; the real values are masked and
+ * come from main only on "Anzeigen" (Windows Hello first, where set up).
+ * Revealed values stay until the settings page closes.
+ */
+function renderEntries(tab) {
+  const all = tab && tab.protect ? tab.entries : [];
+  const entries = entryMatches ? all.filter((e) => entryMatches.has(e.token)) : all;
   $('#shield-entries-summary').textContent = !tab
     ? t('Kein Tab offen.')
-    : !tab.protect ? t('„{title}“ ist nicht pseudonymisiert.', { title: tab.title }) : tn(entries.length, tk('„{title}“: 1 Zuordnung'), tk('„{title}“: {n} Zuordnungen'), { title: tab.title });
+    : !tab.protect ? t('„{title}“ ist nicht pseudonymisiert.', { title: tab.title }) : tn(all.length, tk('„{title}“: 1 Zuordnung'), tk('„{title}“: {n} Zuordnungen'), { title: tab.title });
+  $('#entries-tools').hidden = !all.length;
+  const shown = entries.slice(-300).reverse();
+  $('#entries-reveal-all').hidden = !shown.some((e) => !revealedValues.has(e.token));
   const list = $('#shield-entries');
-  if (!entries.length) {
+  if (!all.length) {
     list.replaceChildren(el('p', 'fine', tab && tab.protect ? t('Noch keine. Sobald du etwas Geschütztes sendest, steht hier, welcher Platzhalter wofür steht.') : ''));
+  } else if (!entries.length) {
+    list.replaceChildren(el('p', 'fine', t('Keine Zuordnung enthält „{term}“.', { term: $('#entries-search').value.trim() })));
   } else {
     const table = el('table', 'entries');
-    for (const e of entries.slice(-300).reverse()) {
+    for (const e of shown) {
       const row = el('tr');
-      const kind = (String(e.token).match(/^\[\[([A-Z]+)_/) || [])[1];
-      const value = el('td', '', e.value);
-      if (MASKED_KINDS.has(kind) && !revealedTokens.has(e.token)) {
-        // Passwords, keys and card numbers: hidden until asked for (and
-        // they stay shown while the page is open, also when it redraws).
-        value.textContent = '•••••••• ';
+      const value = el('td', 'value');
+      const actions = el('td', 'actions');
+      if (entryEdit && entryEdit.token === e.token) value.append(entryEditor(e, all));
+      else if (revealedValues.has(e.token)) {
+        value.textContent = revealedValues.get(e.token);
+        const fix = el('button', 'btn small subtle', t('Korrigieren'));
+        fix.type = 'button';
+        fix.dataset.relabel = e.token;
+        fix.setAttribute('aria-label', t('{token} korrigieren', { token: e.token }));
+        actions.append(fix);
+        if (all.some((o) => o.token !== e.token && o.kind === e.kind && revealedValues.has(o.token))) {
+          const join = el('button', 'btn small subtle', t('Zusammenführen'));
+          join.type = 'button';
+          join.dataset.merge = e.token;
+          join.setAttribute('aria-label', t('{token} mit einem anderen Platzhalter zusammenführen', { token: e.token }));
+          actions.append(join);
+        }
+      } else {
+        const dots = el('span', 'masked', '••••••••');
+        dots.setAttribute('aria-label', t('verdeckt'));
         const show = el('button', 'btn small subtle', t('Anzeigen'));
         show.type = 'button';
+        show.dataset.reveal = e.token;
         show.setAttribute('aria-label', t('{token} anzeigen', { token: e.token }));
-        show.addEventListener('click', () => { revealedTokens.add(e.token); value.textContent = e.value; });
-        value.append(show);
+        value.append(dots, ' ', show);
       }
-      row.append(el('td', 'token', e.token), value);
+      row.append(el('td', 'token', e.token), el('td', 'kind', kindOne(e.kind)), value, actions);
       table.append(row);
     }
     list.replaceChildren(table);
   }
-  $('#shield-clear').disabled = !entries.length;
+  $('#shield-clear').disabled = !all.length;
 }
+
+/** Correct (relabel) or merge, open in a row: { token, mode }. */
+let entryEdit = null;
+
+function entryEditor(e, all) {
+  const form = el('form', 'entry-edit');
+  form.dataset.token = e.token;
+  let field;
+  if (entryEdit.mode === 'relabel') {
+    field = el('input');
+    field.type = 'text';
+    field.maxLength = 200;
+    field.spellcheck = true;
+    field.value = revealedValues.get(e.token) || '';
+    field.setAttribute('aria-label', t('Richtige Schreibweise für {token}', { token: e.token }));
+  } else {
+    field = el('select');
+    field.setAttribute('aria-label', t('{token} gehört zu', { token: e.token }));
+    for (const o of all) {
+      if (o.token === e.token || o.kind !== e.kind || !revealedValues.has(o.token)) continue;
+      const option = el('option', '', `${revealedValues.get(o.token)} (${o.token})`);
+      option.value = o.token;
+      field.append(option);
+    }
+  }
+  field.name = 'value';
+  const ok = el('button', 'btn small primary', entryEdit.mode === 'relabel' ? t('Übernehmen') : t('Zusammenführen'));
+  ok.type = 'submit';
+  const cancel = el('button', 'btn small subtle', t('Abbrechen'));
+  cancel.type = 'button';
+  cancel.dataset.editCancel = '';
+  form.append(field, ok, cancel);
+  setTimeout(() => { if (field.isConnected) field.focus(); }, 0);
+  return form;
+}
+
+const refusedText = (answer) => (answer === 'canceled' ? t('Nicht angezeigt: abgebrochen.')
+  : answer === 'wait' ? t('Zu viele falsche Versuche. Bitte warte etwas.')
+    : t('Nicht angezeigt: Windows hat dich nicht bestätigt.'));
+
+// Real values need a confirmation (main: Windows Hello, else the app
+// password). call(password) asks main; an answer { password: true } means
+// "ask for the app password": the form appears at anchor, and its submit
+// calls again with it. then(answer) gets the final answer.
+let identityPending = null;
+async function withIdentity(call, anchor, then) {
+  const answer = await call(undefined);
+  if (!answer || !answer.password) { then(answer); return; }
+  identityPending = { call, then };
+  const form = $('#entries-password');
+  anchor.after(form);
+  form.hidden = false;
+  $('#entries-password-input').value = '';
+  $('#entries-password-input').focus();
+  return null;
+}
+$('#entries-password').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#entries-password-input');
+  const pending = identityPending;
+  if (!pending || !input.value) return;
+  const answer = await pending.call(input.value);
+  input.value = '';
+  if (answer && answer.refused) { showToast(answer.refused === 'wait' ? refusedText('wait') : t('Das Passwort stimmt nicht.')); input.focus(); return; }
+  identityPending = null;
+  $('#entries-password').hidden = true;
+  pending.then(answer);
+});
+
+/** Asks main for the real values (Windows Hello first) and shows them. */
+async function revealEntriesNow(tokens) {
+  const show = (answer) => {
+    if (!answer) return;
+    if (answer.refused) { showToast(refusedText(answer.refused)); return; }
+    for (const [token, value] of Object.entries(answer.values || {})) revealedValues.set(token, value);
+    if (panel) keepFocus($('#page'), () => renderEntries(panel.tab));
+  };
+  await withIdentity((password) => api.revealEntries(tokens, password), $('#entries-tools'), show);
+}
+
+$('#shield-entries').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-reveal]');
+  if (b) revealEntriesNow([b.dataset.reveal]);
+  const edit = event.target.closest('button[data-relabel], button[data-merge]');
+  if (edit) {
+    entryEdit = { token: edit.dataset.relabel || edit.dataset.merge, mode: edit.dataset.relabel ? 'relabel' : 'merge' };
+    if (panel) renderEntries(panel.tab);
+  }
+  if (event.target.closest('button[data-edit-cancel]')) {
+    const token = entryEdit && entryEdit.token;
+    entryEdit = null;
+    if (panel) renderEntries(panel.tab);
+    const back = token && $(`#shield-entries button[data-relabel="${token}"]`);
+    if (back) back.focus();
+  }
+});
+$('#shield-entries').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target.closest('form.entry-edit');
+  if (!form || !entryEdit) return;
+  const token = form.dataset.token;
+  const value = form.elements.value.value.trim();
+  if (!value) return;
+  const res = entryEdit.mode === 'relabel' ? await api.relabelEntry(token, value) : await api.mergeEntries([token], value);
+  if (!res || !res.ok) {
+    showToast({ text: res && res.error === 'refused' ? t('Bitte zeig die Angaben noch einmal an – die Bestätigung gilt fünf Minuten.') : t('Das hat nicht geklappt.'), level: 'error' });
+    return;
+  }
+  if (entryEdit.mode === 'relabel') {
+    revealedValues.set(token, value);
+    showToast(t('{token} steht jetzt für „{value}“.', { token, value }));
+  } else {
+    revealedValues.set(token, revealedValues.get(value));
+    showToast(t('Zusammengeführt: {token} steht jetzt für dieselbe Angabe wie {keep}.', { token, keep: value }));
+  }
+  entryEdit = null;
+  if (panel) keepFocus($('#page'), () => renderEntries(panel.tab));
+});
+
+// ---------------------------------------------------- one person everywhere ---
+
+let personShown = null; // the value of the report on screen
+
+function renderPerson(rep) {
+  const box = $('#person-result');
+  personShown = rep ? rep.value : null;
+  box.hidden = !rep;
+  if (!rep) return;
+  const empty = !rep.rows.length && !rep.documents.length && !rep.lists;
+  $('#person-summary').textContent = empty
+    ? t('Alias hat zu „{value}“ nichts gespeichert.', { value: rep.value })
+    : t('Zu „{value}“ hat Alias gespeichert:', { value: rep.value });
+  const parts = [];
+  if (rep.rows.length) {
+    const ul = el('ul');
+    for (const row of rep.rows) {
+      ul.append(el('li', '', t('{token} → „{value}“ · {kind} · {where} · zuletzt genutzt am {date}', {
+        token: row.token, value: row.value, kind: kindOne(row.kind), where: row.where, date: formatDate(row.used),
+      })));
+    }
+    parts.push(el('p', 'fine', tn(rep.rows.length, tk('1 Zuordnung:'), tk('{n} Zuordnungen:'))), ul);
+  }
+  if (rep.documents.length) {
+    const ul = el('ul');
+    for (const d of rep.documents) ul.append(el('li', '', d.title));
+    parts.push(el('p', 'fine', tn(rep.documents.length, tk('1 Dokument enthält die Angabe:'), tk('{n} Dokumente enthalten die Angabe:'))), ul);
+  }
+  if (rep.lists) parts.push(el('p', 'fine', t('Steht in der Liste „Immer schützen“.')));
+  $('#person-rows').replaceChildren(...parts);
+  $('#person-docs-row').hidden = !rep.documents.length;
+  $('#person-docs').checked = false;
+  $('#person-docs-label').textContent = tn(rep.documents.length, tk('Auch das Dokument löschen'), tk('Auch die {n} Dokumente löschen'));
+  $('#person-save').hidden = empty;
+  $('#person-forget').hidden = empty;
+}
+
+async function searchPerson() {
+  const value = $('#person-input').value.trim();
+  if (value.length < 2) { renderPerson(null); return; }
+  const show = (rep) => {
+    if (!rep) return;
+    if (rep.refused) { showToast(refusedText(rep.refused)); return; }
+    keepFocus($('#page'), () => renderPerson(rep));
+  };
+  await withIdentity((password) => api.reportPerson(value, password), $('#person-form'), show);
+}
+$('#person-form').addEventListener('submit', (event) => { event.preventDefault(); searchPerson(); });
+$('#person-save').addEventListener('click', async () => {
+  if (!personShown) return;
+  const res = await api.saveReport(personShown);
+  if (res && res.ok) showToast(t('Auskunft gespeichert.'));
+  else if (!res || !res.canceled) showToast({ text: t('Die Auskunft konnte nicht gespeichert werden. Bitte such noch einmal – die Bestätigung gilt fünf Minuten.'), level: 'error' });
+});
+$('#person-forget').addEventListener('click', async () => {
+  if (!personShown) return;
+  const res = await api.forgetPerson(personShown, $('#person-docs').checked);
+  if (!res || res.canceled) return;
+  if (!res.ok) { showToast({ text: t('Nicht gelöscht. Bitte such noch einmal – die Bestätigung gilt fünf Minuten.'), level: 'error' }); return; }
+  showToast(t('Alles zu „{value}“ ist gelöscht.', { value: personShown }));
+  revealedValues.clear();
+  renderPerson(null);
+  $('#person-input').value = '';
+});
+
+// ------------------------------------------------------- keep and separate ---
+
+/** A select of days: the stored value, or the nearest option for a value set elsewhere. */
+function selectDays(select, days) {
+  const want = String(Number.isInteger(days) ? days : select.options[0].value);
+  if (![...select.options].some((o) => o.value === want)) {
+    const option = el('option', '', tn(Number(want), tk('nach 1 Tag'), tk('nach {n} Tagen')));
+    option.value = want;
+    select.append(option);
+  }
+  select.value = want;
+}
+$('#shield-domains').addEventListener('change', (event) => {
+  api.setSeparateDomains(event.target.checked);
+  if (panel) panel.settings = { ...panel.settings, separateDomains: event.target.checked };
+});
+$('#shield-person-memory').addEventListener('change', (event) => {
+  api.setPersonMemory(event.target.checked);
+  if (panel) panel.settings = { ...panel.settings, personMemory: event.target.checked };
+});
+$('#shield-retention').addEventListener('change', (event) => api.setRetentionDays(Number(event.target.value)));
+$('#shield-upload-days').addEventListener('change', (event) => api.setUploadDays(Number(event.target.value)));
+$('#entries-reveal-all').addEventListener('click', () => {
+  const tab = panel && panel.tab;
+  if (!tab || !tab.protect) return;
+  const shown = (entryMatches ? tab.entries.filter((e) => entryMatches.has(e.token)) : tab.entries).slice(-300);
+  const tokens = shown.map((e) => e.token).filter((tok) => !revealedValues.has(tok));
+  if (tokens.length) revealEntriesNow(tokens);
+});
+let entrySearchTimer = null;
+$('#entries-search').addEventListener('input', (event) => {
+  clearTimeout(entrySearchTimer);
+  const term = event.target.value.trim();
+  entrySearchTimer = setTimeout(async () => {
+    // Main searches the real values and answers with placeholders only.
+    entryMatches = term ? new Set(await api.findEntries(term) || []) : null;
+    if (panel) renderEntries(panel.tab);
+  }, 200);
+});
 
 $('#shield-toggle').addEventListener('change', (event) => {
   if (panel && panel.tab) api.setProtect(panel.tab.id, event.target.checked);
@@ -2341,6 +2610,8 @@ const SHORTCUTS = [
   [`${MOD}R, F5`, t('Neu laden')],
   [`${MOD}+, ${MOD}−, ${MOD}0`, t('Zoom')],
   [`${MOD},`, t('Einstellungen')],
+  ['F6, ' + SHIFT + 'F6', t('Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste')],
+  [`${MOD}${SHIFT}L`, t('Alias sperren (mit App-Sperre)')],
   ['F1', t('Hilfe')],
   ['Esc', t('Aus Einstellungen und Hilfe zurück zum Tab')],
 ];
@@ -2438,6 +2709,8 @@ function renderSettings() {
   $('#custom-engine').hidden = !customOpen;
   $('#setting-https').checked = state.settings.httpsFirst !== false;
   $('#setting-tracking').checked = state.settings.trackingProtection !== false;
+  $('#setting-capture').checked = state.settings.captureProtection !== false;
+  renderAppLock();
   renderLinkSetting();
   renderLanguageSetting();
 }
@@ -2445,6 +2718,10 @@ function renderSettings() {
 $('#setting-https').addEventListener('change', (event) => {
   api.setWebSetting('httpsFirst', event.target.checked);
   state.settings = { ...state.settings, httpsFirst: event.target.checked };
+});
+$('#setting-capture').addEventListener('change', (event) => {
+  api.setWebSetting('captureProtection', event.target.checked);
+  state.settings = { ...state.settings, captureProtection: event.target.checked };
 });
 $('#setting-tracking').addEventListener('change', (event) => {
   api.setWebSetting('trackingProtection', event.target.checked);
@@ -2462,7 +2739,14 @@ function renderLinkSetting() {
 }
 // Language: "auto" (like Windows), "de" or "en". The main process loads
 // this page again in the new language.
+$('#setting-ui-zoom').addEventListener('change', (event) => {
+  api.setWebSetting('uiZoom', event.target.value);
+  state.settings = { ...state.settings, uiZoom: Number(event.target.value) };
+});
+
 function renderLanguageSetting() {
+  const zoom = $('#setting-ui-zoom');
+  if (zoom) zoom.value = String(state.settings.uiZoom || 1);
   const setting = state.settings.language || 'auto';
   for (const group of ['#setting-language', '#terms-gate-lang']) {
     for (const button of $(group).querySelectorAll('button')) {
@@ -2482,6 +2766,81 @@ for (const group of ['#setting-language', '#terms-gate-lang']) {
     api.setLanguage(button.dataset.lang);
   });
 }
+
+// ------------------------------------------------------------- spelling ---
+// Allgemein › Rechtschreibung (src/main/spelling.js decides; the fields only
+// have spellcheck="true" where the user writes: panel, editor, new text).
+
+const SPELL_LANGUAGES = {
+  'de-DE': tk('Deutsch'),
+  'en-GB': tk('Englisch (Großbritannien)'),
+  'en-US': tk('Englisch (USA)'),
+  'fr-FR': tk('Französisch'),
+  'es-ES': tk('Spanisch'),
+};
+let spellInfo = null;
+
+async function renderSpelling() {
+  spellInfo = await api.spellInfo();
+  if (!spellInfo) return;
+  $('#spell-enabled').checked = spellInfo.enabled;
+  const chips = $('#spell-languages');
+  chips.hidden = !spellInfo.enabled;
+  keepFocus(chips, () => chips.replaceChildren(...spellInfo.all.map((tag) => {
+    const b = el('button', 'kind-chip', t(SPELL_LANGUAGES[tag] || tag));
+    b.type = 'button';
+    b.dataset.lang = tag;
+    b.setAttribute('aria-pressed', String(spellInfo.languages.includes(tag)));
+    return b;
+  })));
+  const words = [...spellInfo.words].sort((a, b) => a.word.localeCompare(b.word, I18N.locale));
+  $('#spell-words-count').textContent = words.length ? `(${words.length})` : '';
+  const list = $('#spell-words');
+  keepFocus(list, () => list.replaceChildren(...(words.length ? words.map((d) => {
+    const li = el('li');
+    const x = el('button', 'icon-btn');
+    x.type = 'button';
+    x.dataset.word = d.word;
+    x.title = t('Entfernen');
+    x.setAttribute('aria-label', t('„{value}“ entfernen', { value: d.word }));
+    x.innerHTML = CROSS_SVG;
+    li.append(el('span', 'v', d.word), el('span', 'd', formatDate(d.added)), x);
+    return li;
+  }) : [el('li', 'empty', t('Noch keine eigenen Wörter.'))])));
+}
+
+$('#spell-enabled').addEventListener('change', (event) => api.setSpell('enabled', event.target.checked));
+$('#spell-languages').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-lang]');
+  if (!b || !spellInfo) return;
+  const on = new Set(spellInfo.languages);
+  if (on.has(b.dataset.lang)) { if (on.size > 1) on.delete(b.dataset.lang); } else on.add(b.dataset.lang);
+  api.setSpell('languages', [...on]);
+});
+$('#spell-add').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = $('#spell-add-input');
+  const word = input.value.trim();
+  if (word) api.setSpell('add', word);
+  input.value = '';
+});
+$('#spell-words').addEventListener('click', (event) => {
+  const b = event.target.closest('button[data-word]');
+  if (b) api.setSpell('remove', b.dataset.word);
+});
+
+/** Fields checked again after the dictionary or the languages changed. */
+function recheckSpelling() {
+  for (const node of document.querySelectorAll('[spellcheck="true"], [contenteditable="true"]')) {
+    if (!node.spellcheck) continue;
+    node.spellcheck = false;
+    requestAnimationFrame(() => { node.spellcheck = true; });
+  }
+}
+api.onSpellChanged(() => {
+  recheckSpelling();
+  if (pageOpen === 'general') renderSpelling();
+});
 
 $('#setting-links').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-mode]');
@@ -3093,6 +3452,34 @@ const stateKinds = () => (state.shield && Array.isArray(state.shield.kinds) && s
   ? state.shield.kinds
   : Object.entries(KIND_ONE).map(([id, one]) => ({ id, one })));
 const kindOne = (id) => { const k = stateKinds().find((x) => x.id === id); return k ? k.one : KIND_ONE[id] || id; };
+/** "[[PERSON_K7QM2X]]" as a screen reader says it: "Platzhalter Person K 7 Q M 2 X". */
+function spokenToken(token) {
+  const m = /^\[\[([A-Z][A-Z0-9_]*?)(?:_([A-Z0-9]+))?\]\]$/.exec(String(token));
+  if (!m) return String(token);
+  return t('Platzhalter {kind} {id}', { kind: kindOne(m[1]), id: m[2] ? m[2].split('').join(' ') : '' }).trim();
+}
+
+/**
+ * A placeholder shown in our UI: as written (hidden from screen readers)
+ * and in words (hidden on screen, never selected or copied).
+ */
+function tokenSpan(token, className = 'token-mark') {
+  const span = el('span', className);
+  const shown = el('span', '', token);
+  shown.setAttribute('aria-hidden', 'true');
+  span.append(shown, el('span', 'sr-only', spokenToken(token)));
+  return span;
+}
+
+/** "So kommt es an": the text with its placeholders marked and spoken. */
+function renderPreview(text) {
+  composer.preview = text || '';
+  const box = $('#composer-preview');
+  if (!text) { box.textContent = '–'; return; }
+  box.replaceChildren(...text.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean)
+    .map((piece) => (/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece) ? tokenSpan(piece, 'token-plain') : document.createTextNode(piece))));
+}
+
 const kindMany = (id) => { const k = stateKinds().find((x) => x.id === id); return k && k.label ? k.label : kindOne(id); };
 
 // "Schützen als …": the built-in kinds and the user's own categories.
@@ -3225,6 +3612,8 @@ function openComposer({ id, text, extra }) {
   syncComposer();
   if (composer.id !== id) return;
   setComposerMode('send', { focus: false });
+  // The focus jumps from the page to the panel: say so, once per jump.
+  if (document.activeElement !== composerText) announce(t('Du schreibst jetzt in der rechten Leiste. Die Seite bekommt nur Platzhalter. Esc führt zurück zur Seite.'));
   composerText.value = composerText.value ? `${composerText.value}${extra || ''}` : `${text || ''}${extra || ''}`;
   composerText.focus();
   composerText.setSelectionRange(composerText.value.length, composerText.value.length);
@@ -3314,7 +3703,7 @@ async function checkComposer() {
   const offered = unique.filter((x) => x.suggest && x.off);
   const shown = unique.filter((x) => !(x.suggest && x.off));
   renderFound(shown, offered);
-  $('#composer-preview').textContent = res.preview || '–';
+  renderPreview(res.preview);
   renderCopyButtons(Boolean(res.preview));
   const warning = $('#composer-warning');
   warning.hidden = !res.modelMissing;
@@ -3420,7 +3809,7 @@ async function restoreBack() {
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     if (p.value === null) {
-      const span = el('span', 'token-mark', p.token);
+      const span = tokenSpan(p.token);
       span.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).');
       return span;
     }
@@ -3477,8 +3866,7 @@ function showCopied(button) {
 
 $('#composer-copy-text').addEventListener('click', (event) => copyFromPanel(event.currentTarget, composerText.value));
 $('#composer-copy-preview').addEventListener('click', (event) => {
-  const text = $('#composer-preview').textContent;
-  copyFromPanel(event.currentTarget, text === '–' ? '' : text);
+  copyFromPanel(event.currentTarget, composer.preview || '');
 });
 $('#composer-back-copy').addEventListener('click', async () => {
   if (composer.id === null) return;
@@ -4289,6 +4677,9 @@ function renderItem({ fill }) {
   $('#lib-export-original').disabled = !it.id;
   $('#lib-delete').disabled = !it.id;
   $('#lib-copy').title = photo ? t('Ein Foto hat keinen Text – exportier es.') : '';
+  $('#lib-send').disabled = !ready || photo;
+  if (!$('#lib-send-form').hidden && (!ready || photo)) closeSendForm();
+  renderSent();
   renderAnswers();
 }
 
@@ -4586,7 +4977,7 @@ async function renderPseudo(text, fallback = '') {
     if (pdoc) {
       const marks = (str) => str.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean).map((piece) => {
         if (!/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece)) return document.createTextNode(piece);
-        const span = el('span', 'token-mark', piece);
+        const span = tokenSpan(piece);
         if (values.has(piece)) span.title = values.get(piece);
         return span;
       });
@@ -4597,13 +4988,13 @@ async function renderPseudo(text, fallback = '') {
   }
   box.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
-    const span = el('span', 'token-mark', p.token);
+    const span = tokenSpan(p.token);
     if (p.value !== null) span.title = p.value;
     return span;
   }));
   // A new text's placeholders are only known once it is used: plain marks.
   if (!res.parts.some((p) => typeof p !== 'string')) {
-    box.replaceChildren(...text.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).map((s, i) => (i % 2 ? el('span', 'token-mark', s) : document.createTextNode(s))));
+    box.replaceChildren(...text.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).map((s, i) => (i % 2 ? tokenSpan(s) : document.createTextNode(s))));
   }
 }
 
@@ -5003,7 +5394,7 @@ async function openDocView(which, mode) {
 /** Placeholders in a shown document, marked like everywhere else. */
 function tokenMarks(str) {
   return str.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean)
-    .map((piece) => (/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece) ? el('span', 'token-mark', piece) : document.createTextNode(piece)));
+    .map((piece) => (/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece) ? tokenSpan(piece) : document.createTextNode(piece)));
 }
 
 function resetDocBody() {
@@ -5105,6 +5496,93 @@ $('#lib-delete').addEventListener('click', async () => {
 
 // ------------------------------------------------------------ answers ---
 
+// ------------------------------------------------------------ An KI senden ---
+// The pseudonymised version (with an instruction) to the clipboard, the
+// placeholders into a protected tab, then that tab: the user pastes it into
+// the chat field and sends it there. Alias never sends by itself.
+
+const SEND_HINTS = [
+  tk('Fasse den Text kurz zusammen.'),
+  tk('Prüfe den Text auf Fehler und schlag Verbesserungen vor.'),
+  tk('Entwirf eine freundliche Antwort.'),
+  tk('Übersetze den Text ins Englische.'),
+];
+const SEND_ERRORS = {
+  tab: tk('Dieser Tab ist nicht pseudonymisiert.'),
+  'not-ready': tk('Die pseudonymisierte Fassung ist noch nicht fertig.'),
+  'no-text': tk('Diese Datei hat keinen Text zum Kopieren – exportier sie.'),
+  clipboard: tk('Das konnte nicht kopiert werden.'),
+};
+
+function sendTargets() {
+  return state.tabs.filter((x) => isProtected(x) && !x.private);
+}
+
+function openSendForm() {
+  const it = lib.item;
+  if (!it) return;
+  const targets = sendTargets();
+  const select = $('#lib-send-tab');
+  select.replaceChildren(...targets.map((x) => { const o = el('option', '', displayTitle(x)); o.value = x.id; return o; }));
+  const last = (it.sent || []).find((s) => targets.some((x) => x.id === s.tab));
+  select.value = last ? last.tab : (targets.some((x) => x.id === state.activeId) ? state.activeId : (targets[0] ? targets[0].id : ''));
+  $('#lib-send-hints').replaceChildren(...SEND_HINTS.map((hint) => { const o = el('option'); o.value = t(hint); return o; }));
+  $('#lib-send-none').hidden = targets.length > 0;
+  select.closest('.field-row').hidden = !targets.length;
+  $('#lib-send-instruction').closest('.field-row').hidden = !targets.length;
+  $('#lib-send-submit').disabled = !targets.length;
+  $('#lib-send-form').hidden = false;
+  $('#lib-send').setAttribute('aria-expanded', 'true');
+  (targets.length ? select : $('#lib-send-cancel')).focus();
+}
+
+function closeSendForm({ focus = false } = {}) {
+  $('#lib-send-form').hidden = true;
+  $('#lib-send').setAttribute('aria-expanded', 'false');
+  if (focus) $('#lib-send').focus();
+}
+
+$('#lib-send').addEventListener('click', () => {
+  if ($('#lib-send-form').hidden) openSendForm(); else closeSendForm();
+});
+$('#lib-send-cancel').addEventListener('click', () => closeSendForm({ focus: true }));
+$('#lib-send-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const it = lib.item;
+  const tabId = $('#lib-send-tab').value;
+  if (!it || !tabId) return;
+  $('#lib-send-submit').disabled = true;
+  const res = await api.sendDocument(it.id, tabId, $('#lib-send-instruction').value.trim()).catch(() => null);
+  $('#lib-send-submit').disabled = false;
+  if (!res || !res.ok) {
+    showToast({ text: t(SEND_ERRORS[res && res.error] || tk('Das hat nicht geklappt.')), level: 'error' });
+    return;
+  }
+  $('#lib-send-instruction').value = '';
+  closeSendForm();
+  closeDocs();
+  showToast(t('Kopiert. Klick im Tab in das Eingabefeld und füg es mit Strg+V ein – rechts siehst du, was gesendet wird.'));
+});
+
+function renderSent() {
+  const sent = (lib.item && lib.item.sent) || [];
+  $('#lib-sent-box').hidden = !sent.length;
+  $('#lib-sent-count').textContent = sent.length ? String(sent.length) : '';
+  $('#lib-sent').replaceChildren(...sent.map((s) => {
+    const li = el('li');
+    li.append(el('span', '', t('An {host} am {date}', { host: s.host || t('einen Tab'), date: libDate(s.at) })));
+    const tab = state.tabs.find((x) => x.id === s.tab);
+    if (tab) {
+      const go = el('button', 'btn small subtle', t('Zum Tab'));
+      go.type = 'button';
+      go.setAttribute('aria-label', t('Zum Tab „{title}“', { title: displayTitle(tab) }));
+      go.addEventListener('click', () => { closeDocs(); api.activateTab(tab.id); });
+      li.append(' ', go);
+    }
+    return li;
+  }));
+}
+
 function renderAnswers() {
   const it = lib.item;
   const answers = Array.isArray(it.answers) ? it.answers : [];
@@ -5125,7 +5603,7 @@ function renderAnswers() {
       const body = el('div', 'lib-answer-text');
       body.append(...a.parts.map((p) => {
         if (typeof p === 'string') return document.createTextNode(p);
-        if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
+        if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
         const s = el('span', 'real-mark', p.value);
         s.title = t('Statt {token}', { token: p.token });
         return s;
@@ -5207,7 +5685,7 @@ async function restoreLibBack() {
   if (seq !== lib.backSeq || !res) return;
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
-    if (p.value === null) { const s = el('span', 'token-mark', p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
+    if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
     const s = el('span', 'real-mark', p.value);
     s.title = t('Statt {token}', { token: p.token });
     return s;
@@ -5292,6 +5770,126 @@ api.onLibraryChanged(() => { if (docsOpen) refreshLib(); });
 // only the terms, with "accept" and "decline and quit".
 
 const termsGate = $('#terms-gate');
+const lockGate = $('#lock-gate');
+
+// ------------------------------------------------------------- app lock ---
+
+function lockErrorText(res) {
+  const wait = res && res.retryIn ? Math.ceil(res.retryIn / 1000) : 0;
+  const later = wait > 90 ? t('Nächster Versuch in {n} Minuten.', { n: Math.ceil(wait / 60) }) : wait ? t('Nächster Versuch in {n} Sekunden.', { n: wait }) : '';
+  const error = res && res.error;
+  if (error === 'wrong-password') return [t('Das Passwort stimmt nicht.'), later].filter(Boolean).join(' ');
+  if (error === 'wait') return [t('Zu viele falsche Versuche.'), later].filter(Boolean).join(' ');
+  if (error === 'weak') return t('Das Passwort braucht mindestens 8 Zeichen.');
+  if (error === 'damaged') return t('Die Datei mit dem Passwort ist beschädigt. Mit „Passwort vergessen?“ beginnst du neu.');
+  if (error === 'write') return t('Das konnte nicht gespeichert werden (Datei gesperrt oder Datenträger voll).');
+  if (error === 'unavailable') return t('Auf diesem PC nicht verfügbar: Die Verschlüsselung von Windows fehlt.');
+  if (error === 'busy') return t('Einen Moment – Alias ist noch beschäftigt.');
+  return t('Das hat nicht geklappt.');
+}
+
+$('#lock-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#lock-password');
+  if (!input.value) { input.focus(); return; }
+  $('#lock-submit').disabled = true;
+  $('#lock-error').textContent = t('Wird geprüft …');
+  const res = await api.unlockApp(input.value).catch(() => null);
+  input.value = '';
+  $('#lock-submit').disabled = false;
+  if (res && res.ok) { $('#lock-error').textContent = ''; return; } // the state hides the screen
+  $('#lock-error').textContent = lockErrorText(res);
+  input.focus();
+});
+$('#lock-forgot').addEventListener('click', async () => {
+  const res = await api.forgetPassword().catch(() => null);
+  if (res && !res.ok && res.error !== 'canceled') $('#lock-error').textContent = lockErrorText(res);
+});
+
+// Locked: what this page holds of the protected data goes too.
+api.onLocked(() => {
+  stopDictation();
+  revealedValues.clear();
+  entryMatches = null;
+  entryEdit = null;
+  identityPending = null;
+  $('#entries-password').hidden = true;
+  renderPerson(null);
+  $('#person-input').value = '';
+  composer.drafts.clear();
+  composerText.value = '';
+  closeApplockForm();
+  if (pageOpen) closePage();
+  if (docsOpen) closeDocs();
+});
+
+let applockMode = null; // 'set' | 'change' | 'clear' while the form is open
+
+function renderAppLock() {
+  const lock = (state && state.lock) || {};
+  $('#applock-unavailable').hidden = lock.available !== false || lock.enabled;
+  $('#applock-off').hidden = Boolean(lock.enabled) || lock.available === false;
+  $('#applock-on').hidden = !lock.enabled;
+  $('#applock-windows').checked = lock.withWindows !== false;
+  $('#applock-idle').value = String(Number.isInteger(lock.idle) ? lock.idle : 15);
+  if (applockMode === 'set' && lock.enabled) closeApplockForm();
+}
+
+function openApplockForm(mode) {
+  applockMode = mode;
+  $('#applock-form').hidden = false;
+  $('#applock-old-row').hidden = mode === 'set';
+  $('#applock-old-row span').textContent = mode === 'clear' ? t('Passwort') : t('Bisheriges Passwort');
+  $('#applock-new-row').hidden = mode === 'clear';
+  $('#applock-repeat-row').hidden = mode === 'clear';
+  $('#applock-ack-row').hidden = mode !== 'set';
+  const submit = $('#applock-submit');
+  submit.textContent = mode === 'set' ? t('Festlegen') : mode === 'change' ? t('Ändern') : t('Entfernen');
+  submit.classList.toggle('danger', mode === 'clear');
+  for (const id of ['#applock-old', '#applock-new', '#applock-repeat']) $(id).value = '';
+  $('#applock-ack').checked = false;
+  $('#applock-error').textContent = '';
+  (mode === 'set' ? $('#applock-new') : $('#applock-old')).focus();
+}
+
+function closeApplockForm() {
+  applockMode = null;
+  $('#applock-form').hidden = true;
+  for (const id of ['#applock-old', '#applock-new', '#applock-repeat']) $(id).value = '';
+}
+
+$('#applock-set').addEventListener('click', () => openApplockForm('set'));
+$('#applock-change').addEventListener('click', () => openApplockForm('change'));
+$('#applock-clear').addEventListener('click', () => openApplockForm('clear'));
+$('#applock-cancel').addEventListener('click', () => { const mode = applockMode; closeApplockForm(); $(mode === 'set' ? '#applock-set' : `#applock-${mode || 'set'}`).focus(); });
+$('#applock-now').addEventListener('click', () => api.lockNow());
+$('#applock-windows').addEventListener('change', (event) => api.setLockSetting('lockWithWindows', event.target.checked));
+$('#applock-idle').addEventListener('change', (event) => api.setLockSetting('lockIdle', Number(event.target.value)));
+$('#applock-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const mode = applockMode;
+  if (!mode) return;
+  const error = $('#applock-error');
+  const old = $('#applock-old').value;
+  const next = $('#applock-new').value;
+  if (mode !== 'clear') {
+    if ([...next].length < 8) { error.textContent = lockErrorText({ error: 'weak' }); $('#applock-new').focus(); return; }
+    if (next !== $('#applock-repeat').value) { error.textContent = t('Die beiden neuen Passwörter sind verschieden.'); $('#applock-repeat').focus(); return; }
+  }
+  if (mode !== 'set' && !old) { $('#applock-old').focus(); return; }
+  if (mode === 'set' && !$('#applock-ack').checked) { error.textContent = t('Bitte bestätige, dass es keine Wiederherstellung gibt.'); $('#applock-ack').focus(); return; }
+  $('#applock-submit').disabled = true;
+  error.textContent = t('Wird geprüft …');
+  const res = await (mode === 'set' ? api.setPassword(next) : mode === 'change' ? api.changePassword(old, next) : api.clearPassword(old)).catch(() => null);
+  $('#applock-submit').disabled = false;
+  if (!res || !res.ok) { error.textContent = lockErrorText(res); return; }
+  closeApplockForm();
+  if (mode === 'set') showToast(t('Die App-Sperre ist eingerichtet. Alias fragt ab jetzt beim Start nach dem Passwort.') + (res.incomplete ? ' ' + t('Einige Dateien bekommen den Schutz erst beim nächsten Speichern.') : ''));
+  else if (mode === 'change') showToast(t('Passwort geändert.'));
+  else showToast(t('Die App-Sperre ist aus.'));
+  const focus = mode === 'clear' ? $('#applock-set') : $('#applock-now');
+  setTimeout(() => focus.focus(), 0);
+});
 
 function renderTerms() {
   renderLanguageSetting();
@@ -5305,9 +5903,19 @@ function renderTerms() {
   termsLocked = locked;
   termsGate.classList.remove('pending');
   termsGate.hidden = !locked;
+  // The app lock's screen (after the terms): the same cover.
+  const lockedApp = !locked && Boolean(state && state.lock && state.lock.locked);
+  const wasAppLocked = appLocked;
+  appLocked = lockedApp;
+  lockGate.hidden = !lockedApp;
   for (const el of document.body.children) {
     // Parts covered by a sheet or page stay out of reach after the gate.
-    if (el !== termsGate && el.tagName !== 'SCRIPT') el.inert = locked || covers.has(el);
+    if (el !== termsGate && el !== lockGate && el.tagName !== 'SCRIPT') el.inert = locked || lockedApp || covers.has(el);
+  }
+  if (lockedApp && !wasAppLocked) {
+    $('#lock-error').textContent = '';
+    $('#lock-password').value = '';
+    $('#lock-password').focus();
   }
   if (!locked) return;
   const box = $('#terms-gate-text');
@@ -5336,6 +5944,278 @@ $('#terms-decline').addEventListener('click', () => {
 
 buildPresets();
 
+// -------------------------------------------------------------- dictation ---
+// The microphone in the right panel and in the editor: our page records,
+// cuts the stream into utterances (speech-core.js), main transcribes them
+// with Whisper on this PC (src/main/speech.js) and the text goes where the
+// caret is. Nothing is sent anywhere.
+
+const TIER_INFO = {
+  large: [tk('Beste Qualität'), tk('Braucht eine starke Grafikkarte und 16 GB Arbeitsspeicher.')],
+  small: [tk('Ausgewogen'), tk('Genau, auf dem Prozessor etwas langsamer.')],
+  base: [tk('Schnell und klein'), tk('Läuft auf jedem PC, schreibt Namen aber seltener richtig.')],
+};
+const SPEECH_ERRORS = {
+  'disk-space': tk('Nicht genug Speicherplatz für das Sprachmodell.'),
+  network: tk('Download fehlgeschlagen – bitte die Internetverbindung prüfen.'),
+  http: tk('Download fehlgeschlagen – bitte die Internetverbindung prüfen.'),
+  size: tk('Eine heruntergeladene Datei war fehlerhaft und wurde verworfen.'),
+  hash: tk('Eine heruntergeladene Datei war fehlerhaft und wurde verworfen.'),
+  tampered: tk('Eine Datei des Sprachmodells wurde verändert. Bitte lösch das Sprachmodell und richte das Diktat neu ein.'),
+  'load-failed': tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
+  'host-gone': tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
+  timeout: tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
+  failed: tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
+  'not-installed': tk('Das Diktat ist nicht eingerichtet.'),
+  busy: tk('Das Sprachmodell wird gerade heruntergeladen.'),
+  write: tk('Das Sprachmodell konnte nicht gespeichert werden.'),
+};
+const speechError = (code) => t(SPEECH_ERRORS[code] || tk('Das Diktat hat nicht geklappt.'));
+
+const dictation = { status: null, stream: null, reader: null, starting: false, seg: null, rs: null, target: null, button: null, pending: 0, chain: Promise.resolve(), chosen: null };
+const speechInstalled = (st) => Boolean(st && st.installedTiers && st.installedTiers.length && st.state !== 'downloading');
+
+function renderDictation() {
+  const st = dictation.status;
+  const status = $('#dictation-status');
+  const tiers = $('#dictation-tiers');
+  if (!st) { status.textContent = ''; return; }
+  const installed = st.installedTiers || [];
+  const rec = st.recommended && st.recommended.tier;
+  const sizes = (st.recommended && st.recommended.sizes) || {};
+  if (!dictation.chosen) dictation.chosen = installed[0] || rec || 'base';
+  tiers.replaceChildren(...['large', 'small', 'base'].map((tier) => {
+    const row = el('label', 'check-row');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = 'dictation-tier';
+    input.value = tier;
+    input.checked = dictation.chosen === tier;
+    input.disabled = st.state === 'downloading';
+    const text = el('span');
+    const [name, note] = TIER_INFO[tier];
+    text.append(el('strong', '', sizes[tier] ? `${t(name)} · ${formatBytes(sizes[tier])}` : t(name)),
+      el('small', '', [t(note), tier === rec ? t('Empfohlen für diesen PC.') : '', installed.includes(tier) ? t('Eingerichtet.') : ''].filter(Boolean).join(' ')));
+    row.append(input, text);
+    return row;
+  }));
+  const progress = $('#dictation-progress');
+  progress.hidden = st.state !== 'downloading';
+  if (st.installing) {
+    progress.max = st.installing.total || 1;
+    progress.value = st.installing.done || 0;
+    status.textContent = t('Wird heruntergeladen: {done} von {total} …', { done: formatBytes(st.installing.done || 0), total: formatBytes(st.installing.total || 0) });
+  } else if (st.state === 'error' && st.error) status.textContent = speechError(st.error.code);
+  else if (installed.length) status.textContent = st.state === 'loading' ? t('Eingerichtet. Das Sprachmodell wird geladen …') : t('Eingerichtet. Klick in der rechten Leiste oder im Editor auf das Mikrofon.');
+  else status.textContent = t('Noch nicht eingerichtet.');
+  const install = $('#dictation-install');
+  install.hidden = st.state === 'downloading' || installed.includes(dictation.chosen);
+  install.textContent = sizes[dictation.chosen] ? t('Herunterladen und einrichten ({size})', { size: formatBytes(sizes[dictation.chosen]) }) : t('Herunterladen und einrichten');
+  $('#dictation-cancel').hidden = st.state !== 'downloading';
+  $('#dictation-remove').hidden = !installed.length || st.state === 'downloading';
+}
+
+async function refreshDictation({ recommend = false } = {}) {
+  dictation.status = await api.speechStatus().catch(() => null);
+  if (recommend && dictation.status && !dictation.status.recommended && dictation.status.state !== 'downloading') {
+    renderDictation();
+    await api.speechRecommend().catch(() => null); // the status event follows
+    return;
+  }
+  renderDictation();
+}
+
+api.onSpeechStatus((st) => {
+  dictation.status = st;
+  if (pageOpen === 'general') renderDictation();
+});
+$('#dictation-tiers').addEventListener('change', (event) => {
+  if (event.target.name !== 'dictation-tier') return;
+  dictation.chosen = event.target.value;
+  renderDictation();
+});
+$('#dictation-install').addEventListener('click', async () => {
+  const tier = dictation.chosen;
+  if (!tier) return;
+  const res = await api.speechInstall(tier).catch(() => null);
+  if (res && res.ok) showToast(t('Das Diktat ist eingerichtet. Klick in der rechten Leiste oder im Editor auf das Mikrofon.'));
+  else if (res && res.error && res.error !== 'aborted') showToast({ text: speechError(res.error), level: 'error' });
+  refreshDictation();
+});
+$('#dictation-cancel').addEventListener('click', () => api.speechCancel());
+$('#dictation-remove').addEventListener('click', async () => {
+  const st = dictation.status;
+  for (const tier of (st && st.installedTiers) || []) await api.speechRemove(tier).catch(() => null);
+  dictation.chosen = null;
+  refreshDictation();
+  $('#dictation-install').focus();
+});
+
+/** Text of one utterance into the field: at the caret, joined to what is before it. */
+function insertDictated(target, text, { cut = false } = {}) {
+  if (!target || !target.isConnected || !text) return;
+  if (target instanceof HTMLTextAreaElement) {
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const before = target.value.slice(0, start);
+    const kept = before.replace(/[ \t]+$/u, '');
+    const joined = AliasSpeech.joinText(before, text, { cut });
+    const from = joined.startsWith(kept) ? kept.length : 0;
+    target.setRangeText(joined.slice(from), from, end, 'end');
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
+  // The editor (contenteditable): at the caret if it is inside, else at the end.
+  const sel = document.getSelection();
+  if (document.activeElement !== target || !sel.rangeCount || !target.contains(sel.anchorNode)) {
+    target.focus();
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  const node = sel.anchorNode;
+  const prev = node && node.nodeType === 3 ? node.textContent.slice(0, sel.anchorOffset) : '';
+  const space = prev && !/\s$/u.test(prev) && !/^[.,;:!?]/u.test(text) ? ' ' : '';
+  document.execCommand('insertText', false, space + text);
+}
+
+function markDictation() {
+  const b = dictation.button;
+  if (b) b.classList.toggle('busy', dictation.pending > 0);
+}
+
+function sendUtterance(u) {
+  const target = dictation.target;
+  const draftOf = composer.id; // the panel's text belongs to one tab
+  dictation.pending += 1;
+  markDictation();
+  const job = api.transcribe(u.audio).catch(() => ({ error: 'failed' }));
+  dictation.chain = dictation.chain.then(() => job).then((res) => {
+    dictation.pending -= 1;
+    markDictation();
+    if (!res) return;
+    if (res.error) {
+      showToast({ text: speechError(res.error), level: 'error' });
+      stopDictation();
+      return;
+    }
+    // Another tab's draft is in the panel now: this text is not for it.
+    if (target === composerText && composer.id !== draftOf) { stopDictation(); return; }
+    if (res.text) insertDictated(target, res.text, { cut: u.forced });
+  });
+}
+
+async function startDictation(target, button) {
+  // Asked fresh: a download or removal may have changed it since the last event.
+  const st = await api.speechStatus().catch(() => dictation.status);
+  dictation.status = st;
+  if (!speechInstalled(st)) {
+    showToast(t('Richte zuerst das Diktat ein: Alias lädt dafür einmal ein Sprachmodell herunter.'));
+    openPage('general');
+    setTimeout(() => { const h = $('#dictation'); if (h) h.scrollIntoView({ block: 'start' }); $('#dictation-install').focus(); }, 0);
+    return;
+  }
+  if (dictation.starting) return;
+  dictation.starting = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (_) {
+    showToast({ text: t('Kein Mikrofon: Erlaube Apps den Zugriff auf das Mikrofon in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“.'), level: 'error' });
+    return;
+  } finally {
+    dictation.starting = false;
+  }
+  api.speechWarm();
+  // The microphone's frames as they come (no AudioContext: an AudioWorklet
+  // needs a module URL our CSP does not allow, ScriptProcessor is deprecated).
+  const [track] = stream.getAudioTracks();
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  const seg = AliasSpeech.createSegmenter();
+  Object.assign(dictation, { stream, reader, rs: null, seg, target, button });
+  (async () => {
+    for (;;) {
+      const { value: frame, done } = await reader.read().catch(() => ({ done: true }));
+      if (done || !frame) return;
+      try {
+        if (dictation.reader !== reader) return;
+        if (!dictation.rs) dictation.rs = AliasSpeech.createResampler(frame.sampleRate);
+        const samples = new Float32Array(frame.numberOfFrames);
+        frame.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
+        for (const u of seg.push(dictation.rs.push(samples))) sendUtterance(u);
+      } finally {
+        frame.close();
+      }
+    }
+  })();
+  button.setAttribute('aria-pressed', 'true');
+  button.classList.add('recording');
+  button.setAttribute('aria-label', t('Diktat beenden'));
+  button.title = t('Diktat beenden (Esc)');
+  announce(t('Diktat läuft. Sprich jetzt; noch einmal klicken oder Esc beendet es.'));
+}
+
+function stopDictation() {
+  if (!dictation.stream) return;
+  const { stream, reader, rs, seg, button } = dictation;
+  dictation.stream = null;
+  dictation.reader = null;
+  reader.cancel().catch(() => {});
+  for (const track of stream.getTracks()) track.stop();
+  // What was said up to the click still counts.
+  for (const u of (rs ? seg.push(rs.flush()) : []).concat(seg.flush())) sendUtterance(u);
+  button.setAttribute('aria-pressed', 'false');
+  button.classList.remove('recording');
+  button.setAttribute('aria-label', t('Diktieren'));
+  button.title = t('Diktieren – Alias schreibt mit, auf deinem PC');
+  announce(t('Diktat beendet.'));
+}
+
+/**
+ * A protected page asked for the microphone and the user chose "Lokal in
+ * Alias diktieren": the right panel of that tab listens instead.
+ */
+function dictateInPanel(id, tries = 10) {
+  // The tab was just shown by main; its state may still be on the way.
+  if (id !== state.activeId) { if (tries > 0) setTimeout(() => dictateInPanel(id, tries - 1), 100); return; }
+  closePage();
+  closeDocs();
+  if (!composerUnfolded()) {
+    state.settings = { ...state.settings, composerPanel: true };
+    api.setSidebar({ composerPanel: true });
+  }
+  syncComposer();
+  if (composer.id !== id) return;
+  setComposerMode('send', { focus: false });
+  composerText.focus();
+  if (!dictation.stream) startDictation(composerText, $('#composer-dictate'));
+}
+
+function toggleDictation(target, button) {
+  if (dictation.stream) {
+    const same = dictation.button === button;
+    stopDictation();
+    if (same) return;
+  }
+  startDictation(target, button);
+}
+
+$('#composer-dictate').addEventListener('click', () => {
+  toggleDictation(composerText, $('#composer-dictate'));
+  composerText.focus();
+});
+// The editor keeps its caret while the button is pressed.
+$('#lib-dictate').addEventListener('mousedown', (event) => event.preventDefault());
+$('#lib-dictate').addEventListener('click', () => toggleDictation($('#lib-original'), $('#lib-dictate')));
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !dictation.stream) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  stopDictation();
+}, true);
+
 api.onState((next) => {
   state = next;
   renderTerms();
@@ -5344,6 +6224,59 @@ api.onState((next) => {
 });
 
 api.onToast(showToast);
+
+// F6 / Shift+F6 (from main, also when the focus is in a tab's page): the
+// parts of the window in turn – sidebar, top bar, the page (tab, settings
+// or Dokumente), the right panel.
+const visibleIn = (root) => [...root.querySelectorAll('button, input, textarea, select, [tabindex="0"], a[href]')]
+  .find((n) => !n.disabled && !n.closest('[hidden], [inert]') && n.getClientRects().length);
+const REGIONS = [
+  {
+    id: 'sidebar',
+    root: () => $('#sidebar'),
+    focus: () => { const n = $('#sidebar .tab[tabindex="0"]') || visibleIn($('#sidebar')); if (n) n.focus(); return Boolean(n); },
+  },
+  {
+    id: 'topbar',
+    root: () => $('#topbar'),
+    focus: () => { const a = $('#address-input'); const n = a && a.getClientRects().length && !a.closest('[hidden]') ? a : visibleIn($('#topbar')); if (n) n.focus(); return Boolean(n); },
+  },
+  {
+    id: 'content',
+    root: () => (pageOpen ? $('#page') : docsOpen ? $('#docs') : $('#viewport')),
+    focus: () => {
+      if (pageOpen) { const n = $('.page-nav-item[aria-current="page"]') || visibleIn($('#page')); if (n) n.focus(); return Boolean(n); }
+      if (docsOpen) { const n = visibleIn($('#docs')); if (n) n.focus(); return Boolean(n); }
+      if (state.activeId) { api.focusTab(); return true; }
+      const n = visibleIn($('#viewport'));
+      if (n) n.focus();
+      return Boolean(n);
+    },
+  },
+  {
+    id: 'panel',
+    root: () => $('#composer'),
+    focus: () => {
+      const c = $('#composer');
+      if (c.hidden || docsOpen || pageOpen || c.closest('[inert]')) return false;
+      const n = !$('#composer-text').closest('[hidden], [inert]') && $('#composer-text').getClientRects().length ? $('#composer-text') : visibleIn(c);
+      if (n) n.focus();
+      return Boolean(n);
+    },
+  },
+];
+
+function moveRegion({ back = false, fromTab = false } = {}) {
+  if (openSheet || findOpenFor || !document.querySelector('#terms-gate').hidden) return;
+  const active = document.activeElement;
+  let at = fromTab ? REGIONS.findIndex((r) => r.id === 'content')
+    : REGIONS.findIndex((r) => { const root = r.root(); return root && active && root.contains(active); });
+  if (at < 0) at = back ? 0 : REGIONS.length - 1;
+  for (let step = 1; step <= REGIONS.length; step += 1) {
+    const next = REGIONS[(at + (back ? -step : step) + REGIONS.length * 2) % REGIONS.length];
+    if (next.focus()) return;
+  }
+}
 
 api.onCommand((name, arg) => {
   if (name === 'add') openDialog('add');
@@ -5361,6 +6294,8 @@ api.onCommand((name, arg) => {
   else if (name === 'rename') startRename(arg);
   else if (name === 'tab-search') openTabSearch();
   else if (name === 'downloads') openDownloads();
+  else if (name === 'region') moveRegion(arg || {});
+  else if (name === 'dictate') dictateInPanel(arg);
 });
 
 api.getState().then((initial) => {

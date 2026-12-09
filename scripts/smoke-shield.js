@@ -53,6 +53,8 @@ shell.openPath = async () => '';
 dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(DATA, 'gespeichert.pdf') });
 // *.test names (reserved for testing) point to the local mock server.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP *.test 127.0.0.1, MAP *.invalid 127.0.0.1');
+// Dictation: a synthetic microphone, never the real one.
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 const thirdParty = []; // requests to the "tracker"
 const userAgents = []; // User-Agent headers the mock service saw
 
@@ -253,7 +255,7 @@ self.addEventListener('message', (e) => {
       let content = '';
       try { content = JSON.parse(body).messages[0].content; } catch (_) { /* empty */ }
       // Echo like a chat model: the answer uses what it received, placeholders included.
-      const names = content.match(/\[\[[A-Z]+_[A-Z0-9]+\]\]/g) || [];
+      const names = content.match(/\[\[[A-Z]+_[A-Z0-9]+(?:_[A-Z])?\]\]/g) || [];
       const answer = `Gern. Hier der Entwurf für ${names[0] || 'dich'}: Sehr geehrte Damen und Herren, ${names.join(', ')} – Ende.`;
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       for (const part of answer.match(/.{1,12}/g)) res.write(`data: ${JSON.stringify({ delta: part })}\n`);
@@ -387,6 +389,11 @@ async function run() {
   check('tab stored with shield on', (await state()).tabs.find((t) => t.id === id).protect === true);
   await waitFor(async () => (await status(id)).ready, 15000);
   check('protected tab loads', (await status(id)).ready && !(await status(id)).error, await status(id));
+  if (process.env.SMOKE_ONLY === 'a11y') { // quick run of the accessibility step alone
+    dockApp.getShield().setComposer(true);
+    await a11yStep(id);
+    return;
+  }
   check('no back entry for the start page', !(await status(id)).canGoBack);
   check('shield pill on', await ui(`document.querySelector('#shield-btn').classList.contains('on')`));
   const wc = viewOf(id).view.webContents;
@@ -438,7 +445,7 @@ async function run() {
   check('manual marking added', await ui(`[...document.querySelectorAll('#review mark.pii.manual')].some((m) => m.textContent === 'Projekt Falke')`));
   await ui(`document.querySelector('#review-ai').open = true`);
   const aiText = await ui(`document.querySelector('#review-ai-text').textContent`);
-  check('preview of what the service sees', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(aiText) && !aiText.includes('Elfriede') && aiText.includes('Sparkasse Köln'), aiText);
+  check('preview of what the service sees', /\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(aiText) && !aiText.includes('Elfriede') && aiText.includes('Sparkasse Köln'), aiText);
   await capture('shield-03-preview-edited');
 
   // 3c. Send protected.
@@ -451,7 +458,7 @@ async function run() {
   check('e-mail not sent', !sent.includes('elfriede.w@example.org'), sent);
   check('manually marked text not sent', !sent.includes('Projekt Falke'), sent);
   check('switched-off finding sent as written', sent.includes('Sparkasse Köln'), sent);
-  check('placeholders sent instead', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(sent) && /\[\[IBAN_[A-Z2-9]{6}\]\]/.test(sent) && /\[\[EMAIL_[A-Z2-9]{6}\]\]/.test(sent), sent);
+  check('placeholders sent instead', /\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(sent) && /\[\[IBAN_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(sent) && /\[\[EMAIL_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(sent), sent);
   check('request still valid JSON', (() => { try { return JSON.parse(sent).model === 'mock-1'; } catch (_) { return false; } })());
 
   // 4. The answer keeps its placeholders (the page never holds a real
@@ -582,11 +589,45 @@ async function run() {
   await ui(`document.querySelector('#shield-btn').click()`);
   check('shield panel opens', await waitFor(() => isOpen('#shield-panel'), 3000));
   const panelText = await ui(`document.querySelector('#shield-panel').innerText`);
-  check('panel lists the mappings', /\[\[PERSON_[A-Z2-9]{6}\]\]/.test(panelText) || await ui(`document.querySelector('#shield-entries').textContent.includes('Elfriede')`));
+  check('panel lists the mappings', /\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(panelText) || await ui(`document.querySelector('#shield-entries').textContent.includes('Elfriede')`));
   check('settings show in the main area, the tab\'s view hidden', await ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open')`) && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
   check('the tab stays marked as active', await ui(`document.querySelector('.tab.active').dataset.id`) === id);
   check('the path leads back to the tab', /Mock-KI[\s\S]*Einstellungen[\s\S]*Pseudonymisierung/.test(await ui(`document.querySelector('#crumbs').textContent`)), await ui(`document.querySelector('#crumbs').textContent`));
   await capture('shield-05-panel');
+
+  // 9a. Zuordnungen: masked; real values only after Windows Hello (a
+  // stand-in here: never the real prompt in a test).
+  const reauth = dockApp.getReauth();
+  const helloAnswers = ['Canceled', 'Verified'];
+  const helloAsked = [];
+  reauth.runFn = async (script, env) => {
+    if (script.includes('CheckAvailabilityAsync')) return 'Available';
+    helloAsked.push(env && env.ADK_REAUTH_MESSAGE);
+    return helloAnswers.shift() || 'Failed';
+  };
+  reauth.availability = null;
+  reauth.reset();
+  const entriesVault = store.vault(dockApp.getTabs().views.get(id).partition).list();
+  const someValue = entriesVault.length ? entriesVault[0].value : '';
+  await ui(`document.querySelector('.page-nav-item[data-page="entries"]').click()`);
+  check('entries: placeholders listed', Boolean(await waitFor(() => ui(`document.querySelectorAll('#shield-entries tr').length > 0`), 3000)), entriesVault.length);
+  check('entries: no real value reaches our page before it is asked for', Boolean(someValue) && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue)
+    && (await ui(`window.dock.getShield()`)).tab.entries.every((e) => !('value' in e)));
+  const searchTerm = someValue.slice(1, 5);
+  await ui(`(() => { const s = document.querySelector('#entries-search'); s.value = ${JSON.stringify(searchTerm)}; s.dispatchEvent(new Event('input')); })()`);
+  check('entries: the search finds by the real value, showing placeholders only', Boolean(await waitFor(() => ui(`document.querySelectorAll('#shield-entries tr').length >= 1 && [...document.querySelectorAll('#shield-entries td.token')].some((td) => td.textContent === ${JSON.stringify(entriesVault[0] && entriesVault[0].token)})`), 3000))
+    && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue));
+  await ui(`document.querySelector('#shield-entries button[data-reveal]').click()`);
+  check('entries: Windows Hello cancelled → still masked, a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => /abgebrochen/.test(n.textContent))`), 3000))
+    && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue) && helloAsked.length === 1);
+  await ui(`document.querySelector('#entries-reveal-all').click()`);
+  check('entries: confirmed → the values show', Boolean(await waitFor(() => ui(`document.querySelector('#shield-entries').innerText.includes(${JSON.stringify(someValue)})`), 3000)), helloAsked);
+  await ui(`(() => { const s = document.querySelector('#entries-search'); s.value = ''; s.dispatchEvent(new Event('input')); })()`);
+  await wait(300);
+  await ui(`document.querySelector('#shield-entries button[data-reveal]') && document.querySelector('#shield-entries button[data-reveal]').click()`);
+  await wait(300);
+  check('entries: one confirmation counts for a while', helloAsked.length === 2, helloAsked);
+  await capture('shield-05b-entries');
   await ui(`document.querySelector('.page-nav-item[data-page="lists"]').click()`);
   check('lists: the learned term is in its category', Boolean(await waitFor(() => ui(`(() => { document.querySelector('.cat-item[data-cat="OTHER"]').click(); return document.querySelector('#list-entries').textContent.includes('Projekt Falke'); })()`), 3000)));
   check('the path names the subpage', /Pseudonymisierung[\s\S]*Listen/.test(await ui(`document.querySelector('#crumbs').textContent`)));
@@ -1240,7 +1281,7 @@ async function run() {
   check('search: preview before sending', Boolean(await waitFor(() => isOpen('#review'), 15000)));
   await ui(`document.querySelector('#review-send').click()`);
   const sentQuery = await waitFor(() => searches[0], 10000);
-  check('search sent with placeholders', sentQuery && !/Hiltrud|Pfannenstiel/.test(sentQuery) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(sentQuery), sentQuery);
+  check('search sent with placeholders', sentQuery && !/Hiltrud|Pfannenstiel/.test(sentQuery) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(sentQuery), sentQuery);
   const shownQuestion = await waitFor(() => ksWc.executeJavaScript(`(document.querySelector('#frage') || {}).textContent || ''`, true), 8000);
   check('answer page shows the question with the real name (on screen only)', /Hiltrud Pfannenstiel/.test(shownQuestion), shownQuestion);
   // What the answer page itself sees and sends on: its address, the Referer
@@ -1277,7 +1318,7 @@ async function run() {
   await closePage();
   const asService = await waitFor(async () => {
     const t = await ksWc.executeJavaScript(`document.querySelector('#frage').textContent`, true);
-    return /\[\[PERSON_[A-Z0-9]+\]\]/.test(t) ? t : null;
+    return /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(t) ? t : null;
   }, 3000);
   check('placeholder view shows what the service received', Boolean(asService) && !/Hiltrud|Pfannenstiel/.test(asService) && asService === sentQuery, { asService, sentQuery });
   await capture('shield-23-service-view');
@@ -1293,7 +1334,7 @@ async function run() {
   check('address bar search: preview before sending', Boolean(await waitFor(() => isOpen('#review'), 15000)));
   await ui(`document.querySelector('#review-send').click()`);
   const addressSearch = await waitFor(() => plainSearches[0], 10000);
-  check('address bar search sent with placeholders', addressSearch && !/Kunigunde|Ochsenknecht/.test(addressSearch) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(addressSearch), addressSearch);
+  check('address bar search sent with placeholders', addressSearch && !/Kunigunde|Ochsenknecht/.test(addressSearch) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(addressSearch), addressSearch);
   check('and the tab\'s address holds them too', Boolean(await waitFor(async () => /PERSON_/.test(loose((await status(ksId)).url)) && !/Kunigunde/.test(loose((await status(ksId)).url)), 5000)), (await status(ksId)).url);
   dockApp.getShield().setView(true);
 
@@ -1318,7 +1359,8 @@ async function run() {
   // A chip off the level makes it "Eigene" (shown only then); the keyboard
   // focus stays on the chip although the chips are rebuilt.
   const levelNow = () => ui(`[...document.querySelectorAll('#shield-level [role="radio"]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.level + (b.hidden ? ':hidden' : '')).join()`);
-  check('"Eigene" is hidden while a level fits', await levelNow() === 'balanced' && await ui(`document.querySelector('#shield-level [data-level="custom"]').hidden`));
+  // The store changes first, the panel follows: wait for it before the next click.
+  check('"Eigene" is hidden while a level fits', Boolean(await waitFor(async () => await levelNow() === 'balanced' && ui(`document.querySelector('#shield-level [data-level="custom"]').hidden`), 2000)), await levelNow());
   await ui(`(() => { const c = document.querySelector('#shield-kinds [data-kind="URL"]'); c.focus(); c.click(); })()`);
   check('a chip of its own makes the level "Eigene"', Boolean(await waitFor(async () => await levelNow() === 'custom' && shieldStore.settings.kinds.URL === true, 2000)), await levelNow());
   check('the focus stays on the chip', await ui(`document.activeElement && document.activeElement.dataset.kind === 'URL'`));
@@ -1343,8 +1385,8 @@ async function run() {
     await ui(`document.querySelector('#review-send').click()`);
   }
   const mine = await waitFor(() => received.find((r) => r.path === '/api/chat'), 10000);
-  check('own name sent as placeholder even in lower case and glued together', mine && !/mustermann/i.test(mine.body) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(mine.body), mine && mine.body);
-  check('own phone number sent as placeholder in another spelling', mine && !/12 34 56|123456/.test(mine.body) && /\[\[PHONE_[A-Z0-9]+\]\]/.test(mine.body), mine && mine.body);
+  check('own name sent as placeholder even in lower case and glued together', mine && !/mustermann/i.test(mine.body) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(mine.body), mine && mine.body);
+  check('own phone number sent as placeholder in another spelling', mine && !/12 34 56|123456/.test(mine.body) && /\[\[PHONE_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(mine.body), mine && mine.body);
   received.length = 0;
   await meWc.executeJavaScript(`fetch('/api/kopf', { method: 'POST', headers: { 'x-user': 'max.mustermann' }, body: '{}' }).catch(() => {})`, true);
   await meWc.executeJavaScript(`fetch('/api/profil/Max_Mustermann', { method: 'POST', body: '{}' }).catch(() => {})`, true);
@@ -1509,9 +1551,9 @@ async function run() {
   check('protected page with workers loads', Boolean(await waitFor(async () => (await status(wkId)).ready && (await status(wkId)).shield, 15000)), await status(wkId));
   const fromWorker = (p) => received.find((r) => r.path === p);
   check('dedicated worker runs in a protected tab', Boolean(await waitFor(() => fromWorker('/from-dedicated'), 8000)), received.map((r) => r.path));
-  check('its request is pseudonymised', fromWorker('/from-dedicated') && !fromWorker('/from-dedicated').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(fromWorker('/from-dedicated').body), fromWorker('/from-dedicated'));
+  check('its request is pseudonymised', fromWorker('/from-dedicated') && !fromWorker('/from-dedicated').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(fromWorker('/from-dedicated').body), fromWorker('/from-dedicated'));
   check('shared worker runs in a protected tab', Boolean(await waitFor(() => fromWorker('/from-shared'), 8000)), received.map((r) => r.path));
-  check('its request is pseudonymised too', fromWorker('/from-shared') && !fromWorker('/from-shared').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(fromWorker('/from-shared').body), fromWorker('/from-shared'));
+  check('its request is pseudonymised too', fromWorker('/from-shared') && !fromWorker('/from-shared').body.includes('kunigunde.ochsenknecht@example.org') && /\[\[EMAIL_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(fromWorker('/from-shared').body), fromWorker('/from-shared'));
   check('nothing of the page was held back', (await status(wkId)).shield && !(await status(wkId)).shield.blocked, (await status(wkId)).shield);
   await ui(`window.dock.removeTab(${JSON.stringify(wkId)})`);
   await waitFor(async () => !(await state()).tabs.some((t) => t.id === wkId), 3000);
@@ -1593,6 +1635,51 @@ async function run() {
   const pageSaw = JSON.parse(await cWc.executeJavaScript('JSON.stringify([window.__keys, document.querySelector("#prompt").value])', true));
   check('the page saw neither the key nor the character', pageSaw[0].length === 0 && pageSaw[1] === '', pageSaw);
   check('the protected input has the focus', await ui(`document.activeElement === document.querySelector('#composer-text')`));
+  // IME input and Windows dictation (Win+H) write through a composition,
+  // which a page field cannot be kept from: Alias takes the text out again
+  // and hands it to the panel (the shield's debugger plays the IME).
+  await cWc.executeJavaScript(`document.querySelector('#prompt').focus(); true`, true);
+  cWc.focus();
+  await wait(100);
+  await cWc.debugger.sendCommand('Input.imeSetComposition', { text: 'Elfriede', selectionStart: 8, selectionEnd: 8 });
+  await cWc.debugger.sendCommand('Input.insertText', { text: 'Elfriede Wunderlich' });
+  check('dictation/IME: the text goes to the panel', Boolean(await waitFor(() => ui(`document.querySelector('#composer-text').value.endsWith('Elfriede Wunderlich')`), 3000)),
+    await ui(`document.querySelector('#composer-text').value`));
+  check('dictation/IME: and is taken out of the page field again', Boolean(await waitFor(async () => (await cWc.executeJavaScript(`document.querySelector('#prompt').value`, true)) === '', 2000)),
+    await cWc.executeJavaScript(`document.querySelector('#prompt').value`, true));
+  check('dictation/IME: the panel has the focus for the next phrase', await ui(`document.activeElement === document.querySelector('#composer-text')`));
+  // Spelling in the panel: Alias's own checker (Windows' and the bundled
+  // dictionaries, nothing downloaded), known names first, the own words
+  // encrypted in Alias.
+  {
+    const speller = dockApp.getSpelling();
+    const shieldStore = dockApp.getShieldStore();
+    const spellCheck = speller.check.bind(speller);
+    const spellAsked = [];
+    speller.check = async (words) => { spellAsked.push(...words); return spellCheck(words); };
+    const { Menu } = require('electron');
+    const realBuild = Menu.buildFromTemplate;
+    let shownMenu = null;
+    try {
+      await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ''; t.dispatchEvent(new Event('input')); t.focus(); })()`);
+      const uiWc = dockApp.getWindow().webContents;
+      await uiWc.insertText('Grüße an Elfriede Wunderlic aus dem Hauss ');
+      check('spelling: the panel asks Alias\'s own checker', Boolean(await waitFor(() => spellAsked.includes('Hauss'), 8000)), spellAsked);
+      check('spelling: a misspelt word is flagged, a known name is not', (await spellCheck(['Hauss', 'Elfriede', 'Wunderlich'])).join() === 'Hauss');
+      Menu.buildFromTemplate = (template) => { shownMenu = template; return { popup() {} }; };
+      uiWc.emit('context-menu', { preventDefault() {} }, { misspelledWord: 'Wunderlic', isEditable: true, editFlags: { canCut: true, canCopy: true, canPaste: true }, dictionarySuggestions: [] });
+      check('spelling: the menu suggests the known name first', Boolean(await waitFor(() => shownMenu && shownMenu[0].label === 'Wunderlich', 5000)), shownMenu && shownMenu.map((i) => i.label));
+      check('spelling: … and offers the own dictionary and "always protect"', Boolean(shownMenu) && ['Zum Wörterbuch hinzufügen', 'Als Name merken und immer schützen', 'Ignorieren'].every((l) => shownMenu.some((i) => i.label === l)));
+      if (shownMenu) shownMenu.find((i) => i.label === 'Zum Wörterbuch hinzufügen').click();
+      check('spelling: an added word is kept encrypted by Alias, not by Chromium (nor Windows)', shieldStore.settings.spellWords.some((d) => d.word === 'Wunderlic')
+        && !(await uiWc.session.listWordsInSpellCheckerDictionary()).includes('Wunderlic'));
+      check('spelling: the added word is no longer flagged', (await spellCheck(['Wunderlic'])).length === 0);
+      speller.removeWord('Wunderlic');
+    } finally {
+      Menu.buildFromTemplate = realBuild;
+      speller.check = spellCheck;
+    }
+  }
   // Notices now sit in the right panel, under its head.
   dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis im Panel.', level: 'info' });
   check('notices sit in the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#toast').parentElement.id === 'composer-notices' && !document.querySelector('#toast').classList.contains('floating') && /Testhinweis im Panel/.test(document.querySelector('#toast').innerText)`), 2000)),
@@ -1659,7 +1746,7 @@ async function run() {
   const viaComposer = await waitFor(() => received.find((r) => r.path === '/api/chat'), 10000);
   check('no second window after the bar', !(await isOpen('#review')));
   dockApp.getShieldStore().setPreview(previewBefore);
-  check('sent through the page, with placeholders', Boolean(viaComposer) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(viaComposer.body) && /\[\[ORG_[A-Z0-9]+\]\]/.test(viaComposer.body) && !/Mustermann|Ochsenknecht|Projekt Adler/.test(viaComposer.body), viaComposer);
+  check('sent through the page, with placeholders', Boolean(viaComposer) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(viaComposer.body) && /\[\[ORG_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(viaComposer.body) && !/Mustermann|Ochsenknecht|Projekt Adler/.test(viaComposer.body), viaComposer);
   const values = await cWc.executeJavaScript('JSON.stringify(window.__values)', true);
   check('the page field only ever held placeholders', /PERSON_/.test(values) && !/Mustermann|Ochsenknecht/.test(values), values);
   check('after sending, the panel stays open and is empty', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value === ''`), 3000)));
@@ -1675,7 +1762,7 @@ async function run() {
 
   // The way back: a text with placeholders (here: what the service got)
   // pasted into "Zurückholen" comes back with the real values.
-  const sentTokens = String(viaComposer && viaComposer.body || '').match(/\[\[[A-Z]+_[A-Z0-9]+\]\]/g) || [];
+  const sentTokens = String(viaComposer && viaComposer.body || '').match(/\[\[[A-Z]+_[A-Z0-9]+(?:_[A-Z])?\]\]/g) || [];
   const backInput = `Antwort: Hallo ${sentTokens[0]}, gern. Gruß an ${sentTokens[1]}. Unbekannt: [[PERSON_ZZZZZZ]].`;
   await ui(`document.querySelector('#composer-mode-back').click()`);
   check('Zurückholen: own view, the send view hidden', await ui(`!document.querySelector('#composer-back').hidden && document.querySelector('#composer-send-view').hidden && document.querySelector('#composer-mode-back').getAttribute('aria-selected') === 'true'`));
@@ -1683,7 +1770,8 @@ async function run() {
   check('Zurückholen: real values back, unknown placeholder kept', Boolean(await waitFor(() => ui(`(() => {
     const r = document.querySelector('#composer-back-result');
     return r.textContent.includes('Max Mustermann') && r.querySelectorAll('.real-mark').length >= 2
-      && r.querySelector('.token-mark') && r.querySelector('.token-mark').textContent === '[[PERSON_ZZZZZZ]]'
+      && r.querySelector('.token-mark > [aria-hidden]') && r.querySelector('.token-mark > [aria-hidden]').textContent === '[[PERSON_ZZZZZZ]]'
+      && r.querySelector('.token-mark > .sr-only').textContent.startsWith('Platzhalter')
       && /zurückgeholt · 1 unbekannt/.test(document.querySelector('#composer-back-count').textContent);
   })()`), 3000)), await ui(`[document.querySelector('#composer-back-result').textContent, document.querySelector('#composer-back-count').textContent]`));
   await clipboard.writeText('');
@@ -1890,6 +1978,8 @@ async function run() {
   await sidebarStep(ct.id);
   await filesStep(base);
   await docsStep();
+  await privacyStep(ct.id);
+  await a11yStep(ct.id);
 
   // Last: our UI crashes while the preview waits for an answer. It must end
   // as "cancel" (requests blocked) instead of every later one waiting, and
@@ -2001,7 +2091,7 @@ async function filesStep(base) {
     await ui(`document.querySelector('#files-list').innerText`));
   const sheet = await ui(`document.querySelector('#files-list').innerText`);
   check('the sheet shows what was replaced and removed', /Angabe/.test(sheet) && /Standort \(GPS\)/.test(sheet) && /PDF/.test(sheet), sheet);
-  check('file names get placeholders too', /Notiz \[\[PERSON_[A-Z0-9]+\]\]\.txt/.test(sheet), sheet);
+  check('file names get placeholders too', /Notiz \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]\.txt/.test(sheet), sheet);
   check('nothing reached the page before "Hochladen"', !received.some((r) => r.path === '/api/upload'));
   await capture('shield-26-files');
   await ui(`document.querySelector('#files-upload').click()`);
@@ -2012,12 +2102,12 @@ async function filesStep(base) {
     ? readZip(p).map((e) => e.data.toString('utf8')).join('\n')
     : p.toString('latin1')));
   check('three copies, the PDF left out', parts.length === 3, parts.length);
-  check('no name, e-mail or author in the uploaded files', texts.length === 3 && texts.every((x) => !NAMES.test(x)) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(texts.join('')), texts.map((x) => x.slice(0, 200)));
+  check('no name, e-mail or author in the uploaded files', texts.length === 3 && texts.every((x) => !NAMES.test(x)) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(texts.join('')), texts.map((x) => x.slice(0, 200)));
   check('the photo went without its GPS and camera data', texts.length === 3 && !texts[2].includes('Exif') && !texts[2].includes('Fon'));
   check('no name in the file names', up && !NAMES.test(up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)).join()), up && up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)));
   check('the upload was not asked about again', !dialogs.slice(asked).some((d) => /Datei hochladen/.test(d.title || '')), dialogs.slice(asked).map((d) => d.title));
-  const token = (texts[0].match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
-  check('placeholders are random, not counted', Boolean(token) && /^\[\[PERSON_[A-Z2-9]{6}\]\]$/.test(token), token);
+  const token = (texts[0].match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
+  check('placeholders are random, not counted', Boolean(token) && /^\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]$/.test(token), token);
   check('the tab knows the document\'s placeholders', token && store.vault(partition).valueOf(token) === 'Kunigunde Ochsenknecht');
 
   // Data the page packs itself (telemetry blobs, binary bodies): checked for
@@ -2058,7 +2148,7 @@ async function filesStep(base) {
   check('the page did not get the dropped file', !(await wc.executeJavaScript('window.__dropped || null', true)));
   await ui(`document.querySelector('#files-upload').click()`);
   const dropped = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
-  check('the page gets the dropped copy', dropped && !NAMES.test(dropped.raw.toString('utf8')) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(dropped.raw.toString('utf8')), dropped && dropped.body.slice(0, 300));
+  check('the page gets the dropped copy', dropped && !NAMES.test(dropped.raw.toString('utf8')) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(dropped.raw.toString('utf8')), dropped && dropped.body.slice(0, 300));
   received.length = 0;
   await wc.executeJavaScript(`(() => {
     const dt = new DataTransfer();
@@ -2068,7 +2158,7 @@ async function filesStep(base) {
   check('a pasted file opens the sheet', Boolean(await waitFor(() => ui(`!document.querySelector('#files').hidden && !document.querySelector('#files-upload').disabled`), 30000)));
   await ui(`document.querySelector('#files-upload').click()`);
   const pasted = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
-  check('the page gets the pasted copy', pasted && !NAMES.test(pasted.raw.toString('utf8')) && /\[\[EMAIL_[A-Z0-9]+\]\]/.test(pasted.raw.toString('utf8')), pasted && pasted.body.slice(0, 300));
+  check('the page gets the pasted copy', pasted && !NAMES.test(pasted.raw.toString('utf8')) && /\[\[EMAIL_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(pasted.raw.toString('utf8')), pasted && pasted.body.slice(0, 300));
   // Cancel: nothing at all reaches the page.
   received.length = 0;
   picks.push([txt]);
@@ -2139,7 +2229,7 @@ async function filesStep(base) {
   const fromFolder = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
   const sentCopy = fromFolder ? (multipartFiles(fromFolder.raw, fromFolder.type) || [])[0] : null;
   check('exactly the prepared copy is uploaded', Boolean(sentCopy) && sentCopy.equals(copy), { fast });
-  const docToken = (copy.toString('utf8').match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  const docToken = (copy.toString('utf8').match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   check('its mappings went into the tab', docToken && store.vault(partition).valueOf(docToken) === 'Kunigunde Ochsenknecht');
   // A change to the original is picked up.
   fs.appendFileSync(csv, 'Elfriede Wunderlich;elfriede@example.org\n');
@@ -2193,7 +2283,7 @@ async function filesStep(base) {
     await ui(`document.querySelector('#composer-insert').click()`);
     if (await waitFor(() => isOpen('#review'), 3000)) await ui(`document.querySelector('#review-send').click()`);
     const inFrame = await waitFor(async () => { const v = await frame.executeJavaScript(`document.getElementById('t').value`, true); return v ? v : null; }, 5000);
-    check('the frame gets the text with placeholders', inFrame && !NAMES.test(inFrame) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(inFrame), inFrame);
+    check('the frame gets the text with placeholders', inFrame && !NAMES.test(inFrame) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(inFrame), inFrame);
   }
   folders.remove(folder);
 }
@@ -2322,7 +2412,7 @@ async function docsStep() {
   check('selected text can be protected', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-mark').hidden && document.querySelector('#lib-mark-text').textContent.includes('Seestern')`), 3000)));
   await ui(`document.querySelector('#lib-mark-kind').value = 'ORG'; document.querySelector('#lib-mark-btn').click()`);
   const marked = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && !d.pseudo.includes('Seestern') && d.choices.manual.length ? d : null; }, 60000);
-  check('… and is replaced in the new version', Boolean(marked) && /\[\[ORG_[A-Z0-9]+\]\]/.test(marked.pseudo), marked && marked.pseudo);
+  check('… and is replaced in the new version', Boolean(marked) && /\[\[ORG_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(marked.pseudo), marked && marked.pseudo);
   // Back to protecting the name.
   await waitFor(() => ui(`!!document.querySelector('#lib-found .composer-chip.off')`), 5000);
   await ui(`document.querySelector('#lib-found .composer-chip.off').click()`);
@@ -2349,7 +2439,7 @@ async function docsStep() {
   check('exported: name and content with placeholders only', Boolean(exported) && !NAMES.test(exported) && exportedText.includes('[[PERSON_') && !NAMES.test(exportedText), { exported, exportedText });
 
   // The way back: an answer with the document's placeholders.
-  const token = (copied.match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  const token = (copied.match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   const answer = `Entwurf einer Antwort an ${token}: Vielen Dank für Ihre Nachricht.`;
   await setValue('#lib-answer-text', answer);
   await ui(`document.querySelector('#lib-answer-add').click()`);
@@ -2390,7 +2480,7 @@ async function docsStep() {
   await clipboard.writeText('');
   await ui(`document.querySelector('#lib-copy').click()`);
   const noteCopy = await waitFor(async () => (await clipboard.readText()) || null, 5000);
-  const noteToken = ((noteCopy || '').match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  const noteToken = ((noteCopy || '').match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   check('… copied pseudonymised, its mappings kept for the way back', Boolean(noteToken) && !NAMES.test(noteCopy) && store.documents().valueOf(noteToken) !== null, noteCopy);
   check('… and the library shows it: count, kind, saved', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types').innerText.includes('Texte') && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
     await ui(`[document.querySelector('#lib-total').textContent, document.querySelector('#lib-item-meta').textContent]`));
@@ -2553,6 +2643,381 @@ async function docsStep() {
   await ui(`document.body.focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const left = await waitFor(() => ui(`document.querySelector('#docs').hidden && !document.body.classList.contains('docs-open') && document.querySelector('#docs-btn').getAttribute('aria-current') === null`), 3000);
   check('… and from the list back to the tab', Boolean(left) && dockApp.getTabs().pageOpen === false && (!active || Boolean(await waitFor(() => viewOf(active).visible, 3000))));
+}
+
+// 0.23: F6 between the regions, dictation, correcting and merging
+// Zuordnungen, "Eine Person überall", the app lock.
+async function privacyStep(tabId) {
+  const store = dockApp.getShieldStore();
+  const win = dockApp.getWindow();
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const setValue = (sel, value) => ui(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const openSettings = async (page) => {
+    win.webContents.send('command', 'settings', page);
+    return waitFor(() => ui(`!document.querySelector('#page').hidden && document.querySelector('.page-sec[data-page="${page}"]') && !document.querySelector('.page-sec[data-page="${page}"]').hidden`), 3000);
+  };
+  const leavePage = async () => {
+    if (!(await ui(`document.querySelector('#page').hidden`))) await closePage();
+  };
+  const key = (wc, keyCode, modifiers = []) => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+  };
+  dockApp.getTabs().activate(tabId, { focus: false });
+  await waitFor(async () => (await state()).activeId === tabId && viewOf(tabId) && viewOf(tabId).visible, 5000);
+  await leavePage();
+
+  // F6 moves between the regions (sidebar, top bar, page, right panel), also out of the page.
+  win.webContents.focus();
+  await ui(`(() => { const n = document.querySelector('#sidebar .tab[tabindex="0"]'); if (n) n.focus(); })()`);
+  const focusedNow = () => ui(`(() => { const a = document.activeElement; return a ? a.tagName + '.' + a.className + '#' + a.id + (document.hasFocus() ? ' (focused)' : ' (no focus)') : null; })()`);
+  const beforeF6 = await focusedNow();
+  key(win.webContents, 'F6');
+  check('F6: from the sidebar to the top bar', Boolean(await waitFor(() => ui(`document.querySelector('#topbar').contains(document.activeElement)`), 3000)), [beforeF6, await focusedNow()]);
+  key(win.webContents, 'F6', ['shift']);
+  check('Shift+F6: back to the sidebar', Boolean(await waitFor(() => ui(`document.querySelector('#sidebar').contains(document.activeElement)`), 3000)), await focusedNow());
+  key(viewOf(tabId).view.webContents, 'F6');
+  check('F6 in the page: on to the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#composer').contains(document.activeElement)`), 3000)));
+
+  // Text size of our window: the page view follows it to the pixel.
+  await ui(`window.dock.setWebSetting('uiZoom', '1.25')`);
+  check('text size: our window grows, the page stays in its place', Boolean(await waitFor(async () => {
+    if (Math.abs(win.webContents.getZoomFactor() - 1.25) > 0.01) return false;
+    const r = await ui(`(() => { const b = document.querySelector('#viewport').getBoundingClientRect(); return { x: b.left, w: b.width }; })()`);
+    const bounds = viewOf(tabId).view.getBounds();
+    return Math.abs(bounds.x - r.x * 1.25) <= 2 && Math.abs(bounds.width - r.w * 1.25) <= 2;
+  }, 4000)), viewOf(tabId).view.getBounds());
+  await capture('shield-29-text-size');
+  await ui(`window.dock.setWebSetting('uiZoom', '1')`);
+  await waitFor(() => Math.abs(win.webContents.getZoomFactor() - 1) < 0.01, 3000);
+
+  // "An KI senden": a document to a protected tab, kept with the document;
+  // an answer from that tab goes to it.
+  const library = dockApp.getLibrary();
+  const sendId = library.addText({ title: 'Termin Pfannenstiel', text: 'Liebe Hiltrud Pfannenstiel,\nich melde mich wegen des Termins am Montag.\nViele Grüße' });
+  await ui(`document.querySelector('#docs-btn').click()`);
+  await waitFor(() => ui(`!document.querySelector('#docs').hidden`), 3000);
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${sendId}"]')`), 5000);
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${sendId}"]').click()`);
+  await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && !document.querySelector('#lib-send').disabled`), 8000);
+  await ui(`document.querySelector('#lib-send').click()`);
+  check('An KI senden: the protected tab is offered', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-send-form').hidden && [...document.querySelector('#lib-send-tab').options].some((o) => o.value === ${JSON.stringify(tabId)})`), 3000)));
+  await capture('shield-30a-send');
+  await clipboard.writeText('');
+  await ui(`(() => { document.querySelector('#lib-send-tab').value = ${JSON.stringify(tabId)}; document.querySelector('#lib-send-instruction').value = 'Fasse den Brief kurz zusammen.'; document.querySelector('#lib-send-form').requestSubmit(); })()`);
+  const sentText = await waitFor(async () => { const c = await clipboard.readText(); return c.startsWith('Fasse den Brief kurz zusammen.') ? c : null; }, 8000);
+  check('An KI senden: instruction and pseudonymised text on the clipboard, no real name', Boolean(sentText) && /\[\[PERSON_[A-Z0-9]+\]\]/.test(sentText) && !sentText.includes('Pfannenstiel'), sentText);
+  check('An KI senden: the tab is shown, Dokumente closed', Boolean(await waitFor(async () => (await state()).activeId === tabId && ui(`document.querySelector('#docs').hidden`), 3000)));
+  const sentToken = sentText && (sentText.match(/\[\[PERSON_[A-Z0-9]+\]\]/) || [])[0];
+  check('An KI senden: the tab knows the placeholders (its answers show real values)', Boolean(sentToken) && store.vault(viewOf(tabId).partition).valueOf(sentToken) === 'Hiltrud Pfannenstiel', sentToken);
+  const sentRows = library.item(sendId).sent || [];
+  check('An KI senden: kept with the document, the host only', sentRows.length === 1 && sentRows[0].tab === tabId && !/[/?#]/.test(sentRows[0].host), sentRows);
+  const fromTab = await ui(`window.dock.composerRestore(${JSON.stringify(tabId)}, ${JSON.stringify(`Zusammenfassung: ${sentToken} bittet um einen neuen Termin.`)})`);
+  check('An KI senden: an answer from that tab is matched to that document', Boolean(fromTab && fromTab.match) && fromTab.match.id === sendId && fromTab.match.sent === true, fromTab && fromTab.match);
+  await clipboard.writeText('');
+
+  // Dictation. Whisper is replaced here (the model takes seconds to load);
+  // the recording itself runs with the synthetic microphone.
+  const sp = dockApp.getSpeech();
+  const sizes = { large: 1.6e9, small: 6e8, base: 2e8 };
+  let installed = [];
+  const prompts = [];
+  sp.status = () => ({ state: installed.length ? 'ready' : 'missing', tier: installed[0] || null, installedTiers: installed, recommended: { tier: 'small', sizes }, installing: null, error: null, calibration: {} });
+  sp.recommend = async () => ({ tier: 'small', sizes });
+  sp.install = async () => { throw Object.assign(new Error('no downloads in a test'), { code: 'network' }); };
+  sp.warmUp = () => {};
+  sp.transcribe = async (audio, options = {}) => { prompts.push(options.prompt || ''); return { text: ' Hallo Elfriede, wie geht es dir? [Musik]', language: 'de', ms: 3 }; };
+  await ui(`document.querySelector('#composer-dictate').click()`);
+  check('dictation not set up: the click leads to its settings', Boolean(await toast('Richte zuerst das Diktat ein'))
+    && Boolean(await waitFor(() => ui(`!document.querySelector('#page').hidden && document.querySelectorAll('#dictation-tiers input[type="radio"]').length === 3`), 3000)));
+  check('dictation settings: three sizes, the recommended one marked, one download button', await ui(`(() => {
+    const chosen = document.querySelector('#dictation-tiers input:checked');
+    return Boolean(chosen) && document.querySelector('#dictation-tiers input[value="small"]').closest('label').textContent.includes('Empfohlen für diesen PC')
+      && !document.querySelector('#dictation-install').hidden && document.querySelector('#dictation-remove').hidden;
+  })()`));
+  check('dictation settings: the source and the license are named', await ui(`document.querySelector('.page-sec[data-page="general"]').textContent.includes('Hugging Face (OpenAI Whisper, MIT-Lizenz)')`));
+  await capture('shield-30-dictation-setup');
+  installed = ['small'];
+  await leavePage();
+  await ui(`document.querySelector('#composer-dictate').click()`);
+  check('dictation: the microphone records (our window may use it, nothing else)', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
+  await wait(600);
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('dictation: Esc stops it', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000)));
+  const heard = await ui(`window.dock.transcribe(new Float32Array(16000))`);
+  check('dictation: the text comes back cleaned (no "[Musik]")', heard && heard.text === 'Hallo Elfriede, wie geht es dir?', heard);
+  const names = [store.settings.profile && store.settings.profile.name, ...store.settings.dictionary.filter((d) => d.kind === 'PERSON').map((d) => d.value)].filter(Boolean);
+  check('dictation: names Alias knows go to Whisper as spelling help', prompts.length > 0 && (names.length === 0 || names.some((n) => prompts[prompts.length - 1].includes(n))), { prompt: prompts[prompts.length - 1], names });
+  check('dictation: refused audio (too short) is dropped', (await ui(`window.dock.transcribe(new Float32Array(10))`)) === null);
+  check('dictation: a page cannot reach it', (await viewOf(tabId).view.webContents.executeJavaScript(`typeof window.dock`, true)) === 'undefined');
+  // The page asks for the microphone: "Lokal in Alias diktieren" refuses it
+  // and the right panel listens instead.
+  const micPrompts = [];
+  const perms = dockApp.getPermissions();
+  perms.setPromptForTests(async (o) => { micPrompts.push(o); return { response: 2 }; });
+  const pageMic = await perms.requestForTests(viewOf(tabId).partition, viewOf(tabId).view.webContents, 'media', { requestingUrl: 'https://suche.example/', mediaTypes: ['audio'] });
+  check('page microphone: "Lokal in Alias diktieren" is offered, the page gets none', pageMic === false && micPrompts.length === 1
+    && micPrompts[0].buttons.includes('Lokal in Alias diktieren') && /kein Mikrofon/.test(micPrompts[0].detail), micPrompts[0]);
+  check('page microphone: the right panel dictates instead', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000);
+  micPrompts.length = 0;
+  perms.setPromptForTests(async (o) => { micPrompts.push(o); return { response: 1 }; });
+  await perms.requestForTests(viewOf(tabId).partition, viewOf(tabId).view.webContents, 'media', { requestingUrl: 'https://suche.example/', mediaTypes: ['audio', 'video'] });
+  check('page camera and microphone: no dictation offered (video cannot be replaced)', micPrompts.length === 1 && !micPrompts[0].buttons.includes('Lokal in Alias diktieren'));
+
+  // Zuordnungen: correct a misspelling and merge two spellings of one person.
+  const partition = viewOf(tabId).partition;
+  const vault = store.vault(partition);
+  const typo = vault.tokenFor('PERSON', 'Elfride Wunderlich').token;
+  const right = vault.tokenFor('PERSON', 'Kunigunde Ochsenknecht').token;
+  const twin = vault.tokenFor('PERSON', 'Kunigunde Ochsenknekt').token;
+  const reauth = dockApp.getReauth();
+  reauth.runFn = async (script) => (script.includes('CheckAvailabilityAsync') ? 'Available' : 'Verified');
+  reauth.availability = null;
+  reauth.reset();
+  await openSettings('entries');
+  await ui(`document.querySelector('#entries-reveal-all').click()`);
+  check('entries: shown after the confirmation', Boolean(await waitFor(() => ui(`document.querySelector('#shield-entries').innerText.includes('Elfride Wunderlich')`), 5000)));
+  await ui(`document.querySelector('#shield-entries button[data-relabel="${typo}"]').click()`);
+  await waitFor(() => ui(`Boolean(document.querySelector('#shield-entries form.entry-edit'))`), 3000);
+  await ui(`(() => { const f = document.querySelector('#shield-entries form.entry-edit'); f.elements.value.value = 'Elfriede Wunderlich'; f.requestSubmit(); })()`);
+  check('entries: a misspelling corrected, the placeholder stays', Boolean(await waitFor(() => vault.valueOf(typo) === 'Elfriede Wunderlich', 3000))
+    && Boolean(await toast('steht jetzt für „Elfriede Wunderlich“')));
+  await ui(`document.querySelector('#shield-entries button[data-merge="${twin}"]').click()`);
+  await waitFor(() => ui(`Boolean(document.querySelector('#shield-entries form.entry-edit select'))`), 3000);
+  await ui(`(() => { const f = document.querySelector('#shield-entries form.entry-edit'); f.elements.value.value = ${JSON.stringify(right)}; f.requestSubmit(); })()`);
+  check('entries: two spellings merged into one person', Boolean(await waitFor(() => vault.valueOf(twin) === 'Kunigunde Ochsenknecht', 3000)) && Boolean(await toast('Zusammengeführt')));
+  await capture('shield-31-entries-edit');
+
+  // "Eine Person überall": what Alias holds, saved as a report, then deleted everywhere.
+  await setValue('#person-input', 'Kunigunde Ochsenknecht');
+  await ui(`document.querySelector('#person-form').requestSubmit()`);
+  check('one person: the report lists her placeholders', Boolean(await waitFor(() => ui(`!document.querySelector('#person-result').hidden && document.querySelector('#person-rows').textContent.includes(${JSON.stringify(right)})`), 5000)));
+  await capture('shield-32-person');
+  const reportFile = path.join(DATA, 'gespeichert.pdf');
+  try { fs.rmSync(reportFile, { force: true }); } catch (_) { /* none */ }
+  await ui(`document.querySelector('#person-save').click()`);
+  check('one person: the report is saved as a text file', Boolean(await waitFor(() => fs.existsSync(reportFile) && fs.readFileSync(reportFile, 'utf8').includes('Kunigunde Ochsenknecht'), 3000)) && Boolean(await toast('Auskunft gespeichert')));
+  try { fs.rmSync(reportFile, { force: true }); } catch (_) { /* gone */ }
+  const asked = dialogs.length;
+  await ui(`document.querySelector('#person-forget').click()`);
+  check('one person: deleting asks first, then every mapping is gone', Boolean(await waitFor(() => !vault.list().some((e) => /Ochsenkne/.test(e.value)), 5000))
+    && dialogs.length === asked + 1 && /Alles zu „Kunigunde Ochsenknecht“ löschen\?/.test(dialogs[dialogs.length - 1].message)
+    && Boolean(await toast('ist gelöscht')));
+  check('one person: other people stay', vault.valueOf(typo) === 'Elfriede Wunderlich');
+
+  // App lock: a password, locked, the wrong one, the right one, off again.
+  const appLock = dockApp.getAppLock();
+  const PASSWORD = 'Smoke-Sperre-2026';
+  await openSettings('security');
+  check('app lock: offered, off by default', await ui(`!document.querySelector('#applock-off').hidden && document.querySelector('#applock-on').hidden`) && !appLock.enabled);
+  await ui(`document.querySelector('#applock-set').click()`);
+  await setValue('#applock-new', PASSWORD);
+  await setValue('#applock-repeat', PASSWORD);
+  await ui(`document.querySelector('#applock-form').requestSubmit()`);
+  check('app lock: no password without confirming there is no recovery', Boolean(await waitFor(() => ui(`document.querySelector('#applock-error').textContent.includes('keine Wiederherstellung')`), 3000)) && !appLock.enabled);
+  await ui(`document.querySelector('#applock-ack').click(); document.querySelector('#applock-form').requestSubmit()`);
+  check('app lock: set up', Boolean(await waitFor(() => appLock.enabled, 15000)) && Boolean(await toast('App-Sperre ist eingerichtet'))
+    && Boolean(await waitFor(() => ui(`!document.querySelector('#applock-on').hidden && document.querySelector('#applock-form').hidden`), 3000)));
+  await capture('shield-33-applock');
+  await ui(`document.querySelector('#applock-now').click()`);
+  check('locked: the lock screen covers everything', Boolean(await waitFor(() => ui(`!document.querySelector('#lock-gate').hidden && document.querySelector('#main').inert && document.querySelector('#sidebar').inert`), 5000)));
+  check('locked: no page is loaded, the vault is closed', dockApp.getTabs().views.size === 0 && store.locked);
+  const lockedSnap = await ui(`window.dock.getShield()`);
+  check('locked: our UI gets nothing but the lock', (await ui(`window.dock.reportPerson('Elfriede Wunderlich')`)) === null
+    && (!lockedSnap || !lockedSnap.tab || !(lockedSnap.tab.entries || []).length), lockedSnap && lockedSnap.tab);
+  await capture('shield-34-locked');
+  await setValue('#lock-password', 'falsch-falsch');
+  await ui(`document.querySelector('#lock-form').requestSubmit()`);
+  check('locked: a wrong password is refused', Boolean(await waitFor(() => ui(`document.querySelector('#lock-error').textContent.includes('stimmt nicht')`), 15000)) && store.locked);
+  await setValue('#lock-password', PASSWORD);
+  await ui(`document.querySelector('#lock-form').requestSubmit()`);
+  check('unlocked with the password: the tab is back', Boolean(await waitFor(() => !store.locked && viewOf(tabId), 15000))
+    && Boolean(await waitFor(() => ui(`document.querySelector('#lock-gate').hidden && !document.querySelector('#main').inert`), 3000)));
+  check('unlocked: the vault is readable again', store.vault(partition).valueOf(typo) === 'Elfriede Wunderlich');
+  key(win.webContents, 'L', ['control', 'shift']);
+  check('Ctrl+Shift+L locks', Boolean(await waitFor(() => store.locked && ui(`!document.querySelector('#lock-gate').hidden`), 5000)));
+  await setValue('#lock-password', PASSWORD);
+  await ui(`document.querySelector('#lock-form').requestSubmit()`);
+  await waitFor(() => !store.locked, 15000);
+  // After a while without input it locks – not while a tab uses the microphone.
+  await waitFor(() => viewOf(tabId), 15000);
+  check('idle: 15 minutes by default, offered in the settings', (await state()).lock.idle === 15 && await ui(`document.querySelector('#applock-idle').value === '15'`));
+  const { powerMonitor } = require('electron');
+  const realIdle = powerMonitor.getSystemIdleTime;
+  powerMonitor.getSystemIdleTime = () => 16 * 60;
+  dockApp.getTabs().setMedia(tabId, { mic: true });
+  dockApp.lockWhenIdle({ now: Date.now() + 16 * 60 * 1000 });
+  check('idle: not locked while a tab uses the microphone', !store.locked);
+  dockApp.getTabs().setMedia(tabId, null);
+  dockApp.lockWhenIdle({ now: Date.now() + 60 * 1000 });
+  check('idle: not locked right after dictating (speaking counts as activity)', !store.locked);
+  dockApp.lockWhenIdle({ now: Date.now() + 16 * 60 * 1000 });
+  const busy = Object.entries(dockApp.getTabs().statuses()).filter(([, st]) => st.media).map(([id]) => id);
+  check('idle: locked after 15 minutes without input', store.locked && Boolean(await waitFor(() => ui(`!document.querySelector('#lock-gate').hidden`), 5000)), { busy, fullscreen: dockApp.getTabs().fullscreenId });
+  powerMonitor.getSystemIdleTime = realIdle;
+  await setValue('#lock-password', PASSWORD);
+  await ui(`document.querySelector('#lock-form').requestSubmit()`);
+  await waitFor(() => !store.locked, 15000);
+  await openSettings('security');
+  await ui(`document.querySelector('#applock-clear').click()`);
+  await setValue('#applock-old', PASSWORD);
+  await ui(`document.querySelector('#applock-form').requestSubmit()`);
+  check('app lock: switched off with the password', Boolean(await waitFor(() => !appLock.enabled, 15000)) && Boolean(await toast('App-Sperre ist aus')));
+  store.forget('Elfriede Wunderlich', { words: true });
+  await leavePage();
+}
+
+// Runs in our page (passed as source): every visible control has an
+// accessible name, every target is at least 24 x 24 px or spaced like
+// WCAG 2.5.8 asks (or inline in a sentence), id references resolve.
+function a11yAudit(rootSelector) {
+  const root = document.querySelector(rootSelector);
+  if (!root) return { unnamed: ['no ' + rootSelector], small: [], broken: [] };
+  const TARGETS = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="switch"], [role="radio"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"], [tabindex="0"]';
+  const shown = (n) => {
+    if (n.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+    const s = getComputedStyle(n);
+    if (s.visibility === 'hidden' || s.display === 'none') return false;
+    const r = n.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const describe = (n) => {
+    const r = n.getBoundingClientRect();
+    return `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${n.className && typeof n.className === 'string' ? '.' + n.className.trim().split(/ +/).join('.') : ''} ${Math.round(r.width)}x${Math.round(r.height)} "${(n.getAttribute('aria-label') || n.textContent || '').trim().slice(0, 30)}"`;
+  };
+  const textOf = (node) => {
+    let out = '';
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3) out += c.textContent;
+      else if (c.nodeType === 1) {
+        if (c.getAttribute('aria-hidden') === 'true') continue;
+        if (c.hasAttribute('aria-label')) out += ' ' + c.getAttribute('aria-label');
+        else if (c.tagName === 'IMG') out += ' ' + (c.getAttribute('alt') || '');
+        else if (c.tagName.toLowerCase() === 'title') out += ' ' + c.textContent;
+        else out += ' ' + textOf(c);
+      }
+    }
+    return out;
+  };
+  const nameOf = (n) => {
+    const by = n.getAttribute('aria-labelledby');
+    if (by) return by.split(' ').map((id) => { const x = document.getElementById(id); return x ? x.textContent : ''; }).join(' ');
+    if (n.getAttribute('aria-label')) return n.getAttribute('aria-label');
+    if (n.labels && n.labels.length) return [...n.labels].map((l) => textOf(l)).join(' ');
+    if (n.tagName === 'INPUT' && ['button', 'submit', 'reset'].includes(n.type)) return n.value;
+    const own = ['INPUT', 'SELECT', 'TEXTAREA'].includes(n.tagName) ? '' : textOf(n);
+    return own.trim() || n.getAttribute('placeholder') || n.getAttribute('title') || '';
+  };
+  const targets = [...new Set([...root.querySelectorAll(TARGETS)])].filter(shown);
+  const unnamed = targets.filter((n) => !nameOf(n).trim()).map(describe);
+  // A target the pointer can reach at its centre (not covered or clipped).
+  const reachable = (n) => {
+    const r = n.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+    const hit = document.elementFromPoint(x, y);
+    return Boolean(hit) && (hit === n || n.contains(hit) || hit.contains(n) || (n.labels && [...n.labels].some((l) => l.contains(hit))));
+  };
+  const boxes = targets.filter(reachable).map((n) => {
+    let r = n.getBoundingClientRect();
+    // A checkbox or switch is clicked by its whole label too.
+    if (n.tagName === 'INPUT' && n.labels && n.labels.length) {
+      const l = n.labels[0].getBoundingClientRect();
+      if (l.width >= 24 && l.height >= 24) r = l;
+    }
+    const inline = getComputedStyle(n).display === 'inline';
+    return { n, r, small: !inline && (r.width < 23.5 || r.height < 23.5) };
+  });
+  const centre = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  const toRect = (p, r) => Math.hypot(Math.max(r.left - p.x, 0, p.x - r.right), Math.max(r.top - p.y, 0, p.y - r.bottom));
+  const small = [];
+  for (const a of boxes.filter((b) => b.small)) {
+    const c = centre(a.r);
+    const clash = boxes.find((b) => {
+      if (b === a || b.n.contains(a.n) || a.n.contains(b.n)) return false;
+      if (b.small) { const d = centre(b.r); return Math.hypot(c.x - d.x, c.y - d.y) < 24; }
+      return toRect(c, b.r) < 12;
+    });
+    if (clash) small.push(`${describe(a.n)} too close to ${describe(clash.n)}`);
+  }
+  const broken = [];
+  for (const n of root.querySelectorAll('[aria-labelledby], [aria-describedby], [aria-controls], label[for]')) {
+    for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
+      const v = n.getAttribute(attr);
+      if (!v || (attr === 'for' && n.tagName !== 'LABEL')) continue;
+      for (const id of v.split(' ').filter(Boolean)) if (!document.getElementById(id)) broken.push(`${describe(n)} ${attr}=${id}`);
+    }
+  }
+  return { unnamed, small, broken, count: targets.length };
+}
+
+// 25. Accessibility of every view: names, target sizes, id references, the
+// page language, unique ids, Windows' contrast themes (forced colours).
+async function a11yStep(tabId) {
+  const win = dockApp.getWindow();
+  dockApp.getTabs().activate(tabId, { focus: false });
+  await waitFor(async () => (await state()).activeId === tabId && viewOf(tabId) && viewOf(tabId).visible, 5000);
+  const audit = async (label, selector) => {
+    const r = await ui(`(${a11yAudit.toString()})(${JSON.stringify(selector)})`);
+    check(`accessibility: ${label}: every control has a name (${r.count} controls)`, r.unnamed.length === 0, r.unnamed);
+    check(`accessibility: ${label}: targets 24 px, spaced or inline (WCAG 2.5.8)`, r.small.length === 0, r.small);
+    check(`accessibility: ${label}: id references resolve`, r.broken.length === 0, r.broken);
+  };
+  check('accessibility: the page says its language', await ui(`document.documentElement.lang === 'de'`));
+  const dupes = await ui(`(() => { const seen = new Map(); for (const n of document.querySelectorAll('[id]')) seen.set(n.id, (seen.get(n.id) || 0) + 1); return [...seen].filter(([, c]) => c > 1).map(([id]) => id); })()`);
+  check('accessibility: no id twice', dupes.length === 0, dupes);
+  // The audit itself: a nameless, tiny button next to another one is found.
+  const probe = await ui(`(() => {
+    const box = document.createElement('div');
+    box.id = 'a11y-probe';
+    box.style.cssText = 'position:fixed;left:300px;top:300px;z-index:99999;display:flex;gap:2px';
+    box.innerHTML = '<button type="button" style="width:12px;height:12px;padding:0"></button><button type="button" style="width:12px;height:12px;padding:0">x</button>';
+    document.body.append(box);
+    const r = (${a11yAudit.toString()})('#a11y-probe');
+    box.remove();
+    return r;
+  })()`);
+  check('accessibility: the audit finds a nameless, too small control', probe.unnamed.length === 1 && probe.small.length === 2, probe);
+  if (process.env.SMOKE_TRACE) console.log(JSON.stringify(await ui(`(() => [...document.querySelectorAll('#sidebar button, #sidebar [role], #sidebar input, #topbar button, #topbar input, #composer button, #composer textarea')].filter((n) => n.getBoundingClientRect().width > 1 && !n.closest('[hidden]')).map((n) => n.tagName + '#' + n.id + ' ' + Math.round(n.getBoundingClientRect().width) + 'x' + Math.round(n.getBoundingClientRect().height)))()`)));
+  await audit('window with a protected tab', 'body');
+  const pages = await ui(`[...document.querySelectorAll('.page-nav-item[data-page]')].map((b) => b.dataset.page)`);
+  for (const page of new Set([...pages, 'terms'])) {
+    win.webContents.send('command', 'settings', page);
+    await waitFor(() => ui(`!document.querySelector('#page').hidden && !document.querySelector('.page-sec[data-page="${page}"]').hidden`), 3000);
+    await wait(250);
+    await audit(`page ${page}`, '#page');
+  }
+  await closePage();
+  await ui(`document.querySelector('#docs-btn').click()`);
+  await waitFor(() => ui(`!document.querySelector('#docs').hidden`), 3000);
+  if (!dockApp.getLibrary().list().total) dockApp.getLibrary().addText({ title: 'Notiz', text: 'Gespräch mit Kunigunde Ochsenknecht am Freitag.' });
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main')`), 5000);
+  await audit('Dokumente, list', '#docs');
+  await ui(`document.querySelector('#lib-items .lib-row-main').click()`);
+  await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden`), 5000);
+  await wait(300);
+  await audit('Dokumente, a document', '#docs');
+  await ui(`document.querySelector('#docs-btn').click()`);
+  await waitFor(() => ui(`document.querySelector('#docs').hidden`), 3000);
+  await ui(`document.querySelector('#add-btn').click()`);
+  await waitFor(() => isOpen('#overlay'), 3000);
+  await wait(250);
+  await audit('add a tab', '#overlay');
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 3000);
+  // Windows' contrast themes: system colours, our own colours gone.
+  const dbg = win.webContents.debugger;
+  dbg.attach('1.3');
+  await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+  check('accessibility: contrast theme recognised', await ui(`matchMedia('(forced-colors: active)').matches`));
+  await capture('shield-35-forced-colors');
+  await dbg.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+  dbg.detach();
 }
 
 run()

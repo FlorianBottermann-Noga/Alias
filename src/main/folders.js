@@ -22,6 +22,7 @@ const os = require('os');
 const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/files');
 const { safeName } = require('./files');
 const { t, tk, tm } = require('./i18n');
+const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
 
 const INDEX_FILE = 'folders.bin';
 const MAX_FILES = 20000;
@@ -46,11 +47,15 @@ class Folders {
    * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  Electron safeStorage
    * @param {() => void} deps.onChange
    * @param {(vaultChanged: boolean) => void} [deps.onVault]
+   * @param {import('./applock').AppLock} [deps.lock]  the optional app lock (folders.bin gets its layer)
    */
   constructor(deps) {
     Object.assign(this, deps);
+    this.lock = deps.lock || null;
     this.file = path.join(deps.dir, INDEX_FILE);
     this.index = { version: 1, folders: {} };
+    this.running = false;
+    this.startAfterUnlock = false;
     this.watchers = new Map();
     this.timers = new Map();
     this.queue = [];
@@ -63,6 +68,46 @@ class Folders {
     if (typeof this.fingerprint !== 'function') {
       this.fingerprint = () => this.store.fingerprint() + (this.modelReady && !this.modelReady() ? '-nomodel' : '');
     }
+    if (this.lock) this.lock.register(this.lockParticipant());
+  }
+
+  /** Part in the app lock (src/main/applock.js): stops while locked, starts again after. */
+  lockParticipant() {
+    return {
+      beforeLock: () => { if (this.saveTimer) { try { this.save(); } catch (_) { /* next time */ } } },
+      dropSecrets: () => {
+        if (this.running) this.startAfterUnlock = true;
+        this.halt();
+        this.index = { version: 1, folders: {} };
+        this.queue = [];
+        this.status.clear();
+      },
+      afterUnlock: () => {
+        if (!this.startAfterUnlock) return;
+        this.startAfterUnlock = false;
+        this.start();
+      },
+      reseal: () => {
+        try {
+          if (!this.running) this.load();
+          if (fs.existsSync(this.file) || Object.keys(this.index.folders).length) this.save();
+          return true;
+        } catch (_) { return false; }
+      },
+    };
+  }
+
+  /**
+   * The placeholders of the ready copies (they must stay in the documents
+   * vault: retention). null while the list is not loaded (locked, not started).
+   */
+  tokens() {
+    if (!this.running && this.folders.length) return null;
+    const out = new Set();
+    for (const f of Object.values(this.index.folders)) {
+      for (const e of Object.values((f && f.files) || {})) for (const token of (e && e.tokens) || []) out.add(token);
+    }
+    return out;
   }
 
   get folders() { return this.store.settings.folders; }
@@ -70,11 +115,16 @@ class Folders {
   // -------------------------------------------------------------- index ---
 
   load() {
+    this.index = { version: 1, folders: {} };
+    this.loadedPlain = false;
     if (!this.crypt.isEncryptionAvailable() || !fs.existsSync(this.file)) return;
     try {
-      const raw = JSON.parse(this.crypt.decryptString(fs.readFileSync(this.file)));
+      const text = this.crypt.decryptString(fs.readFileSync(this.file));
+      this.loadedPlain = !isSealed(text);
+      const raw = JSON.parse(openWith(this.lock, 'folders', text));
       if (raw && raw.folders && typeof raw.folders === 'object') this.index = { version: 1, folders: raw.folders };
-    } catch (_) {
+    } catch (err) {
+      if (isLockedError(err)) return;
       // Unreadable: start over (the copies are made again).
       try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { /* ignore */ }
     }
@@ -84,9 +134,11 @@ class Folders {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     if (!this.crypt.isEncryptionAvailable()) return; // memory only
+    if (this.lock && this.lock.locked) return; // never over the real file
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, this.crypt.encryptString(JSON.stringify(this.index)));
+    fs.writeFileSync(tmp, this.crypt.encryptString(sealWith(this.lock, 'folders', JSON.stringify(this.index))));
     fs.renameSync(tmp, this.file);
+    this.loadedPlain = false;
   }
 
   saveSoon() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { try { this.save(); } catch (_) { /* next time */ } }, 1000); }
@@ -153,7 +205,13 @@ class Folders {
   }
 
   start() {
+    // Locked: started once the password is entered.
+    if (this.lock && this.lock.locked) { this.startAfterUnlock = true; return; }
+    this.stopped = false;
+    this.running = true;
     this.load();
+    // Written without the password layer (interrupted): now with it.
+    if (this.loadedPlain && this.lock && this.lock.sealing) this.saveSoon();
     for (const f of this.folders) {
       this.watch(f);
       this.scanSoon(f, 3000); // after start-up, not during it
@@ -163,11 +221,23 @@ class Folders {
   }
 
   stop() {
+    const pending = Boolean(this.saveTimer);
+    this.halt();
+    if (pending) { try { this.save(); } catch (_) { /* ignore */ } }
+  }
+
+  /** Stops watching and scanning (quitting, locking). */
+  halt() {
     this.stopped = true;
+    this.running = false;
     clearInterval(this.rescanTimer);
-    for (const f of this.folders) this.unwatch(f);
+    this.rescanTimer = null;
+    for (const w of this.watchers.values()) { try { w.close(); } catch (_) { /* gone */ } }
+    this.watchers.clear();
     for (const timer of this.timers.values()) clearTimeout(timer);
-    if (this.saveTimer) { try { this.save(); } catch (_) { /* ignore */ } }
+    this.timers.clear();
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
   }
 
   watch(f) {

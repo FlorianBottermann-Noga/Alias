@@ -43,7 +43,11 @@ function registerIpc(ctx) {
     'layout:viewport', 'page:set', 'overlay:enter', 'overlay:exit', 'badge:set',
     'settings:language',
   ]);
-  const allowed = (channel) => BEFORE_TERMS.has(channel) || ctx.termsAccepted();
+  // While the app lock is closed (src/main/applock.js) the same, plus the
+  // lock screen's own channels.
+  const WHILE_LOCKED = new Set(['lock:unlock', 'lock:forget']);
+  const allowed = (channel) => BEFORE_TERMS.has(channel)
+    || (ctx.termsAccepted() && (!ctx.isLocked() || WHILE_LOCKED.has(channel)));
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => (allowed(channel) ? fn(e, ...args) : null));
   const listen = (channel, fn) => ipcMain.on(channel, (e, ...args) => { if (allowed(channel)) fn(e, ...args); });
 
@@ -193,8 +197,9 @@ function registerIpc(ctx) {
   // tab's view is hidden meanwhile (not closed, nothing is lost).
   on('page:set', [isBool], (open) => {
     tabs.setPage(open);
-    if (!open) tabs.focusActive();
+    if (!open) { tabs.focusActive(); ctx.forgetReveal(); }
   });
+  on('tab:focus', [], () => tabs.focusActive());
   on('app:data-folder', [], () => ctx.actions.openDataFolder());
   on('app:clear-sessions', [], () => ctx.actions.clearAllSessions());
   handle('app:permissions', (e) => (fromUi(e) ? store.permissionOrigins() : []));
@@ -237,7 +242,7 @@ function registerIpc(ctx) {
     const id = tabOfSender(e);
     if (!id) return;
     if (token === null) { tabs.hideTip(); return; }
-    if (!isText(40)(token) || !/^\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]$/.test(token) || !isRect(rect)) return;
+    if (!isText(40)(token) || !/^\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]$/.test(token) || !isRect(rect)) return;
     const tab = store.find(id);
     const value = tab && ctx.protectOf(tab) ? shield.valueOf(id, token) : null;
     if (!value) { tabs.hideTip(); return; }
@@ -391,7 +396,7 @@ function registerIpc(ctx) {
       try { await clipboard.writeText(result.text); } catch (_) { return null; }
     }
     // An answer to a document of the library? ("Als Antwort ablegen")
-    const match = ctx.library && ctx.library.available ? ctx.library.matchText(text) : null;
+    const match = ctx.library && ctx.library.available ? ctx.library.matchText(text, { tab: tab ? tab.id : null }) : null;
     return { ...result, match };
   });
 
@@ -682,6 +687,10 @@ function registerIpc(ctx) {
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     return saveAs(which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
   });
+  handle('library:send', (e, id, tabId, instruction) => {
+    if (!fromUi(e) || !isId(id) || !isId(tabId) || !(instruction === undefined || isText(2000)(instruction))) return null;
+    return ctx.sendDocument(id, tabId, String(instruction || '').trim());
+  });
   handle('library:copy', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return null;
     const out = await lib().pseudonymised(id);
@@ -838,6 +847,68 @@ function registerIpc(ctx) {
 
   on('settings:pseudo-all', [isBool], (value) => ctx.actions.setPseudoAll(value));
   on('settings:language', [isText(10)], (value) => ctx.actions.setLanguage(value));
+
+  // Spell checking in our own fields (src/main/spelling.js): the words of a
+  // paragraph go out, the misspelled ones come back.
+  const isWordList = (x) => Array.isArray(x) && x.length <= 2000 && x.every((w) => typeof w === 'string' && w.length <= 100);
+  handle('spell:check', (e, words) => (fromUi(e) && isWordList(words) && ctx.spelling ? ctx.spelling.check(words) : []));
+  handle('spell:info', (e) => (fromUi(e) && ctx.spelling ? ctx.spelling.info() : null));
+  // Zuordnungen: real values of the active tab's placeholders, after
+  // Windows Hello (main.js revealEntries).
+  const isTokenList = (x) => Array.isArray(x) && x.length >= 1 && x.length <= 300 && x.every((v) => typeof v === 'string' && v.length <= 40);
+  const isPassword = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 1024;
+  const optPassword = (v) => v === undefined || v === null || isPassword(v);
+  handle('shield:reveal', (e, tokens, password) => (fromUi(e) && isTokenList(tokens) && optPassword(password) ? ctx.revealEntries(tokens, password || undefined) : null));
+  // One person or value everywhere: report (access), save it, forget (erasure).
+  const isValue = (v) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 200;
+  handle('shield:report', (e, value, password) => (fromUi(e) && isValue(value) && optPassword(password) ? ctx.reportPerson(value, password || undefined) : null));
+  handle('shield:save-report', (e, value) => (fromUi(e) && isValue(value) ? ctx.saveReport(value) : null));
+  handle('shield:forget', (e, value, documents) => (fromUi(e) && isValue(value) && typeof documents === 'boolean' ? ctx.forgetPerson(value, { documents }) : null));
+  handle('shield:relabel', (e, token, value) => (fromUi(e) && isTokenList([token]) && isValue(value) ? ctx.relabelEntry(token, value.trim()) : null));
+  handle('shield:merge', (e, tokens, keep) => (fromUi(e) && isTokenList(tokens) && isTokenList([keep]) ? ctx.mergeEntries(tokens, keep) : null));
+  // Domains, person memory, retention (src/main/shield-store.js).
+  on('shield:set-domains', [isBool], (v) => { shieldStore.setSeparateDomains(v); ctx.broadcast(); });
+  on('shield:set-person-memory', [isBool], (v) => { shieldStore.setPersonMemory(v); ctx.broadcast(); });
+  const isDays = (v) => Number.isInteger(v) && v >= 0 && v <= 3650;
+  on('shield:set-retention', [isDays], (v) => { shieldStore.setRetentionDays(v); ctx.broadcast(); });
+  on('shield:set-upload-days', [isDays], (v) => { shieldStore.setUploadDays(v); ctx.broadcast(); });
+  // Dictation (src/main/speech.js). Audio: one utterance, 16 kHz mono float32, at most 30 s.
+  const speechOf = () => ctx.getSpeech();
+  const TIER_NAMES = ['large', 'small', 'base'];
+  const isTier = (v) => TIER_NAMES.includes(v);
+  const failed = (err) => ({ error: (err && err.code) || 'failed' });
+  handle('speech:status', (e) => (fromUi(e) && speechOf() ? speechOf().status() : null));
+  handle('speech:recommend', (e) => (fromUi(e) && speechOf() ? speechOf().recommend().catch(failed) : null));
+  handle('speech:install', (e, tier) => (fromUi(e) && isTier(tier) && speechOf() ? speechOf().install(tier).then(() => ({ ok: true }), failed) : null));
+  on('speech:cancel', [], () => { if (speechOf()) speechOf().cancelInstall(); });
+  handle('speech:remove', (e, tier) => {
+    if (!fromUi(e) || !isTier(tier) || !speechOf()) return null;
+    try { speechOf().remove(tier); return { ok: true }; } catch (err) { return failed(err); }
+  });
+  on('speech:warm', [], () => { if (speechOf()) speechOf().warmUp(); });
+  handle('speech:transcribe', (e, audio) => {
+    if (!fromUi(e) || !(audio instanceof Float32Array) || audio.length < 1600 || audio.length > 30 * 16000) return null;
+    return ctx.transcribe(audio);
+  });
+  // App lock.
+  const lockOf = () => ctx.getAppLock();
+  const afterLockChange = (res) => { ctx.broadcast(); return res; };
+  handle('lock:unlock', (e, pw) => (fromUi(e) && isPassword(pw) ? lockOf().unlock(pw) : null));
+  handle('lock:forget', (e) => (fromUi(e) ? ctx.forgetPassword() : null));
+  handle('lock:set', (e, pw) => (fromUi(e) && isPassword(pw) ? lockOf().setPassword(pw).then(afterLockChange) : null));
+  handle('lock:change', (e, oldPw, pw) => (fromUi(e) && isPassword(oldPw) && isPassword(pw) ? lockOf().changePassword(oldPw, pw).then(afterLockChange) : null));
+  handle('lock:clear', (e, pw) => (fromUi(e) && isPassword(pw) ? lockOf().clearPassword(pw).then(afterLockChange) : null));
+  on('lock:now', [], () => ctx.lockApp());
+  on('lock:setting', [isText(40), (v) => isBool(v) || (Number.isInteger(v) && v >= 0 && v <= 240)], (key, value) => ctx.setLockSetting(key, value));
+  handle('shield:find', (e, term) => (fromUi(e) && typeof term === 'string' && term.trim().length >= 1 && term.length <= 100 ? ctx.findEntries(term.trim()) : []));
+  on('spell:set', [isText(20), (v) => typeof v === 'boolean' || typeof v === 'string' || isWordList(v)], (key, value) => {
+    const sp = ctx.spelling;
+    if (!sp) return;
+    if (key === 'enabled' && typeof value === 'boolean') sp.setEnabled(value);
+    else if (key === 'languages' && Array.isArray(value)) sp.setLanguages(value);
+    else if (key === 'add' && typeof value === 'string') sp.addWord(value);
+    else if (key === 'remove' && typeof value === 'string') sp.removeWord(value);
+  });
   on('settings:web', [isText(40), (v) => ['boolean', 'string'].includes(typeof v) && String(v).length <= 40],
     (key, value) => ctx.actions.setWebSetting(key, value));
   on('settings:sidebar', [isObj], (data) => {
@@ -866,7 +937,11 @@ function registerIpc(ctx) {
 
   // ---------------------------------------------------- layout, popover ---
 
-  on('layout:viewport', [(r) => isObj(r) && ['x', 'y', 'width', 'height'].every((k) => isNum(r[k]))], (rect) => tabs.setViewport(rect));
+  // Our page's CSS pixels; with a text size other than 100 % the views need window pixels.
+  on('layout:viewport', [(r) => isObj(r) && ['x', 'y', 'width', 'height'].every((k) => isNum(r[k]))], (rect) => {
+    const z = ctx.uiZoom ? ctx.uiZoom() : 1;
+    tabs.setViewport({ x: rect.x * z, y: rect.y * z, width: rect.width * z, height: rect.height * z });
+  });
 
   // While the popover is open the views are hidden (they would cover it);
   // a snapshot of the current page keeps the background looking unchanged.

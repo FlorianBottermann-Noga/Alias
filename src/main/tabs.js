@@ -286,7 +286,7 @@ class TabManager {
     wc.setWindowOpenHandler((details) => this.handleWindowOpen(id, details));
     wc.on('did-create-window', (child, details) => this.wirePopup(child, details && details.url, id));
     followUserAgent(wc);
-    wc.on('before-input-event', this.onInput);
+    wc.on('before-input-event', (event, input) => this.onInput(event, input, wc));
     wc.on('context-menu', (_e, params) => this.onContextMenu(id, wc, params));
   }
 

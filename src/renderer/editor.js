@@ -19,7 +19,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.AliasEditor = factory();
 }(typeof self !== 'undefined' ? self : this, () => {
-  const TOKEN = /\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6})?\]\]/g;
+  const TOKEN = /\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6}(?:_[A-Z])?)?\]\]/g;
   const MARKS = ['b', 'i', 'u', 's'];
   const SAFE_HREF = /^(https?:\/\/|mailto:)[^\s<>"]{1,2000}$/i;
 
@@ -64,7 +64,7 @@
    */
   function alignReplacements(original, pseudo, valueOf = () => null) {
     if (original === pseudo) return [];
-    const parts = pseudo.split(/(\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6})?\]\](?:\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6})?\]\])*)/);
+    const parts = pseudo.split(/(\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6}(?:_[A-Z])?)?\]\](?:\[\[[A-Z][A-Z0-9]*(?:_[A-Z0-9]{1,6}(?:_[A-Z])?)?\]\])*)/);
     const tokens = parts.filter((_, i) => i % 2);
     if (!tokens.length || tokens.length > 200 || original.length > 20000) return null;
     const literals = parts.filter((_, i) => i % 2 === 0);
@@ -438,7 +438,7 @@
     let readOnly = false;
     let savedRange = null;
     area.contentEditable = 'true';
-    area.spellcheck = false;
+    area.spellcheck = true; // Alias's own checker (src/main/spelling.js), never a download
 
     const exec = (cmd, value = null) => {
       if (readOnly) return;

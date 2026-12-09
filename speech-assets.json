@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "description": "Local speech recognition for dictation: OpenAI Whisper as ONNX (onnx-community conversions on Hugging Face), run with Transformers.js on ONNX Runtime Web in a hidden, network-less window. Not shipped with the installer: the user fetches one tier inside Alias; the app stores it under <userData>/speech/<tier>/ and checks every file against this list before use. Paths are relative to that folder (vendor/speech in development). 'files' is what a user installs; 'measure' are other variants that only npm run eval:speech compares. The runtime is the one of the name recognition (model-assets.json, runtime/*).",
+  "tiers": {
+    "large": {
+      "model": "openai/whisper-large-v3-turbo",
+      "onnx": "onnx-community/whisper-large-v3-turbo",
+      "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",
+      "license": "MIT",
+      "device": "webgpu",
+      "dtype": {
+        "encoder_model": "fp16",
+        "decoder_model_merged": "q4f16"
+      },
+      "files": [
+        {
+          "path": "large/config.json",
+          "size": 1332,
+          "sha256": "35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/config.json"
+        },
+        {
+          "path": "large/generation_config.json",
+          "size": 3897,
+          "sha256": "16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/generation_config.json"
+        },
+        {
+          "path": "large/preprocessor_config.json",
+          "size": 340,
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/preprocessor_config.json"
+        },
+        {
+          "path": "large/tokenizer.json",
+          "size": 2480617,
+          "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/tokenizer.json"
+        },
+        {
+          "path": "large/tokenizer_config.json",
+          "size": 282843,
+          "sha256": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/tokenizer_config.json"
+        },
+        {
+          "path": "large/onnx/encoder_model_fp16.onnx",
+          "size": 1274342603,
+          "sha256": "fdadc70836e6b028fd5e580417c312208dad073d2d01e509e2d127c1373399d8",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_fp16.onnx"
+        },
+        {
+          "path": "large/onnx/decoder_model_merged_q4f16.onnx",
+          "size": 193505017,
+          "sha256": "45981cdd958a4c8e1447839850d2e6e27e30974ccbe31b4a1e5ebe9ad8965a5f",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/decoder_model_merged_q4f16.onnx"
+        }
+      ],
+      "measure": [
+        {
+          "path": "large/onnx/encoder_model_q4f16.onnx",
+          "size": 369974078,
+          "sha256": "aafd3383f1aa372db0825a885730ebbbae7e34871ec0460428663c69641a63d0",
+          "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_q4f16.onnx"
+        }
+      ]
+    },
+    "small": {
+      "model": "openai/whisper-small",
+      "onnx": "onnx-community/whisper-small",
+      "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+      "license": "MIT (openai/whisper); the Hugging Face model card says Apache-2.0",
+      "device": "wasm",
+      "dtype": {
+        "encoder_model": "q8",
+        "decoder_model_merged": "q8"
+      },
+      "files": [
+        {
+          "path": "small/config.json",
+          "size": 2227,
+          "sha256": "457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/config.json"
+        },
+        {
+          "path": "small/generation_config.json",
+          "size": 3893,
+          "sha256": "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/generation_config.json"
+        },
+        {
+          "path": "small/preprocessor_config.json",
+          "size": 339,
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/preprocessor_config.json"
+        },
+        {
+          "path": "small/tokenizer.json",
+          "size": 2480466,
+          "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer.json"
+        },
+        {
+          "path": "small/tokenizer_config.json",
+          "size": 282683,
+          "sha256": "2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer_config.json"
+        },
+        {
+          "path": "small/onnx/encoder_model_quantized.onnx",
+          "size": 92326160,
+          "sha256": "a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_quantized.onnx"
+        },
+        {
+          "path": "small/onnx/decoder_model_merged_quantized.onnx",
+          "size": 156750845,
+          "sha256": "ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx"
+        }
+      ],
+      "measure": [
+        {
+          "path": "small/onnx/encoder_model_fp16.onnx",
+          "size": 176607756,
+          "sha256": "5549cd8666ff4b694ceb128bfa48b95bdcceec29075cf2c2212f90002cc058de",
+          "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_fp16.onnx"
+        }
+      ]
+    },
+    "base": {
+      "model": "openai/whisper-base",
+      "onnx": "onnx-community/whisper-base",
+      "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+      "license": "MIT (openai/whisper); the Hugging Face model card says Apache-2.0",
+      "device": "wasm",
+      "dtype": {
+        "encoder_model": "q8",
+        "decoder_model_merged": "q8"
+      },
+      "files": [
+        {
+          "path": "base/config.json",
+          "size": 2243,
+          "sha256": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json"
+        },
+        {
+          "path": "base/generation_config.json",
+          "size": 3832,
+          "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json"
+        },
+        {
+          "path": "base/preprocessor_config.json",
+          "size": 339,
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/preprocessor_config.json"
+        },
+        {
+          "path": "base/tokenizer.json",
+          "size": 2480466,
+          "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json"
+        },
+        {
+          "path": "base/tokenizer_config.json",
+          "size": 282682,
+          "sha256": "2e036e4dbacfdeb7242c7d4ec4149f4a16e86026048f94d1637e3a8ee9c6a573",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer_config.json"
+        },
+        {
+          "path": "base/onnx/encoder_model_quantized.onnx",
+          "size": 23201314,
+          "sha256": "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx"
+        },
+        {
+          "path": "base/onnx/decoder_model_merged_quantized.onnx",
+          "size": 53693315,
+          "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx"
+        }
+      ],
+      "measure": [
+        {
+          "path": "base/onnx/encoder_model_fp16.onnx",
+          "size": 41332612,
+          "sha256": "ffba51b20185377c1b89362b1128148d0132de936a32b200af973da2a11a5369",
+          "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_fp16.onnx"
+        }
+      ]
+    }
+  },
+  "licenseTexts": "third_party/licenses/Whisper-MIT.txt (committed; packed into the installer as resources/licenses)"
+}

@@ -52,14 +52,17 @@ test('main process: no tab, shortcut, command or UI channel before acceptance', 
   assert.match(tabs, /ensureView\(tab\) \{[\s\S]{0,300}if \(!this\.unlocked \|\| !this\.unlocked\(\)\) return null;/);
   const main = read('src/main/main.js');
   assert.match(main, /t\.version === config\.TERMS_VERSION/);
-  assert.match(main, /unlocked: termsAccepted,/);
-  assert.match(main, /function handleShortcut\(event, input\) \{\n[^\n]*!termsAccepted\(\)\) return;/);
-  assert.match(main, /function command\(name, arg\) \{\n[^\n]*\n {2}if \(!w \|\| !termsAccepted\(\)\) return;/);
+  // The app lock (src/main/applock.js) closes the same doors.
+  assert.match(main, /unlocked: \(\) => termsAccepted\(\) && !isLocked\(\),/);
+  assert.match(main, /function handleShortcut\(event, input, source = null\) \{\n[^\n]*!termsAccepted\(\) \|\| isLocked\(\)\) return;/);
+  assert.match(main, /function command\(name, arg\) \{\n[^\n]*\n {2}if \(!w \|\| !termsAccepted\(\) \|\| isLocked\(\)\) return;/);
   assert.match(main, /if \(started && store\.activeId\) tabs\.activate/);
   // Account lookup and watched folders wait for acceptance too.
   assert.doesNotMatch(main, /createWindow\(\);\n\s*suggestProfileFromAccount\(\);/);
 
   const ipc = read('src/main/ipc.js');
+  assert.match(ipc, /\|\| \(ctx\.termsAccepted\(\) && \(!ctx\.isLocked\(\) \|\| WHILE_LOCKED\.has\(channel\)\)\)/);
+  assert.deepEqual(/const WHILE_LOCKED = new Set\(\[([^\]]*)\]\)/.exec(ipc)[1].match(/'[^']+'/g), ["'lock:unlock'", "'lock:forget'"]);
   // Every channel goes through the gate, except the two that answer it.
   const raw = ipc.match(/ipcMain\.(handle|on)\('[^']+'/g) || [];
   assert.deepEqual(raw.sort(), ["ipcMain.on('terms:accept'", "ipcMain.on('terms:decline'"]);

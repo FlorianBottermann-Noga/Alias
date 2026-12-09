@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "artifactdock",
       "name": "SlowAutomatics Alias",
-      "version": "0.22.0"
+      "version": "0.23.0"
     },
     "properties": [
       {
@@ -31,8 +31,12 @@
         "value": "Sicherung der Bibliothek (.aliasbackup) | Node.js crypto | Quantenrisiko: low"
       },
       {
+        "name": "artifactdock:inventory:app-lock",
+        "value": "App-Sperre mit Passwort (lock.bin; zusätzliche Schicht in shield.bin, folders.bin, library/key.bin) | Node.js crypto, darunter weiter Electron safeStorage → Windows DPAPI | Quantenrisiko: low"
+      },
+      {
         "name": "artifactdock:inventory:placeholders",
-        "value": "Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]]) | Node.js crypto | Quantenrisiko: low"
+        "value": "Platzhalter der Pseudonymisierung ([[PERSON_K7QM2X]], [[PERSON_K7QM2X_N]]) | Node.js crypto | Quantenrisiko: low"
       },
       {
         "name": "artifactdock:inventory:cookies",
@@ -113,7 +117,7 @@
       "properties": [
         {
           "name": "artifactdock:usedBy",
-          "value": "tls-tabs, library, library-backup, cookies"
+          "value": "tls-tabs, library, library-backup, app-lock, cookies"
         }
       ]
     },
@@ -315,7 +319,7 @@
       "properties": [
         {
           "name": "artifactdock:usedBy",
-          "value": "library, library-backup, placeholders, random-ids"
+          "value": "library, library-backup, app-lock, placeholders, random-ids"
         }
       ]
     },
@@ -349,7 +353,7 @@
       "properties": [
         {
           "name": "artifactdock:usedBy",
-          "value": "library-backup"
+          "value": "library-backup, app-lock"
         }
       ]
     }

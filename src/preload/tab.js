@@ -123,7 +123,8 @@ if (TOP) {
 // Alias's placeholders on this page. Values only in the opt-in real view;
 // otherwise each maps to itself (main draws real values on hover).
 let map = new Map();
-const TOKEN = /\[\[([A-Z]+)_([A-Z0-9]{1,6})\]\]/g;
+// [[PERSON_K7QM2X]], person memory: [[PERSON_K7QM2X_N]] (src/protect/vault.js).
+const TOKEN = /\[\[([A-Z]+)_([A-Z0-9]{1,6})(?:_([A-Z]))?\]\]/g;
 const restore = (s) => s.replace(TOKEN, (t) => (map.has(t) ? map.get(t) : t));
 
 if (SHIELD && TOP) {
@@ -556,6 +557,40 @@ if (SHIELD) {
     const text = e.data || (e.dataTransfer && e.dataTransfer.getData('text/plain')) || '';
     block(e);
     openComposer(f, text);
+  }, true);
+  // IME input and Windows dictation (Win+H) write through a composition,
+  // which cannot be held back: its text stands in the field until the
+  // composition ends. Then Alias takes it out again and hands it to the
+  // panel, which takes the focus, so the next phrase is dictated there.
+  // (Text committed without a composition is an ordinary insertText above.)
+  function takeBack(f, text) {
+    try {
+      if (typeof f.selectionEnd === 'number' && typeof f.setSelectionRange === 'function') {
+        const end = f.selectionEnd;
+        if (String(f.value).slice(end - text.length, end) !== text) return false;
+        f.setSelectionRange(end - text.length, end);
+      } else {
+        const sel = f.ownerDocument.getSelection();
+        if (!sel || !sel.rangeCount) return false;
+        for (let i = 0; i < text.length && sel.toString().length < text.length; i += 1) sel.modify('extend', 'backward', 'character');
+        if (sel.toString() !== text) { sel.collapseToEnd(); return false; }
+      }
+      return document.execCommand('delete');
+    } catch (_) {
+      return false;
+    }
+  }
+  window.addEventListener('compositionend', (e) => {
+    const f = composeField(e);
+    const text = typeof e.data === 'string' ? e.data : '';
+    if (!f || !text) return;
+    // After the page's own handlers of this event (editors finish their
+    // composition first), so the deletion is an ordinary edit for them.
+    setTimeout(() => {
+      if (!f.isConnected) return;
+      takeBack(f, text);
+      openComposer(f, text);
+    }, 0);
   }, true);
   window.addEventListener('paste', (e) => {
     if (filesOf(e.clipboardData).length) return; // files: see below

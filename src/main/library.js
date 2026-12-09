@@ -38,6 +38,10 @@ const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
 const { t, tk, tm } = require('./i18n');
+const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const MAGIC = Buffer.from('ADL1');
 const BACKUP_MAGIC = Buffer.from('ADLB1');
@@ -50,6 +54,7 @@ const MAX_DEPTH = 10;
 const MAX_TAGS = 30;
 const MAX_BACKUP = 1024 * 1024 * 1024;
 const MAX_VERSIONS = 5; // earlier originals kept per document (edits, Word)
+const MAX_SENT = 20; // "An KI senden": the latest sendings kept per document
 const EDIT_TEXT = /^(txt|text|md|markdown|log)$/;
 const EDIT_WORD = /^do[ct][xm]$/;
 const SKIP_FILE = /^(~\$|\.~lock|~WRL)|\.(tmp|temp|crdownload|part|partial|lnk)$|^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
@@ -141,6 +146,14 @@ function unsealBackup(password, buf) {
 
 // --------------------------------------------------------------- library ---
 
+/** Sendings as stored: { at, tab, host }, at most MAX_SENT. */
+function cleanSent(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((x) => x && Number.isFinite(x.at) && typeof x.tab === 'string' && x.tab)
+    .map((x) => ({ at: x.at, tab: x.tab.slice(0, 80), host: oneLine(String(x.host || ''), 120) }))
+    .slice(-MAX_SENT);
+}
+
 class Library {
   /**
    * @param {object} deps
@@ -151,54 +164,80 @@ class Library {
    * @param {() => string} deps.fingerprint      what decides a pseudonymised version
    * @param {(text, choices) => Promise<{ text, replaced }>} deps.composeText  a text, its mappings stored
    * @param {() => void} deps.onChange
+   * @param {import('./applock').AppLock} [deps.lock]  the optional app lock (key.bin gets its layer)
    */
   constructor(deps) {
     Object.assign(this, deps);
+    this.lock = deps.lock || null;
     this.root = path.join(deps.dir, 'library');
     this.blobDir = path.join(this.root, 'blobs');
     this.key = null;
     this.problem = null; // why the library cannot be used, for the page
     this.unreadable = false; // there is a library, but this account cannot open it
+    this.locked = false; // a password is set and not entered (src/main/applock.js)
+    this.loadWanted = false;
     this.data = { version: 1, folders: [], items: [] };
     this.queue = [];
     this.busy = null; // { id, done, total }
     this.saveTimer = null;
     this.hay = new Map(); // id -> { at, text } (search)
     this.stopped = false;
+    if (this.lock) this.lock.register(this.lockParticipant());
   }
 
   get available() { return Boolean(this.key); }
 
   // ------------------------------------------------------------ storage ---
 
+  get keyFile() { return path.join(this.root, 'key.bin'); }
+
+  /** key.bin: the key wrapped by safeStorage (and the app lock's layer, if set). */
+  readKey() {
+    const text = this.crypt.decryptString(fs.readFileSync(this.keyFile));
+    const key = Buffer.from(openWith(this.lock, 'library-key', text), 'base64');
+    if (key.length !== 32) throw new Error('bad key');
+    return { key, plain: !isSealed(text) };
+  }
+
+  writeKey(key) {
+    const tmp = `${this.keyFile}.tmp`;
+    fs.writeFileSync(tmp, this.crypt.encryptString(sealWith(this.lock, 'library-key', key.toString('base64'))));
+    fs.renameSync(tmp, this.keyFile);
+  }
+
   load() {
+    this.loadWanted = true;
     this.key = null;
     this.problem = null;
     this.unreadable = false;
+    this.locked = false;
+    this.hay.clear();
     if (!this.crypt.isEncryptionAvailable()) {
       this.problem = tk('Die Bibliothek braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.');
       return;
     }
-    const keyFile = path.join(this.root, 'key.bin');
+    if (this.lock && this.lock.locked) { this.locked = true; return; }
     const indexFile = path.join(this.root, 'index.bin');
     try {
       fs.mkdirSync(this.blobDir, { recursive: true });
       let key;
-      if (fs.existsSync(keyFile)) {
-        key = Buffer.from(this.crypt.decryptString(fs.readFileSync(keyFile)), 'base64');
+      if (fs.existsSync(this.keyFile)) {
+        const r = this.readKey();
+        key = r.key;
+        // Written without the password layer (interrupted): now with it.
+        if (r.plain && this.lock && this.lock.sealing) this.writeKey(key);
       } else {
         key = crypto.randomBytes(32);
-        fs.writeFileSync(`${keyFile}.tmp`, this.crypt.encryptString(key.toString('base64')));
-        fs.renameSync(`${keyFile}.tmp`, keyFile);
+        this.writeKey(key);
       }
-      if (key.length !== 32) throw new Error('bad key');
       const data = fs.existsSync(indexFile) ? JSON.parse(unseal(key, fs.readFileSync(indexFile)).toString('utf8')) : null;
       this.key = key;
-      if (data) this.data = Library.cleanData(data);
-    } catch (_) {
+      this.data = data ? Library.cleanData(data) : { version: 1, folders: [], items: [] };
+    } catch (err) {
+      this.key = null;
+      if (isLockedError(err)) { this.locked = true; return; }
       // Never overwritten: perhaps another Windows account can open it, or a
       // backup helps. The user can start a new library (resetUnreadable).
-      this.key = null;
       this.unreadable = true;
       this.problem = tk('Die Bibliothek lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst eine neue anlegen und eine Sicherung hineinladen; die alte bleibt dabei unangetastet liegen.');
       return;
@@ -229,6 +268,7 @@ class Library {
         notes: Array.isArray(it.notes) ? it.notes : [],
         removed: Array.isArray(it.removed) ? it.removed : [],
         versions: (Array.isArray(it.versions) ? it.versions : []).filter((v) => v && typeof v.blob === 'string').slice(0, MAX_VERSIONS),
+        sent: cleanSent(it.sent),
         ...(it.kind === 'text' && it.doc ? { doc: richdoc.cleanDoc(it.doc) } : {}),
       }));
     // Attachments whose mail is gone are documents of their own again.
@@ -257,6 +297,92 @@ class Library {
   stop() {
     this.stopped = true;
     this.flush();
+  }
+
+  /** Part in the app lock (src/main/applock.js). */
+  lockParticipant() {
+    return {
+      beforeLock: () => this.flush(),
+      dropSecrets: () => {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = null;
+        // Not zeroed: work still running would seal with a zero key.
+        this.key = null;
+        this.data = { version: 1, folders: [], items: [] };
+        this.queue = [];
+        this.hay.clear();
+        this.locked = true;
+      },
+      afterUnlock: () => {
+        this.locked = false;
+        if (!this.loadWanted) return;
+        this.load();
+        if (this.onChange) this.onChange();
+      },
+      reseal: () => this.reseal(),
+    };
+  }
+
+  /** key.bin written again in the app lock's current form. false if it could not be written. */
+  reseal() {
+    if (this.unreadable || !fs.existsSync(this.keyFile)) return true;
+    let key = this.key;
+    if (!key) {
+      try { key = this.readKey().key; } catch (_) { return true; } // unreadable: left as it is
+    }
+    try { this.writeKey(key); return true; } catch (_) { return false; }
+  }
+
+  // ---------------------------------------------------------- retention ---
+
+  /**
+   * Every placeholder in documents and answers: they must stay in the vaults
+   * (shieldStore.keepTokens). null while that cannot be told (locked, not
+   * loaded, unreadable): then nothing is deleted.
+   */
+  tokens() {
+    if (!this.available) return this.crypt.isEncryptionAvailable() ? null : new Set();
+    const out = new Set();
+    for (const it of this.data.items) {
+      for (const token of it.tokens || []) out.add(token);
+      for (const a of it.answers) for (const token of a.tokens || []) out.add(token);
+    }
+    return out;
+  }
+
+  /**
+   * Deletes uploads ("Hochgeladen", source 'upload', top level) not used for
+   * days (created, changed or answered). days 0: nothing. A document the
+   * user moved out of "Hochgeladen" stays. Returns { removed } (a count).
+   */
+  purgeUploads(days, { now = Date.now() } = {}) {
+    const n = Number(days);
+    if (!this.available || !Number.isInteger(n) || n <= 0) return { removed: 0 };
+    const folder = this.data.folders.find((f) => f.special === 'uploads');
+    if (!folder) return { removed: 0 };
+    const inside = this.subtree(folder.id);
+    const cutoff = now - n * DAY_MS;
+    const last = (it) => Math.max(Number(it.created) || 0, Number(it.updated) || 0, ...it.answers.map((a) => Number(a.at) || 0));
+    const old = this.data.items.filter((it) => !it.parent && it.source === 'upload' && inside.has(it.folder) && last(it) < cutoff);
+    for (const it of old) this.remove(it.id);
+    return { removed: old.length };
+  }
+
+  /**
+   * Documents whose title, name, tags, original text or text answers hold a
+   * value (forgetting a value: which documents still have it), as the
+   * search finds them (case and accents do not count; words: whole words
+   * only). Only the searched part of long documents (MAX_HAY). Returns
+   * [{ id, title, parent }].
+   */
+  containing(value, { words = false } = {}) {
+    if (!this.available) return [];
+    const needle = fold(oneLine(value, 500));
+    if ([...needle].length < 2) return [];
+    const re = words ? new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(needle)}(?![\\p{L}\\p{N}])`, 'u') : null;
+    return this.data.items
+      .filter((it) => { const h = this.haystack(it).replace(/\s+/g, ' '); return re ? re.test(h) : h.includes(needle); })
+      .map((it) => ({ id: it.id, title: it.title, parent: it.parent || null }));
   }
 
   changed() {
@@ -389,6 +515,7 @@ class Library {
       reason: it.reason ? tm(it.reason) : '',
       replaced: it.replaced || 0,
       answers: it.answers.length,
+      sent: (it.sent || []).length,
       busy: this.busy && this.busy.id === (it.parent || it.id) ? { done: this.busy.done, total: this.busy.total } : null,
       fileKind: it.fileKind || 'text',
       parent: it.parent || null,
@@ -435,6 +562,7 @@ class Library {
       partItems: this.data.items.filter((x) => x.parent === it.id).sort((a, b) => (a.part || 0) - (b.part || 0)).map((x) => this.view(x)),
       parentTitle: it.parent && this.item(it.parent) ? this.item(it.parent).title : '',
       versions: (it.versions || []).map((v, i) => ({ index: i, at: v.at, size: v.size || 0 })),
+      sent: (it.sent || []).map((x) => ({ ...x })).reverse(),
     };
   }
 
@@ -461,23 +589,44 @@ class Library {
 
   /**
    * The document an answer belongs to: the one sharing most of its
-   * placeholders (the newest on a tie). Returns { id, title, overlap } or null.
+   * placeholders (the newest on a tie). tab: the answer comes from this tab,
+   * so a document sent there ("An KI senden") goes first – two documents
+   * about the same person share placeholders, the sending tells them apart.
+   * Returns { id, title, overlap, sent } or null.
    */
-  match(tokens) {
+  match(tokens, { tab = null } = {}) {
     const wanted = new Set(tokens || []);
     if (!wanted.size || !this.available) return null;
     let best = null;
     for (const it of this.data.items) {
       let overlap = 0;
       for (const token of it.tokens || []) if (wanted.has(token)) overlap += 1;
-      if (overlap && (!best || overlap > best.overlap || (overlap === best.overlap && it.updated > best.updated))) {
-        best = { id: it.id, title: it.title, overlap, updated: it.updated };
-      }
+      if (!overlap) continue;
+      const sentHere = tab ? Math.max(0, ...(it.sent || []).filter((x) => x.tab === tab).map((x) => x.at)) : 0;
+      const c = { id: it.id, title: it.title, overlap, sentHere, recent: sentHere || it.updated || 0 };
+      if (!best) { best = c; continue; }
+      let better;
+      if ((c.sentHere > 0) !== (best.sentHere > 0)) better = c.sentHere > 0;
+      else if (c.overlap !== best.overlap) better = c.overlap > best.overlap;
+      else better = c.recent > best.recent;
+      if (better) best = c;
     }
-    return best && { id: best.id, title: best.title, overlap: best.overlap };
+    return best && { id: best.id, title: best.title, overlap: best.overlap, sent: best.sentHere > 0 };
   }
 
-  matchText(text) { return this.match(tokensIn(text)); }
+  matchText(text, options) { return this.match(tokensIn(text), options); }
+
+  /**
+   * "An KI senden": the document went to a tab. Kept: the tab's id, its
+   * host (never the full address: it may hold a conversation id) and the time.
+   */
+  markSent(id, { tab, host = '' } = {}, { now = Date.now() } = {}) {
+    const it = this.item(id);
+    if (!it || typeof tab !== 'string' || !tab) return false;
+    it.sent = [...(it.sent || []), { at: now, tab, host: oneLine(String(host || ''), 120) }].slice(-MAX_SENT);
+    this.changed();
+    return true;
+  }
 
   /**
    * Files and folders from the PC. Folders become folders here (with their
@@ -1036,7 +1185,7 @@ class Library {
    */
   list({ scope = 'all', query = '', sort = 'new' } = {}) {
     const base = {
-      available: this.available, problem: this.problem && t(this.problem), unreadable: this.unreadable,
+      available: this.available, problem: this.problem && t(this.problem), unreadable: this.unreadable, locked: this.locked,
       total: this.data.items.length, folders: [], tags: [], types: [], items: [], subfolders: [], busy: null, pending: 0,
     };
     if (!this.available) return base;

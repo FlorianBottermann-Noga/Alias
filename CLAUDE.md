@@ -119,6 +119,49 @@ second click within 4 s. Empty state = "Erste Schritte" (`#first-steps`);
 the add dialog marks the protect box as recommended for AI presets
 (`markAiProtect`) – it stays unticked.
 
+Accessibility (target WCAG 2.2 AA / EN 301 549, `docs/BARRIEREFREIHEIT.md`):
+F6 / Shift+F6 cycle the regions (`REGIONS`, `moveRegion`; from a page
+main sends `command('region', { fromTab })`). `handleShortcut(event, input,
+source)` gets the webContents that registered the listener: Electron sets
+no `event.sender` on `before-input-event`, so never read it there.
+Placeholders in our UI are `tokenSpan`: an `aria-hidden` token plus
+`.sr-only` spoken text ("Platzhalter Person K 7 …"; `.sr-only` is
+`user-select: none`, read the aria-hidden child in tests). Windows
+contrast themes: `@media (forced-colors: active)` rules use system colours
+only. Text size of our UI: setting `uiZoom` (`UI_ZOOMS`, 0.9–2) →
+`setZoomFactor` on our window only (it does not reach the tab views); the
+`layout:viewport` rect from our page is in CSS px and ipc.js scales it by
+the zoom before `tabs.setViewport`. Targets are at least 24 px or spaced
+(WCAG 2.5.8): the sidebar's right gutter is 12 px because of the 8 px
+`#sidebar-resizer` on the border. smoke-shield step 25 (`a11yAudit`,
+`SMOKE_ONLY=a11y` runs it alone) checks names, target sizes, id
+references and duplicate ids in every view, with a probe that must fail.
+
+App lock UI: `#lock-gate` covers everything while `isLocked()`;
+`lockApp()` (button, Ctrl+Shift+L, `lockWithWindows` on lock-screen/
+suspend, `lockIdle` minutes via `lockWhenIdle` every 30 s on
+`powerMonitor.getSystemIdleTime` – never while a tab has `status.media`
+or full screen, dictation counts as activity) closes every view and drops
+keys; IPC lets only `WHILE_LOCKED` channels through.
+
+Dictation UI: `#composer-dictate` (right panel), `#lib-dictate` (editor);
+the mic is allowed only for our window's main frame from `file:`, audio
+only (`session.defaultSession` permission handlers). Capture:
+`MediaStreamTrackProcessor` → `AliasSpeech.createResampler` /
+`createSegmenter` → `api.transcribe` (main adds `namesPrompt`,
+`cleanTranscript`) → `insertDictated`. A protected page asking for the
+microphone alone gets a third button "Lokal in Alias diktieren"
+(`permissions.js` `onDictate`): the page is refused, main sends
+`command('dictate', tabId)` and the panel listens.
+
+"An KI senden" (Dokumente, `#lib-send`): `library:send` →
+`sendDocument` (main.js): only to a protected, non-private tab; the
+pseudonymised text (with the user's instruction) goes to the clipboard, its
+tokens into the tab's vault (`adoptTokens(…, { from: DOCUMENTS })`), the
+item keeps `sent` (`{ at, tab, host }`, last 20, `markSent`) and the tab
+is shown. The user pastes and sends; Alias never does. `library.match(tokens,
+{ tab })` prefers documents sent to that tab (`composer:restore` passes it).
+
 ## Commands
 
 ```powershell
@@ -137,12 +180,15 @@ npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/
 npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # rebuild places-fr.txt (FR, BE, LU, MC, Quebec) and places-es.txt (ES, AD, Spanish-speaking Americas)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
+npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch Whisper into vendor/speech (dev; SHA-256 checked)
+npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
 npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
+npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
 npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
 ```
 
 Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
-`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`. Electron's console output only shows up
+`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_ONLY=a11y` (smoke-shield: the accessibility step alone). Electron's console output only shows up
 when redirected to a file (`npx electron scripts/smoke.js *> smoke.log`).
 
 Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
@@ -160,7 +206,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/renderer/i18n/` | Languages of the interface: `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `<lang>-html.js`, `-renderer.js`, `-main.js`, `-protect.js` for en, fr, es (registered as `AliasDicts[lang]`) |
 | `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
 | `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
-| `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret, `safeStorage`-encrypted `shield.bin` |
+| `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret and per-partition keys (domains), `adoptTokens`, retention (`purgeExpired`, `keepTokens`, `uploadDays` for the library), `relabel`/`merge`/`forget`/`report`/`entries`/`reveal`, `safeStorage`-encrypted `shield.bin`; Electron-free with an injected `crypt`, unit-tested |
+| `src/main/applock.js` | Optional app lock (password → scrypt → master key, AES-256-GCM layer under safeStorage for `shield.bin`, `folders.bin`, `library/key.bin`, `lock.bin`); participants (`register`) flush/drop/reload/reseal; Electron-free, unit-tested |
 | `src/main/files.js` | `FileGuard`: pseudonymises/restores files with the full analysis (NER in batches), writes hand-over copies to `%TEMP%\adk-upload-*` |
 | `src/main/folders.js` | "Geschützte Ordner": background copies in `<Ordner> (pseudonymisiert)`, `fs.watch` + rescan, encrypted index `folders.bin` |
 | `src/main/uploads.js` | Uploads of protected tabs: own file dialog / dropped / pasted files → `#files` sheet → `DOM.setFileInputFiles` or the preload |
@@ -170,6 +217,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/useragent.js` | User agent of service tabs: plain Chrome UA of the running engine (no app/Electron token); Google and AI keep the original; Electron-free, unit-tested |
 | `src/main/screenshare.js` | Screen sharing: `getDisplayMedia` → `#share` sheet (tabs, windows, screens) → streams for the page; Electron-free, unit-tested |
 | `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
+| `src/main/speech.js`, `speech-models.js`, `speech-tiers.js`, `src/speech-host/`, `src/renderer/speech-core.js` | Dictation: Whisper in a hidden, network-less window (its own session, served under `adk-model://local/assets/speech/`, every file checked against `speech-assets.json`); `speech-models.js` downloads one tier (large/small/base) checked into `<userData>/speech`; `speech-tiers.js` picks the tier (GPU probe, RAM, cores, calibration); `speech-core.js` (UMD, renderer and main) resamples, cuts the mic stream into utterances, joins and cleans the text. `npm run eval:speech` measures it |
 | `src/main/websecurity.js` | Browser + private sessions only: HTTPS-First (`webRequest` redirect, fallback interstitial `https-only`), third-party cookie stripping, `Sec-GPC` |
 | `src/main/downloads.js` | Downloads (in-memory list, progress, pause/resume), risky files held until confirmed, Mark-of-the-Web, "open in sandbox" |
 | `src/main/sandbox.js` | Windows Sandbox: copies a file to `%TEMP%\adk-sandbox-*`, writes a `.wsb` (no network/clipboard, read-only folder), launches `WindowsSandbox.exe`; `launch` is replaceable for tests |
@@ -177,6 +225,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
+| `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
+| `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
 | `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
@@ -184,8 +234,9 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), popover, preview. Strict CSP |
-| `model-assets.json`, `pdfjs-assets.json` | Sources, sizes and SHA-256 of the model files and of pdf.js (`vendor/` is not in git) |
+| `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
+| `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
 | `SECURITY.md`, `CONTRIBUTING.md`, `.github/`, `docs/RELEASE.md` | Private vulnerability reports, contribution rules and grant, CI (unit tests + eval on Windows, no Electron binary), Dependabot, issue/PR templates, release and signing checklist; `scripts/checksums.js` writes `dist/SHA256SUMS.txt` |
 
 State flows one way: main owns the truth (`store`, `TabManager.statuses()`,
@@ -197,6 +248,18 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 
 - `app.enableSandbox()` for every renderer; `<webview>` is refused
   (`will-attach-webview`).
+- Reading along: the window is excluded from screen capture
+  (`setContentProtection`, setting `captureProtection`, default on);
+  the installed app refuses to start with remote-control switches
+  (`launch-guard.js`); Zuordnungen are sent to our UI masked
+  (`shieldSnapshot` has tokens and kinds only), real values come with
+  `shield:reveal` after Windows Hello (`reauth.js`), the search
+  (`shield:find`) answers with placeholders only.
+- Spelling: never "Add to dictionary" through Chromium. Under Windows it
+  also writes to Windows' own user dictionary
+  (`%APPDATA%\Microsoft\Spelling\neutral\default.dic`, plain text,
+  readable by every program); tabs do not offer it, our fields use
+  `spelling.addWord`. Tests must not add words to persistent sessions.
 - Electron fuses in `package.json` → `build.electronFuses` (installer build
   only; `npm start` uses the unfused dev binary): no RunAsNode, no
   `NODE_OPTIONS`/inspect flags, ASAR integrity + asar-only loading, cookie
@@ -364,10 +427,31 @@ auto-update (needs a signed installer and a release server), DRM.
    first. Decisions are cached per text for 30 minutes.
 4. Values are replaced by `[[KIND_XXXXXX]]` from the partition's vault
    (`src/protect/vault.js`: six characters of HMAC-SHA-256(kind, value)
-   under the installation secret in `shield.bin`, alphabet without 0/O/1/I;
-   same value → same token in every persist partition and in documents;
-   private tabs have their own in-memory key; old `[[KIND_N]]` tokens stay
-   valid), the request
+   under the partition's key, alphabet without 0/O/1/I; old `[[KIND_N]]`
+   tokens stay valid). Pseudonymisation domains (setting `separateDomains`,
+   default on): each persist partition and `persist:adk-documents` derive
+   their key, HMAC-SHA-256(installation secret in `shield.bin`,
+   "adk-domain\0" + partition), so services cannot link their tokens; off =
+   the secret itself (same token everywhere); private tabs have their own
+   in-memory key; existing entries keep their tokens. A token means one value
+   across all saved vaults (new tokens skip ones used elsewhere: vault
+   option `taken`), so `shieldStore.lookup` is unambiguous;
+   `shieldStore.adoptTokens(partition, text)` takes tokens of other saved
+   vaults over (composeSubmit, uploads, ready folder copies; never from a
+   private vault). Person memory (`personMemory`, default on,
+   `src/protect/person-memory.js`, `engine.tokensFor`): a given name or
+   surname gets its full name's token with `_V`/`_N`
+   (`[[PERSON_K7QM2X_N]]`, an entry of its own) only if the same text has
+   exactly one full name with that part, or else the vault (same domain)
+   holds exactly one; otherwise an ordinary token (never guessed). Every
+   token regex allows the optional `_[A-Z]`. Entries keep `at`/`used`
+   (days; stored as rows `[token, value, at, used]`, v3);
+   `retentionDays` (365, 0 = never) purges unused ones (`purgeExpired`,
+   `startRetention`) except `keepTokens()` (library + folder copies). The
+   optional app lock (`src/main/applock.js`, scrypt → AES-256-GCM under
+   safeStorage for `shield.bin`, `folders.bin`, `library/key.bin`): while
+   locked `vault()` throws, settings are defaults and nothing is written.
+   The request
    continues with the new body/URL. Typed but not yet sent text (`plan.draft`)
    uses `vault.draft()`: known values keep their token, new ones become a
    neutral `[[KIND]]` and are not stored (no half names in the vault).
@@ -491,8 +575,13 @@ auto-update (needs a signed installer and a release server), DRM.
    `nodeIntegrationInSubFrames` follows protection, so the preload runs in
    every frame (`TOP` gates display, tip and copy to the main frame);
    frames ask `shield:composer-state`, `ipc.js` remembers the composing
-   frame (`composeFrames`) and sends insert/focus there. Not covered: IME
-   composition (not cancelable).
+   frame (`composeFrames`) and sends insert/focus there. IME input and
+   Windows dictation (Win+H) write through a composition, which cannot
+   be held back: at `compositionend` the preload takes the text out of
+   the field again (`takeBack`: select it, `execCommand('delete')`) and
+   opens the panel with it, which takes the focus for the next phrase.
+   While composing, the text stands in the page field (the requests are
+   still checked).
 5. Files (`uploads.js`, `files.js`, `src/protect/files.js`). The shield
    sets `Page.setInterceptFileChooserDialog` on page and iframe sessions;
    `Page.fileChooserOpened` opens our own dialog (accept → filters), the
@@ -516,10 +605,11 @@ auto-update (needs a signed installer and a release server), DRM.
    (`library.addUpload`, the tab vault's entries adopted); never from a
    private tab.
    Folders (`folders.js`): copies are made with the `persist:adk-documents`
-   vault (same HMAC key → same tokens as chats); a stale copy (size,
+   vault (a domain of its own, see step 4); a stale copy (size,
    mtime or `shieldStore.fingerprint()` changed) is redone; errors leave no
    copy. Picking an original whose copy is ready uses that copy and adopts
-   its tokens into the tab vault (`vault.adopt`). Folder roots refused:
+   its tokens into the tab vault (`shieldStore.adoptTokens(…, { from: DOCUMENTS })`;
+   any clash, ambiguity or missing token → processed anew). Folder roots refused:
    drives, the home/Desktop/Documents/Downloads root, Windows folders,
    nested or output folders.
    Downloads of protected tabs (`downloads.js` `afterDownload` →
@@ -583,7 +673,10 @@ auto-update (needs a signed installer and a release server), DRM.
 - Do not work around Google's embedded-browser checks.
 - Everything stays local: no telemetry, no server, the model never downloads
   anything at run time (the model window cancels every request outside
-  `adk-model://`).
+  `adk-model://`). Dictation (`speech.js`) is the same: audio and text never
+  leave the PC, its window is network-less too; the speech model is fetched
+  by main only when the user asks for it ("Diktat einrichten"), checked
+  against `speech-assets.json`.
   Real values only go to our own UI, never into logs.
 - **Never test against real AI services automatically.** `smoke-shield.js`
   uses a local mock server; the owner tests ChatGPT/Claude/Gemini by hand

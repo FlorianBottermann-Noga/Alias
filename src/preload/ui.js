@@ -3,7 +3,19 @@
 // Bridge between our own UI (src/renderer) and the main process.
 // Web pages in tabs never get this preload.
 
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
+
+// Spell checking of our own fields (right panel, editor): Chromium marks the
+// words, Alias decides (src/main/spelling.js: Windows' checker, the shipped
+// dictionaries, own encrypted words, known names). Fields without
+// spellcheck="true" are not checked (the page sets it off on <html>).
+try {
+  webFrame.setSpellCheckProvider(document.documentElement && document.documentElement.lang ? document.documentElement.lang : 'de-DE', {
+    spellCheck(words, callback) {
+      ipcRenderer.invoke('spell:check', words.slice(0, 2000)).then((bad) => callback(Array.isArray(bad) ? bad : []), () => callback([]));
+    },
+  });
+} catch (_) { /* no spell checking */ }
 
 contextBridge.exposeInMainWorld('dock', {
   platform: process.platform,
@@ -46,6 +58,34 @@ contextBridge.exposeInMainWorld('dock', {
 
   // Privacy shield
   getShield: () => ipcRenderer.invoke('shield:get'),
+  revealEntries: (tokens, password) => ipcRenderer.invoke('shield:reveal', tokens, password),
+  reportPerson: (value, password) => ipcRenderer.invoke('shield:report', value, password),
+  saveReport: (value) => ipcRenderer.invoke('shield:save-report', value),
+  forgetPerson: (value, documents) => ipcRenderer.invoke('shield:forget', value, documents),
+  relabelEntry: (token, value) => ipcRenderer.invoke('shield:relabel', token, value),
+  mergeEntries: (tokens, keep) => ipcRenderer.invoke('shield:merge', tokens, keep),
+  setSeparateDomains: (on) => ipcRenderer.send('shield:set-domains', on),
+  setPersonMemory: (on) => ipcRenderer.send('shield:set-person-memory', on),
+  setRetentionDays: (days) => ipcRenderer.send('shield:set-retention', days),
+  setUploadDays: (days) => ipcRenderer.send('shield:set-upload-days', days),
+  unlockApp: (password) => ipcRenderer.invoke('lock:unlock', password),
+  forgetPassword: () => ipcRenderer.invoke('lock:forget'),
+  setPassword: (password) => ipcRenderer.invoke('lock:set', password),
+  changePassword: (old, password) => ipcRenderer.invoke('lock:change', old, password),
+  clearPassword: (password) => ipcRenderer.invoke('lock:clear', password),
+  lockNow: () => ipcRenderer.send('lock:now'),
+  setLockSetting: (key, value) => ipcRenderer.send('lock:setting', key, value),
+  speechStatus: () => ipcRenderer.invoke('speech:status'),
+  speechRecommend: () => ipcRenderer.invoke('speech:recommend'),
+  speechInstall: (tier) => ipcRenderer.invoke('speech:install', tier),
+  speechCancel: () => ipcRenderer.send('speech:cancel'),
+  speechRemove: (tier) => ipcRenderer.invoke('speech:remove', tier),
+  speechWarm: () => ipcRenderer.send('speech:warm'),
+  transcribe: (audio) => ipcRenderer.invoke('speech:transcribe', audio),
+  sendDocument: (id, tabId, instruction) => ipcRenderer.invoke('library:send', id, tabId, instruction),
+  onSpeechStatus: (fn) => ipcRenderer.on('speech-status', (_e, st) => fn(st)),
+  focusTab: () => ipcRenderer.send('tab:focus'),
+  findEntries: (term) => ipcRenderer.invoke('shield:find', term),
   reviewResult: (requestId, answer) => ipcRenderer.send('shield:review-result', requestId, answer),
   setShieldKind: (kind, on) => ipcRenderer.send('shield:set-kind', kind, on),
   setShieldPreview: (mode) => ipcRenderer.send('shield:set-preview', mode),
@@ -141,6 +181,12 @@ contextBridge.exposeInMainWorld('dock', {
   writeClipboard: (text) => ipcRenderer.invoke('clipboard:write-text', text),
   setBadge: (count, dataUrl) => ipcRenderer.send('badge:set', count, dataUrl),
   toastAction: (id) => ipcRenderer.send('toast:action', id),
+
+  // Spell checking (Allgemein › Rechtschreibung)
+  spellInfo: () => ipcRenderer.invoke('spell:info'),
+  setSpell: (key, value) => ipcRenderer.send('spell:set', key, value),
+  onSpellChanged: (fn) => ipcRenderer.on('spell-changed', () => fn()),
+  onLocked: (fn) => ipcRenderer.on('locked', () => fn()),
 
   // Main -> UI
   onState: (callback) => ipcRenderer.on('state', (_e, state) => callback(state)),

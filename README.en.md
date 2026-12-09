@@ -72,6 +72,29 @@ terms of use are translations; the German text is binding.
   Word files in Alias or open them in Word, and read PDFs in the built-in
   reader (thumbnails, outline, zoom, search, print). Stored
   encrypted (AES-256-GCM, key bound to your Windows account via DPAPI).
+  "Send to AI…" copies a document's pseudonymised version with your
+  instruction, gives a protected tab its placeholders and switches there; you
+  paste and send it yourself, and answers from that tab are filed with it.
+- **Dictation, on your PC:** speak instead of typing in the right panel and
+  the editor. Speech recognition (OpenAI Whisper, MIT) runs locally in a
+  network-less window; the model is downloaded once on request (SHA-256
+  checked) in a size that suits your PC. A protected page asking for the
+  microphone can be answered with "Dictate locally in Alias" instead.
+- **Mappings under control:** separate placeholders per account (no service
+  can link its placeholders to another's), the same placeholder for a
+  person's given name or surname alone when that is certain (`_V`/`_N`),
+  unused mappings deleted after a year, correct and merge entries, and
+  "One person everywhere" for subject access (Art. 15 GDPR) and erasure
+  (Art. 17). Real values stay hidden until Windows Hello confirms.
+- **Protection from reading along:** the window is black in screenshots and
+  screen sharing, remote-control switches are refused, and an optional app
+  lock (own password, scrypt + AES-256-GCM on top of DPAPI) locks with
+  Ctrl+Shift+L, with Windows or after a time without input.
+- **Accessibility:** keyboard only (F6 moves between areas), screen readers
+  (placeholders read as "Placeholder Person …"), text size 90–200 %,
+  Windows contrast themes, reduced motion; target WCAG 2.2 AA / EN 301 549,
+  checked automatically in every test run, not yet audited
+  ([docs/BARRIEREFREIHEIT.md](docs/BARRIEREFREIHEIT.md), German).
 - **Safer browsing in browser tabs:** HTTPS first, tracking protection,
   private tabs in memory only, risky downloads held back, "open in Windows
   Sandbox", post-quantum TLS indicator (X25519MLKEM768).
@@ -87,7 +110,9 @@ No server, no telemetry, nothing sent to third parties. The model ships with
 the installer and is checked against SHA-256 sums before loading. The mapping
 between placeholders and real data never leaves your PC and is stored
 encrypted. Details: [README.md › Datenschutz](README.md#datenschutz),
-[docs/CRYPTO.md](docs/CRYPTO.md).
+[docs/CRYPTO.md](docs/CRYPTO.md); for controllers under the GDPR (data
+inventory, technical and organisational measures, records template, DPIA
+help, AI Act): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) (German).
 
 ## Install
 

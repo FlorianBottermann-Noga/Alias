@@ -296,7 +296,7 @@ async function restoreOoxml(buf, restore, depth = 0) {
         const text = joined(s);
         if (!text.includes('[[')) continue;
         const reps = [];
-        for (const m of text.matchAll(/\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]/g)) {
+        for (const m of text.matchAll(/\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]/g)) {
           const real = restore(m[0]);
           if (real !== m[0]) reps.push({ start: m.index, end: m.index + m[0].length, text: real });
         }
@@ -304,7 +304,7 @@ async function restoreOoxml(buf, restore, depth = 0) {
       }
       let next = rebuild(xml, segments);
       // Attributes and metadata: whole placeholders only.
-      next = next.replace(/\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]/g, (t) => {
+      next = next.replace(/\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]/g, (t) => {
         const real = restore(t);
         if (real === t) return t;
         restored += 1;

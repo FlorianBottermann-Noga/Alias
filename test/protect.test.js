@@ -345,18 +345,18 @@ test('a name found once is replaced everywhere in the text, with German endings'
   const r = sent(text, { modelHits: [hit(text, 'Kunigunde Ochsenknecht', 'PERSON'), hit(text, 'Kunigunde', 'PERSON', 40)] });
   assert.doesNotMatch(r.text, /Ochsenknecht|Kunigunde/);
   // only the name is replaced, the ending stays and comes back as written
-  assert.match(r.text, /Laut \[\[PERSON_[A-Z0-9]+\]\]s Notiz/);
-  assert.match(r.text, /die \[\[PERSON_[A-Z0-9]+\]\]s kommen/);
+  assert.match(r.text, /Laut \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]s Notiz/);
+  assert.match(r.text, /die \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]s kommen/);
 });
 
 test('"van der …schen" and "den van der …s" keep the token of the name', () => {
   const text = 'Herr Gernot van der Wehlen kam. Die Akte des van der Wehlenschen Hofes liegt bei den van der Wehlens.';
   const r = sent(text);
   assert.doesNotMatch(r.text, /Wehlen/);
-  const tokens = [...r.text.matchAll(/\[\[PERSON_[A-Z0-9]+\]\]/g)].map((m) => m[0]);
+  const tokens = [...r.text.matchAll(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/g)].map((m) => m[0]);
   assert.equal(tokens.length, 3);
   assert.equal(new Set(tokens.slice(1)).size, 1, r.text); // the surname: one placeholder
-  assert.match(r.text, /des \[\[PERSON_[A-Z0-9]+\]\]schen Hofes/);
+  assert.match(r.text, /des \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]schen Hofes/);
 });
 
 test('names the model splits stay whole', () => {
@@ -388,7 +388,7 @@ test('a remembered single word is no name where it is used as a common noun', ()
   const plain = sent('Wir wandern am Rhein entlang und steigen auf den Berg. Dipl.-Ing. heißt das.', { vault });
   assert.equal(plain.text, 'Wir wandern am Rhein entlang und steigen auf den Berg. Dipl.-Ing. heißt das.');
   // As a name (no article before it) it is still replaced.
-  assert.match(sent('Berg hat angerufen.', { vault }).text, /^\[\[PERSON_[A-Z0-9]+\]\] hat/);
+  assert.match(sent('Berg hat angerufen.', { vault }).text, /^\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\] hat/);
 });
 
 test('streets without postcode, driving licence, pet chip, birth date', () => {
@@ -469,9 +469,9 @@ test('a genitive apostrophe ends a name; the next word is no name', () => {
   const r = sent(text, { modelHits: [hit(text, 'Pfannenstiel', 'PERSON'), hit(text, 'Garten', 'PERSON', 60)] });
   assert.deepEqual(r.spans.map((x) => x.value), ['Pfannenstiel', 'Pfannenstiel']);
   assert.match(r.text, /den Garten\./);
-  const tokens = [...r.text.matchAll(/\[\[PERSON_[A-Z0-9]+\]\]/g)].map((m) => m[0]);
+  const tokens = [...r.text.matchAll(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/g)].map((m) => m[0]);
   assert.equal(new Set(tokens).size, 1, 'one person, one placeholder');
-  assert.match(r.text, /Herrn \[\[PERSON_[A-Z0-9]+\]\]’ Garten/);
+  assert.match(r.text, /Herrn \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]’ Garten/);
 });
 
 test('hyphenated first names and initials: the surname and every spelling are replaced', () => {

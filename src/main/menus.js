@@ -23,17 +23,48 @@ function popup(ctx, items) {
   if (menu.length && win) Menu.buildFromTemplate(menu).popup({ window: win });
 }
 
+function editItems(params) {
+  if (!params.isEditable) return [];
+  return [
+    { label: t('Ausschneiden'), role: 'cut', enabled: params.editFlags.canCut },
+    { label: t('Kopieren'), role: 'copy', enabled: params.editFlags.canCopy },
+    { label: t('Einfügen'), role: 'paste', enabled: params.editFlags.canPaste },
+    { type: 'separator' },
+    { label: t('Alles auswählen'), role: 'selectAll' },
+    { type: 'separator' },
+  ];
+}
+
 /** Right-click inside a page (tab, sign-in popup or our own input fields). */
 function showPageMenu(ctx, id, wc, params) {
+  // Our own fields (right panel, editor): Alias's spell checker
+  // (src/main/spelling.js) with known names first and its own encrypted
+  // dictionary. The suggestions take a moment, so the menu opens after them.
+  if (!id && params.misspelledWord && ctx.spelling) {
+    const word = params.misspelledWord;
+    ctx.spelling.suggest(word).catch(() => []).then((suggestions) => {
+      const items = [];
+      for (const s of suggestions) items.push({ label: s, click: () => { wc.replaceMisspelling(s); ctx.actions.afterCorrection(word, s); } });
+      if (!suggestions.length) items.push({ label: t('Keine Vorschläge'), enabled: false });
+      items.push(
+        { type: 'separator' },
+        { label: t('Zum Wörterbuch hinzufügen'), click: () => ctx.spelling.addWord(word) },
+        ...(/^\p{Lu}/u.test(word) ? [{ label: t('Als Name merken und immer schützen'), click: () => ctx.actions.protectName(word) }] : []),
+        { label: t('Ignorieren'), click: () => ctx.spelling.ignore(word) },
+        { type: 'separator' },
+      );
+      popup(ctx, [...items, ...editItems(params)]);
+    });
+    return;
+  }
   const items = [];
+  // Tabs: Chromium's own suggestions only. "Add to dictionary" would write
+  // the word in plain text into the session and into Windows' dictionary.
   if (params.misspelledWord) {
     const suggestions = (params.dictionarySuggestions || []).slice(0, 5);
     for (const word of suggestions) items.push({ label: word, click: () => wc.replaceMisspelling(word) });
     if (!suggestions.length) items.push({ label: t('Keine Vorschläge'), enabled: false });
-    items.push(
-      { label: t('Zum Wörterbuch hinzufügen'), click: () => wc.session.addWordToSpellCheckerDictionary(params.misspelledWord) },
-      { type: 'separator' },
-    );
+    items.push({ type: 'separator' });
   }
   if (params.linkURL && /^https?:/i.test(params.linkURL)) {
     items.push(
@@ -45,14 +76,7 @@ function showPageMenu(ctx, id, wc, params) {
     );
   }
   if (params.isEditable) {
-    items.push(
-      { label: t('Ausschneiden'), role: 'cut', enabled: params.editFlags.canCut },
-      { label: t('Kopieren'), role: 'copy', enabled: params.editFlags.canCopy },
-      { label: t('Einfügen'), role: 'paste', enabled: params.editFlags.canPaste },
-      { type: 'separator' },
-      { label: t('Alles auswählen'), role: 'selectAll' },
-      { type: 'separator' },
-    );
+    items.push(...editItems(params));
   } else if (params.selectionText) {
     const text = params.selectionText.trim().slice(0, 200);
     items.push({ label: t('Kopieren'), role: 'copy' });

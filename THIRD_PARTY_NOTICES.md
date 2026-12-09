@@ -8,7 +8,8 @@ word lists in `src/protect/lists/` and `src/protect/famous.js` and the test
 corpora in `test/corpus/` are original work of this project. The app has no
 runtime npm dependencies (`package.json` has `devDependencies` only), loads no
 web fonts (it uses the fonts that come with Windows) and fetches nothing at
-run time.
+run time – except a dictation model, and only when the user asks for it
+(see below).
 
 The following third-party components are shipped with the installer, or used
 to build it. Each stays under its own license; the license of Alias does not
@@ -33,10 +34,38 @@ and this file).
 | Standard fonts shipped with PDF.js: Liberation Sans (Red Hat), unmodified | `vendor/pdfjs/standard_fonts` | GPL-2.0 with the font exception (documents using the font are not covered) | `pdfjs/Liberation-fonts-GPL-2.0-with-font-exception.txt`; the fonts are shipped unmodified as their own source |
 | Image decoders of PDF.js as WebAssembly: JBIG2 (PDFium), OpenJPEG, qcms (colour management) | `vendor/pdfjs/wasm` | BSD-3-Clause, BSD-2-Clause, MIT; the PDF.js builds of them Apache-2.0, BSD-2-Clause, MIT | `pdfjs/wasm-*.txt` |
 | ICC profile CGATS001Compat-v2-micro (shipped with PDF.js) | `vendor/pdfjs/iccs` | CC0-1.0 | `pdfjs/ICC-profile-CC0-1.0.txt` |
+| Spell-check dictionaries (Hunspell, Chromium's `.bdic` files, unmodified): German (igerman98), English US/UK (SCOWL), Spanish, French (Dicollecte) | `resources/dictionaries`, handed to Chromium's spell checker (`src/main/spelling.js`) | German and Spanish GPL (2.0; Spanish without version), English SCOWL/Ispell licenses (permissive), French MPL-2.0 | Data files next to the program, not part of Alias's code; license texts and the source location in `dictionaries/` (`README.md` there) |
 
 The model and its runtime are not in this repository; `npm run model --
 --download` fetches them, pinned to a revision and checked against the SHA-256
 sums in `model-assets.json`.
+
+The spell-check dictionaries are not in this repository either; `npm run
+dictionaries -- --download` fetches them from Chromium's repository at the
+revision Chromium pins and checks them against `dictionaries-assets.json`.
+
+## Downloaded by the user (not shipped)
+
+| Component | Where | License | What it takes |
+| --- | --- | --- | --- |
+| [Whisper](https://github.com/openai/whisper) by OpenAI, ONNX conversions by [onnx-community](https://huggingface.co/onnx-community): `whisper-large-v3-turbo`, `whisper-small`, `whisper-base` (one of them) | `<userData>/speech/<tier>` (dictation), run by the Transformers.js and ONNX Runtime Web above | MIT (code and weights, openai/whisper); the Hugging Face cards of the small and base conversions say Apache-2.0 | Keep the license text: `Whisper-MIT.txt` |
+
+Dictation needs a speech model of 80 MB to 1.5 GB. It is not part of the
+installer: Alias downloads the one the user chooses ("Diktat einrichten"),
+only on that click, from Hugging Face, pinned to a revision and checked file
+by file against the sizes and SHA-256 sums in `speech-assets.json` (inside
+the app). For development, `npm run speech -- --download` fetches them into
+`vendor/speech`.
+
+**A note on Whisper's training data.** According to OpenAI's paper and model
+card, Whisper was trained on 680 000 hours of audio with transcripts collected
+from the internet (weakly supervised); large-v3, on which large-v3-turbo is
+based, on 1 million hours of weakly labelled and 4 million hours of
+pseudo-labelled audio. The sources are not published in detail. Whether the
+terms of such material reach a model trained on it is not settled law; the
+model is published under MIT, and Alias uses it under that license. Whisper
+can invent text that was never said (on silence or noise especially); Alias
+filters the known cases.
 
 PDF.js is not in this repository either; `npm run pdfjs -- --download` fetches
 the published `pdfjs-dist` package from the npm registry, checks it against the

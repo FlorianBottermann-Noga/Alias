@@ -1,0 +1,174 @@
+# Datenschutz mit Alias: Unterlagen für Verantwortliche
+
+Stand: 9. Dezember 2026 (Alias 0.23). Diese Unterlagen helfen dir, Alias in
+deiner eigenen Dokumentation nach DSGVO zu beschreiben: Was speichert Alias,
+wohin fließen Daten, welche Schutzmaßnahmen gibt es, und was bleibt deine
+Aufgabe. Sie sind eine Einschätzung des Herstellers und **keine
+Rechtsberatung**. Prüfe sie mit deiner oder deinem Datenschutzbeauftragten.
+
+> **Wichtig:** Alias kann bei der Pseudonymisierung Fehler machen – Angaben
+> übersehen, falsch zuordnen oder unnötig ersetzen. Pseudonymisierung ist
+> keine Anonymisierung. Wer sendet, prüft vorher, was ankommt (rechte
+> Leiste: „So kommt es an“).
+
+## 1. Rollen
+
+- **Du (oder deine Organisation) bist Verantwortlicher** (Art. 4 Nr. 7
+  DSGVO) für alles, was du mit Alias verarbeitest und an Dienste sendest.
+- **SlowAutomatics verarbeitet keine Daten für dich.** Alias läuft nur auf
+  deinem PC; es gibt keinen Server, kein Konto, keine Telemetrie und keine
+  automatische Aktualisierung. Deshalb ist kein Vertrag zur
+  Auftragsverarbeitung (Art. 28) mit SlowAutomatics nötig.
+- **Die Dienste, die du in Alias öffnest** (KI-Assistenten, Mail, Chat …),
+  sind eigene Anbieter. Für sie gelten deren Bedingungen; ob du mit ihnen
+  einen Vertrag nach Art. 28 brauchst oder ob eine Übermittlung in ein
+  Drittland vorliegt, prüfst du je Dienst. Alias verringert, was dort
+  ankommt – es ersetzt diese Prüfung nicht.
+
+## 2. Was Alias speichert (Dateninventar)
+
+Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
+(der Name stammt aus der ersten Version), sofern nicht anders angegeben.
+
+| Datei / Ort | Inhalt | Schutz |
+| --- | --- | --- |
+| `tabs.json` | Tabs (Adresse, Name, Reihenfolge), Einstellungen, Zeitpunkt der Zustimmung zu den Nutzungsbedingungen; Seitentitel geschützter Tabs nur mit Platzhaltern | Klartext (enthält keine echten Angaben aus geschützten Tabs) |
+| `shield.bin` | Einstellungen der Pseudonymisierung, „Meine Angaben“, Listen („Immer schützen“, „Nie ersetzen“, eigene Kategorien), die Zuordnungen (Platzhalter ↔ echte Angabe) je Bereich, das eigene Wörterbuch der Rechtschreibprüfung, der geheime Schlüssel der Platzhalter | Windows-Datenschutz-API (DPAPI, an dein Konto gebunden); mit App-Sperre zusätzlich AES-256-GCM mit einem Schlüssel aus deinem Passwort (scrypt) |
+| `library\` (`key.bin`, `index.bin`, `blobs\*.bin`) | „Dokumente“: Originale, pseudonymisierte Fassungen, Antworten, Ordner, Schlagwörter, „Hochgeladen“; je Dokument die letzten 20 Sendungen mit „An KI senden“ (Zeitpunkt, Tab, nur der Host des Dienstes) | AES-256-GCM; der Schlüssel ist mit DPAPI (und der App-Sperre) geschützt |
+| `folders.bin` | Liste der „Geschützten Ordner“ und ihrer Kopien | DPAPI (und App-Sperre) |
+| `lock.bin` | Nur bei eingerichteter App-Sperre: Salz und Prüfwert des Passworts, nie das Passwort | DPAPI |
+| `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
+| `speech\` | Nur nach „Diktat einrichten“: das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
+| `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |
+| `%TEMP%\adk-upload-*`, `adk-open-*`, `adk-sandbox-*` | Kurzlebige Kopien zum Hochladen, zum Öffnen mit Word, für die Windows-Sandbox | Beim Beenden und beim nächsten Start gelöscht |
+| Arbeitsspeicher | Private Tabs (Sitzung, Zuordnungen), Downloads-Liste, Entwürfe der rechten Leiste, Ton beim Diktat | Nicht auf der Festplatte; weg beim Schließen bzw. Sperren |
+
+**Nicht gespeichert:** Protokolle mit Inhalten, der Ton des Diktats,
+Verläufe, Passwörter von Webseiten (dafür ist dein Passwort-Manager da).
+
+## 3. Datenflüsse
+
+- **Geschützter Tab → Dienst:** Was du schreibst, hochlädst oder in die
+  Adresse tippst, geht nur mit Platzhaltern hinaus. Kann Alias eine Anfrage
+  nicht prüfen, wird sie blockiert. Ausnahme: Daten, die eine Seite selbst
+  in unlesbarer Form packt, gehen nach einer Prüfung auf bekannte Angaben
+  durch (abschaltbar: „Bei unlesbaren Daten nachfragen“).
+- **Ungeschützter Tab → Dienst:** unverändert, wie in jedem Browser.
+- **„An KI senden“ (Dokumente):** Alias legt die pseudonymisierte Fassung
+  mit deiner Anweisung in die Zwischenablage und wechselt zum Tab; einfügen
+  und senden tust du dort selbst, durch die rechte Leiste (sie schützt auch
+  Angaben in der Anweisung). Alias sendet nie von sich aus.
+- **Antworten:** bleiben beim Dienst mit Platzhaltern; die echten Angaben
+  setzt Alias nur in seiner eigenen Oberfläche, in der Zwischenablage und in
+  deinen eigenen Dateien ein.
+- **Alias selbst** lädt nur, wenn du es auslöst: das Sprachmodell
+  (Hugging Face) und die Symbole der Webseiten. Namenserkennung, Diktat und
+  Rechtschreibprüfung laufen in Fenstern ohne Netzzugang.
+- **Windows:** „Meine Angaben“ werden einmal aus deinem Windows-Konto
+  vorgeschlagen (Name, E-Mail des Microsoft-Kontos). Die Rechtschreibprüfung
+  fragt für Sprachen, die Windows kann, die Prüfung von Windows (nur Prüfen,
+  nie Hinzufügen zum Windows-Wörterbuch). Windows Hello bestätigt dich vor dem
+  Aufdecken echter Angaben.
+- **Windows-Diktat (Win+H)** ist nicht Teil von Alias: Je nach Einstellung
+  von Windows geht der Ton an Microsoft. Das Diktat von Alias bleibt auf dem
+  PC.
+
+## 4. Technische und organisatorische Maßnahmen (Art. 32)
+
+| Ziel | Maßnahme in Alias |
+| --- | --- |
+| Pseudonymisierung (Art. 4 Nr. 5, Art. 25, Art. 32 Abs. 1 lit. a) | Platzhalter statt echter Angaben, bevor etwas gesendet wird; die Zuordnung bleibt getrennt und verschlüsselt auf dem PC |
+| Trennung | Je Dienst eigene Sitzung und eigener Schlüssel der Platzhalter („Bereiche“): Dienste können ihre Platzhalter nicht miteinander verknüpfen. Private Tabs nur im Arbeitsspeicher |
+| Vertraulichkeit gespeicherter Daten | DPAPI, AES-256-GCM, optionale App-Sperre (scrypt; Sperre beim Sperren von Windows, mit Strg+Umschalt+L und nach Inaktivität, Standard 15 Minuten) |
+| Zugriffskontrolle | Windows-Konto; Windows Hello (oder das Passwort der App-Sperre) vor dem Aufdecken echter Angaben, gültig fünf Minuten; Zuordnungen in der Oberfläche verdeckt |
+| Schutz vor Mitlesen | Fenster von Bildschirmaufnahmen ausgenommen (Standard an); die installierte App startet nicht mit Fernsteuer-Schaltern (Debugging, Proxy) |
+| Integrität | Modelle und Wörterbücher gegen SHA-256 geprüft; Seiten in Sandbox-Prozessen; „Fail closed“ |
+| Datenminimierung und Speicherbegrenzung (Art. 5 Abs. 1 lit. c, e) | Zuordnungen ohne Verwendung nach 365 Tagen gelöscht, „Hochgeladen“ nach 90 Tagen (einstellbar, auch „nie“); Platzhalter in Dokumenten bleiben erhalten |
+| Löschung | „Eine Person überall“ löscht alle Zuordnungen einer Person (auf Wunsch mit ihren Dokumenten); private Tabs und Sitzungen lassen sich löschen |
+| Transparenz | Jede Ersetzung ist vor dem Senden sichtbar („So kommt es an“) und lässt sich ändern |
+| Belastbarkeit | Fehler beim Schreiben führen nicht zum Absturz, sondern zu einer Meldung und neuen Versuchen |
+
+**Grenzen**, die du in deiner Bewertung berücksichtigen solltest: Die
+Erkennung ist nie vollständig; Kontext kann Personen erkennbar lassen
+(„der Bürgermeister von …“); Ton und Bild (Videokonferenzen) werden nicht
+pseudonymisiert; WebSocket-Daten werden nur geprüft, nicht umgeschrieben;
+gegen Schadsoftware, die unter deinem Windows-Konto läuft, hilft die
+Verschlüsselung von Windows allein nicht (dafür die App-Sperre).
+
+## 5. Rechte der betroffenen Personen
+
+| Recht | Werkzeug |
+| --- | --- |
+| Auskunft (Art. 15) | Einstellungen › Pseudonymisierung › Zuordnungen › „Eine Person überall“: alle Zuordnungen und Dokumente zu einem Namen; „Als Datei speichern…“ schreibt eine Textdatei |
+| Berichtigung (Art. 16) | Zuordnungen › „Korrigieren“ (falsche Schreibweise), „Zusammenführen“ (zwei Schreibweisen einer Person) |
+| Löschung (Art. 17) | „Eine Person überall“ › „Überall löschen“ |
+
+Was schon an einen Dienst gesendet wurde, liegt dort – mit Platzhaltern.
+Nach dem Löschen in Alias zeigen alte Chats an diesen Stellen nur noch den
+Platzhalter; die Zuordnung zur Person ist dann auf deinem PC nicht mehr
+vorhanden.
+
+## 6. Vorlage: Eintrag im Verzeichnis von Verarbeitungstätigkeiten (Art. 30)
+
+| Feld | Beispiel (anpassen) |
+| --- | --- |
+| Bezeichnung | Nutzung von KI-Assistenten mit vorgeschalteter Pseudonymisierung (SlowAutomatics Alias) |
+| Zweck | Texte entwerfen, zusammenfassen, übersetzen; Daten Dritter werden vor dem Senden pseudonymisiert |
+| Kategorien betroffener Personen | z. B. Kundinnen und Kunden, Beschäftigte, Ansprechpartner |
+| Kategorien personenbezogener Daten | Namen, Kontaktdaten, Kennnummern, Inhalte von Schreiben; besondere Kategorien (Art. 9) nur nach eigener Prüfung |
+| Empfänger | Der jeweilige KI-Dienst (nur pseudonymisierte Daten); intern niemand |
+| Drittlandübermittlung | Je nach Dienst; pseudonymisiert |
+| Löschfristen | Zuordnungen: 365 Tage nach letzter Verwendung (in Alias einstellbar); beim Dienst: nach dessen Einstellungen |
+| TOM | Abschnitt 4 dieser Unterlage |
+
+## 7. Hilfe zur Datenschutz-Folgenabschätzung (Art. 35)
+
+Eine DSFA ist nötig, wenn die Verarbeitung voraussichtlich ein hohes Risiko
+hat – etwa bei besonderen Kategorien (Gesundheit, Religion …) in größerem
+Umfang oder bei neuen Technologien wie KI-Diensten. Prüffragen:
+
+1. Welche Daten gehen an welchen Dienst, und was bleibt nach der
+   Pseudonymisierung erkennbar (Kontext, Seltenheit, Kombination)?
+2. Ist die Schutzstufe passend („Streng“ ersetzt auch Orte, Daten und
+   Webadressen)? Sind Projektnamen, Aktenzeichen und interne Begriffe in
+   „Immer schützen“ eingetragen?
+3. Wer nutzt Alias, und ist geschult, das Ergebnis vor dem Senden zu prüfen
+   (siehe auch Art. 4 KI-Verordnung)?
+4. Ist die App-Sperre auf geteilten oder mobilen Geräten eingerichtet?
+5. Wie lange behält der Dienst Eingaben, und nutzt er sie zum Training?
+6. Restrisiken: übersehene Angaben, Wiedererkennung über den Kontext, Fehler
+   des Dienstes. Maßnahmen: Prüfen vor dem Senden, strenge Stufe, Listen,
+   Schulung.
+
+Zur Einordnung: Nach EuGH, Urteil vom 4. September 2025, C-413/23 P,
+kommt es für die Frage, ob pseudonymisierte Daten beim Empfänger
+personenbezogen sind, auf dessen Möglichkeiten zur Wiedererkennung an. Für
+dich als Verantwortlichen bleiben sie personenbezogen (du hast die
+Zuordnung). Die Leitlinien 01/2025 des Europäischen Datenschutzausschusses
+zur Pseudonymisierung beschreiben getrennte Bereiche und geheime Schlüssel,
+wie Alias sie nutzt.
+
+## 8. KI-Verordnung (EU 2024/1689)
+
+- Alias nutzt KI-Modelle **auf dem PC** (Namenserkennung, Diktat) und ist
+  nach Einschätzung des Herstellers ein KI-System mit **geringem Risiko**:
+  kein verbotener Einsatz, kein Hochrisiko-Bereich nach Anhang III.
+- Wer Alias in einer Organisation einsetzt, ist „Betreiber“: Art. 4 verlangt
+  ausreichende **KI-Kompetenz** der Nutzenden (seit 2. Februar 2025) – dazu
+  gehört das Wissen, dass die Erkennung Fehler macht.
+- Die Ausnahme für freie und quelloffene Software greift nicht: Die Lizenz
+  von Alias (PolyForm Noncommercial) ist keine Open-Source-Lizenz.
+- Für die genutzten KI-Dienste gelten deren eigene Pflichten als Anbieter.
+
+## 9. Cyberresilienz-Verordnung (EU 2024/2847)
+
+Alias wird derzeit nicht kommerziell bereitgestellt. Für einen späteren
+kommerziellen Vertrieb ist vorbereitet: Liste der Kryptografie
+(`docs/CRYPTO.md`, `docs/cbom.cdx.json`), Liste der Komponenten Dritter
+(`THIRD_PARTY_NOTICES.md`), Meldeweg für Schwachstellen (`SECURITY.md`).
+Offen sind eine Signatur des Installationsprogramms und ein Weg für
+Sicherheitsupdates.
+
+## 10. Barrierefreiheit
+
+Siehe `docs/BARRIEREFREIHEIT.md`.

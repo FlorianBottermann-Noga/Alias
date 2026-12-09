@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { analyze, normalize } = require('../protect/engine');
+const { analyze, normalize, tokensFor } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
 const { isMail, readMail, mailToText } = require('../protect/mail');
@@ -142,9 +142,18 @@ class FileGuard {
       if (missing) state.missing = true;
       const s = this.store.settings;
       const profile = this.profileMatchers();
-      const out = texts.map((text, i) => choose(text, analyze(text, {
+      const chosen = texts.map((text, i) => choose(text, analyze(text, {
         mode: 'full', modelHits: hits[i], vault, kinds: s.kinds, dictionary: s.dictionary, exceptions: s.exceptions, profile, presets: s.presets,
-      })).map((x) => ({ start: x.start, end: x.end, text: token(x.kind, x.value) })));
+      })));
+      // The placeholders of all texts at once: a surname in one paragraph
+      // and the full name in another belong together (person memory).
+      const tokens = tokensFor(chosen.flat(), vault);
+      let n = 0;
+      const out = chosen.map((spans) => spans.map((x) => {
+        const placeholder = tokens[n++].token;
+        used.add(placeholder);
+        return { start: x.start, end: x.end, text: placeholder };
+      }));
       captured.push({ texts, reps: out });
       return out;
     };

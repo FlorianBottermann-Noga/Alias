@@ -23,9 +23,10 @@ const BYPASSING = {
 /**
  * @param {object} deps
  * @param {(request, callback) => void} [deps.onDisplayMedia] screen sharing
+ * @param {(wc) => boolean} [deps.onDictate] a protected tab's microphone request answered with Alias's local dictation instead (false: not set up)
  *   (getDisplayMedia): Alias's picker decides, see screenshare.js
  */
-function createPermissions({ store, getWindow, isProtected = () => false, onDisplayMedia = null }) {
+function createPermissions({ store, getWindow, isProtected = () => false, onDisplayMedia = null, onDictate = null }) {
   const configured = new Set();
   let prompt = (options) => {
     const win = getWindow();
@@ -85,24 +86,35 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
   }
 
   /** A protected tab wants something that bypasses the pseudonymisation: ask now, keep nothing. */
-  async function askProtected(origin, permission, details) {
+  async function askProtected(origin, permission, details, wc = null) {
+    // Only the microphone: Alias can listen itself, on this PC, and put the
+    // text through the right panel, so nothing unprotected reaches the page.
+    const audioOnly = permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0
+      && details.mediaTypes.every((m) => m === 'audio');
+    const local = audioOnly && Boolean(onDictate);
     const what = permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.length
       ? (details.mediaTypes.includes('video') && details.mediaTypes.includes('audio') ? t('dein Mikrofon und deine Kamera verwenden')
         : details.mediaTypes.includes('video') ? t('deine Kamera verwenden') : t('dein Mikrofon verwenden'))
       : t(ASKABLE_PERMISSIONS[permission]);
     const options = {
       type: 'warning',
-      buttons: [t('Nur dieses Mal erlauben'), t('Blockieren')],
+      buttons: local ? [t('Nur dieses Mal erlauben'), t('Blockieren'), t('Lokal in Alias diktieren')] : [t('Nur dieses Mal erlauben'), t('Blockieren')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
       title: t('Berechtigung im geschützten Tab'),
       message: t('„{name}“ möchte {what}.', { name: hostOf(origin), what }),
-      detail: `${t(BYPASSING[permission])}
-
-${t('Diese Entscheidung gilt nur für diese eine Anfrage.')}`,
+      detail: [
+        t(BYPASSING[permission]),
+        local ? t('„Lokal in Alias diktieren“: Alias erkennt deine Sprache auf diesem PC und schreibt den Text in die rechte Leiste, wo er pseudonymisiert wird. Die Seite bekommt kein Mikrofon.') : '',
+        t('Diese Entscheidung gilt nur für diese eine Anfrage.'),
+      ].filter(Boolean).join('\n\n'),
     };
     const { response } = await prompt(options);
+    if (local && response === 2) {
+      try { onDictate(wc); } catch (_) { /* the page is refused either way */ }
+      return false;
+    }
     return response === 0;
   }
 
@@ -115,7 +127,7 @@ ${t('Diese Entscheidung gilt nur für diese eine Anfrage.')}`,
     if (permission === 'display-capture') return Boolean(onDisplayMedia) && origin.startsWith('https://');
     if (!ASKABLE_PERMISSIONS[permission]) return false;
     if (!origin.startsWith('https://')) return false;
-    if (BYPASSING[permission] && isProtected(wc)) return askProtected(origin, permission, details);
+    if (BYPASSING[permission] && isProtected(wc)) return askProtected(origin, permission, details, wc);
     return ask(origin, permission, decisions, isPersistentPartition(partition) ? 'saved' : partition);
   }
 

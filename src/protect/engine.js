@@ -21,6 +21,7 @@ const { findSpecial, isRomance } = require('./special');
 const { notPersonal, insideFamous } = require('./famous');
 const { ROLE_WORDS_EN, germanText } = require('./patterns-en');
 const { languageAt, textLean } = require('./language');
+const { relate } = require('./person-memory');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -559,23 +560,46 @@ function analyze(text, o) {
 }
 
 /**
+ * The placeholders of the findings of one text (or of all texts of one
+ * document), in order: [{ token, created }]. With person memory
+ * (vault.personMemory) a given name or surname found next to its full name
+ * gets that name's placeholder with a suffix (src/protect/person-memory.js);
+ * full names are done first, so their placeholders exist.
+ * @param {Array<{kind, value}>} items
+ */
+function tokensFor(items, vault) {
+  const hints = vault.personMemory ? relate(items) : [];
+  const out = new Array(items.length);
+  const order = items.map((_, i) => i);
+  if (hints.some(Boolean)) order.sort((a, b) => (hints[a] ? 1 : 0) - (hints[b] ? 1 : 0) || a - b);
+  for (const i of order) out[i] = vault.tokenFor(items[i].kind, items[i].value, hints[i]);
+  return out;
+}
+
+/**
  * Replaces the findings (except those switched off) by placeholders.
  * @returns {{ text: string, replaced: Array<{token,kind,value,created}> }}
  */
 function apply(text, spans, vault) {
-  const out = [];
-  const replaced = [];
+  const chosen = [];
   let at = 0;
   for (const x of [...spans].sort((a, b) => a.start - b.start)) {
     if (x.off || x.start < at) continue;
-    const value = x.value || text.slice(x.start, x.end);
-    const { token, created } = vault.tokenFor(x.kind, value);
-    out.push(text.slice(at, x.start), token);
-    replaced.push({ token, kind: x.kind, value, created });
+    chosen.push({ x, kind: x.kind, value: x.value || text.slice(x.start, x.end) });
     at = x.end;
   }
+  const tokens = tokensFor(chosen, vault);
+  const out = [];
+  const replaced = [];
+  at = 0;
+  chosen.forEach(({ x, kind, value }, i) => {
+    const { token, created } = tokens[i];
+    out.push(text.slice(at, x.start), token);
+    replaced.push({ token, kind, value, created });
+    at = x.end;
+  });
   out.push(text.slice(at));
   return { text: out.join(''), replaced };
 }
 
-module.exports = { analyze, apply, findTerm, normalize, isProse, completeNames };
+module.exports = { analyze, apply, tokensFor, findTerm, normalize, isProse, completeNames };
