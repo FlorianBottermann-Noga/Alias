@@ -1,7 +1,7 @@
 {
   "name": "slowautomatics-alias",
   "productName": "SlowAutomatics Alias",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "description": "SlowAutomatics Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
   "main": "src/main/main.js",
   "private": true,
@@ -102,7 +102,7 @@
     }
   },
   "devDependencies": {
-    "electron": "^45.6.1",
+    "electron": "^45.6.2",
     "electron-builder": "^26.18.0"
   },
   "author": {

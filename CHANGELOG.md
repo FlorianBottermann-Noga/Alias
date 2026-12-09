@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.23.1 – 2026-12-09
+
+- **Electron 45.6.2** (Chromium 156.0.8078.129, Node 24.23.0): Sicherheitskorrekturen aus Chromium.
+
 ## 0.23.0 – 2026-12-09
 
 ### Diktat, ganz auf deinem PC
