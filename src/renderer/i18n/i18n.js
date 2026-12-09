@@ -28,7 +28,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AliasI18n = api;
 })(typeof self !== 'undefined' ? self : this, () => {
-  const LANGUAGES = Object.freeze(['de', 'en']);
+  const LANGUAGES = Object.freeze(['de', 'en', 'fr', 'es']);
   const ATTRIBUTES = Object.freeze(['title', 'aria-label', 'placeholder', 'alt']);
   // Never translated: code, styles and pictures.
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'SVG', 'CODE', 'TEMPLATE', 'TEXTAREA', 'SELECT', 'DATALIST']);
@@ -49,7 +49,9 @@
     if (LANGUAGES.includes(setting)) return setting;
     const first = (Array.isArray(preferred) ? preferred : [preferred]).find((l) => typeof l === 'string' && l);
     if (!first) return 'de';
-    return /^de\b/i.test(first) ? 'de' : 'en';
+    const lang = /^([a-z]{2})\b/i.exec(first);
+    const code = lang ? lang[1].toLowerCase() : '';
+    return LANGUAGES.includes(code) ? code : 'en';
   }
 
   // ---------------------------------------------------------- templates ---

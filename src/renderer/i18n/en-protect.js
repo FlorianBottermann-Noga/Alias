@@ -6,20 +6,46 @@
 // and our UI translate them with tm(), which also fits keys with {name}
 // parts. German (the key) → English; see i18n.js.
 
-(function (root, entries) {
+(function (root, lang, entries) {
   if (typeof module === 'object' && module.exports) module.exports = entries;
-  else (root.AliasDicts = root.AliasDicts || []).push(entries);
-})(typeof self !== 'undefined' ? self : this, {
+  else ((root.AliasDicts = root.AliasDicts || {})[lang] = root.AliasDicts[lang] || []).push(entries);
+})(typeof self !== 'undefined' ? self : this, 'en', {
   // files.js
-  'PDF-Dateien kann Alias nicht pseudonymisieren. Speichere sie z. B. in Word als .docx oder als Text.': 'Alias cannot pseudonymise PDF files. Save them as .docx (e.g. in Word) or as text.',
+  'Der PDF-Leser fehlt in dieser Installation.': 'The PDF reader is missing from this installation.',
+  'Diese PDF enthält keinen lesbaren Text (vermutlich ein Scan). Alias kann sie nicht prüfen.': 'This PDF has no readable text (probably a scan). Alias cannot check it.',
+  'Autor, Titel und andere Angaben der Datei': 'Author, title and other details of the file',
+  'Die PDF ist neu gesetzt: Text und Absätze bleiben, Layout, Bilder und Grafiken fallen weg.': 'The PDF is newly typeset: text and paragraphs stay, layout, images and graphics are left out.',
+  // src/main/pdf.js and the hidden PDF page (src/pdf/host.js)
+  'Die PDF-Datei konnte nicht gelesen werden.': 'The PDF file could not be read.',
+  'Der PDF-Leser wurde beendet.': 'The PDF reader was stopped.',
+  'Der PDF-Leser konnte nicht starten.': 'The PDF reader could not start.',
+  'Die PDF-Datei braucht zu lange zum Lesen.': 'The PDF file takes too long to read.',
+  'Diese PDF ist mit einem Passwort geschützt. Alias kann sie nicht öffnen.': 'This PDF is password-protected. Alias cannot open it.',
+  'Die PDF-Datei ist beschädigt oder keine PDF.': 'The PDF file is damaged or not a PDF.',
+  'Die PDF hat zu viele Seiten.': 'The PDF has too many pages.',
   '.{ext}-Dateien kann Alias nicht pseudonymisieren. Speichere sie als .docx, .xlsx oder .pptx.': 'Alias cannot pseudonymise .{ext} files. Save them as .docx, .xlsx or .pptx.',
   'Dieses Bildformat wird nicht unterstützt. JPEG, PNG und WebP gehen.': 'This image format is not supported. JPEG, PNG and WebP work.',
   'Archive werden nicht geöffnet. Pack die Dateien aus und wähl sie einzeln.': 'Archives are not opened. Extract the files and choose them one by one.',
-  'E-Mail-Dateien werden nicht unterstützt. Kopier den Text in die geschützte Eingabe.': 'Email files are not supported. Copy the text into the protected input.',
   'Dieser Dateityp wird nicht unterstützt.': 'This file type is not supported.',
   'Die Datei ist zu groß (höchstens {mb} MB).': 'The file is too large (at most {mb} MB).',
   'Was auf dem Bild zu sehen ist, wird nicht geprüft.': 'What the picture shows is not checked.',
   'Die Datei sieht nicht nach Text aus.': 'The file does not look like text.',
+  // richdoc.js: Word files in the editor
+  'Die Datei ist kein Word-Dokument (.docx).': 'The file is not a Word document (.docx).',
+  'Das Word-Dokument ist zu groß.': 'The Word document is too large.',
+  'Das Word-Dokument ist zu lang für den Editor.': 'The Word document is too long for the editor.',
+  'Das Word-Dokument ist beschädigt.': 'The Word document is damaged.',
+  // richdoc.js: what the editor cannot keep of a Word file (and PDFs: what goes)
+  'Bilder und Grafiken': 'Pictures and graphics',
+  'Kopf- und Fußzeilen': 'Headers and footers',
+  'Fuß- und Endnoten': 'Footnotes and endnotes',
+  'Kommentare': 'Comments',
+  'Nachverfolgte Änderungen': 'Tracked changes',
+  'Textfelder': 'Text boxes',
+  'Felder und Verweise': 'Fields and cross-references',
+  'Seitenlayout und Abschnitte': 'Page layout and sections',
+  'Schriftarten, Farben und Größen': 'Fonts, colours and sizes',
+  'Eingebettete Objekte': 'Embedded objects',
   // ooxml.js
   'Die Datei ist keine Office-Datei.': 'The file is not an Office file.',
   'ein eingebettetes Bild konnte nicht geprüft werden': 'an embedded picture could not be checked',

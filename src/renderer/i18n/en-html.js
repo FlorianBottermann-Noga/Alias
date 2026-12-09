@@ -4,10 +4,10 @@
 // Placeholders {name} and <0>…</0> stay as they are; see i18n.js.
 // British spelling; Alias says "you" informally, like "du" in German.
 
-(function (root, entries) {
+(function (root, lang, entries) {
   if (typeof module === 'object' && module.exports) module.exports = entries;
-  else (root.AliasDicts = root.AliasDicts || []).push(entries);
-})(typeof self !== 'undefined' ? self : this, {
+  else ((root.AliasDicts = root.AliasDicts || {})[lang] = root.AliasDicts[lang] || []).push(entries);
+})(typeof self !== 'undefined' ? self : this, 'en', {
   // ------------------------------------------------------------ sidebar ---
   'Pseudonymisierung für alle Tabs': 'Pseudonymisation for all tabs',
   'Pseudonymisierung': 'Pseudonymisation',
@@ -342,7 +342,7 @@
   'Über Alias': 'About Alias',
   'Inoffizielles Projekt: mit keinem Anbieter verbunden und von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, alle anderen Namen gehören ihren Inhabern.': 'Unofficial project: not affiliated with or endorsed by any provider. “Claude” is a trademark of Anthropic, “ChatGPT” of OpenAI; all other names belong to their owners.',
   '© 2026 Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Lizenz: PolyForm Noncommercial 1.0.0 – private und andere nicht-kommerzielle Nutzung frei, kommerzielle Nutzung nur mit eigener Lizenz. Kontakt: Bottermann-Noga@SlowAutomatics.com': '© 2026 Florian Bottermann-Noga (SlowAutomatics), developed with Claude (Anthropic). Licence: PolyForm Noncommercial 1.0.0 – free for private and other non-commercial use; commercial use only with a separate licence. Contact: Bottermann-Noga@SlowAutomatics.com',
-  'Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland und die USA (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.': 'Included third-party components, each under its own licence: Electron and Chromium (MIT, BSD and others), name recognition DistilBERT NER by Davlan (AFL-3.0) with Transformers.js (Apache-2.0) and ONNX Runtime (MIT), place lists from GeoNames for Germany, Austria, Switzerland, the United Kingdom, Ireland and the USA (CC BY 4.0, selected and shortened). The licence of Alias and the licence texts are in the installation folder under “resources” (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses); those of Electron and Chromium are directly in the installation folder.',
+  'Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), der PDF-Leser PDF.js von Mozilla (Apache-2.0) mit seinen Schriften und Bilddecodern (BSD, MIT, GPL-2.0 mit Schriftausnahme, CC0), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland, die USA, Frankreich, Belgien, Luxemburg, Monaco, Spanien und Andorra sowie für große Städte in Québec und Lateinamerika (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.': 'Included third-party components, each under its own licence: Electron and Chromium (MIT, BSD and others), name recognition DistilBERT NER by Davlan (AFL-3.0) with Transformers.js (Apache-2.0) and ONNX Runtime (MIT), the PDF reader PDF.js by Mozilla (Apache-2.0) with its fonts and image decoders (BSD, MIT, GPL-2.0 with font exception, CC0), place lists from GeoNames for Germany, Austria, Switzerland, the United Kingdom, Ireland, the USA, France, Belgium, Luxembourg, Monaco, Spain and Andorra and for large cities in Quebec and Latin America (CC BY 4.0, selected and shortened). The licence of Alias and the licence texts are in the installation folder under “resources” (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses); those of Electron and Chromium are directly in the installation folder.',
 
   // -------------------------------------------------------------- terms ---
   'Stand: 8. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an.': 'Version: 8 December 2026. These terms apply to the use of SlowAutomatics Alias (“Alias”). Alias asks for your consent when it first starts and again whenever these terms change; without consent, Alias cannot be used. The installer also shows them for your consent.',
@@ -402,4 +402,38 @@
 
   // ---------------------------------------------------------- field.html ---
   '<0/>Geschützt · Enter sendet': '<0/>Protected · Enter sends',
+
+  // ------------------------------------------- 0.22: editor, documents ---
+  'Anhang der E-Mail <0/>': 'Attachment of the email <0/>',
+  'Foto ansehen': 'View photo',
+  'Mit Word öffnen': 'Open in Word',
+  'Formatierung': 'Formatting',
+  'Absatzformat': 'Paragraph style',
+  'Fett (Strg+B)': 'Bold (Ctrl+B)',
+  'Kursiv (Strg+I)': 'Italic (Ctrl+I)',
+  'Unterstrichen (Strg+U)': 'Underline (Ctrl+U)',
+  'Durchgestrichen (Strg+Umschalt+X)': 'Strikethrough (Ctrl+Shift+X)',
+  'Aufzählung (Strg+Umschalt+8)': 'Bulleted list (Ctrl+Shift+8)',
+  'Nummerierung (Strg+Umschalt+7)': 'Numbered list (Ctrl+Shift+7)',
+  'Einzug verkleinern (Umschalt+Tab)': 'Decrease indent (Shift+Tab)',
+  'Einzug vergrößern (Tab)': 'Increase indent (Tab)',
+  'Linksbündig (Strg+L)': 'Align left (Ctrl+L)',
+  'Zentriert (Strg+E)': 'Centre (Ctrl+E)',
+  'Rechtsbündig (Strg+R)': 'Align right (Ctrl+R)',
+  'Blocksatz (Strg+J)': 'Justify (Ctrl+J)',
+  'Link (Strg+K)': 'Link (Ctrl+K)',
+  'Formatierung entfernen': 'Clear formatting',
+  'Rückgängig (Strg+Z)': 'Undo (Ctrl+Z)',
+  'Wiederholen (Strg+Y)': 'Redo (Ctrl+Y)',
+  'Link-Adresse': 'Link address',
+  'https://…': 'https://…',
+  'Anhänge <0/>': 'Attachments <0/>',
+  'Jeder Anhang ist ein Dokument für sich, pseudonymisiert mit denselben Platzhaltern wie die E-Mail.': 'Each attachment is a document of its own, pseudonymised with the same placeholders as the email.',
+  'Frühere Fassungen des Originals <0/>': 'Earlier versions of the original <0/>',
+  'Alias behält die letzten fünf Fassungen, wenn du das Original bearbeitest oder in Word speicherst.': 'Alias keeps the last five versions when you edit the original or save it in Word.',
+  '‹ Zurück': '‹ Back',
+  'PDF': 'PDF',
+  'Hochgeladene Dateien in Dokumente ablegen': 'Keep uploaded files in Documents',
+  'Lädst du in einem geschützten Tab eine Datei hoch, legt Alias das Original und die pseudonymisierte Fassung verschlüsselt unter Dokumente › Hochgeladen ab. Im Fenster „Datei hochladen“ kannst du es jedes Mal abwählen. Private Tabs legen nie etwas ab.': 'When you upload a file in a protected tab, Alias keeps the original and the pseudonymised version, encrypted, under Documents › Uploaded. You can untick this each time in the “Upload file” window. Private tabs never keep anything.',
+  '<0/> In Dokumente ablegen': '<0/> Keep in Documents',
 });

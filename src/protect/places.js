@@ -17,6 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { germanAt, languageAt } = require('./language');
 
 const fold = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
   .replace(/ß/g, 'ss').replace(/’/g, "'");
@@ -27,14 +28,20 @@ let gazetteer = null;
  * name lists → { byFirst: Map(first folded token → entries, longest first),
  * names: Map(folded name → class), english: Set(folded names only in the
  * English list) }. A name in both lists keeps its entry and class from the
- * first (German-speaking) list, so the English list never changes how a
- * German place is found.
+ * first (German-speaking) list, so the other lists never change how a
+ * German place is found. Entries of the other lists carry their languages
+ * (langs: Set of 'en', 'fr', 'es') and the class per language (clsBy): the
+ * English list only counts in English sentences, the French one in French
+ * sentences and so on, unless a clear phrase marks the place.
+ * more: { fr: lines, es: lines } (optional).
  */
-function buildGazetteer(lines, englishLines = []) {
+function buildGazetteer(lines, englishLines = [], more = {}) {
   const byFirst = new Map();
   const names = new Map();
   const english = new Set();
-  const read = (list, en) => {
+  const german = new Set(); // names of the German-speaking list: they keep their entry
+  const byLang = { fr: new Map(), es: new Map() }; // classes of the French and Spanish lists
+  const read = (list, lang) => {
     const own = new Map();
     for (const line of list) {
       if (!line || line[0] === '#') continue;
@@ -42,33 +49,43 @@ function buildGazetteer(lines, englishLines = []) {
       const name = line.slice(1).trim();
       if (!name || !(cls >= 0)) continue;
       const key = fold(name);
-      if (en && names.has(key) && !english.has(key)) continue;
+      if (lang && german.has(key)) continue;
       if (own.has(key) && own.get(key) >= cls) continue;
       own.set(key, cls);
-      names.set(key, cls);
-      if (en) english.add(key);
+      if (!lang) german.add(key);
+      if (byLang[lang]) byLang[lang].set(key, cls); else names.set(key, cls);
+      if (lang === 'en') english.add(key);
       if (name.includes('(')) continue; // only matched as an extension of its base name
       const toks = key.split(/\s+/);
       const entries = byFirst.get(toks[0]) || [];
       const old = entries.find((e) => e.toks.join(' ') === key);
-      if (old) old.cls = Math.max(old.cls, cls);
-      else entries.push({ toks, cls, name, en });
+      if (old) {
+        if (!lang || lang === 'en') old.cls = Math.max(old.cls, cls);
+        if (lang && old.langs) { old.langs.add(lang); old.clsBy[lang] = Math.max(old.clsBy[lang] ?? -1, cls); }
+      } else {
+        const e = { toks, cls, name, en: lang === 'en' };
+        if (lang) { e.langs = new Set([lang]); e.clsBy = { [lang]: cls }; }
+        entries.push(e);
+      }
       byFirst.set(toks[0], entries);
     }
   };
-  read(lines, false);
-  read(englishLines, true);
+  read(lines, null);
+  read(englishLines, 'en');
+  for (const lang of ['fr', 'es']) if (more[lang]) read(more[lang], lang);
   for (const list of byFirst.values()) list.sort((a, b) => b.toks.length - a.toks.length);
-  return { byFirst, names, english };
+  return { byFirst, names, english, byLang };
 }
 
 // places.txt: Germany, Austria, Switzerland; places-en.txt: United Kingdom,
-// Ireland, United States (both GeoNames, built by scripts/places*.js).
-const LIST_FILES = { de: 'places.txt', en: 'places-en.txt' };
+// Ireland, United States; places-fr.txt: France, Belgium, Luxembourg, Monaco,
+// Quebec's cities; places-es.txt: Spain, Andorra, the cities of the Spanish-
+// speaking Americas (all GeoNames, built by scripts/places*.js).
+const LIST_FILES = { de: 'places.txt', en: 'places-en.txt', fr: 'places-fr.txt', es: 'places-es.txt' };
 const listLines = (list) => fs.readFileSync(path.join(__dirname, LIST_FILES[list]), 'utf8').split('\n');
 
 function loadGazetteer() {
-  if (!gazetteer) gazetteer = buildGazetteer(listLines('de'), listLines('en'));
+  if (!gazetteer) gazetteer = buildGazetteer(listLines('de'), listLines('en'), { fr: listLines('fr'), es: listLines('es') });
   return gazetteer;
 }
 
@@ -90,12 +107,12 @@ function displayNames(list = 'de') {
   return display[list];
 }
 
-/** Number of names in one list: 'de' (default, places.txt) or 'en' (places-en.txt). */
+/** Number of names in one list: 'de' (default, places.txt), 'en', 'fr' or 'es'. */
 function placeCount(list = 'de') {
   return LIST_FILES[list] ? displayNames(list).length : 0;
 }
 
-/** Search in one place list ('de' or 'en'): { total, names } (at most limit names). */
+/** Search in one place list ('de', 'en', 'fr' or 'es'): { total, names } (at most limit names). */
 function placeEntries(query = '', limit = 200, list = 'de') {
   if (!LIST_FILES[list]) return { total: 0, names: [] };
   const q = fold(String(query || '').trim());
@@ -103,10 +120,18 @@ function placeEntries(query = '', limit = 200, list = 'de') {
   return { total: names.length, names: names.slice(0, limit) };
 }
 
-/** Size class of a place name (3: 100 000+ people … 0: small), -1 if unknown. */
-function placeClass(name) {
-  const cls = loadGazetteer().names.get(fold(String(name || '').trim()));
-  return cls === undefined ? -1 : cls;
+/**
+ * Size class of a place name (3: 100 000+ people … 0: small), -1 if unknown.
+ * Without lang the German-speaking and English lists; lang 'fr' or 'es'
+ * adds that list.
+ */
+function placeClass(name, lang) {
+  const g = loadGazetteer();
+  const key = fold(String(name || '').trim());
+  const cls = g.names.get(key);
+  if (cls !== undefined) return cls;
+  const more = lang && g.byLang[lang] ? g.byLang[lang].get(key) : undefined;
+  return more === undefined ? -1 : more;
 }
 
 // Words that are place names but mostly mean something else. Never found
@@ -245,25 +270,109 @@ const COMMON_EN = new Set([
 const COUNTRY_EN = new Set(['england', 'scotland', 'wales', 'northern ireland', 'ireland', 'republic of ireland', 'britain',
   'great britain', 'united kingdom', 'uk', 'u.k', 'united states', 'united states of america', 'usa', 'u.s', 'u.s.a', 'us',
   'the states', 'connacht', 'connaught', 'leinster', 'munster', 'ulster', 'canada', 'new zealand', 'the uk', 'the us']);
-// A German sentence (function words that English does not have).
-const GERMAN_WORDS = /(?<![\p{L}])(?:der|das|und|ist|nicht|ich|wir|mit|für|fuer|auf|eine?|einen|einem|dem|sie|wohne|wohnt|habe|sind|wird|oder|aber|auch|noch|mein|meine|meiner|bei|zum|zur|vom|ein|nach|aus|wie|kann|bitte|schon|sehr|seit|über)(?![\p{L}])/iu;
+// French and Spanish: words that follow "à", "en", "de" in these phrases and
+// are no place, the speakers' own countries and regions (too broad, like
+// COUNTRY), and place names that are ordinary words too ("Tours", "Orange",
+// "Soledad"): like COMMON_EN, found after a preposition or standing alone.
+// Names of a town and a country alike: with "au", "du", "le" it is the country
+// ("au Luxembourg", "du Luxembourg"; "à Luxembourg" is the city).
+const TOWN_AND_COUNTRY = new Set(['luxembourg', 'monaco', 'andorre', 'andorra']);
+const countryUse = (text, at, name) => TOWN_AND_COUNTRY.has(name)
+  && /(?<![\p{L}])(?:au|du|le|el|del|en el)[ \t]+$/iu.test(text.slice(Math.max(0, at - 8), at));
 
-/** Lines/sentences of text around index at (for the language checks). */
-function sentenceAround(text, at) {
-  let s = at;
-  const min = Math.max(0, at - 400);
-  const max = Math.min(text.length, at + 400);
-  // at most 400 characters each way: a text without full stops stays linear
-  while (s > min && !/[.!?\n]/.test(text[s - 1])) s--;
-  let e = at;
-  while (e < max && !/[.!?\n]/.test(text[e])) e++;
-  return text.slice(s, e);
-}
-const germanAt = (text, at) => GERMAN_WORDS.test(sentenceAround(text, at));
+const STOP_FR = new Set([
+  'né', 'née', 'ne', 'nee',
+  'le', 'la', 'les', "l'", 'un', 'une', 'des', 'du', 'de', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses',
+  'notre', 'nos', 'votre', 'vos', 'leur', 'leurs', 'ce', 'cet', 'cette', 'ces', 'chez', 'ici', 'la-bas', 'domicile',
+  'maison', 'travail', 'bureau', 'ecole', 'école', 'college', 'collège', 'lycee', 'lycée', 'fac', 'universite',
+  'université', 'hopital', 'hôpital', 'clinique', 'retraite', 'teletravail', 'télétravail', 'centre', 'centre-ville',
+  'ville', 'campagne', 'banlieue', 'province', 'montagne', 'mer', 'plage', 'etranger', 'étranger', 'region', 'région',
+  'quartier', 'village', 'immeuble', 'appartement', 'colocation', 'internat', 'ehpad', 'prison', 'cdi', 'cdd',
+  'interim', 'intérim', 'freelance', 'temps', 'partiel', 'plein', 'janvier', 'fevrier', 'février', 'mars', 'avril',
+  'mai', 'juin', 'juillet', 'aout', 'août', 'septembre', 'octobre', 'novembre', 'decembre', 'décembre', 'lundi',
+  'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche', 'noel', 'noël', 'paques', 'pâques', 'vacances',
+  'france', 'europe', 'cause', 'raison', 'fait', 'effet', 'attendant', 'charge', 'cas', 'partie', 'face', 'suite',
+  'bonjour', 'madame', 'monsieur', 'cordialement', 'merci', 'objet', 'tel', 'tél', 'mail', 'courriel', 'service',
+  'cabinet', 'agence', 'mairie', 'prefecture', 'préfecture', 'banque', 'pharmacie', 'urgences', 'sncf', 'caf', 'cpam',
+]);
+const COUNTRY_FR = new Set(['france', 'belgique', 'suisse', 'europe', 'allemagne', 'espagne', 'italie', 'portugal',
+  'angleterre', 'royaume-uni', 'irlande', 'pays-bas', 'autriche', 'pologne', 'roumanie', 'maroc', 'algerie', 'algérie',
+  'tunisie', 'senegal', 'sénégal', "cote d'ivoire", "côte d'ivoire", 'mali', 'cameroun', 'congo', 'haiti', 'haïti',
+  'canada', 'etats-unis', 'états-unis', 'afrique', 'asie', 'amerique', 'amérique', 'bretagne', 'normandie', 'alsace',
+  'provence', 'corse', 'wallonie', 'flandre', 'flandres', 'ile-de-france', 'île-de-france', 'occitanie', 'auvergne',
+  'bourgogne', 'lorraine', 'champagne', 'savoie', 'aquitaine', 'gascogne', 'picardie', 'outre-mer', 'dom-tom',
+  'metropole', 'métropole', 'hexagone', 'romandie', 'suisse romande', 'brabant wallon', 'hainaut', 'ardennes',
+  'guadeloupe', 'martinique', 'guyane', 'mayotte', 'luxembourg belge', 'turquie', 'chine', 'japon', 'russie',
+  'ukraine', 'grece', 'grèce', 'suede', 'suède', 'liban', 'syrie', 'vietnam', 'bresil', 'brésil', 'mexique']);
+const COMMON_FR = new Set(['sens', 'tours', 'orange', 'mont', 'ville', 'bourg', 'port', 'pont', 'plage', 'bois', 'puy',
+  'charmes', 'saint', 'sainte', 'mer', 'salon', 'cognac', 'champagne', 'gare', 'cents', 'belair', 'bar', 'ham', 'eu',
+  'marche', 'marché', 'marais', 'roche', 'nancy', 'lourdes', 'margaux', 'florence', 'laval', 'valence', 'vienne',
+  'grasse', 'lens', 'royan', 'dole', 'auch', 'agen', 'pau', 'gap', 'ales', 'alès', 'rang', 'nuits', 'beaune', 'chablis',
+  'sauternes', 'pomerol', 'brie', 'roquefort', 'camembert', 'comte', 'comté', 'bresse', 'cassis', 'banyuls', 'bandol',
+  'vic', 'mons', 'spa', 'hal', 'ath', 'huy', 'forest', 'jette', 'evere', 'diest', 'boom', 'hamme', 'mol', 'lot', 'lierre',
+  'centre', 'nord', 'sud', 'est', 'ouest', 'fort', 'vert', 'blanc', 'moulins', 'chateau', 'château', 'eglise', 'église',
+  'loup', 'chat', 'cerf', 'ours', 'pierre', 'paul', 'martin', 'louis', 'jean', 'marie', 'anne', 'laurent', 'vincent',
+  'bernard', 'denis', 'claude', 'julien', 'germain', 'aubin', 'amand', 'quentin', 'maur', 'cloud', 'malo', 'brieuc',
+  'lo', 'die', 'bonne', 'bonnes', 'belle', 'grand', 'grande', 'petit', 'neuf', 'neuve', 'vieux', 'vieille', 'beau',
+  'paris-plage', 'cluny', 'lascaux', 'monaco', 'concorde', 'bastille', 'opera', 'opéra', 'republique', 'république',
+  'nation', 'etoile', 'étoile', 'defense', 'défense', 'gentilly', 'issy', 'lys', 'cannes', 'tonnerre',
+  'avenue', 'boulevard', 'quai', 'route', 'chemin', 'impasse', 'allee', 'allée', 'cours', 'rue', 'place', 'faubourg',
+  'menton', 'vire', 'bain', 'bains', 'sète', 'sete', 'thones', 'bellac', 'montagne', 'mur',
+  'plan', 'pin', 'pins', 'vigne', 'vignes', 'lac', 'lacs', 'source', 'sources', 'fontaine', 'fontaines', 'ponts', 'ville-la-grand']);
+const STOP_ES = new Set([
+  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'mi', 'mis', 'tu', 'tus', 'su', 'sus', 'nuestro', 'nuestra',
+  'este', 'esta', 'ese', 'esa', 'casa', 'trabajo', 'oficina', 'colegio', 'instituto', 'universidad', 'hospital', 'centro',
+  'pueblo', 'ciudad', 'barrio', 'campo', 'paro', 'erte', 'teletrabajo', 'residencia', 'piso', 'calle', 'extranjero',
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'setiembre', 'octubre',
+  'noviembre', 'diciembre', 'lunes', 'martes', 'miercoles', 'miércoles', 'jueves', 'viernes', 'sabado', 'sábado',
+  'domingo', 'navidad', 'navidades', 'verano', 'invierno', 'vacaciones', 'españa', 'europa', 'hola', 'estimado',
+  'estimada', 'saludos', 'atentamente', 'gracias', 'caso', 'concepto', 'nombre', 'base', 'cuenta', 'cuanto', 'cuánto',
+  'contra', 'paro', 'baja', 'alta', 'prácticas', 'practicas', 'servicio', 'empresa', 'banco', 'farmacia', 'urgencias',
+  'hacienda', 'sepe', 'ayuntamiento', 'juzgado', 'comunidad', 'provincia', 'zona', 'afueras', 'pleno', 'concreto',
+  'general', 'principio', 'realidad', 'serio', 'total', 'efectivo', 'persona', 'línea', 'linea', 'internet', 'whatsapp',
+]);
+const COUNTRY_ES = new Set(['españa', 'espana', 'europa', 'francia', 'alemania', 'portugal', 'italia', 'reino unido',
+  'inglaterra', 'irlanda', 'suiza', 'austria', 'belgica', 'bélgica', 'holanda', 'paises bajos', 'países bajos', 'marruecos',
+  'argelia', 'rumania', 'rumanía', 'polonia', 'ucrania', 'rusia', 'china', 'japon', 'japón', 'mexico', 'méxico',
+  'argentina', 'colombia', 'chile', 'peru', 'perú', 'venezuela', 'ecuador', 'bolivia', 'uruguay', 'paraguay', 'cuba',
+  'guatemala', 'honduras', 'nicaragua', 'costa rica', 'panama', 'panamá', 'el salvador', 'republica dominicana',
+  'república dominicana', 'puerto rico', 'estados unidos', 'eeuu', 'ee.uu', 'brasil', 'canada', 'canadá', 'america',
+  'américa', 'latinoamerica', 'latinoamérica', 'sudamerica', 'sudamérica', 'africa', 'áfrica', 'asia', 'andalucia',
+  'andalucía', 'cataluña', 'catalunya', 'galicia', 'asturias', 'cantabria', 'aragon', 'aragón', 'navarra', 'extremadura',
+  'castilla', 'castilla y leon', 'castilla y león', 'castilla-la mancha', 'la mancha', 'la rioja', 'rioja', 'canarias',
+  'islas canarias', 'baleares', 'islas baleares', 'pais vasco', 'país vasco', 'euskadi', 'comunidad valenciana',
+  'comunitat valenciana', 'comunidad de madrid', 'region de murcia', 'región de murcia', 'peninsula', 'península']);
+const COMMON_ES = new Set(['soledad', 'victoria', 'concepcion', 'concepción', 'trinidad', 'guadalupe', 'florida', 'mercedes',
+  'dolores', 'colon', 'colón', 'libertad', 'esperanza', 'paz', 'cruz', 'sol', 'mar', 'rio', 'río', 'puerto', 'playa',
+  'torre', 'torres', 'villa', 'castillo', 'campo', 'centro', 'san', 'santa', 'real', 'nueva', 'nuevo', 'mayor', 'vista',
+  'alegria', 'alegría', 'union', 'unión', 'progreso', 'belen', 'belén', 'luz', 'rocio', 'rocío', 'pilar', 'santiago',
+  'leon', 'león', 'salvador', 'asuncion', 'asunción', 'lourdes', 'fatima', 'fátima', 'merced', 'rosario', 'mata',
+  'pastor', 'blanca', 'nieves', 'reyes', 'carmen', 'pedro', 'sebastian', 'sebastián', 'esteban', 'mateo', 'marcos',
+  'tomas', 'tomás', 'valle', 'vega', 'vegas', 'olivar', 'olivares', 'pinar', 'pinos', 'llano', 'llanos',
+  'monte', 'montes', 'sierra', 'ribera', 'puente', 'fuente', 'fuentes', 'molina', 'molinos', 'caminos', 'cuevas',
+  'iglesia', 'casas', 'barrios', 'herrera', 'navarro', 'ortega', 'medina', 'aguilar', 'moya', 'lara', 'miranda',
+  'ronda', 'benavente', 'osuna', 'guzmán', 'guzman', 'salas', 'mora', 'luna', 'nava', 'prado', 'peña', 'pena', 'rivas',
+  'tres', 'cien', 'media', 'bonanza', 'bolívar', 'bolivar', 'sucre', 'morelos', 'juárez', 'juarez', 'hidalgo', 'obregón',
+  'obregon', 'tlaquepaque', 'apodaca', 'escobar', 'moreno', 'ituzaingó', 'lanús', 'quilmes', 'tigre', 'ensenada']);
+// Places by language of the sentence ('en', 'fr', 'es'): the lists above and
+// the English ones (STOP_EN, COUNTRY_EN, COMMON_EN, defined further down).
+const FOREIGN = {
+  fr: { stop: STOP_FR, country: COUNTRY_FR, common: COMMON_FR },
+  es: { stop: STOP_ES, country: COUNTRY_ES, common: COMMON_ES },
+};
+const stopIn = (lang, key) => (lang === 'en' ? STOP_EN.has(key) || COUNTRY_EN.has(key)
+  : Boolean(FOREIGN[lang]) && (FOREIGN[lang].stop.has(key) || FOREIGN[lang].country.has(key)));
+const commonIn = (lang, key) => (lang === 'en' ? COMMON_EN.has(key) : Boolean(FOREIGN[lang]) && FOREIGN[lang].common.has(key));
+/** A name of a non-German list counts in a sentence of this language. */
+const listFits = (g, lang) => Boolean(g.langs && g.langs.has(lang));
+/** Size class of a list entry in this language (the German list: its own). */
+const classIn = (g, lang) => (g.clsBy ? g.clsBy[lang] ?? Math.max(...Object.values(g.clsBy)) : g.cls);
 
 // A capitalised word that may be the name of a place we do not know.
 const CAP = /^[\p{Lu}][\p{Ll}\p{M}'’]+(?:-[\p{Lu}][\p{Ll}\p{M}'’]+)*$/u;
-function plausibleName(raw, english = false) {
+/** lang: the sentence's language ('de', 'en', 'fr', 'es'; true for 'en', as before). */
+function plausibleName(raw, lang = 'de') {
+  if (lang === true) lang = 'en';
   if (!CAP.test(raw)) return false;
   const key = fold(raw);
   if (STOP.has(key) || COUNTRY.has(key) || COMMON.has(key)) return false;
@@ -271,18 +380,27 @@ function plausibleName(raw, english = false) {
   const last = raw.split('-').pop();
   if (/(?:ung|heit|keit|schaft|tion|ität|nis|tum|zeit|ismus|ment|ie|ei)$/u.test(last) && !/(?:ungen)$/u.test(last)) return false;
   // English text: "Marketing", "Business", "Hospitality", "Insurance"
-  if (english && (COUNTRY_EN.has(key) || STOP_EN.has(key)
+  if (lang === 'en' && (COUNTRY_EN.has(key) || STOP_EN.has(key)
     || /(?:ing|ness|ship|ance|ence|ity|ism|ics|ogy|ery|ary|age|ure|ist|ers)$/u.test(last))) return false;
+  // French and Spanish: "Informatique", "Comptabilité", "Hostelería", "Administración"
+  if ((lang === 'fr' || lang === 'es') && (stopIn(lang, key) || commonIn(lang, key)
+    || /(?:tion|sion|ment|age|isme|ité|ance|ence|eur|ique|erie|ción|sión|dad|miento|ismo|ería|ista|aje|ura)$/u.test(last))) return false;
   return true;
 }
 
-// Words of a text with their spans; hyphenated words are one word.
+// Words of a text with their spans; hyphenated words are one word. An
+// elided French article or preposition before a capital is no part of the
+// word ("d'Angers", "l'Hérault"); "L'Isle-Adam" keeps its capital L.
 const WORD = /[\p{L}\p{M}][\p{L}\p{M}'’]*(?:-[\p{L}\p{M}][\p{L}\p{M}'’]*)*\.?/gu;
+const ELIDED = /^(?:[ldjmnstc]|qu|jusqu|lorsqu|puisqu)['’](?=\p{Lu})/u;
 function wordsOf(text) {
   const out = [];
   for (const m of text.matchAll(WORD)) {
-    const raw = m[0].endsWith('.') ? m[0].slice(0, -1) : m[0];
-    out.push({ start: m.index, end: m.index + raw.length, dotEnd: m.index + m[0].length, raw, key: fold(raw), dotted: m[0].endsWith('.') ? fold(m[0]) : null });
+    let raw = m[0].endsWith('.') ? m[0].slice(0, -1) : m[0];
+    let start = m.index;
+    const el = ELIDED.exec(raw);
+    if (el) { start += el[0].length; raw = raw.slice(el[0].length); }
+    out.push({ start, end: start + raw.length, dotEnd: m.index + m[0].length, raw, key: fold(raw), dotted: m[0].endsWith('.') ? fold(m[0].slice(start - m.index)) : null });
   }
   return out;
 }
@@ -305,15 +423,15 @@ function gazetteerAt(text, words, i) {
         else if (e.toks[k] === v.dotted) end = v.dotEnd;
         else ok = false;
       }
-      if (ok && (!best || end > best.end)) best = { start: w.start, end, cls: e.cls, name: e.name, words: e.toks.length, en: Boolean(e.en) };
+      if (ok && (!best || end > best.end)) best = { start: w.start, end, cls: e.cls, name: e.name, words: e.toks.length, en: Boolean(e.en), langs: e.langs, clsBy: e.clsBy };
     }
   }
   if (!best && dash > 0) {
     // "Regensburg-Kumpfmühl": a known place with a district.
     const head = w.key.slice(0, dash);
     const e = (byFirst.get(head) || []).find((x) => x.toks.length === 1);
-    // Not for English places: "Wakefield-Brandt", "Ashby-Larkin" are surnames.
-    if (e && !e.en) best = { start: w.start, end: w.end, cls: e.cls, name: e.name, words: 1 };
+    // Only for German-speaking places: "Wakefield-Brandt", "Laval-Moreau" are surnames.
+    if (e && !e.langs) best = { start: w.start, end: w.end, cls: e.cls, name: e.name, words: 1 };
   }
   if (best) {
     // "Frankfurt (Oder)", "Halle (Saale)"
@@ -325,12 +443,15 @@ function gazetteerAt(text, words, i) {
 
 // ---- Phrases ---------------------------------------------------------------
 
-const LOCATOR = String.raw`(?:(?:der|dem)\s+(?:Nähe|Naehe|Stadt|Gemeinde|Region|Umgebung|Innenstadt|Altstadt|Kleinstadt|Großstadt|Hansestadt|Landeshauptstadt|Hauptstadt|Kreisstadt|Stadtmitte|Nachbarschaft|Universitätsstadt|Stadtteil|Ortschaft)(?:\s+von)?\s+|(?:Raum|Großraum|Kreis|Landkreis|Umland|Stadtteil|Ortsteil|Stadtgebiet|Zentrum|Norden|Süden|Osten|Westen|Speckgürtel|Herzen)(?:\s+von)?\s+|Nähe\s+(?:von\s+)?|the\s+(?:city|town|village|area|region)\s+of\s+)?`;
-const prep = (words) => new RegExp(String.raw`^(?:${words})[ \t]+${LOCATOR}`, 'iu');
+const LOCATOR = String.raw`(?:(?:der|dem)\s+(?:Nähe|Naehe|Stadt|Gemeinde|Region|Umgebung|Innenstadt|Altstadt|Kleinstadt|Großstadt|Hansestadt|Landeshauptstadt|Hauptstadt|Kreisstadt|Stadtmitte|Nachbarschaft|Universitätsstadt|Stadtteil|Ortschaft)(?:\s+von)?\s+|(?:Raum|Großraum|Kreis|Landkreis|Umland|Stadtteil|Ortsteil|Stadtgebiet|Zentrum|Norden|Süden|Osten|Westen|Speckgürtel|Herzen)(?:\s+von)?\s+|Nähe\s+(?:von\s+)?|the\s+(?:city|town|village|area|region)\s+of\s+|(?:la\s+|l['’])?(?:ville|commune|région|banlieue|périphérie|agglomération|métropole|agglo|centre-ville|campagne|arrondissement|province)\s+(?:de\s+|d['’]|du\s+)|(?:la\s+|el\s+|los\s+)?(?:ciudad|provincia|localidad|comarca|zona|capital|afueras|área|pueblo|municipio|término\s+municipal|centro|alrededores|cercanías|periferia)\s+de(?:l)?\s+)?`;
+// "à", "en", "d'": after an elided preposition the place follows without a space.
+const prep = (words) => new RegExp(String.raw`^(?:${words})(?:[ \t]+|(?<=['’]))${LOCATOR}`, 'iu');
 
 const DE_STAY = String.raw`wohne|wohnst|wohnt|wohnen|wohnte|wohntest|wohnten|wohnhaft|gewohnt|lebe|lebst|lebt|leben|lebte|lebten|gelebt|arbeite|arbeitest|arbeitet|arbeiten|arbeitete|arbeiteten|gearbeitet|studiere|studierst|studiert|studieren|studierte|studierten|promoviere|promoviert|geboren|aufgewachsen|großgeworden|gemeldet|ansässig|beheimatet|tätig|beschäftigt|angestellt|daheim|zuhause|Wohnung|Wohnsitz|Heimat|Hauptwohnsitz|Nebenwohnsitz|Haus`;
 const DE_CLOSE = String.raw`geboren|aufgewachsen|großgeworden|groß\s+geworden|wohnhaft|ansässig|gemeldet|beheimatet|gezogen|umgezogen|hergezogen|zugezogen|gewohnt|gelebt|gearbeitet|studiert|wohne|wohnen|wohnt|wohnst|lebe|lebt|leben|lebst|arbeite|arbeitet|arbeiten|daheim|zuhause|zu\s+Hause|zur\s+Schule\s+gegangen`;
 const EN_STAY = String.raw`live|lives|living|lived|reside|resides|residing|resided|based|work|works|working|worked|grew\s+up|brought\s+up|raised|born|settled|stay|stays|staying|study|studies|studying|studied|teach|teaches|teaching|taught|stationed|registered|employed|retired|practise|practises|practising|went\s+to\s+school|go\s+to\s+school|goes\s+to\s+school|home|house|flat|apartment|bungalow|cottage|address`;
+const FR_STAY = String.raw`habite|habites|habitons|habitez|habitent|habité|habitée|habitait|habitais|habitions|vis|vit|vivons|vivez|vivent|vivait|vivais|vécu|travaille|travailles|travaillons|travaillez|travaillent|travaillé|travaillait|travaillais|réside|résides|résidons|résidez|résident|résidait|résidant|résidante|domicilié|domiciliée|domiciliés|domiciliées|demeurant|demeurante|installé|installée|installés|installées|né|née|nés|nées|grandi|basé|basée|basés|scolarisé|scolarisée|étudie|étudies|étudient|étudié|étudiant|étudiante|enseigne|exerce|exerçant|retraité|retraitée|logé|logée|hébergé|hébergée|maison|appartement|logement|studio|coloc|colocation|domicile|résidence|hospitalisé|hospitalisée|suivi|suivie|soigné|soignée|employé|employée|salarié|salariée|affecté|affectée|inscrit|inscrite`;
+const ES_STAY = String.raw`vivo|vives|vive|vivimos|vivís|viven|vivía|vivíamos|vivió|viví|vivido|resido|resides|reside|residimos|residen|residía|residente|residentes|domiciliado|domiciliada|domiciliados|empadronado|empadronada|empadronados|trabajo|trabajas|trabaja|trabajamos|trabajan|trabajaba|trabajé|trabajado|estudio|estudias|estudia|estudiamos|estudian|estudiaba|estudié|nací|nació|nacimos|nacieron|crecí|creció|crecimos|criado|criada|afincado|afincada|afincados|instalado|instalada|instalados|jubilado|jubilada|ingresado|ingresada|piso|casa|domicilio|colegio|instituto|matriculado|matriculada|empleado|empleada|destinado|destinada|ubicado|ubicada|ubicada|situado|situada`;
 const verb = (words) => new RegExp(String.raw`(?<![\p{L}])(?:${words})[ \t]+`, 'giu');
 
 // Two kinds of phrases. With "prep", the phrase is a verb, then up to "gap"
@@ -366,6 +487,35 @@ const TRIGGERS = [
   { re: new RegExp(String.raw`(?<![\p{L}])(?:a\s+)?(?:native|resident|residents|citizen)\s+of[ \t]+${LOCATOR}`, 'giu') },
   // here in …, back home in …
   { re: new RegExp(String.raw`(?<![\p{L}])(?:here|back\s+home|over\s+here|round\s+here|around\s+here|out\s+here|where\s+I\s+live)[ \t]+in[ \t]+${LOCATOR}`, 'giu') },
+  // French: j'habite à …, domicilié à …, je travaille au …, né à …, installé près de …
+  { re: verb(FR_STAY), prep: prep(String.raw`à|a|au|aux|en|dans|sur|vers|près\s+de|pres\s+de|près\s+d['’]|du\s+côté\s+de|à\s+côté\s+de|aux\s+alentours\s+de`), gap: 4 },
+  // originaire de …, je viens de …, natif de …
+  { re: new RegExp(String.raw`(?<![\p{L}])(?:originaires?|natifs?|natives?|je\s+viens|tu\s+viens|il\s+vient|elle\s+vient|nous\s+venons|vous\s+venez|ils\s+viennent|elles\s+viennent|venue?s?|issue?s?)(?:\s+(?:à\s+l['’]origine|initialement|tout\s+droit))?[ \t]+(?:de\s+|d['’]|du\s+)${LOCATOR}`, 'giu') },
+  // je suis de …, il est de … (only a known place: "je suis de garde")
+  { re: verb(String.raw`je\s+suis|tu\s+es|il\s+est|elle\s+est|nous\s+sommes|ils\s+sont|elles\s+sont`), prep: prep(String.raw`de|d['’]`), gap: 0, known: true },
+  // déménagé à …, muté à …, je m'installe à …
+  { re: verb(String.raw`déménag\p{L}*|demenag\p{L}*|emménag\p{L}*|emmenag\p{L}*|muté|mutée|mutés|mutation|installe|installer|installons|partir\s+vivre|pars\s+vivre|partons\s+vivre`), prep: prep(String.raw`à|a|au|aux|en|vers|sur|dans|de|d['’]`), gap: 3 },
+  // né le 3 mai 1985 à …, née à …
+  { re: /(?<![\p{L}])n[ée]e?s?[ \t]+(?:le[ \t]+[\p{L}\p{N}. /]{4,25}?[ \t]+)?(?:à|a)[ \t]+/giu },
+  // fait à … le …, ici à …, chez nous à …
+  { re: new RegExp(String.raw`(?<![\p{L}])(?:[Ff]ait|ici|chez\s+(?:nous|moi|eux|lui|elle))[ \t]+(?:à|a|en|au)[ \t]+${LOCATOR}`, 'gu') },
+  // ma ville natale (est) …, mon village …, notre commune …
+  { re: /(?<![\p{L}])(?:mon|ma|notre|son|sa|leur)[ \t]+(?:ville(?:[ \t]+natale)?|village(?:[ \t]+natal)?|commune|bled)[ \t]+(?:(?:est|c['’]est|s['’]appelle)[ \t]+)?/giu },
+  // Spanish: vivo en …, resido en …, domiciliado en …, trabajo en …, nací en …
+  { re: verb(ES_STAY), prep: prep(String.raw`en|cerca\s+de|junto\s+a|a\s+las\s+afueras\s+de|a\s+las\s+afueras\s+del|al\s+lado\s+de`), gap: 4 },
+  // natural de …, oriundo de …, vengo de …, procedente de …
+  { re: new RegExp(String.raw`(?<![\p{L}])(?:natural(?:es)?|oriund[oa]s?|procedentes?|vengo|venimos|vienen|viene|venía)[ \t]+(?:de|del)[ \t]+${LOCATOR}`, 'giu') },
+  // soy de …, es de … (only a known place: "es de color")
+  { re: verb(String.raw`soy|eres|es|somos|son|era|eran`), prep: prep(String.raw`de|del`), gap: 0, known: true },
+  // me mudo a …, nos trasladamos a …, me voy a vivir a …
+  { re: verb(String.raw`mudo|mudé|mudamos|mudarme|mudarnos|mudarse|mudado|mudada|mudanza|traslado|trasladé|trasladado|trasladada|trasladarme|trasladamos|vivir|destinado|destinada`), prep: prep(String.raw`a|al|en|desde|de`), gap: 3 },
+  // nacido el 3 de mayo de 1985 en …
+  { re: /(?<![\p{L}])(?:nacid[oa]s?|nací|nació|naci|nacio)[ \t]+(?:el[ \t]+[\p{L}\p{N}. /]{4,30}?[ \t]+)?en[ \t]+/giu },
+  // aquí en …, en mi pueblo, …; mi ciudad natal (es) …
+  { re: new RegExp(String.raw`(?<![\p{L}])(?:aquí|aqui|acá|aca|hecho|firmado)[ \t]+en[ \t]+${LOCATOR}`, 'giu') },
+  { re: /(?<![\p{L}])(?:mi|nuestro|nuestra|su)[ \t]+(?:ciudad(?:[ \t]+natal)?|pueblo(?:[ \t]+natal)?|localidad|municipio|tierra)[ \t]+(?:(?:es|era|se\s+llama)[ \t]+)?/giu },
+  // Domicile : …, Lieu de naissance : …, Domicilio: …, Localidad: …
+  { re: /(?<![\p{L}])(?:Domicile|Lieu de naissance|Né(?:e)? à|Ville|Commune|Localité|Résidence|Lieu de résidence|Lieu de travail|Domicilio|Localidad|Municipio|Población|Ciudad|Lugar de nacimiento|Residencia|Lugar de residencia|Provincia de residencia)[ \t]*[:=][ \t]*/giu },
 ];
 // One word of a gap (dates like 12.03.1985 included, no sentence end).
 const GAP_WORD = /^[\p{L}\p{N}](?:[\p{L}\p{N}'’.-]*[\p{L}\p{N}])?[ \t]+/u;
@@ -375,15 +525,25 @@ const DATELINE_AFTER = /^,[ \t]*(?:den[ \t]+|am[ \t]+)?(?:\d{1,2}\.[ \t]*(?:\d{1
 // English: "Cork, 3 March 2025", "Leeds, 14th May 2025", "Boston, March 3, 2025", "Bray, 03/03/2025".
 const DATELINE_AFTER_EN = /^,[ \t]*(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?[ \t]+)?(?:\d{1,2}(?:st|nd|rd|th)?[ \t]+(?:of[ \t]+)?(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?[ \t]+\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)[ \t]+\d{1,2}(?:st|nd|rd|th)?,?[ \t]+\d{4}|\d{1,2}\/\d{1,2}\/\d{4})(?![\p{L}\p{N}])/u;
 // After a found place: "… in Gersthofen bei Augsburg", "von Augsburg nach Kassel".
-const CHAIN = /^(?:[ \t]*,[ \t]*|[ \t]+(?:und|oder|bzw\.|nach|bis|bei|nahe|and|or|to|near)[ \t]+)/u;
+// French and Spanish: "Nantes, le 3 mars 2025", "Liège, 12/03/2025", "Zaragoza, 3 de marzo de 2025",
+// "Madrid, a 3 de marzo de 2025".
+const MONTHS_FR_ES = 'janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre';
+const DATELINE_AFTER_FR_ES = new RegExp(String.raw`^(?:,[ \t]*(?:(?:le|a|el|ce)[ \t]+)?|[ \t]+le[ \t]+)(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|miércoles|jueves|viernes|sábado|domingo),?[ \t]+)?(?:\d{1,2}(?:er|º)?[ \t]+(?:de[ \t]+)?(?:${MONTHS_FR_ES})|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})(?![\p{L}\p{N}])`, 'iu');
+// After a found place: "… in Gersthofen bei Augsburg", "von Augsburg nach Kassel".
+const CHAIN = /^(?:[ \t]*,[ \t]*|[ \t]+(?:und|oder|bzw\.|nach|bis|bei|nahe|and|or|to|near|et|ou|puis|près\s+de|y|o|e|cerca\s+de)[ \t]+)/u;
 // After a person: "Max Mustermann aus Regensburg", "Callum Ferrier-Bain of Nairn".
 const AFTER_PERSON = /^,?[ \t]+(?:aus|in|from|of)[ \t]+/u;
 
-// The writer or someone close: "ich", "mein …", "wir", "I", "my" …
-const PERSONAL_CUE = /(?<![\p{L}])(?:ich|i|mir|mich|mein|meine|meinen|meinem|meiner|meines|mei|wir|uns|unser|unsere|unseren|unserem|unserer|unsern|my|me|we|our|us)(?![\p{L}'’])|(?<![\p{L}])I(?![\p{L}])/iu;
+// The writer or someone close: "ich", "mein …", "wir", "I", "my" …; French "je", "j'",
+// "mon …", "nous"; Spanish "yo", "mi …", "nosotros" ("je nach" is German).
+const PERSONAL_CUE = /(?<![\p{L}])(?:ich|i|mir|mich|mein|meine|meinen|meinem|meiner|meines|mei|wir|uns|unser|unsere|unseren|unserem|unserer|unsern|my|me|we|our|us|moi|mon|ma|mes|nous|notre|nos|yo|mi|mis|nosotros|nosotras|nuestro|nuestra|nuestros|nuestras)(?![\p{L}'’])|(?<![\p{L}])I(?![\p{L}])|(?<![\p{L}])(?:je(?![ \t]+(?:nach|mehr|weniger|desto|eher|länger|nachdem|älter|besser|größer|kleiner|nach dem))|j['’](?=\p{L}))|(?<![\p{L}])(?:tengo|tenemos|estoy|estamos|necesito|necesitamos|quiero|queremos|puedo|debo|voy|vamos|fui|tuve|llevo|trabajo|vivo|me[ \t]+(?:llamo|han|ha|dieron|dio|operaron|operan|duele|duelen))(?![\p{L}])|(?<![\p{L}])[\p{L}]*[áéí][\p{L}]*me(?![\p{L}])/iu;
 // Travel, sights, weather, news: places there are not someone's.
-const TRAVEL = /(?<![\p{L}])(?:Urlaub|Urlaubs\p{L}*|Reise\p{L}*|reisen|verreisen|Ausflug|Ausflüge|Tagesausflug|besuchen|besichtigen|Sehenswürdigkeit\p{L}*|Städtetrip|Wochenendtrip|Kurztrip|Trip|Tour|Wetter|Hotel\p{L}*|Ferienwohnung|Anreise|Route|Fahrt|fahren|Zug|Flug|fliegen|Bahn|Bahnhof|Fähre|Fähranleger|Flughafen|Haltestelle|Verbindung|komme\s+ich|komm\s+ich|kommt\s+man|am\s+(?:schnellsten|günstigsten|besten)\s+(?:von|nach)|vacation|holiday|travel\p{L}*|trip|visit\p{L}*|sightseeing|weather|hotel|flight|tour|flights|flying|fly|itinerary|getaway|honeymoon|babymoon|stag|hen\s+do|tourist\p{L}*|things\s+to\s+do|day\s+out|population|weekend\s+(?:break|away|trip))(?![\p{L}])/iu;
+const TRAVEL = /(?<![\p{L}])(?:Urlaub|Urlaubs\p{L}*|Reise\p{L}*|reisen|verreisen|Ausflug|Ausflüge|Tagesausflug|besuchen|besichtigen|Sehenswürdigkeit\p{L}*|Städtetrip|Wochenendtrip|Kurztrip|Trip|Tour|Wetter|Hotel\p{L}*|Ferienwohnung|Anreise|Route|Fahrt|fahren|Zug|Flug|fliegen|Bahn|Bahnhof|Fähre|Fähranleger|Flughafen|Haltestelle|Verbindung|komme\s+ich|komm\s+ich|kommt\s+man|am\s+(?:schnellsten|günstigsten|besten)\s+(?:von|nach)|vacation|holiday|travel\p{L}*|trip|visit\p{L}*|sightseeing|weather|hotel|flight|tour|flights|flying|fly|itinerary|getaway|honeymoon|babymoon|stag|hen\s+do|tourist\p{L}*|things\s+to\s+do|day\s+out|population|weekend\s+(?:break|away|trip)|vacances|voyage\p{L}*|visiter|visite|séjour\p{L}*|touris\p{L}+|météo|hôtel\p{L}*|vol|vols|week-end|excursion\p{L}*|que\s+voir|à\s+voir|monuments?|itinéraire|vacaciones|viaje\p{L}*|viajar|visitar|turis\p{L}+|vuelo\p{L}*|excursión\p{L}*|escapada|qué\s+ver|que\s+ver|ruta|recorrido|clima|habitantes)(?![\p{L}])/iu;
 const PERSONAL_PREP = /(?<![\p{L}])(?:in|im|aus|bei|von|vom|nach|nahe|from|near)[ \t]+(?:(?:der|dem|den)[ \t]+)?$/iu;
+// French and Spanish: "à Lyon", "près de Gand", "en Sevilla", "cerca de León"
+// ("de" alone is too often "of": "la maison de Martin"; Spanish "a" marks persons).
+const PERSONAL_PREP_RO = /(?<![\p{L}])(?:à|au|en|près\s+de|pres\s+de|vers|depuis|originaire\s+de|desde|cerca\s+de|hacia|junto\s+a)[ \t]+$|(?<![\p{L}])près\s+d['’]$/iu;
+const prepBefore = (lang, before) => (lang === 'fr' || lang === 'es' ? PERSONAL_PREP_RO : PERSONAL_PREP).test(before);
 
 /** Sentences (or lines) that are about the writer or a named person, not about travel. */
 function personalSentences(text, persons) {
@@ -436,22 +596,22 @@ function wordAt(words, text, at) {
 function placeAt(text, words, i, strong, modelLoc) {
   const w = words[i];
   if (!w || STOP.has(w.key) || COUNTRY.has(w.key)) return null;
-  const english = !germanAt(text, w.start);
-  if (english && (STOP_EN.has(w.key) || COUNTRY_EN.has(w.key))) return null;
+  const lang = languageAt(text, w.start);
+  if (lang !== 'de' && stopIn(lang, w.key)) return null;
   const capital = /^\p{Lu}/u.test(w.raw);
   let g = gazetteerAt(text, words, i);
-  // The English list only in English sentences or after a clear phrase.
-  if (g && g.en && !english && !strong) g = null;
-  if (g && english && COUNTRY_EN.has(fold(text.slice(g.start, g.end)))) return null;
+  // The other lists only in sentences of their language or after a clear phrase.
+  if (g && g.langs && !listFits(g, lang) && !strong) g = null;
+  if (g && lang !== 'de' && stopIn(lang, fold(text.slice(g.start, g.end)))) return null;
   if (g && !COUNTRY.has(fold(text.slice(g.start, g.end)))) {
     const name = fold(text.slice(g.start, g.end));
-    const common = COMMON.has(name) || (g.en && COMMON_EN.has(name));
+    const common = COMMON.has(name) || (g.langs && (listFits(g, lang) ? commonIn(lang, name) : [...g.langs].some((l) => commonIn(l, name))));
     if (capital && (strong || !common)) return { start: g.start, end: g.end };
-    if (g.cls >= 1 && !common) return { start: g.start, end: g.end };
+    if (classIn(g, lang) >= 1 && !common) return { start: g.start, end: g.end };
   }
   const model = modelLoc.find((x) => x.start === w.start);
   if (model && capital) return { start: model.start, end: model.end };
-  if (strong && plausibleName(w.raw, english)) return { start: w.start, end: w.end };
+  if (strong && plausibleName(w.raw, lang)) return { start: w.start, end: w.end };
   return null;
 }
 
@@ -474,6 +634,7 @@ function findPlaces(text, o = {}) {
   const found = new Map();
   const take = (p, context) => {
     if (!p) return false;
+    if (countryUse(text, p.start, fold(text.slice(p.start, p.end)))) return false; // "au Luxembourg": the country
     const old = found.get(p.start);
     if (!old || old.end < p.end) found.set(p.start, { start: p.start, end: p.end, kind: 'LOCATION', source: 'pattern', context: context || (old ? old.context : false) });
     else if (context) old.context = true;
@@ -514,7 +675,8 @@ function findPlaces(text, o = {}) {
     const i = wordAt(words, text, at);
     if (i < 0) continue;
     const p = placeAt(text, words, i, true, modelLoc);
-    if (p && (DATELINE_AFTER.test(text.slice(p.end)) || DATELINE_AFTER_EN.test(text.slice(p.end)))) take(p, true);
+    if (p && (DATELINE_AFTER.test(text.slice(p.end)) || DATELINE_AFTER_EN.test(text.slice(p.end))
+      || (DATELINE_AFTER_FR_ES.test(text.slice(p.end)) && !stopIn('fr', fold(text.slice(p.start, p.end))) && !stopIn('es', fold(text.slice(p.start, p.end)))))) take(p, true);
   }
   for (const person of o.persons || []) {
     const m = AFTER_PERSON.exec(text.slice(person.end));
@@ -541,26 +703,27 @@ function findPlaces(text, o = {}) {
       if (w.start < s.start || w.start >= s.end) continue;
       if ([...found.values()].some((x) => w.start >= x.start && w.start < x.end)) continue;
       if (STOP.has(w.key) || COUNTRY.has(w.key)) continue;
+      const lang = languageAt(text, w.start);
       const before = text.slice(Math.max(s.start, w.start - 16), w.start);
-      const prep = PERSONAL_PREP.test(before);
+      const prep = prepBefore(lang, before);
       if (!prep && (!o.personalText || !/^\p{Lu}/u.test(w.raw))) continue;
       const g = gazetteerAt(text, words, i);
       if (!g) continue;
       const name = fold(text.slice(g.start, g.end));
-      if (COMMON.has(name) || COUNTRY.has(name)) continue;
-      if (g.cls < 1) continue; // hamlets often share a name with a noun
+      if (COMMON.has(name) || COUNTRY.has(name) || countryUse(text, g.start, name)) continue;
+      const cls = classIn(g, lang);
+      if (cls < 1) continue; // hamlets often share a name with a noun
       const alone = LIST_BEFORE.test(text.slice(Math.max(0, w.start - 4), w.start))
         && LIST_AFTER.test(text.slice(g.end, g.end + 3));
-      const english = !germanAt(text, w.start);
-      if (english && (COUNTRY_EN.has(name) || STOP_EN.has(name))) continue;
-      // The English list: only in English sentences; a name that is a word
-      // too ("Reading", "Swords") after a preposition or standing alone.
-      if (g.en && (!english || (COMMON_EN.has(name) && !prep && !alone) || !/^\p{Lu}/u.test(w.raw))) continue;
-      // German, Austrian and Swiss names in an English sentence: capitalised only ("in bullet points").
-      if (!g.en && english && !/^\p{Lu}/u.test(w.raw)) continue;
+      if (lang !== 'de' && stopIn(lang, name)) continue;
+      // The other lists: only in sentences of their language; a name that is
+      // a word too ("Reading", "Swords", "Tours") after a preposition or standing alone.
+      if (g.langs && (!listFits(g, lang) || (commonIn(lang, name) && !prep && !alone) || !/^\p{Lu}/u.test(w.raw))) continue;
+      // German, Austrian and Swiss names in another language: capitalised only ("in bullet points").
+      if (!g.langs && lang !== 'de' && !/^\p{Lu}/u.test(w.raw)) continue;
       // Without a preposition: a town of 10 000+ or a name standing alone
       // in a list or CV line ("…, Dresden", "Husum\n").
-      if (!prep && g.cls < 2 && !alone) continue;
+      if (!prep && cls < 2 && !alone) continue;
       // Part of the name of a trade fair or a public place, not someone's town.
       if (!prep && /(?<![\p{L}])(?:Messe|Flughafen|Hauptbahnhof|Hbf\.?|Zoo|Airport)[ \t]+$/u.test(text.slice(Math.max(0, w.start - 14), w.start))) continue;
       // The word itself, cited in quotation marks („Berlin“): no one's town.
@@ -585,18 +748,24 @@ function findPlaces(text, o = {}) {
       const g = gazetteerAt(text, words, i);
       if (!g) continue;
       const name = fold(text.slice(g.start, g.end));
-      if (COMMON.has(name) || COUNTRY.has(name)) continue;
+      if (COMMON.has(name) || COUNTRY.has(name) || countryUse(text, g.start, name)) continue;
       const before = text.slice(Math.max(0, w.start - 24), w.start);
-      const prep = /(?<![\p{L}])(?:in|im|aus|nach|bei|von|vom|bis|über|um|nahe|zwischen|Richtung|ab|Raum|Kreis|Landkreis|Stadt|Gemeinde|from|to|near)[ \t]+$/iu.test(before);
+      const lang = languageAt(text, w.start);
+      const romance = lang === 'fr' || lang === 'es';
+      const prep = romance ? PERSONAL_PREP_RO.test(before)
+        : /(?<![\p{L}])(?:in|im|aus|nach|bei|von|vom|bis|über|um|nahe|zwischen|Richtung|ab|Raum|Kreis|Landkreis|Stadt|Gemeinde|from|to|near)[ \t]+$/iu.test(before);
       const ambiguous = AMBIGUOUS.has(name);
-      if (g.en) {
-        // English list: English sentences only, capitalised, a word-like name after a preposition.
-        const english = !germanAt(text, w.start);
-        if (!english || COUNTRY_EN.has(name) || STOP_EN.has(name) || (COMMON_EN.has(name) && (!prep || !capital))
+      const cls = classIn(g, lang);
+      if (g.langs) {
+        // The other lists: sentences of their language only, capitalised, a word-like name after a preposition.
+        if (!listFits(g, lang) || stopIn(lang, name) || (commonIn(lang, name) && (!prep || !capital))
           || (!capital && !prep)) continue;
-      } else if (!germanAt(text, w.start) && (COUNTRY_EN.has(name) || STOP_EN.has(name) || !capital)) continue;
-      if (!capital && (ambiguous || name.length < 4 || g.cls < (prep ? 1 : 2))) continue;
-      if ((g.cls >= 2 && !ambiguous) || prep) {
+      } else if (lang !== 'de' && (stopIn(lang, name) || !capital)) continue;
+      if (!capital && (ambiguous || name.length < 4 || cls < (prep ? 1 : 2))) continue;
+      // French and Spanish: "à" and "en" also go before persons and things,
+      // so a village (class 0) needs more than that.
+      if (romance && prep && cls < 1 && !(cls >= 2 && !ambiguous)) continue;
+      if ((cls >= 2 && !ambiguous) || prep) {
         take({ start: g.start, end: g.end }, false);
         until = g.end;
       }

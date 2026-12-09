@@ -1,5 +1,37 @@
 # Änderungen
 
+## 0.22.0 – 2026-12-09
+
+### Alias spricht Französisch und Spanisch
+- **Oberfläche auf Französisch und Spanisch:** Unter *Einstellungen › Allgemein › Sprache* gibt es jetzt Français und Español; „Wie Windows“ nimmt die Sprache, die Windows bevorzugt, wenn Alias sie hat, sonst Englisch. Auch der Bildschirm der Nutzungsbedingungen hat beide Sprachen. Übersetzt ist alles, auch Hilfe und Nutzungsbedingungen; verbindlich bleibt der deutsche Text, und das steht in jeder Übersetzung.
+- Der Hinweis steht überall gleich stark: „Alias peut faire des erreurs lors de la pseudonymisation“, „Alias puede cometer errores al seudonimizar“.
+
+### Französische und spanische Texte werden erkannt und pseudonymisiert
+- **Unabhängig von der Oberfläche:** Die Erkennung arbeitet immer in allen vier Sprachen zugleich, auch in gemischten Texten. Wer Alias auf Deutsch nutzt und einen französischen Brief oder eine spanische Mail hochlädt, bekommt sie vollständig pseudonymisiert.
+- **Frankreich, Belgien, Luxemburg, Westschweiz:** NIR (Sécurité sociale, mit Schlüssel), SIREN/SIRET (mit Prüfziffer), französische USt-IdNr., belgische Nationalregisternummer, Luxemburger Matrikel, AVS-Nummer, Telefonnummern (+33, +32, +352), Postleitzahlen (auch L-, B-, CH-), Anschriften („12 rue des Lilas“, „lieu-dit …“), Geburtsdaten („né le …“), Anreden („M.“, „Mme“, „Maître“), Grußformeln und Rechtsformen (SARL, SAS, SPRL …). Aus Québec: NAS, RAMQ-Nummer und Postleitzahlen.
+- **Spanien:** DNI/NIE (mit Prüfbuchstabe), CIF, Sozialversicherungsnummer, Referencia catastral, Tarjeta sanitaria, Kennzeichen, Telefonnummern, Anschriften mit Stockwerk und Tür („C/ Mayor 12, 3º B“), „nacido/a el …“, Anreden („D.“, „Dña.“, „Sr.“), Grußformeln und Rechtsformen (S.L., S.A.).
+- **Neue Listen** unter *Einstellungen › Pseudonymisierung › Listen*, jede einzeln abschaltbar: französisch- und spanischsprachige Vor- und Nachnamen, Banken, Krankenkassen und Versicherungen, Orte aus GeoNames für Frankreich, Belgien, Luxemburg, Monaco, Spanien und Andorra sowie große Städte in Québec und Lateinamerika.
+- **Orte nach Zusammenhang** auch auf Französisch und Spanisch („j’habite à …“, „vivo en …“); besondere Kategorien (Gesundheit, Religion, Gewerkschaft …) nur, wenn es um jemanden geht („Qu’est-ce que le diabète ?“ bleibt stehen); bekannte Personen bleiben stehen.
+- **Gemessen** an neuen, frei erfundenen Testtexten (F1, Regeln und Listen ohne Namensmodell): Französisch 91,9 %, blinde Kontrolle 87,9 %; Spanisch 91,3 %, blinde Kontrolle 89,8 %. Mit Namensmodell: blinde Kontrolle 85,7 % (Französisch) und 89,5 % (Spanisch). Deutsch und Englisch bleiben gleich oder werden etwas besser; nur eine der blinden deutschen Kontrollmengen liegt mit Namensmodell 0,2 Punkte tiefer (85,9 statt 86,1).
+- **Grenzen:** Firmennamen ohne Rechtsform oder Kennwort („Darty“, „Vinted“) erkennt Alias oft nicht – rund drei Viertel der Organisationen werden gefunden. Prüfe das Ergebnis deshalb, bevor du etwas absendest.
+
+### PDF und E-Mails beim Hochladen
+- **PDF:** Alias liest den Text einer PDF, pseudonymisiert ihn und gibt dem Dienst eine **neue, schlichte PDF** mit Platzhaltern – nie die Originaldatei. pdf.js (Apache-2.0) läuft dafür in einem eigenen, abgeschotteten Fenster ohne Netz. Gescannte PDFs ohne Text gehen weiter nur mit deinem Häkchen hinaus.
+- **E-Mails aus Outlook** (.msg, auch direkt aus Outlook in den Chat gezogen) und **.eml:** Die Mail wird zu einer pseudonymisierten Textdatei (Betreff, Von, An, Text), jeder Anhang wird einzeln pseudonymisiert, auch in angehängten Mails. Das Fenster *Datei hochladen* zeigt jede Datei der Mail mit Häkchen.
+- **Abgelegt in Dokumente:** Was du in einem geschützten Tab hochlädst, legt Alias als Original und pseudonymisierte Fassung verschlüsselt unter *Dokumente › Hochgeladen* ab. Im Fenster lässt sich das jedes Mal abwählen, ganz abschalten unter *Einstellungen › Dateien und Ordner*. Private Tabs legen nie etwas ab.
+
+### Dokumente: schreiben, ansehen, bearbeiten
+- **Texte mit Format:** Der Editor unter *Neuer Text* kann fett, kursiv, unterstrichen, Überschriften, nummerierte und Punktlisten und die Ausrichtung. Die pseudonymisierte Fassung behält das Format; *Kopieren* nimmt es mit, *Exportieren* schreibt Word (.docx), Text oder Markdown.
+- **PDF-Leser:** PDFs – Original und pseudonymisierte Fassung – öffnest du direkt in Alias: Seitenübersicht, Inhaltsverzeichnis, Zoom, Suche, Drucken; schlicht, in den Farben von Alias, hell und dunkel.
+- **Word und Text bearbeiten:** Original und pseudonymisierte Fassung lassen sich in Alias ansehen und bearbeiten (Strg+S speichert). Was der Editor nicht darstellen kann (Bilder, Kopf- und Fußzeilen, Kommentare …), nennt Alias vorher. **Mit Word öffnen** (oder dem Programm, das Windows für den Typ nimmt) bearbeitet die Datei mit vollem Funktionsumfang; beim Speichern übernimmt Alias die Änderung verschlüsselt und löscht die Arbeitskopie beim Beenden.
+- **Versionen:** Änderst du ein Original, macht Alias die pseudonymisierte Fassung neu und hebt die letzten fünf Fassungen des Originals auf – wiederherstellen oder exportieren. Eine selbst geänderte pseudonymisierte Fassung wird erneut geprüft.
+- **E-Mails in Dokumente:** .msg und .eml lassen sich aufnehmen; die Anhänge stehen als eigene Dokumente unter der Mail.
+- Fotos zeigt ein Dokument als Bild, Excel und PowerPoint als Text.
+
+### Unter der Haube
+- Eine Korrektur der Schemata von Electron: Alle eigenen Adressarten (Namenserkennung, PDF) werden in einem Aufruf angemeldet – ein zweiter hätte den ersten ersetzt.
+- `npm run pdfjs -- --download` lädt pdf.js mit SHA-256-Prüfung (`pdfjs-assets.json`); Lizenzen in `third_party/licenses/pdfjs/`.
+
 ## 0.21.0 – 2026-12-09
 
 ### Alias spricht Englisch

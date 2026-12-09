@@ -40,11 +40,15 @@ const MIME = {
 const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:";
 
 /** Must run before app "ready". */
-function registerScheme() {
+/**
+ * Electron takes one list of privileged schemes: a second call replaces the
+ * first. Other modules pass their schemes here (pdf.js: adk-pdf).
+ */
+function registerScheme(others = []) {
   protocol.registerSchemesAsPrivileged([{
     scheme: SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
-  }]);
+  }, ...others]);
 }
 
 function modelDir() {

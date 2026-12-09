@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-src adk-pdf:">
   <title>SlowAutomatics Alias</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -279,6 +279,7 @@
             <div class="lib-item-head">
               <input id="lib-item-title" class="lib-title-input" type="text" maxlength="200" aria-label="Titel" spellcheck="false">
               <p id="lib-item-meta" class="fine"></p>
+              <p id="lib-item-parent" class="fine" hidden>Anhang der E-Mail <button type="button" id="lib-item-parent-btn" class="link-btn"></button></p>
               <div class="lib-item-props">
                 <label class="lib-prop"><span>Ordner</span><select id="lib-item-folder"></select></label>
                 <div class="lib-prop lib-tags-edit">
@@ -291,6 +292,7 @@
             </div>
             <p id="lib-item-error" class="warning" hidden></p>
             <div id="lib-item-notes"></div>
+            <button type="button" id="lib-photo" class="lib-photo" aria-label="Foto ansehen" hidden><img id="lib-photo-img" alt=""></button>
             <details id="lib-found-box" class="composer-found-box lib-found-box">
               <summary><span class="composer-label">Wird ersetzt</span> <span id="lib-found-sum" class="composer-sum"></span></summary>
               <p class="fine">Klick auf eine Angabe, um sie für dieses Dokument nicht zu ersetzen (oder wieder doch). Fehlt etwas, markier es links im Original.</p>
@@ -303,12 +305,82 @@
             </div>
             <div class="lib-cols">
               <div class="lib-col">
-                <div class="lib-col-head"><span class="composer-label">Original</span><small class="fine">bleibt bei dir</small></div>
-                <textarea id="lib-original" class="lib-text" spellcheck="false" aria-label="Original" placeholder="Schreib hier oder füg einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht."></textarea>
+                <div class="lib-col-head">
+                  <span class="composer-label">Original</span><small class="fine">bleibt bei dir</small>
+                  <span class="spacer"></span>
+                  <button type="button" id="lib-view-original" class="btn small subtle" hidden>Ansehen</button>
+                  <button type="button" id="lib-edit-original" class="btn small subtle" hidden>Bearbeiten</button>
+                  <button type="button" id="lib-open-original" class="btn small subtle" hidden>Mit Word öffnen</button>
+                </div>
+                <div id="lib-rt-host" class="lib-rt-host">
+                  <div id="lib-rt" class="rt lib-text">
+                    <div id="lib-rt-bar" class="rt-bar" role="toolbar" aria-label="Formatierung">
+                      <select data-cmd="block" class="rt-block" aria-label="Absatzformat">
+                        <option value="p">Normaler Text</option>
+                        <option value="h1">Überschrift 1</option>
+                        <option value="h2">Überschrift 2</option>
+                        <option value="h3">Überschrift 3</option>
+                      </select>
+                      <span class="rt-sep"></span>
+                      <button type="button" class="rt-btn" data-cmd="bold" aria-pressed="false" aria-label="Fett (Strg+B)" title="Fett (Strg+B)"><span class="rt-glyph rt-b" translate="no">B</span></button>
+                      <button type="button" class="rt-btn" data-cmd="italic" aria-pressed="false" aria-label="Kursiv (Strg+I)" title="Kursiv (Strg+I)"><span class="rt-glyph rt-i" translate="no">I</span></button>
+                      <button type="button" class="rt-btn" data-cmd="underline" aria-pressed="false" aria-label="Unterstrichen (Strg+U)" title="Unterstrichen (Strg+U)"><span class="rt-glyph rt-u" translate="no">U</span></button>
+                      <button type="button" class="rt-btn" data-cmd="strikeThrough" aria-pressed="false" aria-label="Durchgestrichen (Strg+Umschalt+X)" title="Durchgestrichen (Strg+Umschalt+X)"><span class="rt-glyph rt-s" translate="no">S</span></button>
+                      <span class="rt-sep"></span>
+                      <button type="button" class="rt-btn" data-cmd="insertUnorderedList" aria-pressed="false" aria-label="Aufzählung (Strg+Umschalt+8)" title="Aufzählung (Strg+Umschalt+8)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="insertOrderedList" aria-pressed="false" aria-label="Nummerierung (Strg+Umschalt+7)" title="Nummerierung (Strg+Umschalt+7)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5 6 4.5v5M4.5 9.5h3M4.5 14.5c.5-1 2.5-1 2.5.5 0 1-2.5 2-2.5 3.5h2.7M10.5 7h9M10.5 12h9M10.5 17h9"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="outdent" aria-label="Einzug verkleinern (Umschalt+Tab)" title="Einzug verkleinern (Umschalt+Tab)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 6.5h9M10.5 12h9M10.5 17.5h9M7 9.5 4.5 12 7 14.5"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="indent" aria-label="Einzug vergrößern (Tab)" title="Einzug vergrößern (Tab)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 6.5h9M10.5 12h9M10.5 17.5h9M4.5 9.5 7 12l-2.5 2.5"/></svg>
+                      </button>
+                      <span class="rt-sep"></span>
+                      <button type="button" class="rt-btn" data-cmd="justifyLeft" aria-pressed="false" aria-label="Linksbündig (Strg+L)" title="Linksbündig (Strg+L)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 10.5h10M4.5 14.5h15M4.5 18.5h10"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="justifyCenter" aria-pressed="false" aria-label="Zentriert (Strg+E)" title="Zentriert (Strg+E)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M7 10.5h10M4.5 14.5h15M7 18.5h10"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="justifyRight" aria-pressed="false" aria-label="Rechtsbündig (Strg+R)" title="Rechtsbündig (Strg+R)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 10.5h10M4.5 14.5h15M9.5 18.5h10"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="justifyFull" aria-pressed="false" aria-label="Blocksatz (Strg+J)" title="Blocksatz (Strg+J)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 10.5h15M4.5 14.5h15M4.5 18.5h15"/></svg>
+                      </button>
+                      <span class="rt-sep"></span>
+                      <button type="button" class="rt-btn" data-cmd="link" aria-label="Link (Strg+K)" title="Link (Strg+K)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="clear" aria-label="Formatierung entfernen" title="Formatierung entfernen">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5.5h11M12 5.5 9.5 18.5M5 19.5 19 5"/></svg>
+                      </button>
+                      <span class="rt-sep"></span>
+                      <button type="button" class="rt-btn" data-cmd="undo" aria-label="Rückgängig (Strg+Z)" title="Rückgängig (Strg+Z)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9.5h7a4 4 0 0 1 0 8h-6"/><path d="m11 6.5-3 3 3 3"/></svg>
+                      </button>
+                      <button type="button" class="rt-btn" data-cmd="redo" aria-label="Wiederholen (Strg+Y)" title="Wiederholen (Strg+Y)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 9.5h-7a4 4 0 0 0 0 8h6"/><path d="m13 6.5 3 3-3 3"/></svg>
+                      </button>
+                      <span class="rt-link" data-link-box hidden><input type="text" aria-label="Link-Adresse" placeholder="https://…" spellcheck="false" autocomplete="off"></span>
+                    </div>
+                    <div id="lib-original" class="rt-area rt-doc" role="textbox" aria-multiline="true" aria-label="Original" data-placeholder="Schreib hier oder füg einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht."></div>
+                  </div>
+                </div>
                 <pre id="lib-original-view" class="lib-text lib-readonly" tabindex="0" aria-label="Text des Originals" hidden></pre>
               </div>
               <div class="lib-col">
-                <div class="lib-col-head"><span class="composer-label">Pseudonymisiert</span><small id="lib-pseudo-sum" class="fine"></small></div>
+                <div class="lib-col-head">
+                  <span class="composer-label">Pseudonymisiert</span><small id="lib-pseudo-sum" class="fine"></small>
+                  <span class="spacer"></span>
+                  <button type="button" id="lib-view-pseudo" class="btn small subtle" hidden>Ansehen</button>
+                  <button type="button" id="lib-edit-pseudo" class="btn small subtle" hidden>Bearbeiten</button>
+                  <button type="button" id="lib-open-pseudo" class="btn small subtle" hidden>Mit Word öffnen</button>
+                </div>
                 <div class="lib-pseudo-wrap">
                   <div id="lib-pseudo" class="lib-text lib-readonly lib-pseudo" tabindex="0" aria-label="Pseudonymisierte Fassung"></div>
                   <div id="lib-pstatus" class="lib-pstatus" role="status" aria-live="polite" hidden>
@@ -332,6 +404,17 @@
               <button type="button" id="lib-delete" class="btn subtle danger">Löschen…</button>
             </div>
 
+            <div id="lib-parts-box" hidden>
+              <h2 class="lib-answers-title">Anhänge <span id="lib-parts-count" class="composer-sum"></span></h2>
+              <p class="fine">Jeder Anhang ist ein Dokument für sich, pseudonymisiert mit denselben Platzhaltern wie die E-Mail.</p>
+              <ul id="lib-parts" class="lib-parts"></ul>
+            </div>
+            <details id="lib-versions-box" class="lib-versions" hidden>
+              <summary>Frühere Fassungen des Originals <span id="lib-versions-count" class="composer-sum"></span></summary>
+              <p class="fine">Alias behält die letzten fünf Fassungen, wenn du das Original bearbeitest oder in Word speicherst.</p>
+              <ul id="lib-versions" class="lib-parts"></ul>
+            </details>
+
             <h2 class="lib-answers-title">Antworten <span id="lib-answers-count" class="composer-sum"></span></h2>
             <p class="fine">Hast du die pseudonymisierte Fassung einem Dienst gegeben? Füg seine Antwort hier ein – mit den Platzhaltern, so wie sie kam. Alias legt sie bei diesem Dokument ab und zeigt sie mit den echten Angaben, nur hier auf deinem PC.</p>
             <textarea id="lib-answer-text" class="lib-answer-input" spellcheck="false" aria-label="Antwort mit Platzhaltern" placeholder="Antwort mit Platzhaltern hier einfügen (Strg+V)"></textarea>
@@ -340,6 +423,32 @@
               <button type="button" id="lib-answer-pick" class="btn small">Datei als Antwort…</button>
             </div>
             <ul id="lib-answers" class="lib-answers"></ul>
+          </div>
+
+          <!-- A document on its own: PDF reader, editor for Word files, picture, mail. -->
+          <div id="lib-doc-view" class="lib-view lib-doc-view" hidden>
+            <div class="lib-doc-bar">
+              <button type="button" id="lib-doc-back" class="btn small subtle">‹ Zurück</button>
+              <div class="lib-doc-names">
+                <strong id="lib-doc-title"></strong>
+                <span id="lib-doc-which" class="fine"></span>
+              </div>
+              <span class="spacer"></span>
+              <span id="lib-doc-state" class="fine" role="status" aria-live="polite"></span>
+              <button type="button" id="lib-doc-edit" class="btn small" hidden>Bearbeiten</button>
+              <button type="button" id="lib-doc-cancel" class="btn small" hidden>Verwerfen</button>
+              <button type="button" id="lib-doc-save" class="btn small primary" hidden>Speichern</button>
+              <button type="button" id="lib-doc-external" class="btn small subtle">Mit Word öffnen</button>
+              <button type="button" id="lib-doc-export" class="btn small subtle">Exportieren…</button>
+            </div>
+            <p id="lib-doc-lost" class="fine warn-text" hidden></p>
+            <p id="lib-doc-note" class="fine" hidden></p>
+            <div id="lib-doc-body" class="lib-doc-body">
+              <div id="lib-doc-editor" class="lib-doc-editor" hidden></div>
+              <iframe id="lib-pdf" class="lib-pdf" title="PDF" hidden></iframe>
+              <div id="lib-doc-image" class="lib-doc-image" hidden><img id="lib-doc-img" alt=""></div>
+              <div id="lib-doc-html" class="lib-doc-html rt-doc" tabindex="0" hidden></div>
+            </div>
           </div>
 
           <!-- The way back for text from anywhere: which document is it? -->
@@ -531,6 +640,8 @@
             <button type="button" data-lang="auto" role="radio">Wie Windows</button>
             <button type="button" data-lang="de" role="radio" lang="de" translate="no">Deutsch</button>
             <button type="button" data-lang="en" role="radio" lang="en" translate="no">English</button>
+            <button type="button" data-lang="fr" role="radio" lang="fr" translate="no">Français</button>
+            <button type="button" data-lang="es" role="radio" lang="es" translate="no">Español</button>
           </div>
 
           <h2>Standard-Suchmaschine</h2>
@@ -684,6 +795,13 @@
             </span>
             <input id="restore-downloads" type="checkbox" role="switch">
           </label>
+          <label class="switch-row">
+            <span>
+              <strong>Hochgeladene Dateien in Dokumente ablegen</strong>
+              <small>Lädst du in einem geschützten Tab eine Datei hoch, legt Alias das Original und die pseudonymisierte Fassung verschlüsselt unter Dokumente › Hochgeladen ab. Im Fenster „Datei hochladen“ kannst du es jedes Mal abwählen. Private Tabs legen nie etwas ab.</small>
+            </span>
+            <input id="file-uploads" type="checkbox" role="switch">
+          </label>
         </div>
 
         <div class="page-sec" data-page="tabs" hidden>
@@ -825,12 +943,14 @@
           <p><button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button></p>
           <p class="fine">Inoffizielles Projekt: mit keinem Anbieter verbunden und von keinem unterstützt. „Claude“ ist eine Marke von Anthropic, „ChatGPT“ von OpenAI, alle anderen Namen gehören ihren Inhabern.</p>
           <p class="fine">© 2026 Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Lizenz: PolyForm Noncommercial 1.0.0 – private und andere nicht-kommerzielle Nutzung frei, kommerzielle Nutzung nur mit eigener Lizenz. Kontakt: Bottermann-Noga@SlowAutomatics.com</p>
-          <p class="fine">Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland und die USA (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.</p>
+          <p class="fine">Enthaltene Komponenten Dritter, jeweils unter ihrer eigenen Lizenz: Electron und Chromium (MIT, BSD und weitere), Namenserkennung DistilBERT NER von Davlan (AFL-3.0) mit Transformers.js (Apache-2.0) und ONNX Runtime (MIT), der PDF-Leser PDF.js von Mozilla (Apache-2.0) mit seinen Schriften und Bilddecodern (BSD, MIT, GPL-2.0 mit Schriftausnahme, CC0), Ortslisten von GeoNames für Deutschland, Österreich, die Schweiz, Großbritannien, Irland, die USA, Frankreich, Belgien, Luxemburg, Monaco, Spanien und Andorra sowie für große Städte in Québec und Lateinamerika (CC BY 4.0, ausgewählt und gekürzt). Die Lizenz von Alias und die Lizenztexte liegen im Installationsordner unter „resources“ (LICENSE.txt, THIRD_PARTY_NOTICES.md, licenses), die von Electron und Chromium direkt im Installationsordner.</p>
         </div>
 
         <div class="page-sec help terms" data-page="terms" hidden>
           <p class="page-intro">Stand: 8. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an.</p>
           <p class="terms-translation" data-only-lang="en" lang="en" translate="no" hidden><strong>This is a translation.</strong> Only the German version of these terms of use is legally binding; this English translation is provided for your convenience. If the two differ, the German version prevails. To read it, switch the language to Deutsch in Settings › General.</p>
+          <p class="terms-translation" data-only-lang="fr" lang="fr" translate="no" hidden><strong>Ceci est une traduction.</strong> Seule la version allemande des présentes conditions d’utilisation fait foi ; cette traduction française vous est fournie pour plus de commodité. En cas de divergence, la version allemande prévaut. Pour la lire, choisissez Deutsch dans Paramètres › Général.</p>
+          <p class="terms-translation" data-only-lang="es" lang="es" translate="no" hidden><strong>Esto es una traducción.</strong> Solo la versión alemana de estas condiciones de uso es jurídicamente vinculante; esta traducción al español se ofrece para tu comodidad. Si ambas difieren, prevalece la versión alemana. Para leerla, elige Deutsch en Ajustes › General.</p>
 
           <h2>1. Was Alias ist</h2>
           <p>Alias zeigt Web-Dienste, KI-Assistenten und Webseiten als Tabs und kann persönliche Angaben auf deinem PC durch Platzhalter ersetzen, bevor sie gesendet werden („Pseudonymisierung“). Alias ist ein inoffizielles Projekt und mit keinem Anbieter der angezeigten Dienste verbunden.</p>
@@ -945,6 +1065,7 @@
       <footer class="sheet-foot">
         <span id="files-note" class="fine"></span>
         <span class="spacer"></span>
+        <label id="files-keep" class="inline-check files-keep" hidden><input id="files-keep-box" type="checkbox"> In Dokumente ablegen</label>
         <button type="button" id="files-cancel" class="btn">Abbrechen</button>
         <button type="button" id="files-upload" class="btn primary" disabled>Hochladen</button>
       </footer>
@@ -1013,6 +1134,8 @@
         <div id="terms-gate-lang" class="segmented small terms-gate-lang" role="radiogroup" aria-label="Sprache">
           <button type="button" data-lang="de" role="radio" lang="de" translate="no">Deutsch</button>
           <button type="button" data-lang="en" role="radio" lang="en" translate="no">English</button>
+          <button type="button" data-lang="fr" role="radio" lang="fr" translate="no">Français</button>
+          <button type="button" data-lang="es" role="radio" lang="es" translate="no">Español</button>
         </div>
         <h1 id="terms-gate-title">Nutzungsbedingungen</h1>
         <p id="terms-gate-lead">Bitte lies die Nutzungsbedingungen von Alias. Du kannst Alias erst nutzen, wenn du ihnen zustimmst. Lehnst du ab, wird Alias beendet.</p>
@@ -1031,7 +1154,16 @@
   <script src="i18n/en-renderer.js"></script>
   <script src="i18n/en-main.js"></script>
   <script src="i18n/en-protect.js"></script>
+  <script src="i18n/fr-html.js"></script>
+  <script src="i18n/fr-renderer.js"></script>
+  <script src="i18n/fr-main.js"></script>
+  <script src="i18n/fr-protect.js"></script>
+  <script src="i18n/es-html.js"></script>
+  <script src="i18n/es-renderer.js"></script>
+  <script src="i18n/es-main.js"></script>
+  <script src="i18n/es-protect.js"></script>
   <script src="i18n/page.js"></script>
+  <script src="editor.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

@@ -256,7 +256,7 @@ function detectEnglish(text, scan, hits, c) {
     (v) => /[\d._-]/.test(v) || v.length >= 5);
   scan(/(?<![\p{L}])user[ \t]+([A-Za-z][A-Za-z0-9._-]*\d[A-Za-z0-9._-]*)(?![\p{L}\p{N}@])/gu, 'ID', 1);
   // Tables with a header line: the column says what a value is ("zip", "dob", "emp no").
-  detectColumns(text, push);
+  detectColumns(text, push, hits);
 
   // ---- Dates ------------------------------------------------------------------
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${DAY_MONTH}|${MONTH_DAY})(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0, (v, m) => {
@@ -517,6 +517,12 @@ const COLUMN_KINDS = [
   ['DATE', /^(?:dob|d\.o\.b\.?|date of birth|birth[ ]?date|birthday|born)$/i],
   ['ADDRESS', /^(?:zip|zip[ ]?code|post[ ]?code|postal[ ]?code|eircode|address|street|street address|home address|address line[ ]?\d)$/i],
   ['PHONE', /^(?:phone|tel\.?|telephone|mobile|cell|phone[ ](?:no\.?|number)|mobile[ ](?:no\.?|number)|contact[ ]number)$/i],
+  // French and Spanish tables ("Nom;Prénom;Date de naissance;NIR", "Nombre | Apellidos | DNI").
+  ['PERSON', /^(?:nom|prénom|prenom|nom de famille|nom et prénom|nom complet|nom d['’]usage|nom de naissance|salarié|salariée|employé|employée|élève|eleve|patient|patiente|locataire|adhérent|adhérente|nombre|apellidos?|primer apellido|segundo apellido|nombre y apellidos|nombre completo|trabajador|trabajadora|empleado|empleada|alumno|alumna|paciente|inquilino|inquilina|socio|socia|titular)$/i],
+  ['ID', /^(?:matricule|n° (?:de )?(?:sécurité sociale|ss|salarié|adhérent|dossier|client|contrat)|nir|nss|n° ss|numéro de sécurité sociale|siret|siren|nas|avs|n° avs|niss|dni|nie|nif|dni\/nie|nif\/nie|cif|naf|nuss|n\.?º? (?:afiliación|ss|seguridad social)|tarjeta sanitaria|cip|nhc|expediente|póliza|n\.?º? de póliza|id)$/i],
+  ['DATE', /^(?:date de naissance|né\(?e?\)? le|ddn|fecha de nacimiento|f\. ?nac\.?|fecha nac\.?|nacimiento)$/i],
+  ['ADDRESS', /^(?:adresse|domicile|code postal|cp|rue|dirección|direccion|domicilio|código postal|codigo postal|c\.p\.|calle)$/i],
+  ['PHONE', /^(?:téléphone|telephone|tél\.?|portable|mobile|gsm|teléfono|telefono|tel[ée]f\.?|tlf\.?|móvil|movil)$/i],
 ];
 const columnKind = (cell) => {
   const name = cell.trim().replace(/[ ]+/g, ' ');
@@ -541,7 +547,7 @@ const CELL_OK = {
   PHONE: (v) => (v.match(/\d/g) || []).length >= 6,
 };
 
-function detectColumns(text, push) {
+function detectColumns(text, push, hits = []) {
   const lines = [];
   for (const m of text.matchAll(/[^\n]+/g)) lines.push({ text: m[0], start: m.index });
   for (let i = 0; i < lines.length; i++) {
@@ -549,7 +555,7 @@ function detectColumns(text, push) {
     const sep = ['\t', ';', '|', ','].find((s) => head.split(s).length >= 3);
     if (!sep) continue;
     const header = cellsOf(head, sep);
-    if (header.some((c) => !/^[\p{L}][\p{L} .#/-]{0,30}$/u.test(c.value))) continue;
+    if (header.some((c) => !/^[\p{L}][\p{L} .#/°º'’()-]{0,30}$/u.test(c.value))) continue;
     const kinds = header.map((c) => columnKind(c.value));
     if (kinds.filter(Boolean).length < 2) continue;
     const nameAt = kinds.indexOf('PERSON');
@@ -573,10 +579,16 @@ function detectColumns(text, push) {
         cells[nameAt].value = line.text.slice(cells[nameAt].start, cells[nameAt].end);
       }
       if (cells.length !== header.length) break;
+      // The next table's header ends this one.
+      if (cells.filter((c) => columnKind(c.value)).length >= 2) break;
       cells.forEach((c, k) => {
         const kind = kinds[k];
         if (!kind || !c.value || !CELL_OK[kind](c.value)) return;
-        push(line.start + c.start, line.start + c.end, kind, kind === 'DATE' ? { birth: true } : undefined);
+        const start = line.start + c.start;
+        const end = line.start + c.end;
+        // A date found already (without the column) is a birth date all the same.
+        if (kind === 'DATE') for (const h of hits) if (h.kind === 'DATE' && h.start <= start && h.end >= end) h.birth = true;
+        push(start, end, kind, kind === 'DATE' ? { birth: true } : undefined);
       });
     }
   }

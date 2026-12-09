@@ -30,3 +30,19 @@ people; added by hand: UK nations, Irish provinces and counties (also as
 "County …" and "Co. …"), the 50 US states and the District of Columbia;
 names after a comma were cut; each name carries a size class derived from
 the population. The selection is made by scripts/places-en.js.
+
+src/protect/places-fr.txt and src/protect/places-es.txt contain place names
+of France, Belgium, Luxembourg, Monaco, Spain and Andorra and of the large
+cities of Quebec and of the Spanish-speaking countries of the Americas, taken
+from the same database, files FR, BE, LU, ES, AD and cities1000 (only
+Quebec, Monaco and the Spanish-speaking Americas) from
+https://download.geonames.org/export/dump/, under the same licence.
+
+Changes made: only names were kept (no coordinates, codes or other fields):
+the communes of France, the municipalities of Spain, populated places with a
+population, districts of 1 000 or more people, the populated places and
+communes of Belgium, Luxembourg and Andorra, cities of 100 000 or more people
+in Quebec and the Spanish-speaking Americas, and Monaco; added by hand: French
+names of large Belgian towns and Spanish and co-official names of large
+Spanish towns; each name carries a size class derived from the population.
+The selection is made by scripts/places-fr-es.js.

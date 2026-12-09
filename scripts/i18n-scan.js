@@ -2,8 +2,10 @@
 
 // Finds the texts of Alias' own interface and checks the translations.
 //
-//   node scripts/i18n-scan.js          missing English texts and German
-//                                      literals not passed through t()
+//   node scripts/i18n-scan.js          missing English texts (French and
+//                                      Spanish counted, --all lists them),
+//                                      German literals not passed through t()
+//   node scripts/i18n-scan.js --keys fr   the keys French still lacks (JSON)
 //
 // Also used by test/i18n.test.js. Keys come from
 //   - the static HTML pages (texts, attributes; see src/renderer/i18n/i18n.js),
@@ -24,8 +26,10 @@ const SCRIPT_FILES = [
 ];
 const DICT_DIR = path.join(ROOT, 'src/renderer/i18n');
 
-function dictionaries() {
-  return fs.readdirSync(DICT_DIR).filter((f) => /^en-.*\.js$/.test(f)).sort()
+const OTHER = ['en', 'fr', 'es']; // the translations of the German key
+
+function dictionaries(lang = 'en') {
+  return fs.readdirSync(DICT_DIR).filter((f) => f.startsWith(`${lang}-`) && f.endsWith('.js')).sort()
     .map((f) => ({ file: f, entries: require(path.join(DICT_DIR, f)) }));
 }
 
@@ -141,28 +145,34 @@ function germanLiterals(file) {
 
 // ------------------------------------------------------------------ report ---
 
-function scan() {
-  const dicts = dictionaries();
-  const en = new Map();
+/** One language's dictionaries against the keys in use. */
+function check(lang, used) {
+  const map = new Map();
   const conflicts = [];
-  for (const d of dicts) {
+  for (const d of dictionaries(lang)) {
     for (const [k, v] of Object.entries(d.entries)) {
       const key = I18N.normalize(k);
-      if (en.has(key) && en.get(key) !== v) conflicts.push({ key, file: d.file });
-      en.set(key, v);
+      if (map.has(key) && map.get(key) !== v) conflicts.push({ key, file: d.file });
+      map.set(key, v);
     }
   }
+  const missing = used.filter((u) => !map.has(u.key));
+  const badPlaceholders = used.filter((u) => map.has(u.key)
+    && (I18N.placeholders(u.key) !== I18N.placeholders(map.get(u.key))
+      || (u.key.match(/\{\w+\}/g) || []).sort().join() !== (map.get(u.key).match(/\{\w+\}/g) || []).sort().join()));
+  const usedKeys = new Set(used.map((u) => u.key));
+  const unused = [...map.keys()].filter((k) => !usedKeys.has(k));
+  return { map, missing, conflicts, badPlaceholders, unused };
+}
+
+function scan() {
   const html = HTML_FILES.flatMap(htmlKeys);
   const scripts = SCRIPT_FILES.map(scriptKeys);
   const used = [...html, ...scripts.flatMap((s) => s.keys)];
-  const missing = used.filter((u) => !en.has(u.key));
-  const badPlaceholders = used.filter((u) => en.has(u.key)
-    && (I18N.placeholders(u.key) !== I18N.placeholders(en.get(u.key))
-      || (u.key.match(/\{\w+\}/g) || []).sort().join() !== (en.get(u.key).match(/\{\w+\}/g) || []).sort().join()));
-  const usedKeys = new Set(used.map((u) => u.key));
-  const unused = [...en.keys()].filter((k) => !usedKeys.has(k));
+  const langs = Object.fromEntries(OTHER.map((lang) => [lang, check(lang, used)]));
+  const { map: en, missing, conflicts, badPlaceholders, unused } = langs.en;
   return {
-    en, used, missing, conflicts, badPlaceholders, unused,
+    en, used, missing, conflicts, badPlaceholders, unused, langs,
     dynamicKeys: scripts.flatMap((s) => s.errors),
     untranslated: SCRIPT_FILES.flatMap(germanLiterals),
   };
@@ -171,6 +181,14 @@ function scan() {
 if (require.main === module) {
   const r = scan();
   const dedupe = (list) => [...new Map(list.map((x) => [x.key, x])).values()];
+  // The keys a language still lacks, as JSON (for the translation).
+  const keysFor = process.argv.indexOf('--keys');
+  if (keysFor >= 0) {
+    const lang = process.argv[keysFor + 1];
+    if (!r.langs[lang]) { console.error(`--keys ${OTHER.join('|')}`); process.exit(2); }
+    console.log(JSON.stringify(dedupe(r.langs[lang].missing).map((x) => x.key), null, 1));
+    process.exit(0);
+  }
   const show = (title, list, fmt) => {
     if (!list.length) return;
     console.log(`\n${title} (${list.length})`);
@@ -182,7 +200,14 @@ if (require.main === module) {
   show('t() with ${…} (use {name} and vars)', r.dynamicKeys, (x) => `${x.file}:${x.line}  ${x.text}`);
   show('German literal without t()', r.untranslated, (x) => `${x.file}:${x.line}  ${x.text}`);
   if (process.argv.includes('--unused')) show('Unused translations', r.unused.map((key) => ({ key })), (x) => JSON.stringify(x.key));
-  console.log(`\n${r.used.length} texts, ${r.en.size} translations, ${dedupe(r.missing).length} missing, ${r.untranslated.length} German literals without t().`);
+  for (const lang of OTHER.filter((x) => x !== 'en')) {
+    const l = r.langs[lang];
+    if (process.argv.includes('--all')) show(`Missing ${lang}`, dedupe(l.missing), (x) => `${x.file}  ${JSON.stringify(x.key)}`);
+    show(`Placeholders differ (${lang})`, dedupe(l.badPlaceholders), (x) => `${x.file}  ${JSON.stringify(x.key)}`);
+    show(`Conflicting translations (${lang})`, l.conflicts, (x) => `${x.file}  ${JSON.stringify(x.key)}`);
+  }
+  const counts = OTHER.map((lang) => `${lang} ${dedupe(r.langs[lang].missing).length}`).join(', ');
+  console.log(`\n${r.used.length} texts, ${r.en.size} translations, missing: ${counts}; ${r.untranslated.length} German literals without t().`);
 }
 
-module.exports = { scan, parseHtml, htmlKeys, scriptKeys, germanLiterals, dictionaries, HTML_FILES, SCRIPT_FILES };
+module.exports = { scan, parseHtml, htmlKeys, scriptKeys, germanLiterals, dictionaries, HTML_FILES, SCRIPT_FILES, OTHER };

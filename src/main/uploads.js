@@ -14,6 +14,11 @@
 //   via CDP, or bytes for a drop/paste), and their bytes are approved for
 //   this tab, so the request that carries them is not asked about again.
 //   Files that cannot be pseudonymised go along only if the user ticks them.
+//   A mail (.msg/.eml, also dragged from Outlook) goes as its pseudonymised
+//   text plus each attachment pseudonymised on its own (keys "i.j").
+//   With the tick "In Dokumente ablegen" (setting fileUploads, never in
+//   private tabs) original and pseudonymised version are kept in the
+//   library's folder "Hochgeladen".
 
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +33,7 @@ const MIME = {
   txt: 'text/plain', text: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', csv: 'text/csv', tsv: 'text/tab-separated-values',
   json: 'application/json', jsonl: 'application/jsonl', xml: 'application/xml', html: 'text/html', htm: 'text/html', log: 'text/plain',
   yaml: 'application/yaml', yml: 'application/yaml', ini: 'text/plain', vcf: 'text/vcard', ics: 'text/calendar', srt: 'text/plain', vtt: 'text/vtt',
-  tex: 'text/plain', sql: 'text/plain',
+  tex: 'text/plain', sql: 'text/plain', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   docm: 'application/vnd.ms-word.document.macroEnabled.12',
   dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
@@ -60,6 +65,7 @@ function filtersFor(accept) {
 
 function createUploads(deps) {
   const { guard, folders, shield, shieldStore, getWindow, command, dialog, partitionOf, activate, titleOf } = deps;
+  const library = deps.library || (() => null);
   const requests = new Map();
   let nextId = 1;
   let chain = Promise.resolve();
@@ -101,7 +107,27 @@ function createUploads(deps) {
       onProgress: (done, total) => update(req.id, i, { state: 'working', name: input.name, done, total }),
     });
     if (!r.kind) return { view: { state: 'unsupported', name: input.name, reason: r.reason && tm(r.reason) } };
+    req.results[i] = r;
+    if (r.kind === 'mail') {
+      const parts = partsOf(r, String(i));
+      return { data: r.data, name: r.name, parts, view: summary(r, { parts: parts.map((p) => p.view) }) };
+    }
     return { data: r.data, name: r.name, view: summary(r) };
+  }
+
+  /** A mail's attachments (nested mails' too), flat, keyed "i.j[.k]". */
+  function partsOf(r, prefix, depth = 0) {
+    const out = [];
+    (r.parts || []).forEach((p, j) => {
+      const key = `${prefix}.${j}`;
+      const pr = p.result || {};
+      const view = pr.kind
+        ? { key, depth, state: 'ok', kind: pr.kind, name: p.name, newName: pr.name, replaced: pr.replaced || 0, removed: (pr.removed || []).map((x) => tm(x)), notes: (pr.notes || []).map((x) => tm(x)) }
+        : { key, depth, state: 'unsupported', name: p.name, reason: (pr.reason && tm(pr.reason)) || t('Diese Datei kann nicht pseudonymisiert werden.'), canRaw: Boolean(p.data && p.data.length) };
+      out.push({ key, original: p.data, data: pr.kind ? pr.data : null, name: pr.kind ? pr.name : p.name, view });
+      if (pr.kind === 'mail') out.push(...partsOf(pr, key, depth + 1));
+    });
+    return out;
   }
 
   /**
@@ -110,16 +136,18 @@ function createUploads(deps) {
    * Returns { list, req, a } (a: the user's answer).
    */
   async function runSheet({ inputs, vault, persist, title, onVault }) {
+    const lib = persist ? library() : null;
     const w = getWindow();
     const list = inputs.slice(0, MAX_FILES);
     const id = nextId++;
-    const req = { id, cancelled: false, originals: [], prepared: [] };
+    const req = { id, cancelled: false, originals: [], prepared: [], results: [] };
     const answer = new Promise((resolve) => { req.resolve = resolve; });
     requests.set(id, req);
     if (w.isMinimized()) w.restore();
     command('files', {
       requestId: id,
       title,
+      keep: lib && lib.available ? shieldStore.settings.fileUploads !== false : null,
       dropped: inputs.length > list.length ? inputs.length - list.length : 0,
       items: list.map((x) => ({ state: 'working', name: x.name, done: 0, total: 0 })),
     });
@@ -162,11 +190,17 @@ function createUploads(deps) {
       if (!a || a.action !== 'upload' || req.cancelled) return null;
       const out = [];
       const include = new Set(Array.isArray(a.include) ? a.include : []);
+      const exclude = new Set(Array.isArray(a.exclude) ? a.exclude : []);
       for (let i = 0; i < list.length; i++) {
         const p = req.prepared[i];
         if (!p) continue;
         if (p.view.state === 'ok') {
           out.push({ name: p.name, data: p.data, type: mimeOf(p.name) });
+          for (const part of p.parts || []) {
+            if (exclude.has(part.key) || [...exclude].some((k) => part.key.startsWith(`${k}.`))) continue;
+            if (part.data) out.push({ name: part.name, data: part.data, type: mimeOf(part.name) });
+            else if (include.has(part.key) && part.original && part.original.length) out.push({ name: part.name, data: part.original, type: mimeOf(part.name) });
+          }
         } else if (include.has(i)) {
           // The user's explicit choice: this one goes out unchanged.
           let data = req.originals[i] || list[i].data;
@@ -175,6 +209,14 @@ function createUploads(deps) {
         }
       }
       if (!out.length) return null;
+      // Kept in "Dokumente" (the user's tick; never for private tabs).
+      const lib = persist && a.keep === true ? library() : null;
+      if (lib && lib.available) {
+        for (let i = 0; i < list.length; i++) {
+          if (!req.results[i] || !req.originals[i]) continue;
+          try { lib.addUpload({ name: list[i].name, data: req.originals[i], result: req.results[i], vault }); } catch (_) { /* the upload still goes */ }
+        }
+      }
       shield.approveUploads(tabId, out.map((f) => f.data));
       // Placeholders in the copies: their values must be in this tab's vault
       // (the hover tip and answers), also for the ready copies.
@@ -213,7 +255,7 @@ function createUploads(deps) {
     return files ? files.map((f) => ({ name: f.name, type: f.type, data: f.data })) : null;
   }
 
-  /** The sheet's answer: { action: 'upload'|'cancel', include: [index] }. */
+  /** The sheet's answer: { action: 'upload'|'cancel', include: [index | key], exclude: [key], keep }. */
   function answer(id, a) {
     const req = requests.get(id);
     if (!req) return;

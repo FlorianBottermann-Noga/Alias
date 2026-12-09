@@ -8,7 +8,14 @@
 //   office   .docx .xlsx .pptx …   – src/protect/ooxml.js
 //   image    .jpg .png .webp       – metadata removed (GPS, camera, author);
 //                                    what the picture shows is not checked
-//   other    PDF, old .doc/.xls, archives … – cannot be pseudonymised
+//   pdf      .pdf                  – its text (and form entries) read by
+//                                    pdf.js, pseudonymised and set as a new
+//                                    PDF: layout, images and graphics go
+//                                    (o.pdf, from src/main/pdf.js)
+//   mail     .msg .eml             – read by src/protect/mail.js; the mail's
+//                                    text and each attachment on their own
+//                                    (src/main/files.js processMail)
+//   other    old .doc/.xls, archives … – cannot be pseudonymised
 
 const path = require('path');
 const { rewriteOoxml, restoreOoxml } = require('./ooxml');
@@ -18,28 +25,29 @@ const TEXT_EXT = new Set(['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json',
   'yaml', 'yml', 'ini', 'vcf', 'ics', 'srt', 'vtt', 'tex', 'sql']);
 const OFFICE_EXT = new Set(['docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx']);
 const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp']);
-const LIMITS = { text: 20 * 1024 * 1024, office: 100 * 1024 * 1024, image: 50 * 1024 * 1024 };
+const LIMITS = { text: 20 * 1024 * 1024, office: 100 * 1024 * 1024, image: 50 * 1024 * 1024, pdf: 100 * 1024 * 1024, mail: 150 * 1024 * 1024 };
 const TOKEN = /\[\[[A-Z]+_[A-Z0-9]{1,6}\]\]/g;
 
 const extOf = (name) => path.extname(String(name || '')).slice(1).toLowerCase();
 
-/** What Alias can do with a file: 'text' | 'office' | 'image' | null. */
+/** What Alias can do with a file: 'text' | 'office' | 'image' | 'pdf' | 'mail' | null. */
 function kindOf(name) {
   const ext = extOf(name);
   if (TEXT_EXT.has(ext)) return 'text';
   if (OFFICE_EXT.has(ext)) return 'office';
   if (IMAGE_EXT.has(ext)) return 'image';
+  if (ext === 'pdf') return 'pdf';
+  if (ext === 'msg' || ext === 'eml') return 'mail';
   return null;
 }
 
 /** Why a file cannot be pseudonymised, in the user's words. */
 function unsupportedReason(name) {
   const ext = extOf(name);
-  if (ext === 'pdf') return 'PDF-Dateien kann Alias nicht pseudonymisieren. Speichere sie z. B. in Word als .docx oder als Text.';
+  if (ext === 'pdf') return 'Der PDF-Leser fehlt in dieser Installation.';
   if (['doc', 'xls', 'ppt', 'rtf', 'odt', 'ods', 'odp'].includes(ext)) return `.${ext}-Dateien kann Alias nicht pseudonymisieren. Speichere sie als .docx, .xlsx oder .pptx.`;
   if (['heic', 'heif', 'tif', 'tiff', 'gif', 'bmp'].includes(ext)) return 'Dieses Bildformat wird nicht unterstützt. JPEG, PNG und WebP gehen.';
   if (['zip', '7z', 'rar', 'gz', 'tar'].includes(ext)) return 'Archive werden nicht geöffnet. Pack die Dateien aus und wähl sie einzeln.';
-  if (['msg', 'eml'].includes(ext)) return 'E-Mail-Dateien werden nicht unterstützt. Kopier den Text in die geschützte Eingabe.';
   return 'Dieser Dateityp wird nicht unterstützt.';
 }
 
@@ -144,8 +152,48 @@ async function pseudonymiseFile(file, o) {
     const r = await rewriteOoxml(file.data, o);
     return { kind, name, data: r.data, replaced: r.replaced, removed: ['Autor, Firma und Bearbeiter'], notes: r.notes, excerpt: '' };
   }
+  if (kind === 'pdf') return pseudonymisePdf(file, name, o);
+  if (kind === 'mail') return { kind: null, name: file.name, reason: 'Die Datei ist keine lesbare E-Mail.' };
   const r = stripImageMeta(file.data);
   return { kind, name, data: r.data, replaced: 0, removed: r.removed, notes: ['Was auf dem Bild zu sehen ist, wird nicht geprüft.'], excerpt: '' };
+}
+
+/**
+ * A PDF: its paragraphs pseudonymised and set as a new PDF. o.pdf.extract
+ * gives { pages: [{ paras: [{ text, heading?, pre? }] }] }, o.pdf.write makes
+ * the PDF from such pages. A PDF without text (a scan) cannot be checked.
+ */
+async function pseudonymisePdf(file, name, o) {
+  if (!o.pdf) return { kind: null, name: file.name, reason: unsupportedReason(file.name) };
+  let doc;
+  try {
+    doc = await o.pdf.extract(file.data);
+  } catch (err) {
+    return { kind: null, name: file.name, reason: (err && err.message) || 'Die PDF-Datei konnte nicht gelesen werden.' };
+  }
+  const paras = doc.pages.flatMap((p) => p.paras);
+  if (!paras.some((x) => /\p{L}{2}/u.test(x.text))) {
+    return { kind: null, name: file.name, reason: 'Diese PDF enthält keinen lesbaren Text (vermutlich ein Scan). Alias kann sie nicht prüfen.' };
+  }
+  const reps = await o.analyzeAll(paras.map((x) => x.text));
+  let at = 0;
+  let replaced = 0;
+  const pages = doc.pages.map((p) => ({
+    paras: p.paras.map((x) => {
+      const r = reps[at++] || [];
+      replaced += r.length;
+      return { ...x, text: applyReplacements(x.text, r) };
+    }),
+  }));
+  const ext = path.extname(name);
+  const data = await o.pdf.write({ title: name.slice(0, name.length - ext.length), pages, lang: o.lang });
+  const excerpt = pages.flatMap((p) => p.paras.map((x) => x.text)).join('\n\n').slice(0, 1500);
+  return {
+    kind: 'pdf', name, data, replaced,
+    removed: ['Autor, Titel und andere Angaben der Datei', 'Bilder und Grafiken'],
+    notes: ['Die PDF ist neu gesetzt: Text und Absätze bleiben, Layout, Bilder und Grafiken fallen weg.'],
+    excerpt,
+  };
 }
 
 /**

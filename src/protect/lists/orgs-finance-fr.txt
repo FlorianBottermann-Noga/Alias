@@ -1,0 +1,91 @@
+# Banken (Frankreich, Belgien, Luxemburg, Schweiz, Québec)
+# Banks and payment services in France, Belgium, Luxembourg, French-speaking
+# Switzerland and Quebec, compiled for this project. In a sentence about
+# someone ("mon compte est au Crédit Agricole") they are replaced, elsewhere
+# only suggested. Used by src/protect/names.js.
+Argenta
+Arkéa
+AXA Banque
+Bancontact
+Banque Cantonale de Genève
+Banque Cantonale du Jura
+Banque Cantonale du Valais
+Banque Cantonale Neuchâteloise
+Banque Cantonale Vaudoise
+Banque Cler
+Banque de Luxembourg
+Banque de Montréal
+Banque et Caisse d'Épargne de l'État
+Banque Internationale à Luxembourg
+Banque Laurentienne
+Banque Migros
+Banque Nationale
+Banque Nationale du Canada
+Banque Palatine
+Banque Populaire
+Banque Postale
+Banque Raiffeisen
+Banque Royale
+Banque Scotia
+BCEE
+BCGE
+BCN
+BCV
+BCVs
+Belfius
+Beobank
+BGL BNP Paribas
+BIL
+BMO
+BNP Paribas
+BNP Paribas Fortis
+BoursoBank
+Boursorama
+Boursorama Banque
+BRED
+Caisse d'Epargne
+Caisse d'Épargne
+Caisse Desjardins
+CBC
+Cetelem
+CIBC
+CIC
+Cofidis
+Compte-Nickel
+Crédit Agricole
+Crédit Coopératif
+Crédit du Nord
+Crédit Lyonnais
+Crédit Mutuel
+Crédit Mutuel Arkéa
+Credit Suisse
+Crelan
+Desjardins
+Floa
+Fortis
+Fortuneo
+Hello bank
+ING Belgique
+ING Luxembourg
+KBC
+KBC Brussels
+Keytrade Bank
+La Banque Postale
+LCL
+Ma French Bank
+Monabanq
+Nagelmackers
+Orange Bank
+Payconiq
+PostFinance
+Qonto
+Raiffeisen
+RBC Banque Royale
+Shine
+Société Générale
+Sofinco
+Spuerkeess
+Sumeria
+Twint
+UBS
+Wero

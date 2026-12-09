@@ -1,7 +1,8 @@
 'use strict';
 
 // Languages of the interface (src/renderer/i18n): the core, and that every
-// German text has its English translation (scripts/i18n-scan.js).
+// German text has its English, French and Spanish translation
+// (scripts/i18n-scan.js).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,6 +12,9 @@ const { KINDS } = require('../src/protect/kinds');
 
 const NOTICE_DE = 'Alias kann bei der Pseudonymisierung Fehler machen';
 const NOTICE_EN = 'Alias can make mistakes when pseudonymising';
+const LANGS_OTHER = ['en', 'fr', 'es'];
+// The same notice, as strong, in the other languages.
+const NOTICE = { en: NOTICE_EN, fr: 'Alias peut faire des erreurs lors de la pseudonymisation', es: 'Alias puede cometer errores al seudonimizar' };
 
 test('i18n: German is the key, English the translation, German the fallback', () => {
   const en = I18N.create('en', [{ 'Tab hinzufügen': 'Add tab', '{n} Angaben': '{n} items' }]);
@@ -25,13 +29,17 @@ test('i18n: German is the key, English the translation, German the fallback', ()
   assert.equal(I18N.create('xx', []).lang, 'de');
 });
 
-test('i18n: the language follows the setting, else Windows (German or English)', () => {
+test('i18n: the language follows the setting, else Windows (German, English, French, Spanish)', () => {
   assert.equal(I18N.resolve('en', ['de-DE']), 'en');
   assert.equal(I18N.resolve('de', ['en-US']), 'de');
   assert.equal(I18N.resolve('auto', ['de-AT', 'en-GB']), 'de');
   assert.equal(I18N.resolve('auto', ['de-CH']), 'de');
   assert.equal(I18N.resolve('auto', ['en-IE']), 'en');
-  assert.equal(I18N.resolve('auto', ['fr-FR', 'de-DE']), 'en', 'first preferred language counts');
+  assert.equal(I18N.resolve('auto', ['fr-FR', 'de-DE']), 'fr', 'first preferred language counts');
+  assert.equal(I18N.resolve('auto', ['fr-CA']), 'fr');
+  assert.equal(I18N.resolve('auto', ['es-MX', 'en-US']), 'es');
+  assert.equal(I18N.resolve('auto', ['it-IT', 'de-DE']), 'en', 'a language Alias does not have: English');
+  assert.equal(I18N.resolve('es', ['de-DE']), 'es');
   assert.equal(I18N.resolve('auto', []), 'de');
   assert.equal(I18N.resolve('auto', 'en-US'), 'en');
 });
@@ -68,20 +76,44 @@ test('i18n: every text of the interface has an English translation', () => {
   assert.equal(scan.dynamicKeys.length, 0, `t() with \${…}:\n${list(scan.dynamicKeys, (m) => `${m.file}:${m.line}`)}`);
 });
 
+for (const lang of ['fr', 'es']) {
+  test(`i18n: every text of the interface has a ${lang === 'fr' ? 'French' : 'Spanish'} translation`, () => {
+    const l = scan.langs[lang];
+    const missing = [...new Map(l.missing.map((m) => [m.key, m])).values()];
+    assert.equal(missing.length, 0, `run "node scripts/i18n-scan.js --keys ${lang}"; missing (${missing.length}):\n${list(missing, (m) => `${m.file}: ${m.key}`)}`);
+    assert.equal(l.badPlaceholders.length, 0, `placeholders differ:\n${list(l.badPlaceholders, (m) => m.key)}`);
+    assert.equal(l.conflicts.length, 0, `translated twice, differently:\n${list(l.conflicts, (m) => m.key)}`);
+  });
+}
+
 test('i18n: no German text in our scripts bypasses t()', () => {
   assert.equal(scan.untranslated.length, 0,
     `wrap in t()/tk() or mark the line "// i18n-ignore":\n${list(scan.untranslated, (m) => `${m.file}:${m.line}  ${m.text}`)}`);
 });
 
-test('i18n: the kinds of personal data have English names', () => {
-  for (const [id, k] of Object.entries(KINDS)) {
-    assert.ok(scan.en.has(k.label), `${id}: ${k.label}`);
-    assert.ok(scan.en.has(k.one), `${id}: ${k.one}`);
+test('i18n: the kinds of personal data have English, French and Spanish names', () => {
+  for (const lang of LANGS_OTHER) {
+    const map = scan.langs[lang].map;
+    for (const [id, k] of Object.entries(KINDS)) {
+      assert.ok(map.has(k.label), `${lang} ${id}: ${k.label}`);
+      assert.ok(map.has(k.one), `${lang} ${id}: ${k.one}`);
+    }
   }
 });
 
-test('i18n: the predefined lists have English names', () => {
-  for (const p of require('../src/protect/names').presetList()) assert.ok(scan.en.has(p.label), p.label);
+test('i18n: the predefined lists have English, French and Spanish names', () => {
+  for (const lang of LANGS_OTHER) {
+    for (const p of require('../src/protect/names').presetList()) assert.ok(scan.langs[lang].map.has(p.label), `${lang}: ${p.label}`);
+  }
+});
+
+test('i18n: French and Spanish translate everything English does', () => {
+  // Texts kept in tables (kinds, lists, messages) are not found by the scan.
+  for (const lang of ['fr', 'es']) {
+    const map = scan.langs[lang].map;
+    const lacking = [...scan.en.keys()].filter((k) => !map.has(k));
+    assert.equal(lacking.length, 0, `${lang} (${lacking.length}):\n${list(lacking, (k) => k)}`);
+  }
 });
 
 test('i18n: the English notice is as strong as the German one', () => {
@@ -95,6 +127,30 @@ test('i18n: the English notice is as strong as the German one', () => {
   // The English terms say that the German version is binding.
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/renderer/index.html'), 'utf8');
   assert.match(html, /data-only-lang="en"[^>]*>[^<]*<strong>This is a translation\.<\/strong> Only the German version of these terms of use is legally binding/);
+});
+
+test('i18n: the French and Spanish notice is as strong as the German one', () => {
+  for (const lang of ['fr', 'es']) {
+    let seen = 0;
+    for (const [key, value] of scan.langs[lang].map) {
+      if (!key.includes(NOTICE_DE)) continue;
+      seen++;
+      assert.ok(value.includes(NOTICE[lang]), `${lang}: "${NOTICE[lang]}" missing in: ${value}`);
+    }
+    assert.ok(seen >= 5, `${lang}: the notice is translated where it is shown (${seen})`);
+  }
+  // The translated terms say that the German version is binding.
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/renderer/index.html'), 'utf8');
+  assert.match(html, /data-only-lang="fr"[^>]*><strong>Ceci est une traduction\.<\/strong> Seule la version allemande/);
+  assert.match(html, /data-only-lang="es"[^>]*><strong>Esto es una traducción\.<\/strong> Solo la versión alemana/);
+});
+
+test('i18n: French and Spanish texts contain no German letters', () => {
+  for (const lang of ['fr', 'es']) {
+    const bad = [...scan.langs[lang].map.values()].filter((v) => /[äöÄÖß]/.test(v));
+    assert.equal(bad.length, 0, `${lang}:
+${list(bad, (v) => v)}`);
+  }
 });
 
 test('i18n: English texts contain no German letters', () => {

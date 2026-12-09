@@ -38,7 +38,8 @@ test('kinds of files', () => {
   assert.equal(kindOf('a.CSV'), 'text');
   assert.equal(kindOf('Bericht.docx'), 'office');
   assert.equal(kindOf('foto.JPG'), 'image');
-  assert.equal(kindOf('scan.pdf'), null);
+  assert.equal(kindOf('scan.pdf'), 'pdf');
+  assert.equal(kindOf('alt.doc'), null);
 });
 
 test('a name split across runs becomes one placeholder; metadata and comments too', async () => {
@@ -107,6 +108,29 @@ test('text files keep their encoding (UTF-8 BOM, UTF-16, Windows-1252)', async (
     const back = await restoreFile({ name: 'liste.csv', data: r.data }, (t) => vault.restore(t));
     assert.equal(decodeText(back.data).text, 'Name;Ort\nMax Mustermann;Köln\n');
   }
+});
+
+test('PDFs: paragraphs pseudonymised and set anew; scans and missing reader say why', async () => {
+  const vault = new Vault();
+  const written = [];
+  const pdf = {
+    extract: async () => ({ pages: [{ paras: [{ text: 'Vertrag', heading: true }, { text: 'Mieter ist Max Mustermann aus Köln.' }] }, { paras: [{ text: 'IBAN DE02 1203 0000 0000 2020 51' }] }] }),
+    write: async (doc) => { written.push(doc); return Buffer.from('%PDF-new'); },
+  };
+  const r = await pseudonymiseFile({ name: 'Vertrag.pdf', data: Buffer.from('%PDF-1.7') }, { ...callbacks(vault), pdf });
+  assert.equal(r.kind, 'pdf');
+  assert.equal(r.data.toString(), '%PDF-new');
+  const text = written[0].pages.flatMap((p) => p.paras.map((x) => x.text)).join(' | ');
+  assert.ok(!text.includes('Mustermann') && !text.includes('DE02'), text);
+  assert.equal(written[0].pages[0].paras[0].heading, true);
+  assert.equal(written[0].pages.length, 2);
+  assert.ok(r.replaced >= 2);
+  const scan = await pseudonymiseFile({ name: 'Scan.pdf', data: Buffer.from('%PDF') }, { ...callbacks(vault), pdf: { extract: async () => ({ pages: [{ paras: [] }] }), write: pdf.write } });
+  assert.equal(scan.kind, null);
+  assert.match(scan.reason, /Scan/);
+  const locked = await pseudonymiseFile({ name: 'Zu.pdf', data: Buffer.from('%PDF') }, { ...callbacks(vault), pdf: { extract: async () => { throw new Error('Diese PDF ist mit einem Passwort geschützt. Alias kann sie nicht öffnen.'); }, write: pdf.write } });
+  assert.match(locked.reason, /Passwort/);
+  assert.equal(await restoreFile({ name: 'x.pdf', data: Buffer.from('%PDF') }, (t) => t), null);
 });
 
 test('unsupported files say why; images lose their metadata only', async () => {

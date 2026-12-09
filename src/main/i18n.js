@@ -2,8 +2,9 @@
 
 // Language of the interface in the main process (menus, dialogs, notices,
 // error texts sent to our UI). Same dictionaries as our pages
-// (src/renderer/i18n). Setting "language": "auto" (default: German if
-// Windows is set to German, English otherwise), "de" or "en".
+// (src/renderer/i18n). Setting "language": "auto" (default: the language
+// Windows prefers if Alias has it – German, English, French, Spanish –,
+// English otherwise), "de", "en", "fr" or "es".
 //
 //   const { t, tk } = require('./i18n');
 //   t('Abbrechen')                         → 'Cancel' in English
@@ -15,15 +16,16 @@ const path = require('path');
 const I18N = require('../renderer/i18n/i18n');
 
 const DICT_DIR = path.join(__dirname, '..', 'renderer', 'i18n');
-const SETTINGS = Object.freeze(['auto', 'de', 'en']);
+const SETTINGS = Object.freeze(['auto', 'de', 'en', 'fr', 'es']);
 
-let dictionaries = null;
-function englishDictionaries() {
-  if (!dictionaries) {
-    dictionaries = fs.readdirSync(DICT_DIR).filter((f) => /^en-.*\.js$/.test(f)).sort()
-      .map((f) => require(path.join(DICT_DIR, f)));
+const dictionaries = new Map();
+function dictionariesOf(lang) {
+  if (lang === 'de') return [];
+  if (!dictionaries.has(lang)) {
+    dictionaries.set(lang, fs.readdirSync(DICT_DIR).filter((f) => f.startsWith(`${lang}-`) && f.endsWith('.js')).sort()
+      .map((f) => require(path.join(DICT_DIR, f))));
   }
-  return dictionaries;
+  return dictionaries.get(lang);
 }
 
 let current = I18N.create('de', []);
@@ -39,10 +41,10 @@ function systemLanguages(app) {
   }
 }
 
-/** Sets the language from the setting; returns "de" or "en". */
+/** Sets the language from the setting; returns "de", "en", "fr" or "es". */
 function setLanguage(setting, preferred) {
   const lang = I18N.resolve(SETTINGS.includes(setting) ? setting : 'auto', preferred);
-  if (lang !== current.lang) current = I18N.create(lang, lang === 'en' ? englishDictionaries() : []);
+  if (lang !== current.lang) current = I18N.create(lang, dictionariesOf(lang));
   return current.lang;
 }
 

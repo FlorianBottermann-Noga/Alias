@@ -1965,6 +1965,8 @@ async function filesStep(base) {
   const sh = dockApp.getShield();
   const store = dockApp.getShieldStore();
   store.addDictionary('Kunigunde Ochsenknecht', 'PERSON');
+  check('uploads are kept in "Dokumente" by default', store.settings.fileUploads === true);
+  store.setFileUploads(false);
   const NAMES = /Ochsenknecht|Mustermann|kunigunde@example/i;
   const IN = path.join(DATA, 'eingang');
   fs.mkdirSync(IN, { recursive: true });
@@ -2076,6 +2078,38 @@ async function filesStep(base) {
   await wait(600);
   check('cancelled: nothing is uploaded', !received.some((r) => r.path === '/api/upload'));
 
+  // A mail dragged in (from Outlook or the desktop): its text and each
+  // attachment go pseudonymised; original and version are kept in "Dokumente".
+  store.setFileUploads(true);
+  received.length = 0;
+  const eml = [
+    'From: Kunigunde Ochsenknecht <kunigunde@example.org>', 'To: Max Mustermann <max@example.com>', 'Subject: Unterlagen',
+    'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="smoke1"', '',
+    '--smoke1', 'Content-Type: text/plain; charset=utf-8', '', 'Hallo Max, anbei die Liste. Gruß Kunigunde Ochsenknecht',
+    '--smoke1', 'Content-Type: text/plain; name="liste.txt"', 'Content-Disposition: attachment; filename="liste.txt"', '',
+    'Kontakt: kunigunde@example.org', '--smoke1--', '',
+  ].join('\r\n');
+  await wc.executeJavaScript(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([${JSON.stringify(eml)}], 'Unterlagen.eml', { type: 'message/rfc822' }));
+    document.getElementById('zone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    return true; })()`, true);
+  check('a dropped mail opens the sheet, its attachment listed under it', Boolean(await waitFor(() => ui(`!document.querySelector('#files').hidden && !document.querySelector('#files-upload').disabled && document.querySelector('#files-list .file-part') !== null`), 30000)),
+    await ui(`document.querySelector('#files-list').innerText`));
+  check('… "In Dokumente ablegen" is offered and ticked', await ui(`!document.querySelector('#files-keep').hidden && document.querySelector('#files-keep-box').checked && document.querySelector('#files-upload').textContent.includes('2')`));
+  await capture('shield-26b-files-mail');
+  await ui(`document.querySelector('#files-upload').click()`);
+  const mailUp = await waitFor(() => received.find((r) => r.path === '/api/upload'), 10000);
+  const mailParts = mailUp ? multipartFiles(mailUp.raw, mailUp.type) || [] : [];
+  check('the page gets the mail as text and its attachment, both pseudonymised', mailParts.length === 2
+    && mailParts.every((p) => !NAMES.test(p.toString('utf8'))) && mailParts.every((p) => /\[\[(EMAIL|PERSON)_/.test(p.toString('utf8'))), mailParts.map((p) => p.toString('utf8').slice(0, 200)));
+  const keptLib = dockApp.getLibrary();
+  const kept = await waitFor(() => keptLib.data.items.find((x) => x.source === 'upload' && x.fileKind === 'mail') || null, 5000);
+  check('… kept in "Dokumente › Hochgeladen" with its attachment', Boolean(kept) && keptLib.folder(kept.folder).name === 'Hochgeladen'
+    && keptLib.data.items.some((x) => x.parent === kept.id && x.name === 'liste.txt'), kept && { folder: kept.folder, status: kept.status });
+  if (kept) { const folderId = kept.folder; keptLib.remove(kept.id); keptLib.removeFolder(folderId); }
+  store.setFileUploads(false);
+
   // "Geschützte Ordner": copies ready in the background.
   const folder = path.join(DATA, 'Projekte');
   const sub = path.join(folder, 'Unterlagen Max Mustermann');
@@ -2184,8 +2218,8 @@ async function docsStep() {
     { name: 'word/document.xml', data: Buffer.from('<w:document><w:body><w:p><w:r><w:t>Vertrag mit Hiltrud Pfannenstiel</w:t></w:r></w:p></w:body></w:document>') },
     { name: 'docProps/core.xml', data: Buffer.from('<cp:coreProperties><dc:creator>Max Mustermann</dc:creator></cp:coreProperties>') },
   ]));
-  const pdf = path.join(DIR, 'Scan.pdf');
-  fs.writeFileSync(pdf, '%PDF-1.4');
+  const oldWord = path.join(DIR, 'Scan.doc'); // an old Word file: cannot be taken in
+  fs.writeFileSync(oldWord, 'altes Format');
   fs.writeFileSync(path.join(DIR, 'Projekte', 'Notiz.txt'), 'Rückruf an Kunigunde Ochsenknecht.\n');
   fs.writeFileSync(path.join(DIR, 'Projekte', 'Alt', 'Alte Notiz.txt'), 'Erledigt.\n');
   const active = (await state()).activeId;
@@ -2194,6 +2228,12 @@ async function docsStep() {
   const idle = () => waitFor(() => { const l = library.list(); return l.pending === 0 && l.items.every((x) => x.status !== 'queued' && x.status !== 'working') ? l : null; }, 90000);
   const byTitle = (t) => library.data.items.find((x) => x.title === t);
   const setValue = (sel, value) => ui(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // The editor of "Dokumente" (contenteditable): one paragraph per line.
+  const setEditor = (text) => ui(`(() => {
+    const a = document.querySelector('#lib-original');
+    a.replaceChildren(...${JSON.stringify(text)}.split('\\n').map((line) => { const p = document.createElement('p'); if (line) p.textContent = line; else p.append(document.createElement('br')); return p; }));
+    a.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  })()`);
   const press = (sel, key) => ui(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
   const listText = () => ui(`document.querySelector('#lib-items').innerText`);
 
@@ -2207,10 +2247,10 @@ async function docsStep() {
   check('the notice is on the page', await ui(`document.querySelector('#lib-list-view').innerText.includes('Alias kann bei der Pseudonymisierung Fehler machen')`));
   check('empty: it says how to start', await ui(`!document.querySelector('#lib-empty').hidden && document.querySelector('#lib-empty').innerText.includes('Neuen Text')`));
 
-  // Take in: files (the PDF cannot be), then a whole folder.
-  picks.push([letter, docx, pdf]);
+  // Take in: files (an old .doc cannot be), then a whole folder.
+  picks.push([letter, docx, oldWord]);
   await ui(`document.querySelector('#lib-import').click()`);
-  check('files are taken in; the PDF is explained', Boolean(await toast('2 Dokumente aufgenommen')) && Boolean(await toast('Scan.pdf')), await ui(`document.querySelector('#toast').innerText`));
+  check('files are taken in; the old format is explained', Boolean(await toast('2 Dokumente aufgenommen')) && Boolean(await toast('Scan.doc')), await ui(`document.querySelector('#toast').innerText`));
   await idle();
   const letterItem = byTitle('Brief an Hiltrud Pfannenstiel');
   const docxItem = byTitle('Vertrag');
@@ -2341,7 +2381,7 @@ async function docsStep() {
   await ui(`document.querySelector('#lib-new-text').click()`);
   check('"Neuer Text": the editor, nothing stored yet', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && !document.querySelector('#lib-original').hidden && document.activeElement === document.querySelector('#lib-original')`), 3000))
     && !library.data.items.some((x) => x.kind === 'text'));
-  await setValue('#lib-original', 'Termin mit Hiltrud Pfannenstiel am Montag.');
+  await setEditor('Termin mit Hiltrud Pfannenstiel am Montag.');
   check('… the right side follows while typing', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo').innerText.includes('[[PERSON_') && !document.querySelector('#lib-pseudo').innerText.includes('Pfannenstiel')`), 15000)));
   const note = await waitFor(() => library.data.items.find((x) => x.kind === 'text' && x.text.includes('Montag')) || null, 5000);
   check('… and the text is kept (encrypted) shortly after', Boolean(note));
@@ -2355,6 +2395,33 @@ async function docsStep() {
   check('… and the library shows it: count, kind, saved', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types').innerText.includes('Texte') && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
     await ui(`[document.querySelector('#lib-total').textContent, document.querySelector('#lib-item-meta').textContent]`));
   await capture('shield-40d-library-text');
+  await ui(`(() => {
+    const a = document.querySelector('#lib-original');
+    a.focus();
+    const walker = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const at = n.data.indexOf('Hiltrud Pfannenstiel');
+      if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 20); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); break; }
+    }
+    document.querySelector('#lib-rt-bar [data-cmd="bold"]').click();
+  })()`);
+  check('the editor makes text bold (toolbar)', Boolean(await waitFor(() => ui(`!!document.querySelector('#lib-original b, #lib-original strong')`), 3000)));
+  check('… and the pseudonymised version keeps the formatting', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#lib-pseudo b .token-mark, #lib-pseudo strong .token-mark')].some((n) => n.textContent.startsWith('[[PERSON_'))`), 15000)),
+    await ui(`document.querySelector('#lib-pseudo').innerHTML.slice(0, 400)`));
+  const noteSaved = await waitFor(() => (note && library.item(note.id).doc && JSON.stringify(library.item(note.id).doc).includes('"b":true') ? true : null), 5000);
+  check('… kept with the text', Boolean(noteSaved));
+  await capture('shield-40d2-library-text-bold');
+  const outWord = path.join(DATA, 'export-word');
+  fs.mkdirSync(outWord, { recursive: true });
+  const saveDialogBefore = dialog.showSaveDialog;
+  dialog.showSaveDialog = async (_w, opts) => ({ canceled: false, filePath: path.join(outWord, path.basename(opts.defaultPath)) });
+  await ui(`document.querySelector('#lib-export').click()`);
+  const wordFile = await waitFor(() => fs.readdirSync(outWord).find((n) => n.endsWith('(pseudonymisiert).docx')) || null, 8000);
+  const wordXml = wordFile ? require('../src/protect/zip').readZip(fs.readFileSync(path.join(outWord, wordFile))).find((e) => e.name === 'word/document.xml') : null;
+  const wordText = wordXml ? wordXml.data.toString('utf8') : '';
+  check('a text is exported as a Word file: placeholders, bold kept, no name', Boolean(wordFile) && /\[\[PERSON_/.test(wordText) && wordText.includes('<w:b/>') && !NAMES.test(wordText), wordFile);
+  dialog.showSaveDialog = saveDialogBefore;
 
   // A long text and a name recognition that takes its time: the right side
   // says what is going on, shows a quick first version meanwhile, and the
@@ -2373,14 +2440,14 @@ async function docsStep() {
     const longText = Array.from({ length: 40 }, (_, i) => `Absatz ${i + 1}: Elfriede Wunderlich hat mit Kunigunde Ochsenknecht über den Garten gesprochen. Die Rechnung ging an hiltrud@example.org, der Rückruf kam am Freitag.`).join('\n\n');
     await press('#docs', 'Escape');
     await ui(`document.querySelector('#lib-new-text').click()`);
-    await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && document.querySelector('#lib-original').value === ''`), 3000);
+    await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && document.querySelector('#lib-original').textContent === ''`), 3000);
     await ui(`(() => {
       window.__pstatusSeen = [];
       const card = document.querySelector('#lib-pstatus');
       const note = () => { if (!card.hidden) window.__pstatusSeen.push(card.innerText.replace(/\\s+/g, ' ')); };
       new MutationObserver(note).observe(card, { attributes: true, childList: true, subtree: true, characterData: true });
     })()`);
-    await setValue('#lib-original', longText);
+    await setEditor(longText);
     check('a long text: the right side says at once that its version is being made', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-pstatus').hidden`), 2000)));
     check('… with a quick first version (marked as such) while names are still being found', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo-sum').textContent === 'vorläufig' && document.querySelector('#lib-pseudo').innerText.includes('[[EMAIL_') && document.querySelector('#lib-pseudo').classList.contains('pending')`), 3000)));
     const longItem = await waitFor(() => library.data.items.find((x) => x.kind === 'text' && x.text.includes('Absatz 40')) || null, 3000);
@@ -2395,7 +2462,7 @@ async function docsStep() {
     const shield = dockApp.getShield();
     const realCheck = shield.composeCheck;
     shield.composeCheck = async () => { throw new Error('Testfehler'); };
-    await ui(`(() => { const t = document.querySelector('#lib-original'); t.value += '\\n\\nNachtrag.'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await ui(`(() => { const a = document.querySelector('#lib-original'); const p = document.createElement('p'); p.textContent = 'Nachtrag.'; a.append(p); a.dispatchEvent(new InputEvent('input', { bubbles: true })); })()`);
     check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && c.innerText.includes('Testfehler'); })()`), 15000)));
     shield.composeCheck = realCheck;
     recognizer.recognize = realRecognize;
@@ -2407,6 +2474,34 @@ async function docsStep() {
     check('… and copying gives the whole text pseudonymised', Boolean(longCopy) && longCopy.includes('Absatz 40') && !/Wunderlich|Ochsenknecht|hiltrud@/.test(longCopy));
   } else {
     check('long text check skipped: model not installed', true);
+  }
+
+  // The PDF reader of "Dokumente" (pdf.js in its own origin, adk-pdf://).
+  const pdfService = dockApp.getPdf && dockApp.getPdf();
+  if (pdfService && pdfService.available) {
+    const pdfData = await pdfService.write({ title: 'Bericht', lang: 'de', pages: [{ paras: [{ text: 'Bericht', heading: true }, { text: 'Erstellt von Elfriede Wunderlich für das Archiv.' }] }] });
+    const pdfFile = path.join(DIR, 'Bericht.pdf');
+    fs.writeFileSync(pdfFile, pdfData);
+    const pdfImport = await ui(`window.dock.libraryImport(${JSON.stringify([pdfFile])}, null)`);
+    const pdfId = pdfImport && pdfImport.ids && pdfImport.ids[0];
+    const pdfItem = await waitFor(() => (pdfId && library.item(pdfId).status === 'ok' ? library.item(pdfId) : null), 60000);
+    check('a PDF is pseudonymised in "Dokumente" (as a new PDF)', Boolean(pdfItem) && /\[\[PERSON_/.test(pdfItem.pseudo) && !/Wunderlich/.test(pdfItem.pseudo), pdfId && library.item(pdfId).reason);
+    await ui(`window.__pdfMsgs = []; window.addEventListener('message', (e) => { if (e.data && e.data.type) window.__pdfMsgs.push(e.data.type); });`);
+    await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+    await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${pdfId}"]')`), 5000);
+    await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${pdfId}"]').click()`);
+    await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && !document.querySelector('#lib-view-original').hidden`), 5000);
+    await ui(`document.querySelector('#lib-view-original').click()`);
+    check('"Ansehen": the reader opens the PDF', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-doc-view').hidden && !document.querySelector('#lib-pdf').hidden && window.__pdfMsgs.includes('opened')`), 20000)),
+      await ui(`[window.__pdfMsgs, document.querySelector('#lib-doc-state').textContent]`));
+    await wait(800);
+    await capture('shield-40f-library-pdf');
+    await ui(`document.querySelector('#lib-doc-back').click()`);
+    check('… and back to the document', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden && document.querySelector('#lib-pdf').hidden`), 3000)));
+    library.remove(pdfId);
+    await press('#docs', 'Escape');
+  } else {
+    check('PDF reader check skipped: pdf.js not installed (npm run pdfjs -- --download)', true);
   }
 
   // Backup with a password of the user's; loading it again adds nothing twice.

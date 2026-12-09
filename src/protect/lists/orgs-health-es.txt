@@ -1,0 +1,60 @@
+# Versicherungen und Mutuas (Spanien)
+# Health insurers, mutuas (occupational accident insurers), public health
+# services and other insurers in Spain, compiled for this project. In a
+# sentence about someone ("estoy con Sanitas") they are replaced, elsewhere
+# only suggested. Used by src/protect/names.js.
+Adeslas
+Aegon
+Agrupació
+Allianz
+Asepeyo
+Asisa
+AXA
+Caser
+Catalana Occidente
+CatSalut
+Cigna
+Divina Pastora
+DKV
+DKV Seguros
+Fiatc
+Fraternidad Muprespa
+Fraternidad-Muprespa
+Fremap
+Generali
+Helvetia
+Ibermutua
+IMQ
+INSS
+Isfas
+Liberty Seguros
+Línea Directa
+Mapfre
+MC Mutual
+Muface
+Mugeju
+Muprespa
+Mutua Balear
+Mutua Madrileña
+Mutua Montañesa
+Mutua Navarra
+Mutua Universal
+Mutualia
+Nationale-Nederlanden
+Ocaso
+Osakidetza
+Pelayo
+PSN
+Reale
+Reale Seguros
+Sanitas
+Santalucía
+SegurCaixa Adeslas
+Sergas
+SERMAS
+Solimat
+Umivale
+Unión de Mutuas
+Verti
+Vivaz
+Zurich

@@ -64,9 +64,9 @@ test('the composer notice sits right under "So kommt es an", above the buttons',
 });
 
 test('terms in the app and in docs say the same', () => {
-  // The note shown only in English (the German version is binding) is not part of the German terms.
+  // The notes shown only in the translations (the German version is binding) are not part of the German terms.
   const app = text(part('<div class="page-sec help terms" data-page="terms"', '</section>')
-    .replace(/<p [^>]*data-only-lang="en"[^>]*>[\s\S]*?<\/p>/g, ''));
+    .replace(/<p [^>]*data-only-lang="[a-z ]+"[^>]*>[\s\S]*?<\/p>/g, ''));
   const md = read('docs/NUTZUNGSBEDINGUNGEN.md')
     .replace(/^#+ /gm, '').replace(/\*\*|\*/g, '').replace(/^- /gm, '')
     .replace(/\s+/g, ' ');

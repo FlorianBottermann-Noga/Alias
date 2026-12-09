@@ -1,0 +1,147 @@
+# Realistic Spanish chat prompts to an AI assistant (Spain, some Latin American places and names).
+# All people, addresses, numbers, accounts and e-mails are invented; check digits are computed to be valid.
+# One prompt per line; "\n" stands for a line break inside a prompt.
+
+## Familia y personas
+Ayúdame a escribir un mensaje para mi suegra, [Maribel|PERSON], que cumple 70 años el sábado. Que sea cariñoso pero sin pasarse.
+Mi hija [Lucía|PERSON] tiene 14 años y no quiere ir al instituto, ¿cómo hablo con ella sin que acabemos discutiendo?
+Escribe un discurso corto para la boda de mi hermano [Álvaro|PERSON] con [Cristina Morales Vidal|PERSON]. Se conocieron en [Valladolid|LOCATION] cuando estudiaban.
+Mi padre, [Eusebio Garrido|PERSON], tiene 82 años y quiere seguir conduciendo. ¿Cómo le convenzo de que lo deje?
+¿Qué le pongo en la tarjeta del funeral de la madre de mi compañero [Fermín|PERSON]?
+Mi ex, [Rubén Castillo Navarro|PERSON], no pasa la pensión de los niños desde marzo. ¿Qué puedo hacer?
+Necesito un poema para el bautizo de mi sobrina [Valeria|PERSON], la hija de [Sonia|PERSON] y [Marcos|PERSON].
+mi abuela [Rosario|PERSON] se ha caido en casa y vive sola en [Écija|LOCATION], que opciones de teleasistencia hay
+Redacta una carta de agradecimiento a la Sra. [Montserrat Puig i Soler|PERSON] por cuidar de mi madre durante dos años.
+¿Cómo le explico a mi hijo [Pablo|PERSON], de 5 años, que su abuelo ha muerto?
+Mi cuñada [Leonor Pastor Brea|PERSON] se viene a vivir con nosotros a [Huesca|LOCATION] desde [Zamora|LOCATION]. ¿Cómo repartimos los gastos de la casa?
+Mi madre, [Consuelo Íñiguez|PERSON], nació el [9 de enero de 1948|DATE] y quiere hacer testamento. ¿Qué documentos le pedirá el notario?
+
+## Trabajo y empresa
+Reescribe este correo para que suene más profesional: "Hola [Sergio|PERSON], el informe no está porque [Lidia|PERSON] no me pasó los datos a tiempo."
+Trabajo en [Logística Henares S.L.|ORG] en [Azuqueca de Henares|LOCATION] y mi encargado, [Juan Antonio Rey|PERSON], me cambia los turnos sin avisar. ¿Es legal?
+Quiero pedir una excedencia. Entré en [Hoteles Costa Brava S.A.|ORG] el [15 de mayo de 2018|DATE]. ¿Cuánto tiempo puedo pedir?
+Prepárame una entrevista de trabajo para un puesto de administrativa en [Grupo Vidal Asesores|ORG].
+Mi compañera [Noelia Serrano|PERSON] siempre se lleva el mérito de mi trabajo. ¿Cómo lo hablo con nuestra jefa, [Marta Iglesias|PERSON]?
+Me han despedido de [Cárnicas del Bierzo S.L.|ORG] por "bajo rendimiento" después de 11 años. ¿Me corresponde indemnización?
+¿Cómo calculo cuánto me toca de finiquito si cobro 1.450 € brutos en 14 pagas?
+Mi número de empleado es [00873|ID] y el portal de nóminas no me deja entrar con la contraseña [Nomina2024!|SECRET], ¿qué hago?
+Escribe una carta de renuncia para mi empresa, [Talleres Ochoa e Hijos|ORG], con fecha de efecto el [31 de enero|DATE].
+Haz una lista de preguntas para la evaluación de desempeño de [Esteban|PERSON], que lleva un año en el equipo.
+
+## Vivienda y alquiler
+Mi casero, D. [Leopoldo Sanz Arroyo|PERSON], no me devuelve la fianza de 900 €. El piso está en [Calle Bailén 27, 1º C|ADDRESS], [46007 Valencia|ADDRESS]. ¿Qué le escribo?
+Vivo de alquiler en [Torrejón de Ardoz|LOCATION] y la caldera lleva dos semanas rota. ¿Puedo descontarlo de la renta?
+¿Cuánto preaviso tengo que dar para dejar un piso de alquiler en España?
+El contrato empezó el [1 de julio de 2023|DATE]. ¿Me pueden subir el alquiler más del IPC?
+Escríbele a la administradora de la comunidad, [Elena Gallardo|PERSON], que hay humedades en el garaje de [Avenida de América 14|ADDRESS].
+Me voy a vivir con mi pareja a [Sant Cugat del Vallès|LOCATION], ¿cómo me empadrono?
+La referencia catastral de la casa de mi madre es [7429103DF2872N0001KS|ID], ¿cómo saco una nota simple?
+El vecino del 2ºB, un tal [Lorenzo|PERSON], pone la música a tope a las tres de la mañana. ¿Cómo lo denuncio?
+¿Qué gastos paga el inquilino y cuáles el propietario?
+Compramos una casa en [Camino de la Ermita 11|ADDRESS], en [Llucmajor|LOCATION], y el notario pide los DNI de los dos: [71462058T|ID] y [16823409J|ID]. ¿Qué más necesito?
+
+## Hacienda, SEPE y Seguridad Social
+Hacienda me reclama 640 € de la renta de 2022. Mi DNI es [53902176C|ID]. ¿Cómo presento alegaciones?
+El [SEPE|ORG~] me ha quitado el paro porque dicen que no renové la demanda. Expediente [2024/0381726|ID]. Ayúdame con el recurso.
+¿Cómo pido el informe de vida laboral si no tengo certificado digital?
+Mi número de afiliación es [41/10382746/83|ID], ¿cómo compruebo cuántos días tengo cotizados?
+Escribe una reclamación al Ayuntamiento de [Fuenlabrada|LOCATION] por una multa: yo vivo allí y el coche, matrícula [7390 HJB|ID], estaba en el taller ese día.
+Soy autónomo en [Lleida|LOCATION] y me he olvidado de presentar el modelo 303. ¿Qué recargo me ponen?
+Me ha llegado una carta de la Seguridad Social a nombre de [Rafael Ibáñez Moya|PERSON], que vivía antes en mi piso. ¿Qué hago con ella?
+¿Qué es el ingreso mínimo vital y quién puede pedirlo?
+Tengo NIE [X7362941C|ID] y me han denegado el arraigo social. ¿Puedo recurrir?
+Mi madre cobra la pensión de viudedad y le han pedido el certificado de empadronamiento en [Alcalá de Guadaíra|LOCATION]. ¿Dónde lo saca?
+
+## Bancos, seguros y pagos
+Escribe una reclamación a [CaixaBank|ORG] porque me han cobrado 40 € de comisión en la cuenta [ES55 0081 0216 7800 0123 4567|IBAN].
+Mi seguro de hogar es con [Línea Directa|ORG], póliza [HG-5520194|ID]. Se me ha inundado la cocina, ¿cómo lo explico en el parte?
+¿Qué banco tiene la hipoteca más barata ahora mismo?
+He visto un cargo raro de 89,99 € en mi tarjeta [4012 8888 8888 1881|CARD]. ¿Cómo lo reclamo?
+Necesito una carta para cambiar la domiciliación del recibo de la luz a la cuenta [ES78 2080 0300 8787 3040 2615|IBAN], titular [Inés Bravo Cuesta|PERSON].
+Mi padre tiene el plan de pensiones en [Ibercaja|ORG] y quiere rescatarlo. ¿Cuánto tributa?
+Me he equivocado al hacer un Bizum de 150 € a [Marcelino|PERSON]. ¿Cómo se lo pido de vuelta sin que suene mal?
+¿Qué cubre normalmente un seguro de decesos?
+El coche está asegurado en [Mutua Madrileña|ORG] y el otro conductor, [Gregorio Vela|PERSON], dice que fue culpa mía. El golpe fue el [3 de febrero|DATE].
+Hazme un resumen de qué es un fondo indexado, sin recomendarme ninguno.
+
+## Salud
+Me han diagnosticado [hipotiroidismo|OTHER] y tomo [Eutirox 75 mcg|OTHER]. ¿Puedo tomarlo con café?
+Mi hijo [Adrián|PERSON] tiene [TDAH|OTHER] y en el colegio no le hacen adaptaciones. Escribe una carta al tutor.
+¿Qué es el TDAH y cómo se diagnostica?
+Tengo cita en el [Hospital Virgen de la Arrixaca|ORG] el [14 de noviembre|DATE] para una colonoscopia. ¿Qué tengo que comer el día antes?
+Mi marido tiene [epilepsia|OTHER] y le han quitado el carné de conducir. ¿Puede recurrirlo?
+Estoy [embarazada|OTHER] de 20 semanas y trabajo de cajera de pie ocho horas. ¿Puedo pedir riesgo durante el embarazo?
+La Dra. [Pons|PERSON] me ha mandado [metformina 850 mg|OTHER] dos veces al día. ¿Tiene efectos secundarios?
+Mi madre tiene [esclerosis múltiple|OTHER] y le han reconocido un [grado de discapacidad del 65 %|OTHER]. ¿Tiene derecho a aparcar en plazas reservadas?
+Mi tarjeta sanitaria es [ANDA410382917003|ID] y no me deja pedir cita por internet en el centro de salud de [Motril|LOCATION].
+¿Cuántas horas debería dormir un adulto?
+A mi padre, [Evaristo|PERSON], le han puesto un marcapasos y toma [Adiro 100 mg|OTHER]. ¿Puede pasar por el arco de seguridad del aeropuerto?
+Llevo tres meses de baja por [ansiedad|OTHER] y la mutua me llama cada semana. ¿Qué derechos tengo?
+
+## Estudios y colegio
+Ayúdame a escribir un correo a la tutora de mi hijo, la profesora [Carmen Sola|PERSON], del [CEIP Miguel Hernández|ORG] de [Orihuela|LOCATION].
+Mi hija [Martina|PERSON] quiere estudiar Medicina en [Salamanca|LOCATION] y le falta medio punto. ¿Qué opciones tiene?
+¿Qué nota de corte tiene Medicina en la Complutense?
+Revisa mi TFG sobre la despoblación en [Teruel|LOCATION~]: "La provincia ha perdido un 20 % de habitantes desde 1990."
+Estudio en la [Universidad de Oviedo|ORG] y me han suspendido Estadística con un 4,9. Escribe una solicitud de revisión al profesor, el Dr. [Llaneza|PERSON].
+Necesito una carta de motivación para un Erasmus en [Bolonia|LOCATION~]. Me llamo [Daniel Prieto Ramos|PERSON] y estudio Arquitectura.
+¿Cómo se convalida el bachillerato de Venezuela en España?
+Mi hijo va al instituto [IES Ramiro de Maeztu|ORG] y le han expulsado tres días. ¿Pueden hacerlo sin avisarnos?
+
+## Viajes y lugares
+¿Qué ver en [Cáceres|LOCATION~] y [Trujillo|LOCATION~] en un fin de semana?
+Planifica una ruta de una semana por Asturias en julio, pasando por [Cangas de Onís|LOCATION~] y [Llanes|LOCATION~].
+¿Merece la pena ir a [Tenerife|LOCATION~] en enero?
+Voy a visitar a mi hermana a [Lima|LOCATION]; ella vive en [Calle Los Álamos 345|ADDRESS], en [Miraflores|LOCATION]. ¿Qué le llevo de regalo?
+¿Cuál es la mejor época para ver las Fallas de [Valencia|LOCATION~]?
+Quiero sorprender a mi novia [Laia|PERSON] con un viaje a [Lisboa|LOCATION~]. Ella es de [Girona|LOCATION] y nunca ha salido de España.
+¿Cuánto se tarda en tren de [Madrid|LOCATION~] a [Cádiz|LOCATION~]?
+Recomiéndame restaurantes en [Donostia|LOCATION~] que no sean carísimos.
+¿Qué documentación necesita un menor para viajar solo en avión?
+
+## Contacto y redes
+Haz una firma de correo con mis datos: [Patricia Lorenzo Gil|PERSON], Responsable de Compras, [Distribuciones Ebro S.L.|ORG], [976 54 32 10|PHONE], [plorenzo@example.com|EMAIL].
+Mándale este mensaje a [Quique|PERSON] al [645 30 77 12|PHONE]: "llego a las 8, no me esperéis para cenar". Bueno, mejor dime cómo programarlo en el móvil.
+Mi web de fotografía es [https://www.example.org/anaruizfotografia|URL], ¿qué texto pongo en "Sobre mí"?
+Escribe una bio de Instagram para mi tienda de cerámica en [Talavera de la Reina|LOCATION]; yo me llamo [Valle|PERSON].
+Me ha llegado un SMS del [+34 711 02 49 83|PHONE] diciendo que mi paquete está retenido. ¿Es una estafa?
+Suaviza el tono de este correo: "Estimada Sra. [Rojas|PERSON]: le recuerdo por tercera vez que la factura sigue sin pagar."
+El router me dice que mi IP pública es [88.12.203.47|IP], ¿alguien puede saber dónde vivo con eso?
+Mi cuñado [Nacho|PERSON] tiene el correo [nacho.valdes@example.net|EMAIL] y quiero invitarle al grupo de la cena. ¿Cómo se hace en Outlook?
+Pon bonita esta tarjeta de visita: [Ximena Baeza|PERSON] · Fisioterapeuta · [Calle Pelayo 9, bajo|ADDRESS] · [33201 Gijón|ADDRESS] · [985 34 70 21|PHONE] · [ximena.fisio@example.org|EMAIL]
+
+## WhatsApp y coloquial
+oye q le digo a [vane|PERSON] q me ha dejado plantada otra vez, ayudame q estoy de mal humor
+contestale a mi casero q el piso de [c/ cervantes 9|ADDRESS] tiene cucarachas y q no pienso pagar hasta q lo arregle
+porfa haz un mensaje para el grupo de las madres del cole, q el cumple de [hugo|PERSON] es el sabado en el parque de bolas de [Leganés|LOCATION]
+mi novio [dani|PERSON] dice q le he quitado la contraseña del netflix pero la tiene puesta [Dani1993|SECRET], q le digo jajaja
+tio [manolo|PERSON] me debe 50 pavos desde el verano, como se los pido sin quedar mal
+k significa "estimados señores" es formal o anticuado?
+escribeme algo bonito para [Yaiza|PERSON] q esta [ingresada|OTHER] en el [Doctor Negrín|ORG] de [Las Palmas|LOCATION]
+el codigo de la puerta del garaje es [*2846#|SECRET] mandaselo a [Puri|PERSON] q viene a regar las plantas
+mi madre se llama [Mª Ángeles Cabrera|PERSON] y vive en [Ceuta|LOCATION], le quiero mandar un paquete, q me cobra correos?
+corrige esto: "sr [fernandez|PERSON] le escrivo para desirle que no boy a poder hir al tavajo el lunes"
+
+## Latinoamérica
+Mi tía [Gladys Ramírez|PERSON] vive en [Guayaquil|LOCATION] y quiere venir a visitarnos a [Murcia|LOCATION]. ¿Qué carta de invitación necesita?
+Escribe un mensaje de pésame para la familia de don [Hernán Quiroga|PERSON], de [Mendoza|LOCATION], que era amigo de mi padre.
+Mi socio en [Bogotá|LOCATION], [Andrés Felipe Cárdenas|PERSON], me ha pedido que le firme un poder. Su teléfono es [+57 310 482 1937|PHONE].
+¿Cuál es la diferencia entre el español de [Buenos Aires|LOCATION~] y el de [Montevideo|LOCATION~]?
+Mi abuela nació en [Santiago de Chile|LOCATION] el [4 de agosto de 1941|DATE] y quiero pedir la nacionalidad por ella. ¿Por dónde empiezo?
+La Lic. [Verónica Paredes|PERSON] de [Puebla|LOCATION] me ha mandado un contrato y no entiendo la cláusula de jurisdicción.
+¿Cuánto cuesta un vuelo de [Madrid|LOCATION~] a [Cartagena de Indias|LOCATION~] en diciembre?
+
+## Sin datos personales
+Explícame la diferencia entre "haber" y "a ver" con ejemplos.
+Dame ideas de cenas rápidas para entre semana con lo que suele haber en la nevera.
+Sé que Las Meninas son de [Velázquez|PERSON~], pero ¿por qué es tan importante el cuadro?
+Resume la Guerra de la Independencia en diez líneas.
+¿Qué opinas de las novelas de [Almudena Grandes|PERSON~]?
+Hazme un plan de entrenamiento para correr 10 km en ocho semanas.
+¿Cómo se escribe una carta formal en español? ¿Se pone "Estimado señor:" con dos puntos?
+¿Cuánto IVA lleva una factura de un fontanero?
+Escribe un cuento corto sobre un faro en la costa de Galicia.
+¿Qué diferencia hay entre una S.L. y una S.A.?
+¿Cuánto gana un CEO de [BBVA|ORG~] al año?
+¿Por qué [Nadal|PERSON~] ganó tantas veces Roland Garros?
+Traduce al inglés: "Atentamente, el departamento de recursos humanos".

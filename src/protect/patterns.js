@@ -6,6 +6,8 @@
 
 const { isKind, priorityOf } = require('./kinds');
 const english = require('./patterns-en');
+const french = require('./patterns-fr');
+const spanish = require('./patterns-es');
 
 const MAX_FINDINGS = 4000;
 
@@ -360,6 +362,9 @@ function detectPatterns(text) {
 
   // British, Irish and US English: always on, next to the German rules.
   english.detectEnglish(text, scan, hits, { NAME, PARTICLES });
+  // French (France, Belgium, Luxembourg, Switzerland, Quebec) and Spanish (Spain): always on too.
+  french.detectFrench(text, scan, hits, { NAME, PARTICLES });
+  spanish.detectSpanish(text, scan, hits, { NAME, PARTICLES });
 
   // A label or article before a street is not part of it: "unter der
   // Anschrift Kastanienstr. 17 b", "Die Hauptstraße 5 ist …".

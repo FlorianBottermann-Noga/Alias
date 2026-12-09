@@ -32,6 +32,14 @@ const PRESETS = Object.freeze([
   { id: 'org-finance', file: 'orgs-finance.txt', kind: 'ORG', role: 'org', label: 'Banken (Deutschland, Österreich, Schweiz)' },
   { id: 'org-health-en', file: 'orgs-health-en.txt', kind: 'ORG', role: 'org', label: 'Versicherungen (Großbritannien, Irland, USA)' },
   { id: 'org-finance-en', file: 'orgs-finance-en.txt', kind: 'ORG', role: 'org', label: 'Banken (Großbritannien, Irland, USA)' },
+  { id: 'first-fr', file: 'first-names-fr.txt', kind: 'PERSON', role: 'first', label: 'Vornamen (französischsprachig)' },
+  { id: 'first-es', file: 'first-names-es.txt', kind: 'PERSON', role: 'first', label: 'Vornamen (spanischsprachig)' },
+  { id: 'last-fr', file: 'surnames-fr.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (französischsprachig, nach einem Vornamen)' },
+  { id: 'last-es', file: 'surnames-es.txt', kind: 'PERSON', role: 'last', label: 'Nachnamen (spanischsprachig, nach einem Vornamen)' },
+  { id: 'org-health-fr', file: 'orgs-health-fr.txt', kind: 'ORG', role: 'org', label: 'Krankenkassen und Versicherungen (Frankreich, Belgien, Luxemburg, Schweiz, Québec)' },
+  { id: 'org-finance-fr', file: 'orgs-finance-fr.txt', kind: 'ORG', role: 'org', label: 'Banken (Frankreich, Belgien, Luxemburg, Schweiz, Québec)' },
+  { id: 'org-health-es', file: 'orgs-health-es.txt', kind: 'ORG', role: 'org', label: 'Versicherungen und Mutuas (Spanien)' },
+  { id: 'org-finance-es', file: 'orgs-finance-es.txt', kind: 'ORG', role: 'org', label: 'Banken (Spanien, Lateinamerika)' },
 ]);
 const PRESET_IDS = Object.freeze(PRESETS.map((p) => p.id));
 
@@ -132,6 +140,15 @@ function monthUse(words, i) {
     || (next && (TIME_WORD.has(next.key) || MONTHS.has(next.key) || /^\d/.test(next.raw))));
 }
 const PLACE_PREP = /(?<![\p{L}])(?:in|im|nach|Richtung)[ \t]+$/iu;
+// Words of a business name that end like a surname ("Marine Engineering", "Rose Catering").
+const TRADE_WORD = new Set(['engineering', 'consulting', 'marketing', 'training', 'building', 'buildings', 'holding',
+  'holdings', 'housing', 'accounting', 'banking', 'catering', 'cleaning', 'printing', 'publishing', 'roofing', 'plumbing',
+  'trading', 'shipping', 'packaging', 'recruiting', 'staffing', 'lighting', 'landscaping', 'flooring', 'fencing',
+  'heating', 'computing', 'learning', 'nursing', 'parking', 'racing', 'sailing', 'mining', 'manufacturing', 'farming',
+  'fishing', 'clothing', 'boarding', 'decorating', 'tiling', 'glazing', 'joinery', 'surveying', 'leasing', 'lettings',
+  'dining', 'brewing', 'hosting', 'beratung', 'planung', 'sanierung', 'reinigung', 'verwaltung', 'stiftung']);
+// French, Spanish and Portuguese saints only: "St. Gertrud", "St Mary" stay to the other rules.
+const SAINT = /^(?:San|Santa|Santo|Saint|Sainte|Ste|São|Sant)$/u;
 // A real name is never glued to code, paths, mail addresses or ids.
 const GLUED_BEFORE = /[\p{L}\p{N}_@./\\#$-]$/u;
 const GLUED_AFTER = /^(?:[\p{L}\p{N}_@/\\#$]|\.[\p{L}\p{N}]|-[\p{L}\p{N}])/u;
@@ -177,9 +194,11 @@ function findNames(text, o = {}) {
     const next = words[i + 1];
     const adjacent = next && /^[ \t]{1,2}$/.test(text.slice(w.end, next.start));
     const prev = words[i - 1];
+    // "San Francisco", "Santa María", "Saint-Pierre" (one word), "Sainte Marie": a place or a saint.
+    if (prev && SAINT.test(prev.raw) && /^\.?[ \t]$/.test(text.slice(prev.end, w.start))) continue;
     const greeted = prev && GREETING.has(prev.key) && /^[ \t,]{1,3}$/.test(text.slice(prev.end, w.start));
     const surnameNext = adjacent && ((last.has(next.key) && (last.get(next.key) === '' || CAPITAL.test(next.raw)))
-      || (CAPITAL.test(next.raw) && (first.has(next.key) || SURNAME_END.test(next.key))));
+      || (CAPITAL.test(next.raw) && (first.has(next.key) || (SURNAME_END.test(next.key) && !TRADE_WORD.has(next.key)))));
     const context = greeted || (capital && surnameNext);
     let hit = false;
     if (mark === '') hit = true;

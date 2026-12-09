@@ -1,6 +1,7 @@
 'use strict';
 
 const { germanAt } = require('./places');
+const { languageAt, sentenceAround } = require('./language');
 
 // Special categories of personal data (GDPR Art. 9/10) in prose: diagnoses,
 // illnesses, disabilities, medication, religion, sexual orientation, party
@@ -21,6 +22,19 @@ const GENERAL = /(?:^|:)\s*(?:was\s+(?:ist|sind|bedeutet|bewirkt|hilft)|wie\s+(?
 // explain coeliac disease to me?"; but "Is my son's asthma serious?" counts).
 const GENERAL_EN = /^\s*(?:what|how|why|which|is|are|does|do|can|could|should|would|explain|tell\s+me|describe|define|list|summari[sz]e|write)\b/iu;
 const ABOUT_SOMEONE = /(?<![\p{L}])(?:i|i'm|i’m|i've|i’ve|i'd|my|we|our|he|she|his|her|him|they|their|them|mum|mom|dad|son|daughter|husband|wife|partner)(?![\p{L}])/iu;
+
+// French and Spanish (only in a sentence languageAt calls 'fr' or 'es'; the
+// German and English rules above stay as they are).
+// The writer or someone close: "je", "mon fils", "mi madre", "tengo".
+// The person written to as well ("votre rupture du ligament croisé").
+const CUE_RO = /(?<![\p{L}])(?:je|moi|mon|ma|mes|il|elle|lui|son|sa|ses|nous|notre|nos|ils|elles|leur|leurs|suis|tu|ton|ta|tes|votre|vos|yo|mi|mis|él|ella|ellos|ellas|su|sus|nosotros|nosotras|nuestr[oa]s?|tus|usted|tengo|estoy|soy|tiene|padece|padezco|tomo)(?![\p{L}])|(?<![\p{L}])[jm]['’](?=\p{L})/giu;
+// A request for an explanation at the start of a sentence: "Qu'est-ce que
+// le diabète ?", "¿Qué es la diabetes?", "Comment soigner une otite ?".
+const GENERAL_RO = /^[\s¿¡«"“„(]*(?:qu['’]est[- ]ce|qu['’]est|quel(?:le)?s?|comment|pourquoi|combien|quand|est-ce|existe-t-il|peut-on|faut-il|y\s+a-t-il|explique[rz]?|décris|définis|donne(?:-moi)?|liste|cite|qué|que\s+es|cómo|como\s+se|por\s?qué|cuál(?:es)?|cuánt[oa]s?|cuándo|dónde|existe|hay|se\s+puede|explica|explícame|explicame|describe|define|dime|enumera|cita)(?![\p{L}])/iu;
+// … unless it is about the writer or someone close ("Comment aider ma mère
+// qui a un cancer ?"). Not "son/sa/su": those are mostly the illness's own
+// ("ses symptômes", "sus síntomas"); not "il": "il faut".
+const ABOUT_RO = /(?<![\p{L}])(?:je|mon|ma|mes|notre|nos|elle|yo|mi|mis|nuestr[oa]s?|él|ella|tengo|estoy|soy|padezco|tomo|mari|femme|fils|fille|mère|père|frère|sœur|soeur|grand-mère|grand-père|conjoint|conjointe|compagnon|compagne|marido|mujer|esposa|esposo|hijo|hija|madre|padre|hermano|hermana|abuelo|abuela|pareja|novio|novia)(?![\p{L}])|(?<![\p{L}])j['’](?=\p{L})/iu;
 
 const TERMS = [
   // illnesses and conditions
@@ -124,6 +138,104 @@ const TERMS = [
   'Haft', 'Strafbefehl', 'Führungszeugnis', 'criminal record',
 ];
 
+// French terms (only in French or Spanish sentences; accent-free spellings
+// are added below).
+const TERMS_FR = [
+  // illnesses and conditions
+  'diabète', 'diabétique', 'diabétiques', 'diabète gestationnel', 'maladie de Parkinson', 'démence', 'épilepsie', 'épileptique',
+  'tumeur', 'leucémie', 'lymphome', 'mélanome', 'carcinome', 'métastase', 'métastases', 'dépression', 'dépressif',
+  'dépressive', 'burn-out', 'burnout', 'épuisement professionnel', 'trouble bipolaire', 'troubles bipolaires', 'bipolaire',
+  'troubles anxieux', 'trouble anxieux', 'anxiété généralisée', "crise d'angoisse", "crises d'angoisse", 'attaques de panique',
+  'trouble panique', 'TOC', 'trouble obsessionnel compulsif', 'troubles obsessionnels compulsifs', 'trouble dépressif',
+  'troubles du comportement alimentaire', 'TCA', 'anorexie', 'anorexique', 'boulimie', 'boulimique', 'schizophrénie',
+  'schizophrène', 'psychose', 'psychotique', 'TDAH', 'hyperactivité', 'autisme', 'autiste', 'TSA', 'dyslexie', 'dyslexique',
+  'dyspraxie', 'dyscalculie', 'dysphasie', 'trisomie 21', 'trisomique', 'syndrome de Down', 'asthme', 'asthmatique', 'BPCO',
+  'pneumonie', 'bronchiolite', 'tuberculose', 'mucoviscidose', 'allergie', 'allergies', 'allergique', 'allergiques',
+  'intolérant', 'intolérante', 'eczéma', 'arthrose', 'arthrite',
+  'polyarthrite', 'polyarthrite rhumatoïde', 'ostéoporose', 'hernie discale', 'sciatique', 'lombalgie', 'scoliose',
+  'fibromyalgie', 'migraine', 'migraines', 'acouphènes', 'hypertension', 'hypertension artérielle', 'fibrillation auriculaire',
+  'insuffisance cardiaque', 'infarctus', 'crise cardiaque', 'AVC', 'accident vasculaire cérébral', 'thrombose', 'phlébite',
+  'embolie pulmonaire', 'angine de poitrine', 'sclérose en plaques', 'maladie de Crohn', 'rectocolite hémorragique',
+  'côlon irritable', 'maladie cœliaque', 'maladie coeliaque', 'cœliaque', 'coeliaque', 'intolérance', 'reflux',
+  'endométriose', 'SOPK', 'infertilité', 'fausse couche', 'fausse-couche', 'grossesse', 'enceinte', 'IVG', 'avortement',
+  'prééclampsie', 'pré-éclampsie', 'hypothyroïdie', 'hyperthyroïdie', 'insuffisance rénale', 'dialyse', 'dialysé', 'dialysée',
+  'hépatite', 'VIH', 'séropositif', 'séropositive', 'sida', 'SIDA', 'herpès', 'covid long', 'maladie de Lyme', 'incontinence',
+  'apnée du sommeil', 'apnées du sommeil', 'narcolepsie', 'insomnie', 'obésité', 'obèse', 'anémie', 'glaucome', 'cataracte',
+  'DMLA', 'malvoyant', 'malvoyante', 'non-voyant', 'non-voyante', 'malentendant', 'malentendante', 'sourd-muet', 'sourde-muette',
+  'appareil auditif', 'appareils auditifs', 'implant cochléaire', 'paraplégique', 'tétraplégique', 'paralysé', 'paralysée',
+  'fauteuil roulant', 'handicapé', 'handicapée', 'en situation de handicap', 'RQTH', 'invalidité', 'amputation', 'amputé',
+  'amputée', 'prothèse', 'stimulateur cardiaque', 'greffe', 'greffé', 'greffée', 'rupture du ligament croisé',
+  'rupture des ligaments croisés', 'rupture', 'entorse', 'fracture', 'commotion cérébrale', 'traumatisme crânien',
+  'dépression post-partum', 'idées suicidaires', 'pensées suicidaires', 'tentative de suicide', 'suicidaire', 'automutilation',
+  'scarification', 'scarifications', 'alcoolique', 'alcoolisme', 'alcoolo-dépendant', 'alcoolo-dépendante', 'dépendance',
+  'toxicomane', 'toxicomanie', 'chimiothérapie', 'chimio', 'radiothérapie', 'immunothérapie', 'psychothérapie', 'sevrage',
+  'désintoxication', 'désintox', 'otite', 'angine', 'gastro-entérite', 'varicelle', 'rougeole', 'oreillons', 'coqueluche',
+  'rubéole', 'douleur thoracique', 'douleurs thoraciques', 'syndrome coronarien', 'arrêt maladie', 'opération',
+  'intervention chirurgicale', 'chirurgie', 'chirurgie bariatrique',
+  // medication
+  'Doliprane', 'Dafalgan', 'Efferalgan', 'Kardégic', 'Brilique', 'Levothyrox', 'Lévothyrox', 'Lexomil', 'Seresta', 'Stilnox',
+  'Deroxat', 'Seroplex', 'Effexor', 'Tercian', 'Risperdal', 'Abilify', 'Dépakine', 'Lamictal', 'Keppra', 'Ritaline',
+  'Previscan', 'Sintrom', 'Coumadine', 'Ventoline', 'Seretide', 'Symbicort', 'Augmentin', 'Clamoxyl', 'Spifen', 'Advil',
+  'Nurofen', 'Ixprim', 'Lamaline', 'insuline', 'metformine', 'Glucophage', 'Novorapid', 'Lantus', 'Laroxyl', 'Atarax',
+  'Imovane', 'paracétamol', 'ibuprofène', 'tamoxifène', 'méthotrexate', 'méthadone', 'antidépresseur', 'antidépresseurs',
+  'anxiolytique', 'anxiolytiques', 'neuroleptique', 'neuroleptiques', 'somnifères', 'anticoagulant', 'anticoagulants',
+  'corticoïdes', 'cortisone',
+  // religion, belief
+  'juif', 'juive', 'juifs', 'juives', 'musulman', 'musulmane', 'musulmans', 'musulmanes', 'catholique', 'catholiques',
+  'protestante', 'protestants', 'orthodoxe', 'bouddhiste', 'hindou', 'hindoue', 'athée', 'témoin de Jéhovah',
+  'témoins de Jéhovah', 'évangélique', 'évangéliste', 'chrétien', 'chrétienne', 'islam',
+  'judaïsme', 'ramadan', 'casher', 'kasher', 'sikh', 'mormon', 'mormone',
+  // sexual orientation, gender identity
+  'lesbienne', 'lesbiennes', 'homosexuel', 'homosexuelle', 'bisexuel', 'bisexuelle', 'hétérosexuel', 'hétérosexuelle', 'gays',
+  'transgenre', 'transsexuel', 'transsexuelle', 'non-binaire', 'non binaire', 'asexuel', 'asexuelle', 'pansexuel',
+  'pansexuelle', 'intersexe',
+  // criminal record
+  'casier judiciaire', 'garde à vue', 'mis en examen', 'mise en examen', 'bracelet électronique', 'prison', 'incarcéré',
+  'incarcérée',
+];
+
+// Spanish terms (only in French or Spanish sentences).
+const TERMS_ES = [
+  // illnesses and conditions
+  'diabético', 'diabética', 'diabéticos', 'diabetes gestacional', 'párkinson', 'alzhéimer', 'demencia', 'epilepsia',
+  'epiléptico', 'epiléptica', 'cáncer', 'leucemia', 'linfoma', 'metástasis', 'depresión', 'depresivo', 'depresiva', 'ansiedad',
+  'trastorno de ansiedad', 'ataques de pánico', 'ataque de pánico', 'trastorno bipolar', 'trastorno depresivo',
+  'trastorno límite de la personalidad', 'trastorno obsesivo compulsivo', 'TOC', 'trastorno de la conducta alimentaria', 'TCA',
+  'esquizofrenia', 'esquizofrénico', 'esquizofrénica', 'psicosis', 'TDAH', 'autismo', 'autista', 'TEA', 'dislexia',
+  'discalculia', 'síndrome de Down', 'asma', 'asmático', 'asmática', 'EPOC', 'neumonía', 'tuberculosis', 'fibrosis quística',
+  'alergia', 'alergias', 'alérgico', 'alérgica', 'alérgicos', 'alérgicas', 'intolerante', 'intolerantes', 'artrosis', 'osteoporosis', 'hernia discal', 'ciática', 'lumbalgia', 'escoliosis', 'fibromialgia',
+  'migraña', 'migrañas', 'acúfenos', 'hipertensión', 'hipertensión arterial', 'tensión alta', 'fibrilación auricular',
+  'insuficiencia cardiaca', 'insuficiencia cardíaca', 'infarto', 'ictus', 'derrame cerebral', 'trombosis', 'embolia',
+  'embolia pulmonar', 'angina de pecho', 'esclerosis múltiple', 'ELA', 'enfermedad de Crohn', 'colitis ulcerosa',
+  'colon irritable', 'celiaquía', 'celíaco', 'celíaca', 'celiaco', 'celiaca', 'intolerancia', 'reflujo', 'endometriosis',
+  'ovario poliquístico', 'ovarios poliquísticos', 'infertilidad', 'aborto', 'aborto espontáneo', 'embarazo', 'embarazada',
+  'interrupción del embarazo', 'preeclampsia', 'hipotiroidismo', 'hipertiroidismo', 'insuficiencia renal', 'diálisis',
+  'hepatitis', 'VIH', 'seropositivo', 'seropositiva', 'sida', 'covid persistente', 'herpes zóster', 'incontinencia',
+  'apnea del sueño', 'narcolepsia', 'insomnio', 'obesidad', 'anemia', 'cataratas', 'invidente', 'sordomudo', 'sordomuda',
+  'audífono', 'audífonos', 'implante coclear', 'parapléjico', 'parapléjica', 'tetrapléjico', 'tetrapléjica', 'silla de ruedas',
+  'movilidad reducida', 'discapacidad', 'discapacitado', 'discapacitada', 'minusválido', 'minusválida', 'grado de discapacidad',
+  'grado de dependencia', 'amputación', 'prótesis', 'marcapasos', 'trasplante', 'rotura', 'fractura', 'esguince',
+  'conmoción cerebral', 'traumatismo craneoencefálico', 'depresión posparto', 'ideas suicidas', 'intento de suicidio',
+  'autolesiones', 'alcohólico', 'alcohólica', 'alcoholismo', 'adicción', 'drogadicto', 'drogadicta', 'drogadicción',
+  'quimioterapia', 'quimio', 'radioterapia', 'inmunoterapia', 'psicoterapia', 'desintoxicación', 'varicela', 'sarampión',
+  'paperas', 'tosferina', 'rubeola', 'dolor torácico', 'síndrome coronario', 'operación', 'intervención', 'cirugía',
+  'cirugía bariátrica', 'dependencia',
+  // medication
+  'Adiro', 'Eutirox', 'Nolotil', 'Orfidal', 'Lexatin', 'Trankimazin', 'Enantyum', 'Dianben', 'Gelocatil', 'metformina',
+  'insulina', 'ibuprofeno', 'tamoxifeno', 'furosemida', 'apixabán', 'rivaroxabán', 'sertralina', 'quetiapina', 'fluoxetina',
+  'enoxaparina', 'levotiroxina', 'metadona', 'metotrexato', 'antidepresivo', 'antidepresivos', 'ansiolítico', 'ansiolíticos',
+  'antipsicóticos', 'anticoagulantes', 'corticoides',
+  // religion, belief
+  'católico', 'católica', 'católicos', 'judío', 'judía', 'judíos', 'musulmán', 'musulmana', 'musulmanes', 'protestante',
+  'evangélico', 'evangélica', 'ortodoxo', 'ortodoxa', 'budista', 'hindú', 'ateo', 'atea', 'agnóstico', 'agnóstica',
+  'testigo de Jehová', 'testigos de Jehová', 'mormón', 'mormona', 'judaísmo', 'ramadán',
+  // sexual orientation, gender identity
+  'lesbiana', 'lesbianas', 'homosexual', 'heterosexual', 'transexual', 'transgénero', 'no binario', 'no binaria', 'asexual',
+  'pansexual', 'intersexual', 'salir del armario',
+  // criminal record
+  'antecedentes penales', 'prisión', 'cárcel', 'libertad condicional', 'orden de alejamiento',
+];
+
 // Party or union membership: "Mitglied der SPD", "bin in der IG Metall".
 const GROUPS = String.raw`SPD|CDU|CSU|FDP|AfD|Grünen|Grüne|Bündnis\s+90/Die\s+Grünen|Linken|Linke|Die\s+Linke|BSW|ÖVP|SPÖ|FPÖ|NEOS|SVP|FDP\.Die\s+Liberalen|Volt|Piraten(?:partei)?|DKP|NPD|Die\s+Partei|ver\.di|Verdi|IG\s+Metall|IG\s+BCE|IG\s+BAU|GEW|EVG|NGG|GdP|DGB|Marburger\s+Bund|dbb|Gewerkschaft|Labour(?:\s+Party)?|Conservatives?|Conservative\s+Party|Tory|Tories|Lib\s+Dems|Liberal\s+Democrats|SNP|Plaid\s+Cymru|Reform\s+UK|Green\s+Party|Greens|Sinn\s+Féin|Sinn\s+Fein|Fianna\s+Fáil|Fianna\s+Fail|Fine\s+Gael|Social\s+Democrats|DUP|SDLP|Alliance\s+Party|Democrats|Republicans|Democratic\s+Party|Republican\s+Party|Unison|UNISON|Unite|GMB|RCN|BMA|NEU|NASUWT|UCU|RMT|CWU|PCS|Usdaw|USDAW|INMO|SIPTU|Fórsa|Forsa|ASTI|Teamsters|SEIU|UAW|AFT|AFL-CIO|trade\s+union`;
 const GROUP_NAME = new RegExp(String.raw`(?<![\p{L}])(?:${GROUPS})(?![\p{L}])`, 'gu');
@@ -131,6 +243,83 @@ const GROUP_NAME = new RegExp(String.raw`(?<![\p{L}])(?:${GROUPS})(?![\p{L}])`, 
 const JOINED = /(?<![\p{L}])(?:Mitglied\p{L}*|bin|sind|ist|war|eingetreten|ausgetreten|beitreten|trete|wähle|wählt|gewählt|Parteibuch|engagiere|aktiv|member|members|membership|joined|vote|voted|voting|rep|steward|canvass|canvassed|canvassing|campaigned|councillor|candidate)(?![\p{L}])/iu;
 // Medical letters and findings.
 const LETTER = /(?<![\p{L}])(?:Diagnosen?|Befund|Arztbrief|Entlassbrief|Medikation|Anamnese|Patient(?:in)?|Krankenakte|Epikrise|Diagnosis|Medications?|Discharge\s+summary|Impression|Consultant)(?![\p{L}])/u;
+
+// French, Belgian, Swiss, Luxembourg and Spanish parties and unions, only in
+// a French or Spanish sentence ("PS" is horsepower in German).
+const GROUPS_RO = String.raw`CGT|CFDT|FO|Force\s+ouvrière|CFE-CGC|CFTC|SUD(?:[ \t-](?:Rail|Santé|Éducation|PTT|Solidaires))?|Solidaires|UNSA|FSU|SNES(?:-FSU)?|SNUipp(?:-FSU)?|PS|Parti\s+socialiste|LR|Les\s+Républicains|RN|Rassemblement\s+national|LFI|La\s+France\s+insoumise|France\s+insoumise|EELV|Les\s+Écologistes|Renaissance|MoDem|PCF|Parti\s+communiste(?:\s+français)?|NPA|Reconquête|Lutte\s+ouvrière|UDI|MR|Écolo|Ecolo|PTB|Les\s+Engagés|N-VA|Vlaams\s+Belang|CD&V|Vooruit|FGTB|CSC|CGSLB|PLR|UDC|Les\s+Vert-e-s|Les\s+Verts|Unia|Syna|CSV|LSAP|déi\s+gréng|OGBL|LCGB|CCOO|Comisiones\s+Obreras|UGT|CNT|USO|CSIF|ELA|LAB|CIG|PSOE|PP|Partido\s+Popular|Partido\s+Socialista|Vox|Podemos|Sumar|ERC|Junts|PNV|EH\s+Bildu|Bildu|BNG|Compromís|Ciudadanos|IU|Izquierda\s+Unida|Más\s+Madrid|CUP|Coalición\s+Canaria`;
+const GROUP_NAME_RO = new RegExp(String.raw`(?<![\p{L}])(?:${GROUPS_RO})(?![\p{L}&])`, 'gu');
+// Group names that are common words too: not at the start of a sentence ("Podemos ir …").
+const GROUP_WORD_RO = /^(?:Podemos|Sumar|Renaissance|Ciudadanos|Solidaires|Unia|Ecolo|Écolo)$/u;
+const JOINED_RO = /(?<![\p{L}])(?:membre|membres|adhérent|adhérente|adhérents|adhère|adhéré|adhésion|syndiqué|syndiquée|syndiqués|syndiquées|syndicaliste|militant|militante|militants|militantes|milite|militer|encarté|encartée|délégué|déléguée|délégués|déléguées|élu|élue|élus|candidat|candidate|vote|voté|votais|votera|voterai|votons|sympathisant|sympathisante|afiliado|afiliada|afiliados|afiliadas|afiliación|afiliarme|afiliarse|milito|miembro|miembros|delegado|delegada|delegados|delegadas|voto|voté|votado|votaré|votamos|votar|simpatizante|concejal|concejala|candidato|candidata|liberado|liberada|carné|carnet)(?![\p{L}])/iu;
+// French and Spanish medical letters, findings, prescriptions.
+const LETTER_RO = /(?<![\p{L}])(?:Diagnostic[ \t]*:|Diagnostics[ \t]*:|Antécédents|Traitement[ \t]*:|Ordonnance|Compte[ -]rendu|Patiente|Diagnósticos?|Antecedentes|Tratamiento|Informe\s+de\s+alta|INFORME\s+DE\s+ALTA|Informe\s+clínico|INFORME\s+CLÍNICO|Juicio\s+clínico|Paciente|Motivo\s+de\s+consulta|Parte\s+de\s+baja)(?![\p{L}])/u;
+// Terms that only count with what they are of: "intolérance au lactose",
+// "operación de cadera", "arrêt maladie pour burn-out" (not "rupture
+// conventionnelle", "une entorse à la règle", "fracture numérique").
+const NEEDS_AFTER_RO = new Set(['intolérance', 'intolerancia', 'rupture', 'rotura', 'opération', 'operación', 'intervención',
+  'chirurgie', 'cirugía', 'greffe', 'trasplante', 'prothèse', 'prótesis', 'dépendance', 'dependencia', 'arrêt maladie',
+  'entorse', 'fracture']);
+// Adjectives of an allergy: only what someone is allergic to is the finding
+// ("allergique à l'arachide"); alone the adjective itself.
+const ALLERGIC_RO = new Set(['allergique', 'allergiques', 'alérgico', 'alérgica', 'alérgicos', 'alérgicas', 'alergico', 'alergica',
+  'intolérant', 'intolérante', 'intolerante', 'intolerantes']);
+// "enceinte" is also a loudspeaker or an enclosure: only after "suis", "est" …
+const PREDICATE_RO = new Map([['enceinte', /(?<![\p{L}])(?:suis|es|est|était|étais|être|été|tombée|soit|sois|sera|serai|serait|reste|restée|déjà|encore|toujours|pas|femme|femmes|enfin)[ \t]+$/iu]]);
+// "judías verdes" are green beans.
+const NOT_AFTER_RO = new Map([['judía', /^[ \t]+verdes?(?![\p{L}])/iu], ['judías', /^[ \t]+verdes?(?![\p{L}])/iu]]);
+// What a diagnosis is of: organs, allergens, causes ("cancer du sein",
+// "alergia a los frutos secos", "TDAH de predominio inatento").
+const BODY_RO = ['sein', 'seins', 'prostate', 'poumon', 'poumons', 'côlon', 'colon', 'rectum', 'foie', 'rein', 'reins', 'peau',
+  'pancréas', 'cerveau', 'estomac', 'utérus', "col de l'utérus", 'ovaire', 'ovaires', 'testicule', 'vessie', 'thyroïde', 'gorge',
+  'genou', 'genoux', 'hanche', 'épaule', 'cheville', 'poignet', 'coude', 'dos', 'nuque', 'bras', 'jambe', 'pied', 'fémur',
+  'tibia', 'péroné', 'radius', 'col du fémur', 'ménisque', 'ligament croisé', 'ligaments croisés', "tendon d'Achille", 'cœur',
+  'coeur', 'sommeil', 'fruits à coque', 'arachide', 'arachides', 'cacahuète', 'cacahuètes', 'gluten', 'lactose', 'pénicilline',
+  'pollen', 'pollens', 'acariens', 'poils de chat', 'œufs', 'oeufs', 'œuf', 'oeuf', 'lait', 'fruits de mer', 'crustacés',
+  'poisson', 'soja', 'sésame', 'kiwi', 'abeilles', 'guêpes', 'latex', 'aspirine', 'AINS', 'noix', 'alcool', 'drogues',
+  'cannabis', 'cocaïne', 'héroïne', 'opioïdes', "jeux d'argent", 'burn-out', 'burnout', 'dépression', 'épuisement professionnel',
+  'anxiété', 'mama', 'mamas', 'próstata', 'pulmón', 'pulmones', 'recto', 'hígado', 'riñón', 'riñones', 'piel', 'páncreas',
+  'cerebro', 'estómago', 'útero', 'cuello uterino', 'ovario', 'ovarios', 'testículo', 'vejiga', 'tiroides', 'garganta', 'rodilla',
+  'rodillas', 'cadera', 'hombro', 'tobillo', 'muñeca', 'codo', 'espalda', 'brazo', 'pierna', 'fémur', 'peroné', 'radio',
+  'cúbito', 'menisco', 'ligamento cruzado', 'ligamento cruzado anterior', 'tendón de Aquiles', 'corazón', 'sueño',
+  'frutos secos', 'cacahuete', 'cacahuetes', 'cacahuate', 'cacahuates', 'maní', 'lactosa', 'penicilina', 'polen', 'ácaros',
+  'huevo', 'huevos', 'leche', 'marisco', 'mariscos', 'pescado', 'sésamo', 'abejas', 'avispas', 'látex', 'aspirina', 'AINE',
+  'nueces', 'alcohol', 'drogas', 'cocaína', 'heroína', 'opioides', 'juego', 'depresión', 'ansiedad', 'estrés',
+  'predominio inatento', 'predominio hiperactivo', 'predominio hiperactivo-impulsivo', 'predominio combinado',
+  'presentación combinada'];
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const altOf = (list) => [...new Set(list)].sort((a, b) => b.length - a.length)
+  .map((s) => escapeRe(s).replace(/\s+/g, String.raw`[ \t]+`).replace(/['’]/g, "['’]")).join('|');
+// "du sein", "de la hanche", "a los frutos secos", "pour burn-out", "con ciática".
+const CONNECT_RO = String.raw`(?:de[ \t]+la|de[ \t]+l['’]|de[ \t]+los|de[ \t]+las|a[ \t]+la|a[ \t]+los|a[ \t]+las|à[ \t]+la|à[ \t]+l['’]|del|des|du|de|d['’]|aux|au|à|al|a|pour|por|con|avec)`;
+const COMPLEMENT_RO = new RegExp(String.raw`^[ \t]+${CONNECT_RO}[ \t]*(?=\S)`, 'iu');
+const BODY_AT = new RegExp(String.raw`^(?:${altOf(BODY_RO)})(?![\p{L}\p{N}])`, 'iu');
+// Adjectives after a French or Spanish diagnosis ("syndrome coronarien aigu",
+// "fibrilación auricular permanente", "catholique pratiquant"); severity words
+// ("sévère", "leve") stay outside.
+const ADJ_RO = ['aigu', 'aiguë', 'aigüe', 'aigus', 'chronique', 'chroniques', 'récidivant', 'récidivante', 'récurrent', 'récurrente',
+  'persistant', 'persistante', 'permanent', 'permanente', 'paroxystique', 'généralisé', 'généralisée', 'majeur', 'majeure',
+  'hémorragique', 'mécanique', 'rhumatoïde', 'auriculaire', 'cardiaque', 'rénal', 'rénale', 'pulmonaire', 'thoracique',
+  'thoraciques', 'gestationnel', 'gestationnelle', 'métastatique', 'infiltrant', 'infiltrante', 'invasif', 'invasive', 'droit',
+  'droite', 'gauche', 'bilatéral', 'bilatérale', 'antérieur', 'antérieure', 'postérieur', 'postérieure', 'distal', 'distale',
+  'proximal', 'proximale', 'pratiquant', 'pratiquante', 'pratiquants', 'pratiquantes', 'insulinodépendant',
+  'insulinodépendante', 'décompensé', 'décompensée', 'post-traumatique', 'obsessionnel', 'compulsif', 'alimentaire',
+  'alimentaires', 'cérébral', 'cérébrale', 'coronarien', 'ischémique', 'agudo', 'aguda', 'crónico', 'crónica', 'crónicos',
+  'crónicas', 'recurrente', 'recidivante', 'persistente', 'paroxística', 'generalizado', 'generalizada', 'mayor', 'hemorrágico',
+  'hemorrágica', 'mecánico', 'mecánica', 'reumatoide', 'auricular', 'cardiaca', 'cardíaca', 'cardiaco', 'cardíaco', 'renal',
+  'pulmonar', 'torácico', 'torácica', 'gestacional', 'metastásico', 'metastásica', 'invasivo', 'invasiva', 'derecho', 'derecha',
+  'izquierdo', 'izquierda', 'bilateral', 'anterior', 'posterior', 'practicante', 'practicantes', 'insulinodependiente',
+  'descompensado', 'descompensada', 'postraumático', 'postraumática', 'obsesivo', 'compulsivo', 'alimentaria', 'isquémico',
+  'isquémica', 'cerebral', 'mórbida', 'mórbido'];
+const ADJ_AT = new RegExp(String.raw`^[ \t]+(?:${altOf(ADJ_RO)})(?![\p{L}\p{N}])`, 'iu');
+// "del 65 %", "à 80 %" after "grado de discapacidad", "taux d'incapacité".
+const PERCENT_RO = /^[ \t]+(?:del|de|à|au|a)[ \t]+\d+(?:[.,]\d+)?[ \t]?%/u;
+// Medical word endings of French and Spanish ("lumbalgia", "cardiopatía",
+// "sertralina", "apixabán", "artrosis", "leucemia").
+const ENDINGS_RO = /^[\p{L}-]{3,}(?:itis|algia|patía|plejía|plejia|plégie|emia|émie|ectomía|osis|statina|oxetina|faxina|apina|zepina|dipina|tidina|idona|cilina|micina|floxacino|profeno|parina|xabán|sartán|tralina|gliptina|oxétine|traline|gliptine|mycine|floxacine|profène|xaban)$/iu;
+const NOT_MEDICAL_RO = new Set(['dosis', 'diagnosis', 'prognosis', 'simbiosis', 'apoteosis', 'metamorfosis', 'hipnosis', 'ósmosis',
+  'osmosis', 'nostalgia', 'academia', 'epidemia', 'pandemia', 'endemia', 'blasfemia', 'bohemia', 'académie',
+  'épidémie', 'pandémie', 'endémie', 'simpatía', 'empatía', 'apatía', 'antipatía', 'telepatía', 'homeopatía', 'osteopatía',
+  'génesis', 'sinopsis', 'tesis', 'hipótesis', 'análisis', 'crisis', 'glucemia', 'glycémie']);
 // English terms that name a service or a cause rather than someone's condition:
 // "diabetes education course", "cancer research", "MS Teams".
 const NOT_AFTER = /^[ \t]+(?:education|clinic|nurse|nurses|team|service|services|course|centre|center|unit|ward|charity|charities|awareness|research|support\s+group|UK|Ireland|society|association|foundation|trust|month|week|day|screening|serology|test|tests|testing|policy|policies|act|discrimination|of[ \t]+(?:assets|goods|property)|notice|Teams|Office|Word|Excel|Outlook|Access|SQL|Paint|DOS|Edge|Project|Visio)(?![\p{L}])/iu;
@@ -164,26 +353,42 @@ const NOT_MEDICAL = new Set(['störung', 'störungen', 'betriebsstörung', 'netz
   'militäroperation', 'rettungsoperation', 'rechenoperation', 'geheimoperation', 'datenbankoperation', 'struktur',
   'reparatur', 'tastatur', 'kultur', 'natur', 'frisur', 'figur', 'prozedur', 'zensur', 'abitur', 'agentur', 'konjunktur',
   'literatur', 'temperatur', 'signatur', 'architektur', 'infrastruktur', 'rapin', 'kapin', 'rapine',
-  'sympathy', 'empathy', 'telepathy', 'apathy', 'antipathy', 'homeopathy', 'osteopathy', 'naturopathy', 'dichotomy']);
+  'sympathy', 'empathy', 'telepathy', 'apathy', 'antipathy', 'homeopathy', 'osteopathy', 'naturopathy', 'dichotomy',
+  'télépathie', 'homéopathie', 'ostéopathie', 'naturopathie', 'homophobie', 'xénophobie', 'transphobie', 'islamophobie',
+  'lapine', 'sapine']);
 
 
 const fold = (s) => s.toLowerCase();
-const LIST = new Map(); // first word (folded) -> [{ toks }]
-for (const t of new Set(TERMS)) {
-  const toks = t.split(/\s+/).map(fold);
+// French elision before a word: "l'amoxicilline", "d'asthme", "qu'il".
+const ELISION = /^(?:[ldjmnstc]|qu|jusqu|lorsqu|puisqu)['’](?=\p{L})/iu;
+const LIST = new Map(); // first word (folded) -> [{ toks, ro }]
+const addTerm = (t, ro) => {
+  const toks = t.split(/\s+/).map((w) => fold(w.replace(ELISION, '')));
   if (!LIST.has(toks[0])) LIST.set(toks[0], []);
-  LIST.get(toks[0]).push(toks);
+  LIST.get(toks[0]).push({ toks, ro });
+};
+for (const t of new Set(TERMS)) addTerm(t, false);
+// French and Spanish terms only in French or Spanish sentences, also without
+// accents ("diabete", "depresion"); not past participles ("handicape",
+// "paralyse" are verbs).
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+for (const t of new Set([...TERMS_FR, ...TERMS_ES])) {
+  addTerm(t, true);
+  if (plain(t) !== t && !/é[es]?$/u.test(t)) addTerm(plain(t), true);
 }
 // Short or ambiguous terms only when written exactly as listed.
 const EXACT = new Set(['ALS', 'ASS', 'HCT', 'MTX', 'ADS', 'AIDS', 'HIV', 'COPD', 'PCOS', 'PTBS', 'ADHS', 'ADHD', 'PTSD',
-  'Haft', 'trans', 'Reha', 'blind', 'deaf', 'PrEP', 'MS', 'IBD', 'IBS', 'OCD', 'DNR', 'DUI', 'DWI', 'IVF', 'HRT', 'DNACPR']);
+  'Haft', 'trans', 'Reha', 'blind', 'deaf', 'PrEP', 'MS', 'IBD', 'IBS', 'OCD', 'DNR', 'DUI', 'DWI', 'IVF', 'HRT', 'DNACPR',
+  'AVC', 'TOC', 'TCA', 'TSA', 'TEA', 'TDAH', 'BPCO', 'EPOC', 'SOPK', 'IVG', 'VIH', 'DMLA', 'RQTH', 'ELA', 'SIDA']);
 const EXACT_FOLDED = new Map([...EXACT].map((t) => [t.toLowerCase(), t]));
 
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*(?:[-/][\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*)*/gu;
-// A dose or segment after a term: "Ibu 800", "Bandscheibenvorfall L5/S1", "Pflegegrad 3".
-const TAIL = /^[ \t]?(?:\d+(?:[.,]\d+)?(?:\/\d+)?[ \t]?(?:mg|µg|mcg|ml|g|IE|i\.E\.|units?|sachets?|tablets?|puffs?)?|[CLTHS]\d(?:\/[CLTHS]?\d)?(?:-[CLTHS]?\d)?)(?![\p{L}\p{N}])/u;
-// Qualifiers after a diagnosis: "mellitus", "Typ 2", "Stadium 3b", "NYHA III", "rechts", "mit Aura".
-const QUALIFIER = /^(?:[ \t]+(?:mellitus|Typ[ \t]?[12]|Stadium[ \t]+[0-9IVX]+[a-c]?|NYHA[ \t]+[IV]+|GOLD[ \t]+[IV]+|Grad[ \t]+[0-9IV]+|rechts|links|li\.|re\.|beidseits|bds\.|basal|mit[ \t]+Aura|ohne[ \t]+Aura|der[ \t]+(?:Prostata|Lunge|Brust|Leber|Niere|Schilddrüse)|aspart|glargin)(?![\p{L}\p{N}]))/u;
+// A dose or segment after a term: "Ibu 800", "Bandscheibenvorfall L5/S1", "Pflegegrad 3",
+// "Doliprane 2,4 %", "Amoxicilline 250 mg/5 ml".
+const TAIL = /^[ \t]?(?:\d+(?:[.,]\d+)?(?:\/\d+)?[ \t]?(?:mg|µg|mcg|ml|mL|g|IE|UI|i\.E\.|units?|sachets?|tablets?|puffs?|%)?(?:\/[ \t]?\d+(?:[.,]\d+)?[ \t]?(?:ml|mL|g|l))?|[CLTHS]\d(?:\/[CLTHS]?\d)?(?:-[CLTHS]?\d)?)(?![\p{L}\p{N}])/u;
+// Qualifiers after a diagnosis: "mellitus", "Typ 2", "Stadium 3b", "NYHA III", "rechts", "mit Aura",
+// "de type 1", "tipo 2".
+const QUALIFIER = /^(?:[ \t]+(?:mellitus|Typ[ \t]?[12]|(?:de[ \t]+)?(?:type|tipo)[ \t]?(?:[12]|II?)|Stadium[ \t]+[0-9IVX]+[a-c]?|NYHA[ \t]+[IV]+|GOLD[ \t]+[IV]+|Grad[ \t]+[0-9IV]+|rechts|links|li\.|re\.|beidseits|bds\.|basal|mit[ \t]+Aura|ohne[ \t]+Aura|der[ \t]+(?:Prostata|Lunge|Brust|Leber|Niere|Schilddrüse)|aspart|glargin)(?![\p{L}\p{N}]))/u;
 // An adjective before a diagnosis ("chronischer", "Generalisierte", "akuten").
 const ADJECTIVE = /^[\p{L}]{3,}(?:e|er|en|es|em)$/u;
 const NOT_ADJECTIVE = new Set(['die', 'der', 'den', 'dem', 'des', 'eine', 'einer', 'einen', 'einem', 'eines', 'meine', 'meiner',
@@ -218,10 +423,112 @@ function medical(raw) {
   });
 }
 
+/** A French or Spanish word that is medical by its ending ("lumbalgia", "sertralina"). */
+const medicalRo = (raw) => ENDINGS_RO.test(raw) && !NOT_MEDICAL_RO.has(fold(raw));
+
 function sentences(text) {
   const out = [];
   for (const m of text.matchAll(/[^.!?\n]+(?:[.!?]+|\n|$)/gu)) out.push({ start: m.index, end: m.index + m[0].length, s: m[0] });
   return out;
+}
+
+// English function words: a line without any is no English sentence.
+const EN_WORDS = /(?<![\p{L}])(?:the|and|is|are|was|were|of|to|you|for|with|my|your|it|this|that|have|has|at|be|will|can|please|we|our|from|not|but|if|i|he|she|they|his|her|their|in|by)(?![\p{L}])/iu;
+
+const DE_WORDS = /(?<![\p{L}])(?:und|der|die|das|ist|ich|nicht|mit|für|ein|eine|auf|wir|sie|du)(?![\p{L}])/iu;
+
+/**
+ * A French or Spanish sentence. A line of a French or Spanish medical letter
+ * without function words ("Diagnóstico principal: insuficiencia cardiaca")
+ * counts too, where languageAt would fall back to English.
+ */
+function isRomance(text, at) {
+  const l = languageAt(text, at);
+  if (l === 'fr' || l === 'es') return true;
+  if (l !== 'en' || EN_WORDS.test(sentenceAround(text, at)) || germanAt(text, at)) return false;
+  // a short text with French or Spanish letters and no English word at all:
+  // "La Dra. Pons me ha mandado metformina 850 mg dos veces al día."
+  return romanceText(text);
+}
+
+let romanceCached = { text: null, value: false };
+/** A French or Spanish medical letter, or a text with their letters and no English or German word (one text cached). */
+function romanceText(text) {
+  if (romanceCached.text !== text) {
+    const value = LETTER_RO.test(text)
+      || (/[¿¡ñçœàèùâêîôûáíóú]/iu.test(text) && !EN_WORDS.test(text) && !DE_WORDS.test(text));
+    romanceCached = { text, value };
+  }
+  return romanceCached.value;
+}
+
+/** A French or Spanish cue ("je", "mi hijo") in a French or Spanish sentence. */
+function romanceCue(text) {
+  let n = 0;
+  for (const m of text.matchAll(CUE_RO)) {
+    if (isRomance(text, m.index)) return true;
+    if (++n >= 20) break;
+  }
+  return false;
+}
+
+const GAP = /^[ \t]+$/;
+// "crise d'angoisse": an elided article between the words of a term.
+const GAP_RO = /^[ \t]+(?:(?:[dl]|qu)['’])?$/u;
+
+/** End of a listed term starting at words[i] (multi-word terms, compounds), or -1. */
+function listEnd(text, words, i, ro) {
+  const w = words[i];
+  const usable = (t) => ro || !t.ro;
+  const whole = (LIST.get(fold(w.raw)) || []).filter(usable);
+  // "Lithium-Tabletten": the first part of a compound counts too.
+  const head = !whole.length && w.raw.includes('-')
+    ? (LIST.get(fold(w.raw.split('-')[0])) || []).filter((t) => usable(t) && t.toks.length === 1) : [];
+  let end = -1;
+  for (const { toks } of whole.length ? whole : head) {
+    let e = whole.length ? w.end : w.start + w.raw.indexOf('-');
+    let ok = true;
+    for (let k = 1; ok && k < toks.length; k++) {
+      const v = words[i + k];
+      if (!v || !(ro ? GAP_RO : GAP).test(text.slice(e, v.start)) || fold(v.raw) !== toks[k]) ok = false;
+      else e = v.end;
+    }
+    if (ok && e > end) end = e;
+  }
+  if (end > 0 && EXACT_FOLDED.has(fold(text.slice(w.start, end))) && !EXACT.has(text.slice(w.start, end))) end = -1;
+  return end;
+}
+
+/**
+ * What a French or Spanish diagnosis is of, right after it: "du sein",
+ * "a los frutos secos", "pour burn-out", "con ciática". { start, end } of
+ * the part after the preposition, or null.
+ */
+function complementRo(text, words, end) {
+  const c = COMPLEMENT_RO.exec(text.slice(end));
+  if (!c) return null;
+  const at = end + c[0].length;
+  const b = BODY_AT.exec(text.slice(at));
+  // "au sein de" (within) is no breast
+  if (b && !(/^(?:sein|seno)$/iu.test(b[0]) && /^[ \t]+d(?:e|u|es|['’])/iu.test(text.slice(at + b[0].length)))) {
+    return { start: at, end: at + b[0].length };
+  }
+  const k = words.findIndex((v) => v.start === at);
+  const e = k >= 0 ? listEnd(text, words, k, true) : -1;
+  return e > at ? { start: at, end: e } : null;
+}
+
+/** Adjectives, qualifiers, percentages and complements after a French or Spanish diagnosis. */
+function extendRo(text, words, end) {
+  for (let n = 0; n < 8; n++) {
+    const rest = text.slice(end);
+    const m = ADJ_AT.exec(rest) || QUALIFIER.exec(rest) || PERCENT_RO.exec(rest);
+    if (m) { end += m[0].length; continue; }
+    const c = complementRo(text, words, end);
+    if (!c) break;
+    end = c.end;
+  }
+  return end;
 }
 
 /**
@@ -240,46 +547,79 @@ function findSpecial(text, o = {}) {
   };
   // A text about someone (a cue, a named person, a medical letter) makes
   // every sentence in it count that does not just ask for an explanation.
-  if (!persons.length && !CUE.test(text) && !LETTER.test(text)) return [];
+  if (!persons.length && !CUE.test(text) && !LETTER.test(text) && !LETTER_RO.test(text) && !romanceCue(text)) return [];
   for (const sen of sentences(text)) {
     const named = persons.some((p) => p.start >= sen.start && p.start < sen.end);
-    if (GENERAL.test(sen.s) && !named) continue;
-    if (GENERAL_EN.test(sen.s) && !named && !ABOUT_SOMEONE.test(sen.s)) continue;
+    const ro = isRomance(text, sen.start + Math.max(0, sen.s.search(/\S/)));
+    // Words before this offset only ask about what follows ("Explique-moi ce compte rendu : …").
+    let from = sen.start;
+    if (ro) {
+      if (GENERAL_RO.test(sen.s) && !named && !ABOUT_RO.test(sen.s)) {
+        const cut = /[:«“"]/u.exec(sen.s);
+        const rest = cut ? sen.s.slice(cut.index + 1) : '';
+        if (!cut || !/\p{L}/u.test(rest) || GENERAL_RO.test(rest)) continue;
+        from = sen.start + cut.index + 1;
+      }
+    } else {
+      if (GENERAL.test(sen.s) && !named) continue;
+      if (GENERAL_EN.test(sen.s) && !named && !ABOUT_SOMEONE.test(sen.s)) continue;
+    }
     if (JOINED.test(sen.s)) {
       for (const m of sen.s.matchAll(GROUP_NAME)) add(sen.start + m.index, sen.start + m.index + m[0].length);
     }
-    const words = [...sen.s.matchAll(WORD)].map((m) => ({ start: sen.start + m.index, end: sen.start + m.index + m[0].length, raw: m[0] }));
+    if (ro && JOINED_RO.test(sen.s)) {
+      for (const m of sen.s.matchAll(GROUP_NAME_RO)) {
+        const before = sen.s.slice(0, m.index);
+        const after = sen.s.slice(m.index + m[0].length);
+        if (/^[ \t]*(?::|\d)/u.test(after)) continue; // "PS : …", "RN 7"
+        if (GROUP_WORD_RO.test(m[0]) && /^[\s¿¡«"“„]*$/u.test(before)) continue; // "Podemos ir …"
+        add(sen.start + m.index, sen.start + m.index + m[0].length);
+      }
+    }
+    const words = [];
+    for (const m of sen.s.matchAll(WORD)) {
+      const at = sen.start + m.index;
+      if (at < from) continue;
+      // "l'amoxicilline", "d'asthme": the word after the elided article
+      const el = ro ? ELISION.exec(m[0]) : null;
+      words.push(el ? { start: at + el[0].length, end: at + m[0].length, raw: m[0].slice(el[0].length) }
+        : { start: at, end: at + m[0].length, raw: m[0] });
+    }
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
-      let end = -1;
-      // "Lithium-Tabletten": the first part of a compound counts too.
-      const whole = LIST.get(fold(w.raw));
-      const head = !whole && w.raw.includes('-') ? (LIST.get(fold(w.raw.split('-')[0])) || []).filter((t) => t.length === 1) : [];
-      for (const toks of whole || head) {
-        let e = whole ? w.end : w.start + w.raw.indexOf('-');
-        let ok = true;
-        for (let k = 1; ok && k < toks.length; k++) {
-          const v = words[i + k];
-          if (!v || !/^[ \t]+$/.test(text.slice(e, v.start)) || fold(v.raw) !== toks[k]) ok = false;
-          else e = v.end;
-        }
-        if (ok && e > end) end = e;
-      }
-      if (end > 0 && EXACT_FOLDED.has(fold(text.slice(w.start, end))) && !EXACT.has(text.slice(w.start, end))) end = -1;
+      let end = listEnd(text, words, i, ro);
       if (end < 0 && medical(w.raw)) end = w.end;
+      if (end < 0 && ro && medicalRo(w.raw)) end = w.end;
       if (end < 0) {
         // inflected: "Muslimischen", "evangelischer"
         const stem = fold(w.raw).replace(/(?:e|er|en|es|em)$/u, '');
-        if (stem !== fold(w.raw) && (LIST.get(stem) || []).some((t) => t.length === 1) && !EXACT_FOLDED.has(stem)) {
+        if (stem !== fold(w.raw) && (LIST.get(stem) || []).some((t) => t.toks.length === 1 && (ro || !t.ro)) && !EXACT_FOLDED.has(stem)) {
           end = w.end;
           // an inflected adjective takes its noun along: "depressive Störung", "Muslimischen Gemeinde"
           const noun = words[i + 1];
-          if (noun && /^[ \t]$/.test(text.slice(end, noun.start)) && /^\p{Lu}\p{Ll}/u.test(noun.raw)) end = noun.end;
+          if (!ro && noun && /^[ \t]$/.test(text.slice(end, noun.start)) && /^\p{Lu}\p{Ll}/u.test(noun.raw)) end = noun.end;
         }
       }
       if (end < 0) continue;
       if (TECH_AFTER.test(text.slice(end))) continue;
       if (/^[ \t]*:/.test(text.slice(end))) continue; // a heading ("Allergie: Penicillin")
+      if (ro) {
+        const key = fold(text.slice(w.start, end)).replace(/\s+/g, ' ');
+        const pred = PREDICATE_RO.get(key);
+        if (pred && !pred.test(text.slice(Math.max(0, w.start - 40), w.start))) continue; // "une enceinte Bluetooth"
+        const notAfter = NOT_AFTER_RO.get(key);
+        if (notAfter && notAfter.test(text.slice(end))) continue; // "judías verdes"
+        let start = w.start;
+        const comp = complementRo(text, words, end);
+        if (ALLERGIC_RO.has(key) && comp) ({ start, end } = comp); // "allergique à l'arachide"
+        else if (NEEDS_AFTER_RO.has(key) && !comp) continue; // "rupture conventionnelle"
+        const tail = TAIL.exec(text.slice(end));
+        if (tail) end += tail[0].length;
+        end = extendRo(text, words, end);
+        add(start, end);
+        while (i + 1 < words.length && words[i + 1].start < end) i++;
+        continue;
+      }
       if (NOT_AFTER.test(text.slice(end))) continue; // "diabetes education course", "MS Teams"
       if (/^disabilit/i.test(w.raw) && /^[ \t]+under(?![\p{L}])/iu.test(text.slice(end))) continue; // the legal term
       const after = EN_AFTER.exec(text.slice(end));
@@ -323,4 +663,4 @@ function findSpecial(text, o = {}) {
   return out.sort((a, b) => a.start - b.start);
 }
 
-module.exports = { findSpecial };
+module.exports = { findSpecial, isRomance };

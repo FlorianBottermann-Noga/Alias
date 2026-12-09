@@ -4,10 +4,10 @@
 // Placeholders {name} and <0>…</0> stay as they are; see i18n.js.
 // British spelling; Alias says "you" informally, like "du" in German.
 
-(function (root, entries) {
+(function (root, lang, entries) {
   if (typeof module === 'object' && module.exports) module.exports = entries;
-  else (root.AliasDicts = root.AliasDicts || []).push(entries);
-})(typeof self !== 'undefined' ? self : this, {
+  else ((root.AliasDicts = root.AliasDicts || {})[lang] = root.AliasDicts[lang] || []).push(entries);
+})(typeof self !== 'undefined' ? self : this, 'en', {
   // Keyboard
   'Strg+': 'Ctrl+',
   'Umschalt+': 'Shift+',
@@ -533,4 +533,63 @@
   'Pseudonymisiert – tipp einfach los': 'Pseudonymised – just start typing',
   'Anmeldefeld – du tippst direkt in die Seite': 'Sign-in field – you type straight into the page',
   'Passwortfeld – du tippst direkt in die Seite': 'Password field – you type straight into the page',
+
+  // 0.22: block styles of the editor
+  'Normaler Text': 'Normal text',
+  'Überschrift 1': 'Heading 1',
+  'Überschrift 2': 'Heading 2',
+  'Überschrift 3': 'Heading 3',
+  // 0.22: mails in the upload sheet
+  'Angehakt geht dieser Anhang unverändert mit – mit allen persönlichen Angaben.': 'Ticked, this attachment goes along unchanged – with all personal details.',
+  'Die E-Mail geht als Textdatei, jeder Anhang als eigene Datei.': 'The email goes as a text file, each attachment as a file of its own.',
+  'Die E-Mail geht als Textdatei.': 'The email goes as a text file.',
+  // 0.22: the PDF reader (src/pdf/viewer.*)
+  'Automatisch': 'Automatic',
+  'Drehen': 'Rotate',
+  'Drucken': 'Print',
+  'Ganze Seite': 'Whole page',
+  'Im Dokument suchen': 'Search the document',
+  'Inhalt': 'Contents',
+  'Nächste Seite': 'Next page',
+  'Seiten': 'Pages',
+  'Seitenbreite': 'Page width',
+  'Seitenleiste': 'Sidebar',
+  'Vergrößern': 'Zoom in',
+  'Verkleinern': 'Zoom out',
+  'Vorherige Seite': 'Previous page',
+  'Das Passwort stimmt nicht. Versuch es noch einmal.': 'The password is not right. Try again.',
+  'Diese PDF hat kein Inhaltsverzeichnis.': 'This PDF has no table of contents.',
+  'Diese PDF ist mit einem Passwort geschützt.': 'This PDF is protected with a password.',
+  'Druck wird vorbereitet …': 'Preparing to print …',
+  'PDF wird geöffnet …': 'Opening the PDF …',
+  'Seite {n}': 'Page {n}',
+  'keine': 'none',
+  'von {n}': 'of {n}',
+  '{n} von {m}': '{n} of {m}',
+  // 0.22: a document on its own
+  'Mit Word öffnen': 'Open in Word',
+  'Mit Excel öffnen': 'Open in Excel',
+  'Mit PowerPoint öffnen': 'Open in PowerPoint',
+  'Mit Standard-App öffnen': 'Open with the default app',
+  'nicht pseudonymisiert: {reason}': 'not pseudonymised: {reason}',
+  'wird vorbereitet …': 'being prepared …',
+  'Wiederherstellen': 'Restore',
+  'Die frühere Fassung ist wieder das Original. Die pseudonymisierte Fassung wird neu gemacht.': 'The earlier version is the original again. The pseudonymised version is being made anew.',
+  'Geöffnet. Speicherst du dort, prüft Alias die Fassung noch einmal und übernimmt sie.': 'Opened. If you save there, Alias checks the version again and takes it over.',
+  'Geöffnet. Speicherst du dort, übernimmt Alias die Änderung als neue Fassung.': 'Opened. If you save there, Alias takes the change over as a new version.',
+  'Die Änderung aus der anderen App ist übernommen.': 'The change from the other app has been taken over.',
+  'Die Änderung aus der anderen App konnte nicht übernommen werden: {reason}': 'The change from the other app could not be taken over: {reason}',
+  'Original – mit allen echten Angaben': 'Original – with all real details',
+  'Wird geöffnet …': 'Opening …',
+  'Hier steht der Text, so wie Alias ihn gelesen hat. Die Datei selbst öffnest du mit der passenden App.': 'This is the text as Alias read it. Open the file itself with the matching app.',
+  'Das Dokument ließ sich nicht öffnen.': 'The document could not be opened.',
+  'Nicht angezeigt: {list}. Die Datei selbst enthält sie weiter.': 'Not shown: {list}. The file itself still contains them.',
+  'Beim Speichern gehen verloren: {list}.': 'Lost when saving: {list}.',
+  'Alias prüft deine Änderungen beim Speichern noch einmal und ersetzt neue Angaben.': 'When you save, Alias checks your changes again and replaces new details.',
+  'Die bisherige Fassung bleibt unter „Frühere Fassungen“ erhalten; die pseudonymisierte Fassung wird neu gemacht.': 'The previous version is kept under “Earlier versions”; the pseudonymised version is made anew.',
+  'Nicht gespeichert – noch einmal klicken, um die Änderungen zu verwerfen.': 'Not saved – click again to discard the changes.',
+  'Nicht gespeichert': 'Not saved',
+  'Wird gespeichert …': 'Saving …',
+  'Gespeichert. Alias hat die Fassung noch einmal geprüft.': 'Saved. Alias has checked the version again.',
+  'Gespeichert. Die pseudonymisierte Fassung wird neu gemacht.': 'Saved. The pseudonymised version is being made anew.',
 });

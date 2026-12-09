@@ -126,15 +126,18 @@ npm start                     # run the app
 npm test                      # unit tests (node:test, no Electron): test/*.test.js
 npm run smoke:shield          # offline end-to-end test: shield, sidebar, web security, downloads (mock servers)
 npm run smoke                 # end-to-end test of the real app (needs internet)
-npm run smoke:i18n            # offline: switches to English, checks every page for German left, back to German
-node scripts/i18n-scan.js     # texts of the UI without English, German literals not passed through t()
+npm run smoke:i18n            # offline: switches to English, French, Spanish, checks every page for German left, back to German
+node scripts/i18n-scan.js     # texts of the UI without English (French/Spanish counted, --all lists them), German literals not passed through t()
+node scripts/i18n-scan.js --keys fr   # the keys French (or es) still lacks, as JSON
 npm run cbom                  # regenerate docs/cbom.cdx.json from crypto-policy.js (a test checks it is current)
 npm run eval                  # detection quality on test/corpus/*.txt: P/R/F1 per kind, misses (rules only)
 npm run eval:model            # the same with the NER model (Electron, offline)
 npm run places -- <dump dir> <alternatenames dir>   # rebuild src/protect/places.txt from GeoNames DE/AT/CH
 npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/places-en.txt (UK, Ireland, US)
+npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # rebuild places-fr.txt (FR, BE, LU, MC, Quebec) and places-es.txt (ES, AD, Spanish-speaking Americas)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
+npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
 npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
 ```
 
@@ -153,15 +156,17 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/urls.js` | Pure link/title helpers – Electron-free, unit-tested |
 | `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |
 | `src/main/tabs.js` | `TabManager`: views, visibility, popups, find, zoom, favicons |
-| `src/main/i18n.js` | Language of the main process (`t`, `tk`, setting "language": auto/de/en, `pageOptions()` for our pages) |
-| `src/renderer/i18n/` | Languages of the interface: `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `en-html.js`, `en-renderer.js`, `en-main.js` |
+| `src/main/i18n.js` | Language of the main process (`t`, `tk`, setting "language": auto/de/en/fr/es, `pageOptions()` for our pages) |
+| `src/renderer/i18n/` | Languages of the interface: `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `<lang>-html.js`, `-renderer.js`, `-main.js`, `-protect.js` for en, fr, es (registered as `AliasDicts[lang]`) |
 | `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
 | `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
 | `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret, `safeStorage`-encrypted `shield.bin` |
 | `src/main/files.js` | `FileGuard`: pseudonymises/restores files with the full analysis (NER in batches), writes hand-over copies to `%TEMP%\adk-upload-*` |
 | `src/main/folders.js` | "Geschützte Ordner": background copies in `<Ordner> (pseudonymisiert)`, `fs.watch` + rescan, encrypted index `folders.bin` |
 | `src/main/uploads.js` | Uploads of protected tabs: own file dialog / dropped / pasted files → `#files` sheet → `DOM.setFileInputFiles` or the preload |
-| `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups); Electron-free (safeStorage injected), unit-tested |
+| `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups, mails with their attachments as children, the folder "Hochgeladen", edits and versions); Electron-free (safeStorage injected), unit-tested |
+| `src/main/doc-open.js` | "Mit Word öffnen": a library file decrypted into `%TEMP%\adk-open-*`, opened with the default app, watched; a save there comes back via `library.replaceFile`; copies deleted on quit and at the next start |
+| `src/main/pdf.js`, `pdf-html.js`, `src/pdf/` | PDFs: text read by pdf.js in a hidden, network-less window (`adk-pdf://`, own in-memory session, scripting off); the pseudonymised PDF printed from our own HTML in another hidden window; the reader in Dokumente is an iframe from `adk-pdf://local` talking to our UI by postMessage only (`src/pdf/viewer.js`) |
 | `src/main/useragent.js` | User agent of service tabs: plain Chrome UA of the running engine (no app/Electron token); Google and AI keep the original; Electron-free, unit-tested |
 | `src/main/screenshare.js` | Screen sharing: `getDisplayMedia` → `#share` sheet (tabs, windows, screens) → streams for the page; Electron-free, unit-tested |
 | `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
@@ -172,13 +177,14 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
-| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH) and `places-en.txt` (UK/IE/US), English patterns `patterns-en.js`, special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
-| `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on); `test/eval.test.js` holds the floors |
+| `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
+| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
+| `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), popover, preview. Strict CSP |
-| `model-assets.json` | Sources, sizes and SHA-256 of the model files (`vendor/` is not in git) |
+| `model-assets.json`, `pdfjs-assets.json` | Sources, sizes and SHA-256 of the model files and of pdf.js (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
 | `SECURITY.md`, `CONTRIBUTING.md`, `.github/`, `docs/RELEASE.md` | Private vulnerability reports, contribution rules and grant, CI (unit tests + eval on Windows, no Electron binary), Dependabot, issue/PR templates, release and signing checklist; `scripts/checksums.js` writes `dist/SHA256SUMS.txt` |
 
@@ -203,6 +209,9 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 - IPC (`ipc.js`): every channel checks the sender (`fromUi`: our window's
   main frame only) and every argument (`isId`, `isText(max)`, …). New
   channels go through `on(channel, checks, handler)`.
+- `protocol.registerSchemesAsPrivileged` may be called only once (a second
+  call replaces the first): `recognizer.registerScheme(others)` registers
+  `adk-model` and `pdf.schemeEntry()` together.
 - Model files live outside the asar: `recognizer.js` hashes every served
   `assets/` file against `model-assets.json` (inside the asar) and switches
   name recognition off (`tampered`) on a mismatch – patterns keep working.
@@ -496,8 +505,16 @@ auto-update (needs a signed installer and a release server), DRM.
    EXIF/XMP/IPTC/GPS), the `#files` sheet shows the result, only
    "Hochladen" hands over the copies (`DOM.setFileInputFiles` with temp
    paths, or a synthetic drop/paste with new `File`s). Unsupported files
-   (PDF, .doc, HEIC, archives) go only with the user's explicit tick.
-   File names get placeholders too.
+   (.doc, HEIC, archives, PDFs without text) go only with the user's explicit
+   tick. File names get placeholders too. PDFs: the text (pdf.js, `pdf.js`)
+   is pseudonymised and printed as a new plain PDF. Mails (.msg, .eml,
+   `FileGuard.processMail`): the mail becomes a pseudonymised .txt, every
+   attachment (recursively) a part of its own; the sheet lists the parts
+   with ticks (answer `{ include, exclude: ["i.j"], keep }`). With the
+   setting `fileUploads` (default on) and the sheet's tick, original and
+   pseudonymised version are filed in Dokumente › "Hochgeladen"
+   (`library.addUpload`, the tab vault's entries adopted); never from a
+   private tab.
    Folders (`folders.js`): copies are made with the `persist:adk-documents`
    vault (same HMAC key → same tokens as chats); a stale copy (size,
    mtime or `shieldStore.fingerprint()` changed) is redone; errors leave no
@@ -637,9 +654,11 @@ Alias is unusable until the user accepts the current terms
 
 ## Languages of the interface
 
-German and English; setting *Allgemein › Sprache*: "Wie Windows" (default:
-German if Windows prefers German, English otherwise), Deutsch, English, also
-on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
+German, English, French and Spanish; setting *Allgemein › Sprache*: "Wie
+Windows" (default: the language Windows prefers if Alias has it, English
+otherwise), Deutsch, English, Français, Español, also on the terms screen.
+Switching loads our pages again (`?lang=`); tabs stay. Each page loads only
+the dictionaries of its language (`AliasDicts[lang]`).
 
 - German is the key. In scripts every UI text goes through `t('…')` with
   named values (`t('{n} Dateien', { n })`, never a template literal);
@@ -652,27 +671,30 @@ on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
   without text). `translate="no"` keeps an element as it is.
 - `t` is a function name in renderer.js and every main module that imports
   it: never name a variable `t` there.
-- `test/i18n.test.js` fails on a missing English text, a German literal not
-  passed through `t()` (mark deliberate German with `// i18n-ignore`), the
-  notice weakened ("Alias can make mistakes when pseudonymising."), German
-  letters in English, two different translations of one key.
-- The English terms of use are a translation; the German text is binding
-  (note `p.terms-translation`, shown in English only). `TERMS_VERSION`
-  follows the German text.
+- `test/i18n.test.js` fails on a missing English, French or Spanish text, a
+  German literal not passed through `t()` (mark deliberate German with
+  `// i18n-ignore`), the notice weakened ("Alias can make mistakes when
+  pseudonymising.", "Alias peut faire des erreurs lors de la
+  pseudonymisation", "Alias puede cometer errores al seudonimizar"), German
+  letters in a translation, two different translations of one key.
+- The English, French and Spanish terms of use are translations; the German
+  text is binding (notes `p.terms-translation`, one per language,
+  `data-only-lang`). `TERMS_VERSION` follows the German text.
 - Detection does not depend on the language of the interface.
 
 ## Conventions
 
-- UI text in German (informal "du") and English (informal "you", British
-  spelling), code and comments in English. German is the source: write the
-  German text, then its English in `src/renderer/i18n/en-*.js` (see
-  "Languages of the interface").
+- UI text in German (informal "du"), English (informal "you", British
+  spelling), French ("vous") and Spanish ("tú"); code and comments in
+  English. German is the source: write the German text, then its
+  translations in `src/renderer/i18n/{en,fr,es}-*.js` (see "Languages of the
+  interface").
 - CommonJS, `'use strict'`, no build step, no runtime dependencies.
 - New pure logic goes into an Electron-free module (`urls.js`, `store.js`,
   `src/protect/*`) with tests in `test/`. New user flows get a smoke step.
 - Detection changes: run `npm run eval` and `npm run eval:model` before and
   after. Add sentences that show a fix to `test/corpus/de.txt` (made-up
-  people only); never tune on `kontrolle.txt`, `kontrolle2.txt` or `kontrolle-en.txt`. English fixes go to `test/corpus/en.txt`; German results must not get worse. Raise the floors in
+  people only); never tune on `kontrolle.txt`, `kontrolle2.txt`, `kontrolle-en.txt`, `kontrolle-fr.txt` or `kontrolle-es.txt`. English fixes go to `test/corpus/en.txt`, French to `fr.txt`, Spanish to `es.txt`; German and English results must not get worse. Raise the floors in
   `test/eval.test.js` when results improve, never lower them to pass.
 - `contextBridge` globals are non-configurable: in the renderer the bridge is
   `const api = window.dock`, never `const dock = …`.
@@ -689,8 +711,12 @@ on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
 ## Known limits
 
 - Pseudonymisation, not anonymisation; detection is never perfect.
-- PDF, old Office formats, HEIC and archives cannot be pseudonymised; what
-  an image shows is not checked (metadata only). Unreadable bodies a page
+- Old Office formats, HEIC, archives and PDFs without text (scans) cannot be
+  pseudonymised; a pseudonymised PDF is a new plain PDF (text and
+  paragraphs, no pictures, forms or layout). What an image shows is not
+  checked (metadata only). The editor in Dokumente shows what DOCX it cannot
+  keep (pictures, headers, comments …) before saving; "Mit Word öffnen"
+  keeps everything. Unreadable bodies a page
   makes itself pass after the known-value check (opt-in: ask first).
 - Fields inside frames get no field mark (no rect); the panel still
   pauses and protects there. A page can mark a chat field as a sign-in
@@ -712,4 +738,4 @@ on the terms screen. Switching loads our pages again (`?lang=`); tabs stay.
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
-- The installer is unsigned. License not decided yet (`UNLICENSED`).
+- The installer is unsigned.

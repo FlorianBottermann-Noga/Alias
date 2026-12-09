@@ -1,0 +1,107 @@
+# French test corpus for the shield's detection (scripts/eval.js, test/eval.test.js):
+# one rule per line, France, Belgium, Luxembourg, Romandie, Quebec. Grows with the rules.
+#
+# Every person, address, number and account here is made up. Names: invented
+# combinations; e-mail domains example.org/.com/.net; French phones from the
+# ranges reserved for fiction (01 99 00 xx xx, 06 39 98 xx xx), others made up;
+# NIR, SIREN/SIRET, Belgian national numbers, AVS numbers, Luxembourg
+# matricules and IBANs are checksum-valid test values that belong to no one.
+#
+# Markup: [text|KIND] is a finding the shield should replace.
+#         [text|LOCATION~] is a place that is not personal ("météo à Lyon"):
+#         replaced only in the strict level, unneeded otherwise.
+# A line without markup must stay unchanged (default level).
+# "## name" starts a group; groups are reported separately.
+
+## Personnes
+Bonjour Madame [Kerbrat-Lavoine|PERSON], merci pour votre retour rapide.
+Bonjour M. [Anselme Grosjean|PERSON], veuillez trouver ci-joint le devis.
+Chère [Ombeline|PERSON], joyeux anniversaire de la part de nous tous !
+Coucou [Maëlys|PERSON], tu peux m'aider à déménager samedi ?
+Je m'appelle [Gwenaël Penhoat|PERSON] et je cherche un stage en alternance.
+Moi c'est [Aurélien Castagnède|PERSON], je suis le nouveau responsable des achats.
+Je soussignée [Clothilde Vasseur-Brunet|PERSON], certifie sur l'honneur l'exactitude de ces informations.
+Ma fille [Capucine|PERSON] entre en sixième à la rentrée.
+Mon voisin, M. [Hippolyte Darrieussecq|PERSON], a les clés de l'appartement.
+Ma belle-mère [Solveig|PERSON] vient passer une semaine chez nous.
+Le Dr [Faustine Lemarchand|PERSON] a confirmé le diagnostic.
+Maître [Bertille Ozanne|PERSON] représente la partie adverse.
+Cordialement,\n[Eudes Montabert|PERSON]
+Bien à vous,\nMme [Ghislaine Peyrecave|PERSON]
+Bisous,\n[Lilou|PERSON]
+Locataire : Mlle [Aglaé Dumoutier|PERSON]
+Nom : [BRISSAC|PERSON]
+Patient : M. [ROUQUETTE Albin|PERSON], merci de le rappeler demain.
+Le [4 mars 2025|DATE] à 18:12, [Séverine Taillandier|PERSON] a écrit :
+Mme [Odile Carrère|PERSON], née [Lagarrigue|PERSON], demeurant à [Mende|LOCATION].
+Les voisins, les [Hamidou|PERSON], font du bruit tous les soirs.
+[Rémi Lacombe-Durrieu|PERSON], né le [3 mai 1985|DATE] à [Pau|LOCATION], exerce comme électricien.
+
+## Identifiants
+Mon numéro de sécurité sociale est le [2 84 06 75 123 456 88|ID].
+NIR : [191031305507856|ID]
+SIRET de l'entreprise : [732 820 006 00003|ID]
+Notre SIREN est [412 980 005|ID], merci de le reporter sur la facture.
+Numéro de registre national : [85.06.15-123.90|ID]
+Mon fils est né en 2005, son numéro national est le [05.09.18-271.65|ID].
+N° AVS : [756.1234.5678.97|ID]
+Matricule : [1985041200092|ID]
+Dossier n° [2025-04178|ID] – merci de rappeler cette référence.
+Votre contrat n° [MH-558210|ID] a bien été résilié.
+Mon numéro de passeport est le [19FV84213|ID].
+Ma voiture immatriculée [GH-427-KP|ID] a été flashée.
+IBAN : [FR76 3000 6000 0112 3456 7890 189|IBAN]
+Le code du portail c'est [A2718|SECRET], le digicode [4096B|SECRET].
+Mon mot de passe Wi-Fi est [Tilleul-2025!|SECRET]
+
+## Téléphones et e-mails
+Appelez-moi au [01 99 00 42 17|PHONE] après 18 h.
+Mon portable : [06 39 98 21 64|PHONE]
+Tél. : [+33 1 99 00 37 85|PHONE]
+Pour la Belgique, joignez-moi au [+32 471 28 45 90|PHONE].
+Au Luxembourg : [+352 621 438 207|PHONE]
+Écrivez-moi à [g.penhoat@example.org|EMAIL].
+
+## Adresses
+J'habite au [12 bis rue de la Paix|ADDRESS], [75002 Paris|ADDRESS].
+Nouvelle adresse : [4, allée des Tilleuls|ADDRESS], [29000 Quimper|ADDRESS].
+Le colis est à livrer au [27 boulevard Gambetta|ADDRESS], [87000 Limoges|ADDRESS].
+Rendez-vous au cabinet, [8 place du Marché|ADDRESS], [24200 Sarlat-la-Canéda|ADDRESS].
+Le bureau se trouve [Rue de la Loi 16|ADDRESS], [1000 Bruxelles|ADDRESS].
+Mon adresse : [Chaussée de Waterloo 512|ADDRESS], [1180 Uccle|ADDRESS].
+Envoyez le courrier au [14, rue de l'Alzette|ADDRESS], [L-4011 Esch-sur-Alzette|ADDRESS].
+Je déménage à [Genève|LOCATION] : [Chemin des Crêts 9|ADDRESS], [CH-1218 Le Grand-Saconnex|ADDRESS].
+Adresse : [4520, avenue Papineau|ADDRESS], [Montréal (Québec) H2H 1V4|ADDRESS]
+Demeurant [lieu-dit Les Granges|ADDRESS], [46100 Figeac|ADDRESS].
+
+## Dates
+Je suis née le [14 février 1979|DATE] à [Rodez|LOCATION].
+Date de naissance : [21/09/1992|DATE]
+La réunion aura lieu le [3 avril|DATE] à 14 h.
+
+## Lieux
+Je vis à [Saint-Brieuc|LOCATION] depuis dix ans.
+Je suis originaire de [Châteauroux|LOCATION].
+Ma mère habite à [Namur|LOCATION].
+Quel temps fera-t-il demain à [Lyon|LOCATION~] ?
+Quels sont les musées à visiter à [Bordeaux|LOCATION~] ?
+
+## Organisations
+Je travaille chez [Menuiserie Lagadec SARL|ORG] depuis 2019.
+Facture de [Transports Viguier SAS|ORG] pour le mois de mars.
+Ma fille est au collège [Paul-Éluard|ORG] de [Vierzon|LOCATION~].
+La [SCI Les Tilleuls de Gerland|ORG] est propriétaire du lot.
+
+## Catégories particulières
+Je suis [diabétique de type 1|OTHER] depuis l'enfance.
+Mon mari est en [arrêt maladie pour dépression|OTHER].
+Je suis syndiquée à la [CGT|OTHER] depuis 2010.
+
+## Rien à remplacer
+Qu'est-ce que le diabète de type 2 ?
+Comment écrire une lettre de motivation pour un poste de comptable ?
+Explique-moi la différence entre un CDD et un CDI.
+Peux-tu résumer ce texte en trois phrases ?
+Napoléon a été sacré empereur en 1804.
+Victor Hugo a écrit Les Misérables.
+La Place de la Concorde est la plus grande place de [Paris|LOCATION~].

@@ -40,7 +40,17 @@ const CORPORA = {
   // the file is missing).
   en: inDir(/^en(?:-[a-z]+)?\.txt$/),
   'kontrolle-en': inDir(/^kontrolle-en\.txt$/),
+  // French (France, Belgium, Luxembourg, Romandie) and Spanish (Spain), the
+  // same way: fr.txt / es.txt grow with the rules, *-chat.txt and
+  // *-documents.txt were written blind by others, kontrolle-fr.txt and
+  // kontrolle-es.txt are blind control corpora, never tuned on.
+  fr: inDir(/^fr(?:-[a-z]+)?\.txt$/),
+  'kontrolle-fr': inDir(/^kontrolle-fr\.txt$/),
+  es: inDir(/^es(?:-[a-z]+)?\.txt$/),
+  'kontrolle-es': inDir(/^kontrolle-es\.txt$/),
 };
+/** Language of each report: German unless listed here. */
+const LANGUAGE_OF = { en: 'en', 'kontrolle-en': 'en', fr: 'fr', 'kontrolle-fr': 'fr', es: 'es', 'kontrolle-es': 'es' };
 /** Corpora of the English report; the others make up the German one. */
 const ENGLISH = new Set(['en', 'kontrolle-en']);
 const LEVELS = {
@@ -195,4 +205,4 @@ function format(result, { label = '', details = true } = {}) {
   return out.join('\n');
 }
 
-module.exports = { parseCorpus, loadCorpus, predict, score, metrics, format, LEVELS, CORPORA, ENGLISH };
+module.exports = { parseCorpus, loadCorpus, predict, score, metrics, format, LEVELS, CORPORA, ENGLISH, LANGUAGE_OF };

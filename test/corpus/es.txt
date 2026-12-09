@@ -1,0 +1,95 @@
+# Spanish test corpus for the shield's detection (scripts/eval.js, test/eval.test.js):
+# one rule per line, Spain. Grows with the rules.
+#
+# Every person, address, number and account here is made up. Names: invented
+# combinations; e-mail domains example.org/.com/.net; phones made up; DNI, NIE,
+# CIF, NSS and IBANs are checksum-valid test values that belong to no one.
+#
+# Markup: [text|KIND] is a finding the shield should replace.
+#         [text|LOCATION~] is a place that is not personal ("el tiempo en Sevilla"):
+#         replaced only in the strict level, unneeded otherwise.
+# A line without markup must stay unchanged (default level).
+# "## name" starts a group; groups are reported separately.
+
+## Personas
+Hola [Itziar|PERSON], ¿me ayudas con la mudanza el sábado?
+Estimada Sra. [Quintanilla|PERSON]: le agradezco su rápida respuesta.
+Estimado D. [Eusebio Carrasco Ledesma|PERSON], le adjunto el presupuesto.
+Querida [Macarena|PERSON], ¡feliz cumpleaños de parte de todos!
+Me llamo [Fermín Arrieta Solano|PERSON] y busco trabajo de administrativo.
+Mi nombre es [Rocío Valdivieso|PERSON] y soy la nueva responsable de compras.
+Yo, [Teodoro Bermejo Llorente|PERSON], con DNI [48213907L|ID], declaro que los datos son ciertos.
+Mi hija [Candela|PERSON] empieza primaria en septiembre.
+Mi casero, [Andrés Ferriol|PERSON], no me devuelve la fianza.
+Mi suegra [Remedios|PERSON] viene a pasar una semana con nosotros.
+La Dra. [Begoña Urquiza|PERSON] me ha confirmado el diagnóstico.
+Doña [Purificación Lobato Gil|PERSON] firmó el contrato ayer.
+Un saludo,\n[Nerea Aldecoa|PERSON]
+Atentamente,\nD. [Emilio Durán Cortés|PERSON]
+Besos,\n[Lucía|PERSON]
+Paciente: [Candelaria Hernández Afonso|PERSON]
+VENDEDOR: [Celestino Mata Rivas|PERSON]
+Nombre: [MOLINA PEÑA, CARLOS ALBERTO|PERSON]
+Fdo.: [Lorena Quiles Barrios|PERSON]
+El abono está a nombre de [Leandro Ríos Montero|PERSON].
+
+## Identificadores
+Mi DNI es [30517284X|ID].
+NIE: [X4172093P|ID]
+Mi NIE es el [Y-2058316-Z|ID] y caduca el año que viene.
+CIF de la empresa: [B84291376|ID]
+Número de la Seguridad Social: [28/09417263/55|ID]
+Mi número de afiliación es [46 10382746 03|ID].
+Expediente nº [2025/0381726|ID] del ayuntamiento.
+Póliza [HG-5520194|ID], siniestro del mes pasado.
+Mi coche, matrícula [7390 HJB|ID], está en el taller.
+Referencia catastral: [7429103DF2872N0001KS|ID]
+IBAN: [ES91 2100 0418 4502 0005 1332|IBAN]
+La contraseña del wifi es [Naranjo*2025|SECRET]
+El código del portal es [4817B|SECRET].
+
+## Teléfonos y correos
+Llámame al [612 345 678|PHONE] por la tarde.
+Teléfono: [91 234 56 78|PHONE]
+Mi móvil es el [+34 699 12 34 56|PHONE].
+Escríbeme a [f.arrieta@example.com|EMAIL].
+
+## Direcciones
+Vivo en [Calle Mayor 5, 3º 2ª|ADDRESS], [28013 Madrid|ADDRESS].
+Nueva dirección: [C/ del Carmen 22, 4ºB|ADDRESS], [46003 Valencia|ADDRESS].
+Envíalo a [Avda. de la Constitución 112, bajo|ADDRESS], [41001 Sevilla|ADDRESS].
+La oficina está en [Plaza de España 3|ADDRESS], [50001 Zaragoza|ADDRESS].
+Domicilio: [Paseo de la Castellana 201, 7º izda.|ADDRESS]
+El taller está en [Polígono Industrial A Pedreira, parcela 14|ADDRESS], [15009 A Coruña|ADDRESS].
+Mi abuela vive en [c/ cervantes 9|ADDRESS], [37002 Salamanca|ADDRESS].
+
+## Fechas
+Nací el [3 de mayo de 1985|DATE] en [Cáceres|LOCATION].
+Fecha de nacimiento: [14/02/1971|DATE]
+Nacida el [21 de septiembre de 1992|DATE], soltera.
+La reunión es el [3 de abril|DATE] a las 10.
+
+## Lugares
+Vivo en [Ponferrada|LOCATION] desde hace diez años.
+Soy de [Albacete|LOCATION], pero trabajo fuera.
+Mi madre vive en [Teruel|LOCATION].
+¿Qué tiempo hará mañana en [Sevilla|LOCATION~]?
+¿Qué museos hay que ver en [Bilbao|LOCATION~]?
+
+## Organizaciones
+Trabajo en [Reformas Triana S.L.|ORG] desde 2019.
+Factura de [Hermanos Peñalver S.L.|ORG] del mes de marzo.
+Mi hijo va al colegio [San Ignacio|ORG] de [Pamplona|LOCATION~].
+
+## Categorías especiales
+Tengo [esclerosis múltiple|OTHER] desde 2018.
+Mi hermano está afiliado a [CCOO|OTHER].
+Mi hija tiene [trastorno bipolar|OTHER].
+
+## Nada que sustituir
+¿Qué es la diabetes tipo 2?
+¿Cómo escribo una carta de presentación para un puesto de contable?
+Explícame la diferencia entre un contrato temporal y uno indefinido.
+¿Puedes resumir este texto en tres frases?
+Cervantes escribió el Quijote.
+La Plaza Mayor de Madrid se terminó en 1619.

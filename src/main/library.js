@@ -31,7 +31,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { kindOf, unsupportedReason } = require('../protect/files');
+const { kindOf, unsupportedReason, decodeText } = require('../protect/files');
+const richdoc = require('../protect/richdoc');
+const { plainText, pseudonymisedDoc } = require('../renderer/editor');
 const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
@@ -47,11 +49,18 @@ const MAX_IMPORT = 500;
 const MAX_DEPTH = 10;
 const MAX_TAGS = 30;
 const MAX_BACKUP = 1024 * 1024 * 1024;
+const MAX_VERSIONS = 5; // earlier originals kept per document (edits, Word)
+const EDIT_TEXT = /^(txt|text|md|markdown|log)$/;
+const EDIT_WORD = /^do[ct][xm]$/;
 const SKIP_FILE = /^(~\$|\.~lock|~WRL)|\.(tmp|temp|crdownload|part|partial|lnk)$|^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
 const SKIP_DIR = /^(\.|\$recycle\.bin$|system volume information$|node_modules$)/i;
 
 const SORTS = ['new', 'old', 'changed', 'az', 'za'];
-const TYPES = { note: tk('Texte'), word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: tk('Textdateien'), photo: tk('Fotos') };
+const TYPES = { note: tk('Texte'), word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', pdf: 'PDF', mail: tk('E-Mails'), textfile: tk('Textdateien'), photo: tk('Fotos') };
+const extOf = (name) => path.extname(String(name || '')).slice(1).toLowerCase();
+
+/** A plain text as a doc: one paragraph per line (texts from before 0.22). */
+const linesDoc = (text) => ({ v: 1, blocks: String(text || '').split('\n').map((line) => ({ type: 'p', runs: line ? [{ text: line }] : [] })) });
 
 const newId = () => crypto.randomBytes(9).toString('base64url');
 const clean = (s, max) => String(s === null || s === undefined ? '' : s)
@@ -73,6 +82,8 @@ function typeOf(item) {
   if (/^do[ct][xm]$/.test(ext)) return 'word';
   if (/^xl[st][xm]$/.test(ext)) return 'excel';
   if (/^p[po]t[xm]$/.test(ext)) return 'powerpoint';
+  if (ext === 'pdf') return 'pdf';
+  if (ext === 'msg' || ext === 'eml') return 'mail';
   if (item.fileKind === 'image') return 'photo';
   return 'textfile';
 }
@@ -194,7 +205,7 @@ class Library {
     }
     // Interrupted when Alias closed: again.
     for (const it of this.data.items) {
-      if (it.kind === 'file' && (it.status === 'queued' || it.status === 'working')) { it.status = 'queued'; this.enqueue(it.id); }
+      if (it.kind === 'file' && (it.status === 'queued' || it.status === 'working')) { it.status = 'queued'; this.enqueue(it.parent || it.id); }
     }
   }
 
@@ -202,7 +213,7 @@ class Library {
   static cleanData(raw) {
     const folders = (Array.isArray(raw.folders) ? raw.folders : [])
       .filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string')
-      .map((f) => ({ id: f.id, name: oneLine(f.name, 80) || 'Ordner', parent: typeof f.parent === 'string' ? f.parent : null, created: Number(f.created) || 0 })); // i18n-ignore: fallback name; the key "Ordner" is the heading "Folders"
+      .map((f) => ({ id: f.id, name: oneLine(f.name, 80) || 'Ordner', parent: typeof f.parent === 'string' ? f.parent : null, created: Number(f.created) || 0, ...(f.special === 'uploads' ? { special: 'uploads' } : {}) })); // i18n-ignore: fallback name; the key "Ordner" is the heading "Folders"
     const ids = new Set(folders.map((f) => f.id));
     for (const f of folders) if (f.parent && !ids.has(f.parent)) f.parent = null;
     const items = (Array.isArray(raw.items) ? raw.items : [])
@@ -217,7 +228,12 @@ class Library {
         tokens: Array.isArray(it.tokens) ? it.tokens : [],
         notes: Array.isArray(it.notes) ? it.notes : [],
         removed: Array.isArray(it.removed) ? it.removed : [],
+        versions: (Array.isArray(it.versions) ? it.versions : []).filter((v) => v && typeof v.blob === 'string').slice(0, MAX_VERSIONS),
+        ...(it.kind === 'text' && it.doc ? { doc: richdoc.cleanDoc(it.doc) } : {}),
       }));
+    // Attachments whose mail is gone are documents of their own again.
+    const known = new Set(items.map((it) => it.id));
+    for (const it of items) if (it.parent && !known.has(it.parent)) { delete it.parent; delete it.part; }
     return { version: 1, folders, items };
   }
 
@@ -373,7 +389,29 @@ class Library {
       reason: it.reason ? tm(it.reason) : '',
       replaced: it.replaced || 0,
       answers: it.answers.length,
-      busy: this.busy && this.busy.id === it.id ? { done: this.busy.done, total: this.busy.total } : null,
+      busy: this.busy && this.busy.id === (it.parent || it.id) ? { done: this.busy.done, total: this.busy.total } : null,
+      fileKind: it.fileKind || 'text',
+      parent: it.parent || null,
+      parts: it.kind === 'file' ? this.data.items.filter((x) => x.parent === it.id).length : 0,
+      edited: it.outEdited || 0,
+      can: this.abilities(it),
+    };
+  }
+
+  /** What the page may offer for a document. */
+  abilities(it) {
+    const ext = extOf(it.name);
+    const ready = it.status === 'ok' && Boolean(it.out);
+    if (it.kind === 'text') return { view: false, edit: true, editPseudo: false, open: true, openPseudo: true };
+    const word = EDIT_WORD.test(ext);
+    const text = EDIT_TEXT.test(ext);
+    return {
+      view: ['pdf', 'image'].includes(it.fileKind) || word || /^(xlsx|xlsm|xltx|pptx|pptm|potx)$/.test(ext) || text,
+      viewPseudo: ready && it.fileKind !== 'mail',
+      edit: word || text,
+      editPseudo: ready && (word || text),
+      open: !/^(msg|eml)$/.test(ext) || Boolean(it.blob),
+      openPseudo: ready,
     };
   }
 
@@ -392,6 +430,11 @@ class Library {
       removed: it.removed,
       fileKind: it.fileKind || 'text',
       answers: it.answers.map((a) => this.answerView(a)).reverse(),
+      doc: it.kind === 'text' ? (it.doc || linesDoc(it.text)) : undefined,
+      mail: it.mail || null,
+      partItems: this.data.items.filter((x) => x.parent === it.id).sort((a, b) => (a.part || 0) - (b.part || 0)).map((x) => this.view(x)),
+      parentTitle: it.parent && this.item(it.parent) ? this.item(it.parent).title : '',
+      versions: (it.versions || []).map((v, i) => ({ index: i, at: v.at, size: v.size || 0 })),
     };
   }
 
@@ -499,12 +542,13 @@ class Library {
   }
 
   /** A text written here ("Neuer Text"). Returns its id. */
-  addText({ folder = null, title = '', text = '' } = {}) {
+  addText({ folder = null, title = '', text = '', doc = null } = {}) {
     if (!this.available) return null;
     const now = Date.now();
+    const d = doc ? richdoc.cleanDoc(doc) : linesDoc(clean(text, MAX_TEXT));
     const it = {
       id: newId(), kind: 'text', fileKind: 'text', title: oneLine(title, 200) || t('Neuer Text'), name: '', folder: this.folder(folder) ? folder : null,
-      tags: [], created: now, updated: now, size: 0, text: clean(text, MAX_TEXT), pseudo: '', pseudoStale: true,
+      tags: [], created: now, updated: now, size: 0, doc: d, text: clean(plainText(d), MAX_TEXT), pseudo: '', pseudoStale: true,
       found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'ok', reason: '', answers: [],
     };
     it.size = Buffer.byteLength(it.text);
@@ -523,14 +567,31 @@ class Library {
       const seen = new Set();
       it.tags = patch.tags.map(cleanTag).filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase())).slice(0, MAX_TAGS);
     }
-    if (typeof patch.text === 'string' && it.kind === 'text') {
+    if (patch.doc && typeof patch.doc === 'object' && it.kind === 'text') {
+      it.doc = richdoc.cleanDoc(patch.doc);
+      it.text = clean(plainText(it.doc), MAX_TEXT);
+      it.size = Buffer.byteLength(it.text);
+      it.pseudoStale = true;
+    } else if (typeof patch.text === 'string' && it.kind === 'text') {
       it.text = clean(patch.text, MAX_TEXT);
+      it.doc = linesDoc(it.text);
       it.size = Buffer.byteLength(it.text);
       it.pseudoStale = true;
     }
     if (patch.choices) {
-      it.choices = cleanChoices(patch.choices);
-      if (it.kind === 'file') { it.status = 'queued'; this.enqueue(it.id); } else it.pseudoStale = true;
+      // An attachment's findings are decided for its whole mail.
+      const owner = it.parent && this.item(it.parent) ? this.item(it.parent) : it;
+      if (owner !== it) {
+        const mine = cleanChoices(patch.choices);
+        const merged = cleanChoices({
+          off: [...new Set([...owner.choices.off.filter((v) => !mine.on.includes(v)), ...mine.off])],
+          on: [...new Set([...owner.choices.on, ...mine.on])],
+          manual: [...owner.choices.manual.filter((m) => !mine.manual.some((x) => x.value === m.value)), ...mine.manual],
+        });
+        owner.choices = merged;
+        it.choices = merged;
+      } else it.choices = cleanChoices(patch.choices);
+      if (owner.kind === 'file') { owner.status = 'queued'; this.enqueue(owner.id); } else owner.pseudoStale = true;
     }
     this.touch(it);
     this.changed();
@@ -540,10 +601,13 @@ class Library {
   remove(id) {
     const it = this.item(id);
     if (!it) return;
+    for (const child of this.data.items.filter((x) => x.parent === id)) this.remove(child.id);
     this.removeBlob(it.blob);
     this.removeBlob(it.out);
+    for (const v of it.versions || []) this.removeBlob(v.blob);
     for (const a of it.answers) this.removeBlob(a.blob);
     this.data.items = this.data.items.filter((x) => x !== it);
+    if (this.onRemove) this.onRemove(id);
     this.queue = this.queue.filter((q) => q !== id);
     this.hay.delete(id);
     this.changed();
@@ -552,6 +616,9 @@ class Library {
   // ------------------------------------------------------ pseudonymising ---
 
   enqueue(id) {
+    // An attachment is done with its mail.
+    const it = this.item(id);
+    if (it && it.parent && this.item(it.parent)) id = it.parent;
     // Changed while being done: once more afterwards.
     if (this.busy && this.busy.id === id) this.busy.again = true;
     else if (!this.queue.includes(id)) this.queue.push(id);
@@ -563,7 +630,8 @@ class Library {
     if (!this.available) return;
     const fp = this.fingerprint();
     for (const it of this.data.items) {
-      if (it.kind === 'file' && it.status === 'ok' && it.fp !== fp && !this.queue.includes(it.id)) { it.status = 'queued'; this.enqueue(it.id); }
+      // A version the user edited stays as it is.
+      if (it.kind === 'file' && !it.parent && !it.outEdited && it.status === 'ok' && it.fp !== fp && !this.queue.includes(it.id)) { it.status = 'queued'; this.enqueue(it.id); }
     }
   }
 
@@ -600,16 +668,7 @@ class Library {
         },
       });
       if (!this.item(it.id)) return; // deleted meanwhile
-      if (!r.kind) { it.status = 'error'; it.reason = r.reason || tk('Diese Datei kann nicht pseudonymisiert werden.'); return; }
-      const out = this.writeBlob(r.data);
-      if (!this.item(it.id)) { this.removeBlob(out); return; }
-      if (it.out) this.removeBlob(it.out);
-      Object.assign(it, {
-        out, outName: safeName(r.name), text: clean(r.original, MAX_TEXT), pseudo: clean(r.pseudonymised, MAX_TEXT),
-        found: r.found || [], tokens: r.tokens || [], replaced: r.replaced || 0, notes: r.notes || [], removed: r.removed || [],
-        status: 'ok', reason: '', fp,
-      });
-      this.hay.delete(it.id);
+      this.applyResult(it, r, fp);
     } catch (err) {
       if (this.item(it.id)) { it.status = 'error'; it.reason = (err && err.message) || tk('Unbekannter Fehler'); }
     } finally {
@@ -617,11 +676,229 @@ class Library {
     }
   }
 
+  /**
+   * The result of FileGuard.process on a document: its pseudonymised
+   * version; a mail's attachments become documents below it (part i).
+   */
+  applyResult(it, r, fp) {
+    if (!r.kind) {
+      Object.assign(it, { status: 'error', reason: r.reason || tk('Diese Datei kann nicht pseudonymisiert werden.'), text: '', pseudo: '', found: [], replaced: 0 });
+      if (it.out) { this.removeBlob(it.out); it.out = null; }
+      this.hay.delete(it.id);
+      return;
+    }
+    const out = this.writeBlob(r.data);
+    if (it.out) this.removeBlob(it.out);
+    Object.assign(it, {
+      out, outName: safeName(r.name), text: clean(r.original, MAX_TEXT), pseudo: clean(r.pseudonymised, MAX_TEXT),
+      found: r.found || [], tokens: r.tokens || [], replaced: r.replaced || 0, notes: r.notes || [], removed: r.removed || [],
+      status: 'ok', reason: '', fp, outEdited: 0,
+    });
+    if (r.kind === 'mail') {
+      it.mail = r.mail || null;
+      if (r.mail && r.mail.subject && (!it.title || it.title === baseOf(it.name))) it.title = oneLine(r.mail.subject, 200);
+      this.syncParts(it, r.parts || [], fp);
+    }
+    this.hay.delete(it.id);
+  }
+
+  /** A mail's attachments as documents of their own, kept by position. */
+  syncParts(mail, parts, fp) {
+    const old = new Map(this.data.items.filter((x) => x.parent === mail.id).map((x) => [x.part, x]));
+    parts.forEach((p, i) => {
+      let child = old.get(i);
+      old.delete(i);
+      const name = safeName(p.name);
+      if (child && child.name !== name) { this.remove(child.id); child = null; }
+      if (!child) {
+        const now = Date.now();
+        const data = p.data && p.data.length ? p.data : null;
+        child = {
+          id: newId(), kind: 'file', fileKind: kindOf(name) || 'other', title: baseOf(name), name, folder: mail.folder, tags: [], created: now, updated: now,
+          size: data ? data.length : 0, hash: data ? crypto.createHash('sha256').update(data).digest('hex') : '', blob: data ? this.writeBlob(data) : null,
+          out: null, outName: '', text: '', pseudo: '', found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: mail.choices,
+          status: 'ok', reason: '', fp: '', answers: [], parent: mail.id, part: i,
+        };
+        this.data.items.push(child);
+      }
+      child.choices = mail.choices;
+      child.folder = mail.folder;
+      this.applyResult(child, p.result || { kind: null }, fp);
+    });
+    for (const gone of old.values()) this.remove(gone.id);
+  }
+
+  /** The folder "Hochgeladen" (made once; the user may rename or move it). */
+  uploadFolder() {
+    const f = this.data.folders.find((x) => x.special === 'uploads');
+    if (f) return f.id;
+    const r = this.addFolder(t('Hochgeladen'), null);
+    if (r.error || !r.id) return null;
+    this.folder(r.id).special = 'uploads';
+    return r.id;
+  }
+
+  /**
+   * A file the user uploaded in a protected tab, with the result made there
+   * (FileGuard.process with the tab's vault): kept like an import, filed in
+   * "Hochgeladen". The placeholders' values go into the documents vault, so
+   * answers can be read here. Returns the document's id (an existing twin's
+   * if the same file is already here).
+   */
+  addUpload({ name, data, result, vault = null }) {
+    if (!this.available || !data || !result) return null;
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    const twin = this.data.items.find((x) => x.hash === hash && !x.parent);
+    if (twin) return twin.id;
+    const now = Date.now();
+    const it = {
+      id: newId(), kind: 'file', fileKind: kindOf(name) || 'other', title: baseOf(name), name: safeName(name), folder: this.uploadFolder(), tags: [],
+      created: now, updated: now, size: data.length, hash, blob: this.writeBlob(data), out: null, outName: '', text: '', pseudo: '',
+      found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'ok', reason: '', fp: '', answers: [], source: 'upload',
+    };
+    this.data.items.push(it);
+    this.applyResult(it, result, this.fingerprint());
+    if (vault) {
+      const docs = this.store.documents();
+      const all = new Set();
+      const collect = (r) => { for (const tok of (r && r.tokens) || []) all.add(tok); for (const p of (r && r.parts) || []) collect(p.result); };
+      collect(result);
+      const entries = [...all].map((tok) => vault.entryOf(tok)).filter(Boolean);
+      if (entries.length) { docs.adopt(entries); this.store.saveSoon(); }
+    }
+    this.changed();
+    return it.id;
+  }
+
+  // ------------------------------------------------- open, edit, versions ---
+
+  /** A file of a document for the reader or an app: { name, data }. */
+  async fileOf(id, which) {
+    const it = this.item(id);
+    if (!it) return null;
+    if (which === 'pseudo') return this.pseudonymised(id);
+    return this.original(id);
+  }
+
+  /** A document in the editor: { doc, lost, format } or { error }. */
+  async editable(id, which) {
+    const it = this.item(id);
+    if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    if (it.kind === 'text') return { doc: it.doc || linesDoc(it.text), lost: [], format: 'text' };
+    const ext = extOf(it.name);
+    const data = which === 'pseudo' ? (it.out ? this.readBlob(it.out) : null) : (it.blob ? this.readBlob(it.blob) : null);
+    if (!data) return { error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+    if (EDIT_WORD.test(ext)) {
+      try {
+        const r = richdoc.docxToDoc(data);
+        return { doc: r.doc, lost: r.lost, format: 'docx' };
+      } catch (err) {
+        return { error: (err && err.message) || t('Das Word-Dokument ist beschädigt.') };
+      }
+    }
+    if (EDIT_TEXT.test(ext)) {
+      const { text } = decodeText(data);
+      return { doc: linesDoc(text.replace(/\r\n?/g, '\n')), lost: [], format: 'text' };
+    }
+    return { error: t('Diesen Dateityp kann Alias nicht bearbeiten. Öffne ihn mit der passenden App.') };
+  }
+
+  /** The editor's doc saved back into a document (Word or text file). */
+  async saveEdit(id, which, doc) {
+    const it = this.item(id);
+    if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    const clean2 = richdoc.cleanDoc(doc);
+    if (it.kind === 'text') return this.update(id, { doc: clean2 });
+    const ext = extOf(it.name);
+    let data;
+    if (EDIT_WORD.test(ext)) data = richdoc.docToDocx(clean2, { title: it.title });
+    else if (EDIT_TEXT.test(ext)) data = Buffer.from(richdoc.docToText(clean2), 'utf8');
+    else return { error: t('Diesen Dateityp kann Alias nicht bearbeiten. Öffne ihn mit der passenden App.') };
+    return this.replaceFile(id, which, data);
+  }
+
+  /**
+   * A changed file for a document: a new original (the old one is kept as an
+   * earlier version; the pseudonymised version is made again), or an edited
+   * pseudonymised version – checked once more, so nothing typed into it
+   * leaves unprotected.
+   */
+  async replaceFile(id, which, data) {
+    const it = this.item(id);
+    if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    if (it.kind === 'text') {
+      if (which !== 'original') return { error: t('Bearbeite bei einem Text das Original.') };
+      try {
+        const r = richdoc.docxToDoc(data);
+        return this.update(id, { doc: r.doc });
+      } catch (err) {
+        return { error: (err && err.message) || t('Das Word-Dokument ist beschädigt.') };
+      }
+    }
+    if (which === 'original') {
+      if (it.blob) it.versions = [{ blob: it.blob, at: it.updated, size: it.size }, ...(it.versions || [])];
+      while (it.versions && it.versions.length > MAX_VERSIONS) this.removeBlob(it.versions.pop().blob);
+      it.blob = this.writeBlob(data);
+      it.size = data.length;
+      it.hash = crypto.createHash('sha256').update(data).digest('hex');
+      it.outEdited = 0;
+      it.status = 'queued';
+      this.touch(it);
+      this.enqueue(it.id);
+      this.changed();
+      return { ok: true };
+    }
+    const vault = this.store.documents();
+    const before = vault.size;
+    const r = await this.guard.process({ name: it.outName || it.name, data }, vault, { choices: it.choices });
+    if (vault.size !== before) this.store.saveSoon();
+    if (!this.item(id)) return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    if (!r.kind) return { error: r.reason || t('Diese Datei kann nicht pseudonymisiert werden.') };
+    const out = this.writeBlob(r.data);
+    if (it.out) this.removeBlob(it.out);
+    it.out = out;
+    it.pseudo = clean(r.pseudonymised, MAX_TEXT);
+    it.tokens = [...new Set([...(it.tokens || []), ...(r.tokens || [])])];
+    it.outEdited = Date.now();
+    this.touch(it);
+    this.changed();
+    return { ok: true, replaced: r.replaced || 0 };
+  }
+
+  /** An earlier original back: the current one becomes an earlier version. */
+  restoreVersion(id, index) {
+    const it = this.item(id);
+    const v = it && it.versions && it.versions[index];
+    if (!v) return { error: t('Diese Fassung gibt es nicht mehr.') };
+    it.versions.splice(index, 1);
+    it.versions.unshift({ blob: it.blob, at: it.updated, size: it.size });
+    it.blob = v.blob;
+    it.size = v.size || 0;
+    it.hash = '';
+    it.outEdited = 0;
+    it.status = 'queued';
+    this.touch(it);
+    this.enqueue(it.id);
+    this.changed();
+    return { ok: true };
+  }
+
+  versionFile(id, index) {
+    const it = this.item(id);
+    const v = it && it.versions && it.versions[index];
+    if (!v) return null;
+    const stamp = new Date(v.at).toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    return { name: withSuffix(it.name, stamp), data: this.readBlob(v.blob) };
+  }
+
   /** A text's pseudonymised version, its mappings stored (on use). */
   async commitText(it) {
-    if (!it.pseudoStale && it.pseudo) return it.pseudo;
-    const r = await this.composeText(it.text || '', it.choices);
+    if (!it.pseudoStale && it.pseudo && it.pseudoDoc) return it.pseudo;
+    const doc = it.doc || linesDoc(it.text);
+    const r = await this.composeText(plainText(doc), it.choices);
     it.pseudo = clean(r.text, MAX_TEXT);
+    // The formatting kept: each placeholder in the run its value was in.
+    it.pseudoDoc = pseudonymisedDoc(doc, r.text, (token) => this.store.lookup(token)) || linesDoc(r.text);
     it.tokens = tokensIn(r.text);
     it.replaced = r.replaced || 0;
     it.pseudoStale = false;
@@ -629,22 +906,42 @@ class Library {
     return it.pseudo;
   }
 
-  /** The pseudonymised version: { name, data, text } (text: for copying). */
-  async pseudonymised(id) {
+  /**
+   * The pseudonymised version: { name, data, text, html? } (text and html:
+   * for copying). A text is a Word file by default (format 'docx' | 'txt' |
+   * 'md').
+   */
+  async pseudonymised(id, format = 'docx') {
     const it = this.item(id);
     if (!it) return null;
     if (it.kind === 'text') {
       const text = await this.commitText(it);
-      return { name: t('{name} (pseudonymisiert).txt', { name: safeName(it.title) }), data: Buffer.from(text, 'utf8'), text };
+      const doc = it.pseudoDoc || linesDoc(text);
+      const base = t('{name} (pseudonymisiert)', { name: safeName(it.title) });
+      const html = richdoc.docToHtml(doc);
+      if (format === 'txt') return { name: `${base}.txt`, data: Buffer.from(richdoc.docToText(doc), 'utf8'), text, html };
+      if (format === 'md') return { name: `${base}.md`, data: Buffer.from(richdoc.docToMarkdown(doc), 'utf8'), text, html };
+      return { name: `${base}.docx`, data: richdoc.docToDocx(doc, { title: base }), text, html };
     }
     if (it.status !== 'ok' || !it.out) return null;
-    return { name: withSuffix(it.outName || safeName(it.name), t('pseudonymisiert')), data: this.readBlob(it.out), text: it.pseudo || '' };
+    const data = this.readBlob(it.out);
+    let html = '';
+    if (EDIT_WORD.test(extOf(it.name))) {
+      try { html = richdoc.docToHtml(richdoc.docxToDoc(data).doc); } catch (_) { html = ''; }
+    }
+    return { name: withSuffix(it.outName || safeName(it.name), t('pseudonymisiert')), data, text: it.pseudo || '', html };
   }
 
-  original(id) {
+  original(id, format = 'docx') {
     const it = this.item(id);
     if (!it) return null;
-    if (it.kind === 'text') return { name: `${safeName(it.title)}.txt`, data: Buffer.from(it.text || '', 'utf8') };
+    if (it.kind === 'text') {
+      const doc = it.doc || linesDoc(it.text);
+      if (format === 'txt') return { name: `${safeName(it.title)}.txt`, data: Buffer.from(richdoc.docToText(doc), 'utf8') };
+      if (format === 'md') return { name: `${safeName(it.title)}.md`, data: Buffer.from(richdoc.docToMarkdown(doc), 'utf8') };
+      return { name: `${safeName(it.title)}.docx`, data: richdoc.docToDocx(doc, { title: it.title }) };
+    }
+    if (!it.blob) return null;
     return { name: it.name, data: this.readBlob(it.blob) };
   }
 
@@ -759,6 +1056,7 @@ class Library {
       items = items.filter((it) => typeOf(it) === arg);
     }
     if (words.length) items = items.filter((it) => { const h = this.haystack(it); return words.every((w) => h.includes(w)); });
+    else items = items.filter((it) => !it.parent);
     const by = SORTS.includes(sort) ? sort : 'new';
     const title = (it) => it.title || '';
     items = [...items].sort((a, b) => {
@@ -769,14 +1067,15 @@ class Library {
       return b.created - a.created;
     });
     const counts = new Map();
-    for (const it of this.data.items) if (it.folder) counts.set(it.folder, (counts.get(it.folder) || 0) + 1);
+    const tops = this.data.items.filter((it) => !it.parent);
+    for (const it of tops) if (it.folder) counts.set(it.folder, (counts.get(it.folder) || 0) + 1);
     const tagCount = new Map();
     for (const it of this.data.items) for (const tag of it.tags) {
       const k = tag.toLowerCase();
       tagCount.set(k, { name: (tagCount.get(k) || { name: tag }).name, count: ((tagCount.get(k) || {}).count || 0) + 1 });
     }
     const typeCount = new Map();
-    for (const it of this.data.items) typeCount.set(typeOf(it), (typeCount.get(typeOf(it)) || 0) + 1);
+    for (const it of tops) typeCount.set(typeOf(it), (typeCount.get(typeOf(it)) || 0) + 1);
     const busyItem = this.busy && this.item(this.busy.id);
     return {
       ...base,

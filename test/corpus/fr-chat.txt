@@ -1,0 +1,154 @@
+# French chat prompts to an AI assistant (France, Belgium, Luxembourg, Romandie, Quebec), one prompt per line.
+# Realistic requests: rewording, letters, administration, housing, work, health, family, SMS style.
+# All people, addresses, numbers and e-mail addresses are invented; identifier check digits are computed to be valid.
+
+## Reformuler et corriger
+Peux-tu reformuler ce mail pour qu'il soit plus poli ? « [Stéphane|PERSON], ça fait trois fois que je te demande le devis pour le chantier du [18 rue Paul-Bert|ADDRESS], réponds-moi avant vendredi. »
+Corrige les fautes stp : « Bonjour Madame [Ferreira|PERSON], je vous confirme que votre fils [Enzo|PERSON] pourras reprendre l'entrainement le [15 septembre|DATE]. »
+Rends ce message plus professionnel : « salut [Damien|PERSON], la réunion avec [Agathe Brunet|PERSON] de chez [Ombelle Conseil|ORG] est décalée à jeudi, tu peux prévenir ? »
+Corrige ce texte pour le bulletin paroissial : « Nous avons la tristesse de vous annoncer le décès de [Madeleine Courtois|PERSON], née [Vidal|PERSON], survenu le [2 novembre 2025|DATE] à [Riom|LOCATION] dans sa 94e année. »
+Traduis en anglais : « Je m'appelle [Inès Haddad|PERSON], j'ai 27 ans et je vis à [Grenoble|LOCATION] depuis mes études. »
+Reformule pour LinkedIn : « Après six belles années chez [Verdier Ingénierie|ORG] à [Toulouse|LOCATION], je rejoins [Aérolis|ORG] le [1er mars|DATE] ! »
+Peux-tu rendre ce mot d'excuse moins sec ? « Madame, ma fille [Chloé Barbier|PERSON] (4e B) était absente le [9 octobre|DATE] pour raison médicale. »
+Corrige l'orthographe : « je soussignée [martine roux|PERSON] autorise ma fille [jade|PERSON] a partir seule de l'école [Les Coquelicots|ORG] le mercredi. »
+Raccourcis ce paragraphe : « Monsieur [DELMAS|PERSON], suite à notre échange téléphonique de ce matin, je vous confirme que l'intervention aura lieu le [lundi 24 novembre|DATE] entre 8 h et 12 h à votre domicile, [6 chemin des Pêcheurs|ADDRESS], [17000 La Rochelle|ADDRESS]. »
+Corrige cette phrase : « Les enfants on mangé tous les gâteaux avant que les invités arrive. »
+Reformule de façon plus neutre : « Bonjour à tous, je rappelle ENCORE UNE FOIS que le parking est réservé aux résidents. »
+
+## Travail et RH
+Mon manager [Ludovic Perrin|PERSON] refuse mes congés du [4 août|DATE] au [15 août|DATE] alors que je les ai posés en janvier, il a le droit ?
+Écris une attestation employeur : la société [Menuiserie Arnaud & Fils|ORG], SIRET [804 312 577 00013|ID], atteste que M. [Kévin Lopes|PERSON], né le [21/06/1994|DATE], est employé en CDI depuis le [2 janvier 2019|DATE].
+J'ai été convoquée à un entretien préalable le [17 décembre|DATE] par mon employeur, l'[Hôtel Les Mouettes|ORG], que dois-je préparer ?
+Rédige ma lettre de démission : je suis [Samia Kaci|PERSON], aide-soignante à l'[EHPAD Les Glycines|ORG] de [Montluçon|LOCATION], je veux partir fin janvier.
+Mon collègue [Bruno|PERSON] fait des blagues sur ma religion, je suis [juive|OTHER], comment réagir sans envenimer les choses ?
+Je suis en [arrêt maladie pour burn-out|OTHER] depuis le [6 octobre|DATE] et mon employeur [Groupe Valdor|ORG] me demande de répondre à des mails, c'est légal ?
+Rédige un mail pour demander une rupture conventionnelle à ma DRH, Mme [Laurence Pichon|PERSON].
+Mon numéro de salarié est [RH-20931|ID] et ma fiche de paie d'octobre est fausse, aide-moi à écrire au service paie.
+Quelle est la durée légale d'une période d'essai pour un cadre en CDI ?
+Je suis délégué [CFDT|OTHER] dans ma boîte et la direction veut me muter à [Évreux|LOCATION], a-t-elle le droit ?
+Fais un planning pour la semaine : [Aurore|PERSON], [Mehdi|PERSON], [Jean-Baptiste|PERSON] et [Clarisse|PERSON], deux personnes par poste, personne deux week-ends de suite.
+
+## Logement
+Mon proprio, M. [Charles Mercier|PERSON], ne veut pas me rendre ma caution de 850 € alors que j'ai quitté l'appart du [9 rue Saint-Ferréol|ADDRESS] à [Marseille|LOCATION] le [30 septembre|DATE].
+Écris une lettre de préavis : locataire [Baptiste Renaud|PERSON], logement au [22, rue des Carmes|ADDRESS], [45000 Orléans|ADDRESS], préavis d'un mois car zone tendue.
+Le chauffe-eau est en panne depuis une semaine et l'agence [Immo Saint-Michel|ORG] ne répond pas, comment la mettre en demeure ?
+Il y a de la moisissure dans la chambre de mon fils [Nolan|PERSON], il fait de l'[asthme|OTHER], que puis-je exiger du bailleur ?
+Mes voisins du dessus, les [Hamidi|PERSON], font la fête tous les week-ends, on habite au [4 avenue Jean-Jaurès|ADDRESS], [93200 Saint-Denis|ADDRESS], je peux appeler qui ?
+Le code du portail de la résidence c'est [A2023|SECRET], je dois le donner au livreur ou pas ?
+Je vais emménager le [15 janvier|DATE] à [Angers|LOCATION], quelles démarches faire avant ?
+Est-ce qu'un propriétaire peut demander un relevé de compte bancaire à un candidat locataire ?
+État des lieux de sortie prévu le [28/02/2026|DATE] avec Mme [Gauthier|PERSON] de l'agence, qu'est-ce que je dois vérifier ?
+Mon colocataire [Raphaël|PERSON] ne paie plus sa part du loyer depuis septembre, comment le lui dire par écrit ?
+Ma demande de logement social n° [06911250218765|ID] est en attente depuis 2021 à [Villeurbanne|LOCATION], qui dois-je relancer ?
+
+## Démarches (CAF, CPAM, impôts)
+Aide-moi à écrire à la CAF : je suis [Émilie Rolland|PERSON], allocataire n° [2546813|ID], ma prime d'activité est suspendue depuis que j'ai déménagé à [Poitiers|LOCATION].
+La CPAM me demande mon numéro de sécu, c'est bien [2 95 12 33 063 087 38|ID] ? Je suis née en décembre 95 à [Bordeaux|LOCATION].
+Rédige une réclamation aux impôts : numéro fiscal [1987654321012|ID], taxe foncière réclamée pour le bien du [3 rue du Four|ADDRESS], [56000 Vannes|ADDRESS] que j'ai vendu le [12 mai 2025|DATE].
+Comment remplir le formulaire de demande de RSA quand on est en colocation ?
+France Travail m'a radié alors que j'avais rendez-vous le [3 novembre|DATE] avec ma conseillère Mme [Ollivier|PERSON], identifiant [4815162W|ID], aide-moi à contester.
+Ma mère, [Yvette Bonnet|PERSON], née le [8 août 1941|DATE], doit demander l'APA, peux-tu préparer le courrier pour le département ?
+J'ai reçu une amende pour la voiture [FB-317-NA|ID] alors que je l'ai vendue le [4 avril|DATE], comment désigner le nouveau propriétaire ?
+Quels documents faut-il pour renouveler une carte d'identité à la mairie ?
+Ma carte Vitale est encore à mon nom de jeune fille, [Perrine Lacroix|PERSON], et je m'appelle maintenant [Perrine Duval|PERSON], comment la mettre à jour ?
+Mon dossier MDPH n° [033-2024-76201|ID] pour l'AAH a été refusé alors que j'ai une [sclérose en plaques|OTHER], aide-moi pour le recours.
+Écris l'attestation d'hébergement : mon père [Michel Caron|PERSON] m'héberge au [11 rue de l'Église|ADDRESS], [62000 Arras|ADDRESS].
+
+## Santé
+Mon fils [Jules|PERSON], 7 ans, a [une otite|OTHER] et le Dr [Benoît|PERSON] lui a prescrit de l'[amoxicilline 500 mg|OTHER], c'est pour combien de jours en général ?
+Explique-moi ce compte rendu en mots simples : « Patient [Raymond Fleury|PERSON], 72 ans, [fibrillation auriculaire|OTHER] sous [Eliquis 5 mg|OTHER]. »
+Qu'est-ce qu'une IRM avec injection de produit de contraste ?
+Je suis [enceinte|OTHER] de trois mois et mon employeur [Boutique Lila|ORG] veut me changer de poste, il peut ?
+Mon mari [Didier|PERSON] est [alcoolique|OTHER] et refuse de se soigner, à qui m'adresser à [Saint-Brieuc|LOCATION] où on habite ?
+J'ai rendez-vous chez le psychiatre le [jeudi 4 décembre|DATE], aide-moi à préparer des questions sur mon [trouble bipolaire|OTHER].
+Ma fille [Anaïs|PERSON] est [diabétique de type 1|OTHER], comment expliquer à la cantine de l'école [Jules-Ferry|ORG] ce qu'il faut faire en cas d'hypo ?
+Quels sont les effets secondaires du Doliprane quand on en prend tous les jours ?
+Mon père est hospitalisé au [CHU de Rennes|ORG] depuis le [10 novembre|DATE] pour un [AVC|OTHER], aide-moi à écrire aux infirmières.
+Je suis sous [méthadone|OTHER] depuis deux ans, puis-je partir au Maroc avec mon traitement ?
+
+## Famille et école
+Écris un mot pour la maîtresse : [Lina|PERSON] ne pourra pas venir à la sortie du [mardi 9 décembre|DATE] car elle a rendez-vous chez l'orthophoniste.
+Mon ex-femme [Valérie Monnier|PERSON] ne respecte pas la garde alternée, elle habite à [Mulhouse|LOCATION] et moi à [Colmar|LOCATION].
+Mon fils s'appelle [Gaspard|PERSON], quelles idées de prénoms pour sa petite sœur ?
+Faire-part : « [Hugo|PERSON] et [Pauline Marchal|PERSON] ont la joie de vous annoncer la naissance d'[Alba|PERSON] le [27 octobre 2025|DATE] à [Besançon|LOCATION]. » Rends-le plus poétique.
+Mon fils [Maël|PERSON] est en 3e au collège [Saint-Exupéry|ORG] de [Brive|LOCATION], aide-le pour son rapport de stage chez [Garage Delpech|ORG].
+Ma belle-mère, [Simone|PERSON], veut faire une donation à mes enfants, comment ça marche ?
+Comment expliquer la mort d'un grand-parent à un enfant de 5 ans ?
+Rédige le discours pour les 40 ans de mariage de mes parents, [Bernard|PERSON] et [Monique|PERSON], mariés le [14 juin 1985|DATE] à [Lisieux|LOCATION].
+Fiche d'inscription au centre aéré : [Mathis Leclerc|PERSON], né le [19/02/2016|DATE], allergique à l'[arachide|OTHER], contact maman [06 71 24 98 33|PHONE]. Mets-la en forme.
+Quels sont les prénoms les plus donnés en France en 2024 ?
+
+## Banque et assurances
+Mon conseiller du [Crédit Agricole|ORG] m'a dit de faire un virement sur [FR76 1027 8060 0000 0123 4567 872|IBAN], c'est peut-être une arnaque ?
+Quelqu'un a utilisé ma carte [4974 0198 7612 3450|CARD] sur un site étranger, comment faire opposition ?
+Résilie mon assurance auto chez [Groupama|ORG] : contrat [GPA-339120-07|ID], véhicule [EK-904-RS|ID], écris la lettre.
+Mon PEL est-il encore intéressant en 2025 ?
+J'ai eu un dégât des eaux le [2 décembre|DATE] chez moi, [41 rue Nationale|ADDRESS], [37000 Tours|ADDRESS], mon assureur [Macif|ORG] veut une déclaration écrite, rédige-la.
+Ma banque [Boursorama|ORG] me demande un justificatif d'origine des fonds pour 15 000 €, comment l'écrire ?
+Simule le prêt immobilier de M. [Gilles Faure|PERSON] et Mme [Sabine Faure|PERSON] : 220 000 € sur 25 ans, revenus 4 800 € par mois.
+Le code secret de ma carte est [0583|SECRET], est-ce grave si je l'ai noté dans mon téléphone ?
+Explique-moi la différence entre un débit différé et un débit immédiat.
+Rembourse [Lucas|PERSON] pour le resto : 42,50 €, son IBAN c'est [FR76 2004 1010 0505 0001 3620 274|IBAN], écris le libellé du virement.
+
+## Achats et réclamations
+Rédige une réclamation à [Darty|ORG] : commande n° [DTY-55812043|ID], lave-linge livré cassé le [18 novembre|DATE].
+Mon colis [Colissimo|ORG] n° [6A21498765432|ID] est bloqué depuis dix jours, que faire ?
+Je veux écrire un avis négatif sur le garage [Auto Services Lemaire|ORG] qui a gardé ma voiture trois semaines.
+La vendeuse sur [Vinted|ORG], [Coralie B.|PERSON], ne répond plus alors que j'ai payé 35 €.
+Comment demander un remboursement pour un vol annulé ?
+Écris un mail à l'artisan [Patrick Tessier|PERSON] ([p.tessier@example.net|EMAIL]) pour contester sa facture n° [2025-118|ID].
+Mon abonnement [SFR|ORG] sur la ligne [06 98 45 21 07|PHONE] : je veux résilier sans frais, c'est possible ?
+Quel est le délai de rétractation pour un achat en ligne ?
+Le traiteur [Saveurs de Marie|ORG] a livré le buffet du mariage de ma sœur [Léonie|PERSON] avec deux heures de retard, aide-moi à réclamer.
+
+## SMS et messages
+aide moi a repondre a ce sms de [kevin|PERSON] : « t ou ? on tattend chez [romain|PERSON] »
+Écris un message WhatsApp pour le groupe des parents de la classe de Mme [Rivière|PERSON] : sortie au zoo, prévoir un pique-nique.
+dis a ma soeur [clem|PERSON] que je suis bloquee a la gare et que jarrive vers 22h
+Fais un SMS de rappel pour Mme [Nicole Arnaud|PERSON] : rendez-vous au cabinet le [12/12|DATE] à 10 h 15, appeler le [04 78 12 63 40|PHONE] pour annuler.
+traduis en anglais pour mon coloc : « [Lucie|PERSON] a laissé les clés chez la gardienne, le code c'est [5810B|SECRET] »
+fais un message pour [Maxime|PERSON] stp, il me doit 20 balles depuis la soirée chez [Yasmine|PERSON]
+Rends ce message moins agressif : « [Fabien|PERSON], t'as encore oublié de récupérer [Lola|PERSON] à la crèche. »
+jai recu ce sms : « Votre colis est en attente, payez 1,99 € sur ce lien », c'est une arnaque ?
+Réponds à ce mail de [Thibault Garnier|PERSON] <[thibault.garnier@example.org|EMAIL]> pour lui dire que je ne suis pas dispo mardi.
+Écris un message de condoléances pour [Josette|PERSON], qui vient de perdre son mari [André|PERSON].
+Un message d'anniversaire drôle pour mon pote [Ludo|PERSON] qui fête ses 40 ans ?
+C'est la Sainte-Catherine aujourd'hui, une idée de petit message pour les collègues ?
+
+## Belgique, Luxembourg, Suisse
+Ma fille [Elise Peeters|PERSON] vit à [Louvain-la-Neuve|LOCATION], son numéro national est le [03.06.15-182.84|ID], doit-elle le mettre sur le formulaire de la mutualité ?
+Je suis domicilié [Rue Haute 112|ADDRESS], [1000 Bruxelles|ADDRESS], et la commune refuse mon inscription, que faire ?
+Rédige une réclamation contre mon avertissement-extrait de rôle, numéro national [67.01.30-357.60|ID].
+Je travaille au Luxembourg chez [Banque Bellevue SA|ORG] et j'habite à [Thionville|LOCATION], comment marche le télétravail pour les frontaliers ?
+Mon matricule est le [1992072023186|ID], je suis née le [20 juillet 1992|DATE] à [Differdange|LOCATION], c'est normal qu'il commence par ma date de naissance ?
+Écris à ma régie, la [Régie du Rhône|ORG], que le lave-vaisselle de mon appartement au [Rue de Carouge 54|ADDRESS], [1205 Genève|ADDRESS] fuit depuis une semaine.
+Sur ma fiche de salaire il y a le numéro AVS [756.9876.5432.17|ID] et le nom [Pierre-Alain Favre|PERSON], ce n'est pas moi, que faire ?
+Combien coûte la vignette autoroutière en Suisse cette année ?
+J'ai un GSM belge, le [+32 485 67 89 01|PHONE], et je voudrais le garder en déménageant à [Lille|LOCATION].
+Mon employeur à [Neuchâtel|LOCATION], [Horlogerie Jaquet SA|ORG], veut verser le 13e salaire sur [CH93 0076 2011 6238 5295 7|IBAN], c'est imposé comment ?
+Septante, huitante, nonante : où dit-on quoi exactement ?
+Le loyer de mon studio à [Esch-sur-Alzette|LOCATION] passe à 1 450 €, virement sur [LU28 0019 4006 4475 0000|IBAN] au nom de [Paul Weis|PERSON], c'est légal sans avenant ?
+
+## Québec
+Mon proprio à [Sherbrooke|LOCATION], M. [Tremblay|PERSON], veut augmenter mon loyer de 12 %, est-ce que le Tribunal va accepter ça ?
+Mon NAS est le [618 225 734|ID] et je dois remplir ma première déclaration, je mets ça où ?
+Écris un courriel à [Geneviève Côté|PERSON] ([genevieve.cote@example.com|EMAIL]) pour annuler notre souper de vendredi.
+J'habite au [4520, avenue Papineau|ADDRESS], [Montréal (Québec) H2H 1V4|ADDRESS], comment changer mon adresse partout en même temps ?
+Ma blonde [Marie-Ève|PERSON] travaille chez [Desjardins|ORG] à [Lévis|LOCATION], on cherche un condo pas trop loin de sa job.
+Mon chum [Jean-Philippe|PERSON] a appelé au [418 555-0187|PHONE] pour la job, mais rien encore, il devrait relancer ?
+C'est quoi la différence entre un chum et un ami au Québec ?
+Ma carte RAMQ [GAGM 8562 1412|ID] expire le mois prochain, comment la renouveler ?
+
+## Questions générales
+Quelle est la différence entre « Cordialement » et « Bien cordialement » ?
+Écris une lettre de motivation type pour un poste d'aide-soignante, sans nom ni adresse.
+Qui était [Simone Veil|PERSON~] et pourquoi repose-t-elle au Panthéon ?
+Que visiter à [Nancy|LOCATION~] et à [Metz|LOCATION~] en un week-end ?
+Quelle est la meilleure saison pour aller à [Saint-Denis|LOCATION~] de La Réunion ?
+Donne-moi la recette des crêpes pour six personnes.
+Explique la règle du « ne » explétif avec des exemples.
+Le chiffre d'affaires de [L'Oréal|ORG~] a-t-il augmenté en 2024 ?
+Pourquoi [Louis XIV|PERSON~] a-t-il quitté le Louvre pour [Versailles|LOCATION~] ?
+Comment s'écrit le pluriel de « Madame » et de « Monsieur » ?
+Raconte-moi l'histoire de la rue Montorgueil.
+Quand faut-il réserver un billet [Eurostar|ORG~] pour avoir le meilleur prix ?

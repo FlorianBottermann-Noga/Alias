@@ -1,0 +1,68 @@
+# Banken (Spanien, Lateinamerika)
+# Banks and payment services in Spain and large banks in Latin America,
+# compiled for this project. In a sentence about someone ("tengo la cuenta
+# en Bankinter") they are replaced, elsewhere only suggested. Used by
+# src/protect/names.js.
+Abanca
+Arquia
+Banamex
+Banca March
+Banca Pueyo
+Banco Azteca
+Banco Caminos
+Banco de Bogotá
+Banco de Chile
+Banco de Crédito del Perú
+Banco Falabella
+Banco Galicia
+Banco Guayaquil
+Banco Macro
+Banco Mediolanum
+Banco Nación
+Banco Pichincha
+Banco Popular
+Banco Provincia
+Banco Sabadell
+Banco Santander
+BancoEstado
+Bancolombia
+BanCoppel
+Bankia
+Bankinter
+Banorte
+Banreservas
+BBVA
+BBVA México
+CaixaBank
+Caja de Ingenieros
+Caja Rural
+Cajamar
+Cajasur
+Citibanamex
+Colonya
+Davivienda
+EVO Banco
+Ibercaja
+Imagin
+ING España
+Interbank
+Itaú
+Kutxabank
+La Caixa
+Laboral Kutxa
+Liberbank
+Mercado Pago
+MyInvestor
+Nequi
+Openbank
+Pibank
+Sabadell
+Santander
+Scotiabank
+Self Bank
+Targobank
+Ualá
+Unicaja
+Unicaja Banco
+WiZink
+Yape

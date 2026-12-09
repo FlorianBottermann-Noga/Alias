@@ -523,6 +523,7 @@ function registerIpc(ctx) {
   });
   on('shield:clear-vault', [isId], (id) => ctx.actions.clearVault(id));
   on('shield:set-restore-downloads', [isBool], (on) => { shieldStore.setRestoreDownloads(on); ctx.broadcast(); });
+  on('shield:set-file-uploads', [isBool], (on) => { shieldStore.setFileUploads(on); ctx.broadcast(); });
   on('shield:set-ask-unreadable', [isBool], (on) => { shieldStore.setAskUnreadable(on); ctx.broadcast(); });
 
   // ------------------------------------------------------------- files ---
@@ -555,9 +556,12 @@ function registerIpc(ctx) {
   on('share:answer', [isNum, isChoice], (requestId, c) => ctx.share.answer(requestId, c && {
     kind: c.kind, id: c.id, audio: c.audio === true,
   }));
+  const isPartKey = (k) => typeof k === 'string' && /^\d{1,2}(\.\d{1,3}){1,6}$/.test(k);
   on('files:answer', [isNum, isObj], (requestId, a) => ctx.uploads.answer(requestId, {
     action: a.action === 'upload' ? 'upload' : 'cancel',
-    include: Array.isArray(a.include) ? a.include.filter((i) => Number.isInteger(i) && i >= 0 && i < 50) : [],
+    include: Array.isArray(a.include) ? a.include.filter((i) => (Number.isInteger(i) && i >= 0 && i < 50) || isPartKey(i)).slice(0, 500) : [],
+    exclude: Array.isArray(a.exclude) ? a.exclude.filter(isPartKey).slice(0, 500) : [],
+    keep: a.keep === true,
   }));
 
   // "Geschützte Ordner"
@@ -585,7 +589,11 @@ function registerIpc(ctx) {
   const isQuery = (q) => isObj(q) && opt(isText(200))(q.scope) && opt(isText(200))(q.query) && opt(isText(20))(q.sort);
   const isFolderId = opt(isId);
   const DOC_TYPES = ['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'vcf', 'ics', 'srt', 'vtt',
-    'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'jpg', 'jpeg', 'png', 'webp'];
+    'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'pdf', 'msg', 'eml', 'jpg', 'jpeg', 'png', 'webp'];
+  const isWhich = (w) => w === 'original' || w === 'pseudo';
+  const isFormat = (f) => f === undefined || f === null || ['docx', 'txt', 'md'].includes(f);
+  // The editor's document (src/protect/richdoc.js cleans it in the library).
+  const isDoc = (d) => isObj(d) && Array.isArray(d.blocks) && d.blocks.length <= 40000;
   const startDir = () => ctx.folders.defaultPath() || app.getPath('documents');
   /** A save dialog, then the file. Returns { ok, file } or { cancelled }. */
   const saveAs = async (title, name, data) => {
@@ -631,7 +639,7 @@ function registerIpc(ctx) {
   handle('library:new-text', (e, folder) => (fromUi(e) && isFolderId(folder) && lib() ? lib().addText({ folder: folder || null }) : null));
   const isPatch = (p) => isObj(p) && opt(isText(400))(p.title) && (p.folder === undefined || p.folder === null || isId(p.folder))
     && (p.tags === undefined || (Array.isArray(p.tags) && p.tags.length <= 60 && p.tags.every(isText(80))))
-    && opt(isText(MAX_TEXT))(p.text) && (p.choices === undefined || isObj(p.choices));
+    && opt(isText(MAX_TEXT))(p.text) && (p.choices === undefined || isObj(p.choices)) && (p.doc === undefined || isDoc(p.doc));
   handle('library:update', (e, id, patch) => (fromUi(e) && isId(id) && isPatch(patch) && lib() ? lib().update(id, patch) : null));
   handle('library:delete', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return false;
@@ -650,9 +658,27 @@ function registerIpc(ctx) {
     const ok = await confirm(t('Ordner „{name}“ löschen?', { name: f.name }), t('Was darin liegt, wandert eine Ebene nach oben – gelöscht wird kein Dokument.'), t('Ordner löschen'));
     return ok ? lib().removeFolder(id) : null;
   });
-  handle('library:export', async (e, id, which) => {
-    if (!fromUi(e) || !isId(id) || !['pseudo', 'original'].includes(which) || !lib()) return null;
-    const out = which === 'pseudo' ? await lib().pseudonymised(id) : lib().original(id);
+  handle('library:export', async (e, id, which, format) => {
+    if (!fromUi(e) || !isId(id) || !isWhich(which) || !isFormat(format) || !lib()) return null;
+    const item = lib().item(id);
+    const title = which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)');
+    if (item && item.kind === 'text' && !format) {
+      // A text written here: the format is the file type picked in the dialog.
+      const first = which === 'pseudo' ? await lib().pseudonymised(id, 'docx') : lib().original(id, 'docx');
+      if (!first) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+      const res = await dialog.showSaveDialog(ctx.getWindow(), {
+        title,
+        defaultPath: path.join(app.getPath('documents'), first.name),
+        filters: [{ name: t('Word-Dokument'), extensions: ['docx'] }, { name: t('Textdatei'), extensions: ['txt'] }, { name: 'Markdown', extensions: ['md'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
+      const ext = path.extname(res.filePath).slice(1).toLowerCase();
+      const fmt = ['txt', 'md'].includes(ext) ? ext : 'docx';
+      const out = fmt === 'docx' ? first : (which === 'pseudo' ? await lib().pseudonymised(id, fmt) : lib().original(id, fmt));
+      try { fs.writeFileSync(res.filePath, out.data); } catch (_) { return { ok: false, error: t('Die Datei konnte dort nicht gespeichert werden.') }; }
+      return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
+    }
+    const out = which === 'pseudo' ? await lib().pseudonymised(id, format || 'docx') : lib().original(id, format || 'docx');
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     return saveAs(which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
   });
@@ -660,8 +686,60 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !lib()) return null;
     const out = await lib().pseudonymised(id);
     if (!out || !out.text) return { ok: false, error: out ? t('Diese Datei hat keinen Text zum Kopieren – exportier sie.') : t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
-    try { await clipboard.writeText(out.text); } catch (_) { return { ok: false, error: t('Das konnte nicht kopiert werden.') }; }
+    // With its formatting (pasted into a chat or Word) and as plain text.
+    const data = { 'text/plain': out.text };
+    if (out.html) data['text/html'] = out.html;
+    try { await clipboard.write([new ClipboardItem(data)]); } catch (_) {
+      try { await clipboard.writeText(out.text); } catch (__) { return { ok: false, error: t('Das konnte nicht kopiert werden.') }; }
+    }
     return { ok: true };
+  });
+  // Reading and editing a document here.
+  handle('library:file', async (e, id, which) => {
+    if (!fromUi(e) || !isId(id) || !isWhich(which) || !lib()) return null;
+    try {
+      const out = await lib().fileOf(id, which);
+      return out ? { name: out.name, data: new Uint8Array(out.data) } : null;
+    } catch (_) { return null; }
+  });
+  handle('library:editable', async (e, id, which) => (fromUi(e) && isId(id) && isWhich(which) && lib() ? lib().editable(id, which) : null));
+  handle('library:save-edit', async (e, id, which, doc) => {
+    if (!fromUi(e) || !isId(id) || !isWhich(which) || !isDoc(doc) || !lib()) return null;
+    const it = lib().item(id);
+    if (it && which === 'original' && it.outEdited) {
+      const ok = await confirm(t('Die bearbeitete pseudonymisierte Fassung ersetzen?'), t('Du hast die pseudonymisierte Fassung von Hand bearbeitet. Mit dem geänderten Original macht Alias sie neu – deine Änderungen daran gehen verloren.'), t('Speichern und neu machen'));
+      if (!ok) return { cancelled: true };
+    }
+    try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: (err && err.message) || t('Das konnte nicht gespeichert werden.') }; }
+  });
+  handle('library:open-external', async (e, id, which) => {
+    if (!fromUi(e) || !isId(id) || !isWhich(which) || !lib() || !ctx.opener) return null;
+    if (which === 'original') {
+      const it = lib().item(id);
+      const ok = !it || it.kind === 'text' || await confirm(t('Das Original mit einer anderen App öffnen?'), t('Alias legt dafür eine Kopie mit allen echten Angaben in deinen Temp-Ordner und löscht sie, wenn Alias endet. Speicherst du dort, übernimmt Alias die Änderung als neue Fassung.'), t('Öffnen'));
+      if (!ok) return { cancelled: true };
+    }
+    const r = await ctx.opener.start(id, which).catch((err) => ({ error: err && err.message }));
+    if (r && r.error) return { error: r.error === 'missing' ? t('Die pseudonymisierte Fassung ist noch nicht fertig.') : t('Windows konnte die Datei nicht öffnen: {reason}', { reason: r.error }) };
+    return r;
+  });
+  // A link in a document (PDF reader): only after asking, in the default browser.
+  handle('library:open-link', async (e, url) => {
+    if (!fromUi(e) || !isText(2000)(url) || !/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(url)) return false;
+    const ok = await confirm(t('Diesen Link öffnen?'), url, t('Im Standardbrowser öffnen'));
+    if (ok) await shell.openExternal(url);
+    return ok;
+  });
+  handle('library:version-restore', async (e, id, index) => {
+    if (!fromUi(e) || !isId(id) || !Number.isInteger(index) || index < 0 || index > 10 || !lib()) return null;
+    const ok = await confirm(t('Diese frühere Fassung wiederherstellen?'), t('Das jetzige Original wird zur früheren Fassung; die pseudonymisierte Fassung wird neu gemacht.'), t('Wiederherstellen'));
+    return ok ? lib().restoreVersion(id, index) : { cancelled: true };
+  });
+  handle('library:version-export', async (e, id, index) => {
+    if (!fromUi(e) || !isId(id) || !Number.isInteger(index) || index < 0 || index > 10 || !lib()) return null;
+    const out = lib().versionFile(id, index);
+    if (!out) return { ok: false, error: t('Diese Fassung gibt es nicht mehr.') };
+    return saveAs(t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
   });
   handle('library:answer-text', (e, id, text) => (fromUi(e) && isId(id) && isText(MAX_TEXT)(text) && lib() ? lib().addAnswerText(id, text) : null));
   handle('library:answer-pick', async (e, id) => {

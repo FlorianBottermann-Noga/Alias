@@ -8,7 +8,8 @@
 //                         vendor/model; runs offline in the hidden model window)
 //
 // Options: --brief (no lists of misses), --out <file> (also write the report),
-// --only <corpus> (haupt, kontrolle, kontrolle2, en, kontrolle-en).
+// --only <corpus> (haupt, kontrolle, kontrolle2, en, kontrolle-en, fr, kontrolle-fr, es,
+// kontrolle-es).
 // Another model of the same kind (eval:model only): --model-dir <dir>
 // (ner/, runtime/), --manifest <model-assets.json for that dir>.
 // Electron's console output only shows when redirected:
@@ -17,7 +18,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadCorpus, predict, score, format, LEVELS, CORPORA, ENGLISH } = require('./eval-core');
+const { loadCorpus, predict, score, format, LEVELS, CORPORA, LANGUAGE_OF } = require('./eval-core');
 
 const args = process.argv.slice(2);
 const brief = args.includes('--brief');
@@ -30,14 +31,21 @@ async function run(recognize) {
   const parts = [];
   let ms = 0;
   let calls = 0;
-  // German corpora first (the report as before), then the English report.
-  const order = Object.entries(CORPORA).sort(([a], [b]) => Number(ENGLISH.has(a)) - Number(ENGLISH.has(b)));
-  let english = false;
+  // German corpora first (the report as before), then English, French, Spanish.
+  const LANGS = ['de', 'en', 'fr', 'es'];
+  const langOf = (name) => LANGUAGE_OF[name] || 'de';
+  const order = Object.entries(CORPORA).sort(([a], [b]) => LANGS.indexOf(langOf(a)) - LANGS.indexOf(langOf(b)));
+  const TITLES = {
+    en: 'Englischer Bericht (British, Irish and US English)',
+    fr: 'Französischer Bericht (France, Belgique, Luxembourg, Suisse romande)',
+    es: 'Spanischer Bericht (España)',
+  };
+  let lang = 'de';
   for (const [name, files] of order) {
     if (!files.length || (opt('only') && opt('only') !== name)) continue;
-    if (ENGLISH.has(name) && !english) {
-      english = true;
-      parts.push(`${'='.repeat(78)}\nEnglischer Bericht (British, Irish and US English)\n${'='.repeat(78)}`);
+    if (langOf(name) !== lang) {
+      lang = langOf(name);
+      parts.push(`${'='.repeat(78)}\n${TITLES[lang]}\n${'='.repeat(78)}`);
     }
     const items = loadCorpus(files);
     const file = files.map((f) => path.basename(f)).join(', ');

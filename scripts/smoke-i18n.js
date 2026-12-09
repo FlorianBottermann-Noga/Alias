@@ -52,8 +52,10 @@ const ui = (code) => dockApp.getWindow().webContents.executeJavaScript(code);
 
 // Visible text of our UI that looks German, outside translate="no" (names,
 // placeholders, the language buttons). Umlauts and common short words.
-const GERMAN_LEFT = `((root) => {
-  const german = /[äöüÄÖÜß]|\\b(und|der|die|das|nicht|ist|du|dein|deine|mit|für|oder|wird|werden|kann|eine?|auf|bei)\\b/;
+// In French "du" is a word of its own, so it does not count there.
+const GERMAN_LEFT = `((root, french) => {
+  const german = french ? /[äöüÄÖÜß]|\\b(und|der|die|das|nicht|ist|dein|deine|mit|für|oder|wird|werden|kann|eine?|auf|bei)\\b/
+    : /[äöüÄÖÜß]|\\b(und|der|die|das|nicht|ist|du|dein|deine|mit|für|oder|wird|werden|kann|eine?|auf|bei)\\b/;
   const found = [];
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
@@ -73,7 +75,9 @@ const GERMAN_LEFT = `((root) => {
   }
   return found;
 })`;
-const germanLeft = (selector) => ui(`${GERMAN_LEFT}(document.querySelector(${JSON.stringify(selector)}))`);
+const germanLeft = (selector, french = false) => ui(`${GERMAN_LEFT}(document.querySelector(${JSON.stringify(selector)}), ${french})`);
+// The notice, as strong as the German one, in every language.
+const NOTICE = { fr: 'Alias peut faire des erreurs lors de la pseudonymisation', es: 'Alias puede cometer errores al seudonimizar' };
 const missing = () => ui('[...window.aliasI18n.missing]');
 const lang = () => ui('document.documentElement.lang');
 
@@ -143,7 +147,39 @@ async function run() {
   check('our UI asked for no text without translation', (await missing()).length === 0, await missing());
   check('main process asked for no text without translation', i18n.missing().length === 0, i18n.missing());
 
-  // 6. Back to German in Settings › General.
+  // 6. French and Spanish: the same pages, nothing German left.
+  for (const code of ['fr', 'es']) {
+    await ui(`document.querySelector('.page-nav-item[data-page="general"]').click()`);
+    await ui(`document.querySelector('#setting-language button[data-lang="${code}"]').click()`);
+    check(`${code}: switched in Settings › General`, Boolean(await waitFor(async () => (await lang()) === code, 8000)) && i18n.lang() === code);
+    await wait(600);
+    win.webContents.send('command', 'settings', 'general');
+    await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
+    for (const page of pages) {
+      await ui(`document.querySelector('.page-nav-item[data-page="${page}"]').click()`);
+      await wait(300);
+      const left = await germanLeft('#page', code === 'fr');
+      check(`${code}: page ${page}: nothing German left`, left.length === 0, left);
+    }
+    await ui(`document.querySelector('.page-nav-item[data-page="terms"]').click()`);
+    await wait(300);
+    check(`${code}: the terms say the German text is binding, the notice is as strong`, await ui(`(() => {
+      const p = document.querySelector('#page').textContent;
+      return p.includes(${JSON.stringify(NOTICE[code])}) && !document.querySelector('.terms-translation[data-only-lang="${code}"]').hidden;
+    })()`));
+    win.webContents.send('command', 'settings', 'general');
+    await ui(`document.querySelector('#docs-btn').click()`);
+    await waitFor(() => ui(`!document.querySelector('#docs').hidden`), 3000);
+    await wait(400);
+    check(`${code}: documents: nothing German left`, (await germanLeft('#docs', code === 'fr')).length === 0, await germanLeft('#docs', code === 'fr'));
+    await ui(`document.querySelector('#docs-btn').click()`);
+    check(`${code}: our UI asked for no text without translation`, (await missing()).length === 0, await missing());
+    check(`${code}: main process asked for no text without translation`, i18n.missing().length === 0, i18n.missing());
+    win.webContents.send('command', 'settings', 'general');
+    await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
+  }
+
+  // 7. Back to German in Settings › General.
   await ui(`document.querySelector('.page-nav-item[data-page="general"]').click()`);
   await ui(`document.querySelector('#setting-language button[data-lang="de"]').click()`);
   check('switched back to German', Boolean(await waitFor(async () => (await lang()) === 'de', 8000)));

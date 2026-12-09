@@ -1,0 +1,241 @@
+# Control corpus (French): written blind (the author did not see the code or the other corpora) and never used to tune the rules. Everything here is made up.
+# French from France, Belgium, Luxembourg, Romandie and some Quebec. One short text per line.
+# All names, addresses, numbers and e-mail addresses are invented; check digits are computed so that they are valid.
+
+## Personnes
+Peux-tu écrire un mot d'adieu pour ma collègue [Sandrine Lemaire|PERSON] qui part à la retraite après trente ans chez [Imprimerie Vautrin|ORG] ?
+Mon voisin [Jean-Marc DUBOIS|PERSON] fait du bruit tous les soirs, comment lui écrire poliment ?
+Rédige une réponse courtoise à Mme [Lefort|PERSON] qui se plaint du retard de livraison.
+Bonjour Madame [Lefort|PERSON], je reviens vers vous concernant votre demande de remboursement.
+Bonjour Madame, je reviens vers vous concernant votre demande de remboursement.
+J'ai rendez-vous le [12 février|DATE] avec Maître [Caroline Fabre|PERSON] pour le divorce, quelles questions lui poser ?
+Le Dr [Moreau|PERSON] m'a dit d'attendre trois semaines après mon [entorse du genou|OTHER] avant de reprendre le sport.
+Ma fille [Margaux|PERSON], en 5e au collège [Sainte-Thérèse|ORG], refuse de faire ses devoirs depuis la rentrée, des conseils ?
+Mon fils [Pierre|PERSON] a perdu sa première dent, écris un petit mot de la petite souris pour lui.
+Ma grand-mère [Rose|PERSON], qui vit à [Carnac|LOCATION], fête ses 90 ans dimanche, une idée de discours court ?
+Écris un SMS gentil à [Claire|PERSON] pour annuler le dîner de ce soir.
+Le dossier de M. [Guillaume de La Roche|PERSON] est incomplet, il manque l'attestation de l'employeur.
+Merci de transmettre à [Anne-Sophie d'Albret|PERSON] le compte rendu de la réunion de mardi.
+Pr [Hélène Vasseur-Kahn|PERSON] a validé le protocole pour ma mère, mais qu'est-ce que ça change ?
+Mon associé [Karim Benali|PERSON] et moi voulons créer une SAS à [Rennes|LOCATION], quelles sont les étapes ?
+Mlle [Océane Petitjean|PERSON] est absente depuis le [3 mars|DATE] sans justificatif, comment le lui signaler ?
+[Thomas Nguyen|PERSON] et [Léa Fontaine|PERSON] se marient en juin, aide-moi pour le discours du témoin.
+Mon mari [Olivier Le Gall|PERSON] ronfle tellement que je dors sur le canapé, que faire ?
+Le petit [Noah|PERSON] de la classe de CE1 a encore mordu un camarade, comment l'écrire aux parents ?
+Est-ce que ma voisine [Blanche Duvernoy|PERSON] peut signer à ma place chez le notaire, Me [Lacombe|PERSON] ?
+Quelle était la politique étrangère de [Napoléon|PERSON~] après 1805 ?
+Résume la vie de [Marie Curie|PERSON~] en cinq phrases pour un exposé de CM2.
+Pourquoi [Astérix|PERSON~] n'a-t-il pas le droit de boire la potion comme [Obélix|PERSON~] ?
+
+## Lieux (personnels)
+J'habite à [Clermont-Ferrand|LOCATION] et je cherche un club de badminton pour mon fils [Hugo|PERSON].
+Je suis né à [Bastia|LOCATION] mais j'ai grandi à [Créteil|LOCATION], je me sens d'où selon toi ?
+On déménage de [Liège|LOCATION] à [Namur|LOCATION] en septembre, comment faire le changement d'adresse ?
+Ma sœur [Camille|PERSON] travaille à [Nancy|LOCATION] dans un cabinet d'architectes.
+Je suis infirmière à [Lourdes|LOCATION] et je cherche un poste à [Pau|LOCATION], tu peux m'aider pour la lettre ?
+Domicilié à [Esch-sur-Alzette|LOCATION], je travaille à [Luxembourg|LOCATION], où dois-je payer mes impôts ?
+Mon frère [Teddy|PERSON] vit à [Fort-de-France|LOCATION] depuis cinq ans et veut revenir en métropole.
+Originaire de [Saint-Denis|LOCATION] à La Réunion, je cherche un logement étudiant à [Montpellier|LOCATION].
+J'étudie à [Lausanne|LOCATION] mais je rentre chez mes parents à [Sion|LOCATION] le week-end.
+Mes parents habitent à [Laval|LOCATION] et moi à [Trois-Rivières|LOCATION], comment envoyer un colis pas cher ?
+Ma copine [Florence|PERSON] habite à [Valence|LOCATION], on cherche un resto à mi-chemin.
+Ma tante habite à [Vienne|LOCATION] en Isère et ne veut plus conduire, quelles solutions ?
+Je viens d'être muté à [Charleroi|LOCATION] chez [Logistique Dewandre|ORG], des conseils pour trouver un appartement ?
+Nous vivons dans un petit village, [Saint-Pierre-de-Chartreuse|LOCATION], et l'école va fermer.
+
+## Lieux (généraux)
+Que voir à [Lyon|LOCATION~] en deux jours ?
+Quel temps fait-il en général à [Brest|LOCATION~] au mois d'avril ?
+Combien de temps faut-il en TGV entre [Paris|LOCATION~] et [Marseille|LOCATION~] ?
+Raconte-moi l'histoire du siège d'[Orléans|LOCATION~] et du rôle de [Jeanne d'Arc|PERSON~].
+Quelles sont les plus belles plages près de [Biarritz|LOCATION~] ?
+Pourquoi [Lourdes|LOCATION~] attire-t-elle autant de pèlerins chaque année ?
+Quels musées visiter à [Bruxelles|LOCATION~] un dimanche pluvieux ?
+Est-ce faisable à vélo de [Genève|LOCATION~] à [Montreux|LOCATION~] en longeant le lac ?
+Quelle est la population de [Nancy|LOCATION~] aujourd'hui ?
+Que faire à [Montréal|LOCATION~] en hiver avec des enfants ?
+La Bretagne ou la Normandie pour une semaine de vacances en juillet ?
+Explique la différence entre la Wallonie et la Flandre en quelques lignes.
+
+## Adresses
+Mon adresse pour le colis : [12 bis rue de la Paix|ADDRESS], [75002 Paris|ADDRESS].
+Merci d'envoyer le dossier au [3, allée des Tilleuls|ADDRESS], [44300 Nantes|ADDRESS], chez Mme [Pasquier|PERSON].
+Domicile : [Rue de la Loi 16|ADDRESS], [1000 Bruxelles|ADDRESS].
+Ma nouvelle adresse : [27, avenue de la Gare|ADDRESS], [L-1611 Luxembourg|ADDRESS].
+Livraison : [Chemin des Vignes 8|ADDRESS], [1003 Lausanne|ADDRESS], sonner chez [Rochat|PERSON].
+J'habite [rue des Lilas|ADDRESS] à [Villeurbanne|LOCATION], le bus passe-t-il encore le dimanche ?
+Mon cabinet de kiné est au [45 bd Gambetta|ADDRESS], [06000 Nice|ADDRESS], Bâtiment B, 3e étage.
+Lieu-dit [Les Granges|ADDRESS], [24200 Sarlat-la-Canéda|ADDRESS] : le facteur ne trouve jamais ma maison, que faire ?
+Envoyez la facture à [8 impasse du Moulin|ADDRESS], [29000 Quimper|ADDRESS].
+Je loue un studio au [14 quai de la Fosse|ADDRESS] à [Nantes|LOCATION], le propriétaire refuse de rendre la caution.
+Adresse de facturation : [1250, rue Sherbrooke Ouest|ADDRESS], [Montréal, QC H3A 1H6|ADDRESS].
+Ma mère vit au [112 route de Mende|ADDRESS], [34090 Montpellier|ADDRESS], et n'a plus de voiture.
+Mon père habite [5 place du Marché|ADDRESS], [4000 Liège|ADDRESS], au deuxième sans ascenseur.
+Expédier à M. [Joseph Ursulet|PERSON], [17 rue Victor Hugo|ADDRESS], [97200 Fort-de-France|ADDRESS].
+On a acheté une maison [chemin de la Croix-Blanche|ADDRESS] à [Chambéry|LOCATION], faut-il déclarer la piscine ?
+
+## Contact
+C'est [Yannick|PERSON], tu peux m'appeler au [06 12 34 56 78|PHONE] après 18 h.
+Mon numéro fixe est le [01 99 00 12 34|PHONE], mais je ne décroche pas aux numéros masqués.
+Joignable au [+33 6 39 98 12 34|PHONE] ou par mail : [jean.dupont@example.org|EMAIL].
+Écris à [Marie-Claire Vidal|PERSON] ([marie-claire.vidal@example.com|EMAIL]) pour confirmer la réservation de la salle.
+Mon GSM : [+32 470 12 34 56|PHONE], le fixe au bureau : [02 123 45 67|PHONE].
+Pour me joindre au Luxembourg : [+352 621 123 456|PHONE].
+Appelle [Nadia|PERSON] au [+41 79 123 45 67|PHONE], c'est elle qui a les clés.
+Le secrétariat de mon cabinet à [Lausanne|LOCATION] : [021 123 45 67|PHONE].
+Mon cell c'est le [514-555-0123|PHONE], texte-moi quand t'es arrivé chez [Mélissa|PERSON].
+Numéro de ma mère depuis l'étranger : [0033 7 81 22 45 90|PHONE].
+Réponds à [l.marchand@example.net|EMAIL] en mettant [s.ortiz@example.org|EMAIL] en copie.
+Mon adresse pro pour les devis de l'[Atelier Bois Ferrand|ORG] : [contact@atelier-bois.example.com|EMAIL].
+Le numéro 3949 de [France Travail|ORG~] est-il gratuit depuis un portable ?
+
+## Argent et cartes
+Voici mon IBAN pour le remboursement du dépôt de garantie : [FR76 3000 6000 0112 3456 7890 189|IBAN], titulaire [Aurélie Masson|PERSON].
+Virement à faire sur [BE68 5390 0754 7034|IBAN] au nom de [Lucie Vandenberghe|PERSON].
+Le loyer est prélevé sur le compte [LU28 0019 4006 4475 0000|IBAN] le 5 de chaque mois.
+Mon salaire de la [Pharmacie du Lac|ORG] arrive sur [CH93 0076 2011 6238 5295 7|IBAN], c'est normal qu'il y ait des frais ?
+Ma carte [4970 1012 3456 7893|CARD] a été débitée deux fois chez [Fnac|ORG], comment contester ?
+Numéro de carte : [5132 8177 2044 1036|CARD], expiration 09/27, cryptogramme [482|SECRET].
+Reconnaissance de dette : je soussigné [Mathieu Garnier|PERSON] reconnais devoir 3 000 € à [Inès Chabert|PERSON].
+RIB de ma micro-entreprise : [FR76 1751 5900 0008 1234 5678 938|IBAN], tu peux vérifier le format ?
+Le paiement par carte [4111 1111 1111 1111|CARD] a été refusé, pourquoi ?
+Mon conseiller à la [Caisse d'Épargne|ORG], M. [Royer|PERSON], ne répond plus depuis trois semaines.
+Je dois 1 250 € à mon frère, comment rédiger une reconnaissance de dette ?
+Combien coûte un abonnement Navigo par mois en 2025 ?
+
+## Numéros d'identification
+Mon numéro de sécurité sociale est le [1 85 05 75 112 345 29|ID], il faut le mettre sur le formulaire ?
+NIR de ma fille [Lou|PERSON] : [204033818507783|ID], elle est encore sur ma carte Vitale ?
+Numéro de sécu : [1 92 11 2A 004 123 03|ID], né à [Ajaccio|LOCATION], le formulaire refuse le « A ».
+SIREN [552 104 812|ID], SIRET [552 104 812 00011|ID] : comment vérifier que ma boîte est bien enregistrée ?
+Numéro allocataire CAF : [7845123|ID], j'habite à [Saint-Étienne|LOCATION] et mon dossier est bloqué depuis deux mois.
+Mon numéro fiscal est le [3012456789123|ID], où le trouver sur l'avis d'imposition ?
+Numéro de contrat [AX-2024-558713|ID] chez [AXA|ORG], je veux résilier mon assurance auto.
+Mon passeport [18AB12345|ID] expire le [14/03/2026|DATE], combien de temps pour le renouveler ?
+Carte d'identité n° [X4RTBPFW4|ID], est-elle encore valable pour voyager en Italie ?
+Numéro de registre national : [85.07.12-123.90|ID], né le [12 juillet 1985|DATE] à [Mons|LOCATION].
+Mon numéro AVS est le [756.4520.3187.60|ID], où le trouver sur ma fiche de salaire ?
+Mon matricule CNS est [1985031201417|ID], je suis né le [12 mars 1985|DATE] et la caisse me demande de le rappeler dans chaque courrier.
+Ma voiture immatriculée [GH-482-KT|ID] a été flashée, mais ce n'était pas moi au volant.
+La plaque belge [1-KPV-482|ID] s'est garée devant mon garage tout le week-end.
+Numéro étudiant [21904587|ID] à l'[Université de Strasbourg|ORG], je n'arrive pas à m'inscrire.
+Mon matricule employé [E-004512|ID] chez [Fromagerie Bertrand|ORG] n'apparaît plus dans le logiciel de paie.
+La facture n° [FA-2025-00347|ID] est restée impayée, comment relancer le client ?
+Numéro de dossier MDPH : [069-2025-118742|ID], pour mon fils [Ethan|PERSON] qui est [malvoyant|OTHER].
+Mon NAS est le [273 918 466|ID], est-ce risqué de le donner à mon propriétaire ?
+Police d'assurance habitation n° [HAB-45778912|ID] : le sinistre est-il couvert ?
+
+## Santé et catégories particulières
+Mon père, [Gérard|PERSON], a la [maladie de Parkinson|OTHER], comment adapter sa salle de bain ?
+Je prends du [Lévothyrox 75 µg|OTHER] le matin, puis-je boire du café juste après ?
+Ma femme est [enceinte de cinq mois|OTHER], peut-elle prendre l'avion pour [Fort-de-France|LOCATION~] ?
+Qu'est-ce que le diabète et quelle est la différence entre type 1 et type 2 ?
+Mon collègue [Romain|PERSON] a un [diabète de type 2|OTHER], que cuisiner pour le repas d'équipe ?
+Je suis [musulmane|OTHER] et je voudrais demander un aménagement d'horaires à mon employeur.
+Mon fils [Adrien|PERSON] est [homosexuel|OTHER] et je ne sais pas comment en parler à mes parents.
+Je suis adhérent à la [CGT|OTHER] depuis dix ans, mon patron a-t-il le droit de le savoir ?
+Ma voisine, Mme [Perrot|PERSON], a été [condamnée pour vol|OTHER] il y a des années, dois-je m'inquiéter ?
+Est-ce que mon [casier judiciaire|OTHER] m'empêche de devenir chauffeur VTC ?
+Je suis en arrêt pour [dépression sévère|OTHER], mon employeur peut-il me licencier ?
+Mon frère [Bastien|PERSON] est [autiste|OTHER], quelles aides demander pour lui ?
+Quels sont les premiers symptômes de la sclérose en plaques ?
+Ma mère, [Josiane Leroux|PERSON], est sous [Xarelto 20 mg|OTHER] et doit se faire opérer du genou le [14 janvier|DATE].
+Je suis [séropositif|OTHER], dois-je le dire à mon dentiste ?
+Je suis encarté au [Parti socialiste|OTHER] depuis 2010, puis-je figurer sur une liste sans étiquette ?
+Que défend la [CGT|ORG~] dans le débat sur les retraites ?
+
+## Dates
+Je suis née le [12/04/1979|DATE] à [Toulouse|LOCATION], quel est mon signe chinois ?
+Mon rendez-vous chez la dermatologue est le [mardi 18 mars|DATE] à 9 h 30, je peux le décaler ?
+Entrée dans le logement le [1er septembre 2024|DATE], départ prévu le [31 août 2025|DATE] : quel préavis ?
+Date de naissance : [01/02/1990|DATE], lieu de naissance : [Marseille|LOCATION].
+L'accident a eu lieu le [7 novembre 2025|DATE] vers 17 h sur le parking de mon travail chez [Michelin|ORG].
+Mon fils [Timéo|PERSON] est né le [3 mai 2019|DATE], à quel âge pourra-t-il entrer en CP ?
+Je serai en congé du [22 décembre|DATE] au [5 janvier|DATE], écris le message d'absence.
+J'ai été hospitalisé du [03/02/2026|DATE] au [09/02/2026|DATE], combien de jours de carence ?
+Le 14 juillet est-il aussi férié en Belgique ?
+En quelle année a eu lieu la bataille de Marignan ?
+
+## Organisations
+Je travaille chez [Boulangerie Martin SARL|ORG] depuis trois ans et je n'ai jamais eu de fiche de paie.
+Je suis chez [Crédit Mutuel|ORG] et je veux changer de banque, comment faire ?
+Ma mutuelle [Harmonie Mutuelle|ORG] ne rembourse pas mes lunettes, est-ce normal ?
+Quel est le chiffre d'affaires de [Renault|ORG~] en 2024 ?
+Pourquoi la [SNCF|ORG~] supprime-t-elle autant de trains l'hiver ?
+Mon fils est au collège [Jean-Moulin|ORG] de [Montauban|LOCATION] et se fait harceler.
+J'ai été licencié le [30 juin 2025|DATE] par [Transports Lemoine et Fils|ORG], ai-je droit au chômage ?
+Est-ce que [Carrefour|ORG~] est ouvert le dimanche matin ?
+Je suis suivie à la [Clinique du Parc|ORG] à [Lyon|LOCATION] pour mon genou.
+L'association [Les Amis du Vieux Moulin|ORG] cherche un trésorier, je veux me présenter.
+Mon assureur [MAAF|ORG] refuse de prendre en charge le dégât des eaux, contrat n° [MA-7781204|ID].
+Ma fille est en stage chez [Delhaize|ORG] à [Wavre|LOCATION] et ne reçoit aucune indemnité.
+Quelle est la différence entre [Decathlon|ORG~] et [Intersport|ORG~] pour un premier vélo ?
+J'ai commandé chez [Cdiscount|ORG] et le colis n'est jamais arrivé, commande n° [CD-77812049|ID].
+
+## Secrets et web
+Le code de la porte est [4B729|SECRET] et le digicode du hall c'est [1952A|SECRET].
+Mot de passe de ma box : [Soleil#2024|SECRET], tu peux m'expliquer comment le changer ?
+Mon code PIN est [7314|SECRET] et ma banque dit qu'il est bloqué.
+Le wifi chez nous : réseau Box-Salon, clé [vT9q-22Lx-pA7m|SECRET].
+Je suis [Emma Rousseau|PERSON], mon portfolio est en ligne sur [https://emma-rousseau.example.com|URL], tu peux me donner ton avis ?
+Voici mon profil : [https://example.org/profil/julien-maes|URL].
+Le serveur de mon cabinet répond sur [203.0.113.47|IP] mais plus depuis hier soir.
+Quelle est la longueur minimale recommandée pour un mot de passe ?
+
+## Familier et fautes
+slt c [kevin|PERSON], tu px me rapeler o [06 45 78 12 90|PHONE] stp
+jhabite a [roubaix|LOCATION] [rue de lannoy|ADDRESS] g besoin dun plombier urgent ya de leau partout
+ma meuf [lea|PERSON] veut pas que je parte en vacs avec [maxime|PERSON] et [yanis|PERSON]
+jsuis chez mamie [jeanne|PERSON] a [aurillac|LOCATION] jusqua dimanche
+bjr jai eu un accrochage avec la voiture de mr [fabre|PERSON], comment je remplis le constat ?
+[sophie|PERSON] ta pa vu mes cles ?
+jai rdv chez le doc le [12/05|DATE] pour mon [asthme|OTHER], je peux y aller a velo ?
+bonjour je m'apelle [Nathalie Girod|PERSON] et je vous ecris pour mon fils [Lucas|PERSON] qui a rater le bus
+mon mdp c [chaton123|SECRET] change le stp
+envoie ton rib a [patricia.mendes@example.net|EMAIL] stp
+on se retrouve chez [Margaux|PERSON] a 20h ?
+le dossier de [MARTIN Kevin|PERSON] il est ou ?
+la petite [lune|PERSON] dort chez nous ce soir, ses parents rentrent de [besançon|LOCATION] demain
+tkt [olive|PERSON] je ramene le pain
+quesque je doit ecrire pour une lettre de démission ?
+
+## Mixte français/allemand
+Kannst du diese Nachricht übersetzen: « Bonjour Monsieur [Girard|PERSON], votre colis est arrivé. »
+Meine Kollegin [Sylvie Marchetti|PERSON] wohnt in [Metz|LOCATION] und pendelt jeden Tag nach [Saarbrücken|LOCATION].
+Übersetze bitte ins Deutsche: « J'habite au [7 rue des Écoles|ADDRESS], [67000 Strasbourg|ADDRESS]. »
+Wie sage ich auf Französisch „Meine Handynummer ist [0176 12345678|PHONE]“ ?
+Peux-tu traduire en français : „Ich heiße [Lukas Brenner|PERSON] und komme aus [Freiburg|LOCATION].“
+Mon collègue [Jonas Weber|PERSON] m'a écrit : „Bitte überweise die Kaution auf [BE35 3101 2345 6737|IBAN].“
+Mein Vermieter in [Luxembourg|LOCATION], Herr [Schmit|PERSON], verlangt drei Monatsmieten Kaution, c'est légal ?
+Traduis « Geburtsdatum: [14.03.1988|DATE] » et « Wohnort: [Aachen|LOCATION] » pour mon dossier de candidature.
+Wie schreibe ich auf Französisch eine Kündigung an [Orange|ORG] für meinen Handyvertrag?
+Was bedeutet „CDI“ in einem französischen Arbeitsvertrag?
+Quelle est la différence entre „Sehr geehrte Frau“ et « Madame » dans une lettre ?
+
+## Sans données personnelles
+Bonjour, peux-tu m'expliquer la règle d'accord du participe passé avec avoir ?
+Pour terminer un mail formel, vaut-il mieux « Cordialement » ou « Bien à vous » ?
+Faut-il écrire « Madame, Monsieur » ou « Messieurs » en tête d'une lettre de réclamation ?
+Quelle est la recette traditionnelle de la blanquette de veau ?
+Pierre de taille ou parpaing pour un mur de jardin ?
+Les rosiers grimpants se taillent-ils en automne ou au printemps ?
+L'huile d'olive vierge extra supporte-t-elle la friture ?
+Pourquoi [Victor Hugo|PERSON~] s'est-il exilé à [Guernesey|LOCATION~] ?
+Combien coûte une baguette en moyenne en 2025, environ 1,20 € ?
+La rue de Rivoli est-elle la plus longue rue de [Paris|LOCATION~] ?
+Que signifie la référence produit SKU-48213-FR sur un emballage ?
+Le modèle XR-2000 de [Bosch|ORG~] est-il compatible avec les tablettes de lavage classiques ?
+Pourquoi la Lune a-t-elle des phases ?
+Explique la Révolution française de 1789 à un enfant de 10 ans.
+Qui était [Charles de Gaulle|PERSON~] pendant la Seconde Guerre mondiale ?
+Combien d'habitants compte [Genève|LOCATION~] ?
+Les voitures [Peugeot|ORG~] sont-elles fiables sur le long terme ?
+Rédige une lettre type de résiliation de bail avec des champs à compléter, sans nom ni adresse.
+D'où vient l'expression « bleu marine » ?
+Les numéros d'urgence en France sont bien le 15, le 17, le 18 et le 112 ?
+La loi du 6 juillet 1989 s'applique-t-elle aussi aux meublés ?
+Le Petit Prince de [Saint-Exupéry|PERSON~], c'est à partir de quel âge ?
+Un bouquet de roses blanches convient-il pour un mariage ?
+Quel vin servir avec du Comté, du Brie de Meaux et du Roquefort ?
+La Saint-Valentin 2026 tombe-t-elle un samedi ?
+Quelle est la meilleure façon de dire « Merci, Madame » en langue des signes ?

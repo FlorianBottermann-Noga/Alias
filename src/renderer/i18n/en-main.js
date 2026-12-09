@@ -4,10 +4,10 @@
 // Placeholders {name} and <0>…</0> stay as they are; see i18n.js.
 // British spelling; Alias says "you" informally, like "du" in German.
 
-(function (root, entries) {
+(function (root, lang, entries) {
   if (typeof module === 'object' && module.exports) module.exports = entries;
-  else (root.AliasDicts = root.AliasDicts || []).push(entries);
-})(typeof self !== 'undefined' ? self : this, {
+  else ((root.AliasDicts = root.AliasDicts || {})[lang] = root.AliasDicts[lang] || []).push(entries);
+})(typeof self !== 'undefined' ? self : this, 'en', {
   // Kinds of personal data (src/protect/kinds.js: label / one), sent by main.js kindList()
   'Personen': 'People',
   'Person': 'Person',
@@ -49,6 +49,16 @@
   'Banken (Großbritannien, Irland, USA)': 'Banks (United Kingdom, Ireland, USA)',
   'Orte in Deutschland, Österreich und der Schweiz (GeoNames)': 'Places in Germany, Austria and Switzerland (GeoNames)',
   'Orte in Großbritannien, Irland und den USA (GeoNames)': 'Places in the United Kingdom, Ireland and the USA (GeoNames)',
+  'Vornamen (französischsprachig)': 'First names (French-speaking)',
+  'Vornamen (spanischsprachig)': 'First names (Spanish-speaking)',
+  'Nachnamen (französischsprachig, nach einem Vornamen)': 'Surnames (French-speaking, after a first name)',
+  'Nachnamen (spanischsprachig, nach einem Vornamen)': 'Surnames (Spanish-speaking, after a first name)',
+  'Krankenkassen und Versicherungen (Frankreich, Belgien, Luxemburg, Schweiz, Québec)': 'Health insurers and insurance companies (France, Belgium, Luxembourg, Switzerland, Quebec)',
+  'Banken (Frankreich, Belgien, Luxemburg, Schweiz, Québec)': 'Banks (France, Belgium, Luxembourg, Switzerland, Quebec)',
+  'Versicherungen und Mutuas (Spanien)': 'Insurers and mutuas (Spain)',
+  'Banken (Spanien, Lateinamerika)': 'Banks (Spain, Latin America)',
+  'Orte in Frankreich, Belgien, Luxemburg, Monaco und Québec (GeoNames)': 'Places in France, Belgium, Luxembourg, Monaco and Quebec (GeoNames)',
+  'Orte in Spanien, Andorra und Lateinamerika (GeoNames)': 'Places in Spain, Andorra and Latin America (GeoNames)',
 
   // main.js
   'Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.': 'Pseudonymisation switched on for this protected tab. Cookies and sign-ins of your unprotected tabs are not valid in this tab.',
@@ -297,4 +307,31 @@
   'Die Adresse braucht %s an der Stelle des Suchbegriffs, z. B. https://example.org/suche?q=%s': 'The address needs %s in place of the search term, e.g. https://example.org/search?q=%s',
   'Das sieht nicht nach einer gültigen Web-Adresse aus.': 'That does not look like a valid web address.',
   'Eigene Suche': 'Custom search',
+
+  // 0.22: mails (files.js), documents (library.js, ipc.js)
+  'Die Datei ist keine lesbare E-Mail.': 'The file is not a readable email.',
+  'Betreff': 'Subject',
+  'Von': 'From',
+  'An': 'To',
+  'Cc': 'Cc',
+  'Bcc': 'Bcc',
+  'Anhänge': 'Attachments',
+  'Ein Bild im Text der E-Mail (z. B. ein Logo) wurde weggelassen.': 'A picture in the text of the email (e.g. a logo) was left out.',
+  'Bilder im Text der E-Mail (z. B. Logos) wurden weggelassen.': 'Pictures in the text of the email (e.g. logos) were left out.',
+  'Word-Dokument': 'Word document',
+  'Die bearbeitete pseudonymisierte Fassung ersetzen?': 'Replace the edited pseudonymised version?',
+  'Du hast die pseudonymisierte Fassung von Hand bearbeitet. Mit dem geänderten Original macht Alias sie neu – deine Änderungen daran gehen verloren.': 'You edited the pseudonymised version by hand. With the changed original, Alias makes it anew – your changes to it are lost.',
+  'Speichern und neu machen': 'Save and make anew',
+  'Das Original mit einer anderen App öffnen?': 'Open the original with another app?',
+  'Alias legt dafür eine Kopie mit allen echten Angaben in deinen Temp-Ordner und löscht sie, wenn Alias endet. Speicherst du dort, übernimmt Alias die Änderung als neue Fassung.': 'For this, Alias puts a copy with all real details into your temp folder and deletes it when Alias quits. If you save there, Alias takes the change over as a new version.',
+  'Windows konnte die Datei nicht öffnen: {reason}': 'Windows could not open the file: {reason}',
+  'Diesen Link öffnen?': 'Open this link?',
+  'Wiederherstellen': 'Restore',
+  'Diese frühere Fassung wiederherstellen?': 'Restore this earlier version?',
+  'Das jetzige Original wird zur früheren Fassung; die pseudonymisierte Fassung wird neu gemacht.': 'The current original becomes an earlier version; the pseudonymised version is made anew.',
+  'Diese Fassung gibt es nicht mehr.': 'This version no longer exists.',
+  'E-Mails': 'Emails',
+  'Hochgeladen': 'Uploaded',
+  'Diesen Dateityp kann Alias nicht bearbeiten. Öffne ihn mit der passenden App.': 'Alias cannot edit this type of file. Open it with the matching app.',
+  'Bearbeite bei einem Text das Original.': 'For a text, edit the original.',
 });

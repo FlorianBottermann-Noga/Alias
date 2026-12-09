@@ -27,11 +27,21 @@ and this file).
 | [Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 (`transformers.min.js`) | `resources/model/runtime` | Apache-2.0 | Keep the license text: `Transformers-Apache-2.0.txt` |
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (WebAssembly build, bundled in Transformers.js) | `resources/model/runtime` | MIT, plus the notices of its own components | `ONNX-Runtime-MIT.txt`, `ONNX-Runtime-ThirdPartyNotices.txt` |
 | [@huggingface/jinja](https://github.com/huggingface/huggingface.js) (bundled in Transformers.js) | `resources/model/runtime` | MIT | `Jinja-MIT.txt` |
-| Place names from [GeoNames](https://www.geonames.org), selected and shortened by `scripts/places.js` (DE, AT, CH) and `scripts/places-en.js` (GB, IE, US) | `src/protect/places.txt`, `src/protect/places-en.txt` | CC BY 4.0 | Attribution and a note that the data was changed: in the file header, in the app (Settings › Help › Über Alias), here and in `GeoNames-CC-BY-4.0.txt` |
+| Place names from [GeoNames](https://www.geonames.org), selected and shortened by `scripts/places.js` (DE, AT, CH), `scripts/places-en.js` (GB, IE, US) and `scripts/places-fr-es.js` (FR, BE, LU, MC, ES, AD; cities of 100 000+ in Quebec and Spanish-speaking America) | `src/protect/places.txt`, `src/protect/places-en.txt`, `src/protect/places-fr.txt`, `src/protect/places-es.txt` | CC BY 4.0 | Attribution and a note that the data was changed: in the file header, in the app (Settings › Help › Über Alias), here and in `GeoNames-CC-BY-4.0.txt` |
+| [PDF.js](https://mozilla.github.io/pdf.js/) 6.5.438 by Mozilla (`pdfjs-dist`: `build/`, `web/pdf_viewer.*`, `cmaps/`; without the PDF scripting engine) | `vendor/pdfjs` in the app (PDF reader, reading PDFs to pseudonymise them) | Apache-2.0 | Keep the license text: `pdfjs/pdfjs-Apache-2.0.txt` |
+| Standard fonts shipped with PDF.js: Foxit fonts (PDFium) | `vendor/pdfjs/standard_fonts` | BSD-3-Clause | `pdfjs/Foxit-fonts-BSD-3-Clause.txt` |
+| Standard fonts shipped with PDF.js: Liberation Sans (Red Hat), unmodified | `vendor/pdfjs/standard_fonts` | GPL-2.0 with the font exception (documents using the font are not covered) | `pdfjs/Liberation-fonts-GPL-2.0-with-font-exception.txt`; the fonts are shipped unmodified as their own source |
+| Image decoders of PDF.js as WebAssembly: JBIG2 (PDFium), OpenJPEG, qcms (colour management) | `vendor/pdfjs/wasm` | BSD-3-Clause, BSD-2-Clause, MIT; the PDF.js builds of them Apache-2.0, BSD-2-Clause, MIT | `pdfjs/wasm-*.txt` |
+| ICC profile CGATS001Compat-v2-micro (shipped with PDF.js) | `vendor/pdfjs/iccs` | CC0-1.0 | `pdfjs/ICC-profile-CC0-1.0.txt` |
 
 The model and its runtime are not in this repository; `npm run model --
 --download` fetches them, pinned to a revision and checked against the SHA-256
 sums in `model-assets.json`.
+
+PDF.js is not in this repository either; `npm run pdfjs -- --download` fetches
+the published `pdfjs-dist` package from the npm registry, checks it against the
+integrity hash the registry publishes and every file against the SHA-256 sums in
+`pdfjs-assets.json`.
 
 **A note on the model's training data.** According to its model card the NER
 model was fine-tuned on public NER corpora (CoNLL-2002/2003, ANERcorp,

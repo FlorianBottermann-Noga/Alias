@@ -90,15 +90,15 @@ test('a library another account made is set aside, never overwritten', () => {
   assert.ok(fs.readdirSync(dir).some((n) => n.startsWith('library.nicht-lesbar-')));
 });
 
-test('files: kept encrypted, pseudonymised next to it; PDFs and twins are refused', async () => {
+test('files: kept encrypted, pseudonymised next to it; old formats and twins are refused', async () => {
   const { lib, dir, vault } = setup();
-  const [letter, pdf] = files(path.join(dir, 'in'), {
+  const [letter, old] = files(path.join(dir, 'in'), {
     'Brief.txt': 'Bitte schreiben Sie an hiltrud@example.org wegen Projekt Seestern.\n',
-    'Scan.pdf': '%PDF-1.4',
+    'Alt.doc': 'old binary',
   });
-  const r = await lib.importPaths([letter, pdf]);
+  const r = await lib.importPaths([letter, old]);
   assert.equal(r.added, 1);
-  assert.deepEqual(r.skipped.map((x) => x.name), ['Scan.pdf']);
+  assert.deepEqual(r.skipped.map((x) => x.name), ['Alt.doc']);
   await idle(lib);
   const it = lib.data.items[0];
   assert.equal(it.status, 'ok');
@@ -163,7 +163,8 @@ test('texts: written here, pseudonymised on use, their placeholders found again'
   lib.update(id, { text: 'Termin mit Hiltrud Pfannenstiel.' });
   const out = await lib.pseudonymised(id);
   assert.ok(!out.text.includes('Pfannenstiel') && out.text.includes('[[PERSON_'));
-  assert.equal(out.name, 'Termin (pseudonymisiert).txt');
+  assert.equal(out.name, 'Termin (pseudonymisiert).docx');
+  assert.equal((await lib.pseudonymised(id, 'txt')).name, 'Termin (pseudonymisiert).txt');
   const token = out.text.match(/\[\[PERSON_[A-Z0-9]+\]\]/)[0];
   assert.equal(vault.valueOf(token), 'Hiltrud Pfannenstiel');
   assert.equal(lib.matchText(`Gruß an ${token}`).id, id);
@@ -265,4 +266,125 @@ test('stored data is cleaned on reading', () => {
   assert.deepEqual(clean.items[0].tags, ['gut']);
   assert.deepEqual(clean.items[0].choices, { off: ['ok'], on: [], manual: [] });
   assert.deepEqual(clean.items[0].answers, []);
+});
+
+test('formatted texts: the doc is kept, the pseudonymised version keeps its formatting', async () => {
+  const { lib } = setup();
+  const doc = { v: 1, blocks: [
+    { type: 'h1', runs: [{ text: 'Termin' }] },
+    { type: 'p', runs: [{ text: 'Mit ' }, { text: 'Hiltrud Pfannenstiel', b: true }, { text: ' am Montag.' }] },
+    { type: 'li', list: 'ul', level: 0, runs: [{ text: 'Unterlagen' }] },
+  ] };
+  const id = lib.addText({ title: 'Termin', doc });
+  assert.equal(lib.item(id).text, 'Termin\nMit Hiltrud Pfannenstiel am Montag.\nUnterlagen');
+  const md = await lib.pseudonymised(id, 'md');
+  assert.match(md.data.toString('utf8'), /^# Termin\n/);
+  assert.match(md.data.toString('utf8'), /Mit \*\*\[\[PERSON_[A-Z0-9]+\]\]\*\* am Montag/);
+  assert.match(md.html, /<strong>\[\[PERSON_[A-Z0-9]+\]\]<\/strong>/);
+  const docx = await lib.pseudonymised(id);
+  assert.equal(docx.data.subarray(0, 2).toString(), 'PK');
+  assert.ok(!docx.data.toString('latin1').includes('Pfannenstiel'));
+  lib.update(id, { doc: { v: 1, blocks: [{ type: 'p', runs: [{ text: 'Neu', i: true }] }] } });
+  assert.deepEqual(lib.detail(id).doc.blocks[0].runs, [{ text: 'Neu', i: true }]);
+  assert.equal(lib.item(id).text, 'Neu');
+});
+
+test('mails: text and attachments pseudonymised, attachments listed under their mail', async () => {
+  const { lib, dir } = setup();
+  const eml = [
+    'From: Kunigunde Ochsenknecht <k.ochsenknecht@example.org>',
+    'To: Max Mustermann <max@example.com>',
+    'Subject: Unterlagen',
+    'Date: Mon, 7 Dec 2026 10:00:00 +0100',
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="b1"',
+    '',
+    '--b1',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    'Hallo Max, anbei die Liste. Gruß Kunigunde Ochsenknecht',
+    '--b1',
+    'Content-Type: text/plain; name="liste.txt"',
+    'Content-Disposition: attachment; filename="liste.txt"',
+    '',
+    'Kontakt: k.ochsenknecht@example.org',
+    '--b1',
+    'Content-Type: image/png',
+    'Content-Disposition: inline; filename="logo.png"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64'),
+    '--b1--',
+    '',
+  ].join('\r\n');
+  const [p] = files(dir, { 'in/Unterlagen.eml': eml });
+  const r = await lib.importPaths([p]);
+  assert.equal(r.added, 1);
+  await idle(lib);
+  const mail = lib.item(r.ids[0]);
+  assert.equal(mail.status, 'ok', mail.reason);
+  assert.equal(mail.fileKind, 'mail');
+  assert.ok(mail.pseudo.includes('[[EMAIL_') && !mail.pseudo.includes('k.ochsenknecht@'));
+  assert.equal(mail.mail.subject, 'Unterlagen');
+  const parts = lib.data.items.filter((x) => x.parent === mail.id);
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0].name, 'liste.txt');
+  assert.ok(!parts[0].pseudo.includes('k.ochsenknecht@'));
+  // The list shows the mail, not its attachment; a search finds both.
+  assert.deepEqual(lib.list().items.map((x) => x.id), [mail.id]);
+  assert.equal(lib.list({ query: 'Kontakt' }).items.length, 1);
+  assert.equal(lib.detail(mail.id).partItems.length, 1);
+  lib.remove(mail.id);
+  assert.equal(lib.data.items.length, 0);
+});
+
+test('uploads: kept in "Hochgeladen", values adopted, twins not twice', async () => {
+  const { lib, vault, dir } = setup();
+  const tab = new Vault(null, { key: KEY });
+  const data = Buffer.from('Bitte an k.ochsenknecht@example.org schicken.');
+  const result = await lib.guard.process({ name: 'auftrag.txt', data }, tab, {});
+  const id = lib.addUpload({ name: 'auftrag.txt', data, result, vault: tab });
+  const it = lib.item(id);
+  assert.equal(lib.folder(it.folder).name, 'Hochgeladen');
+  assert.equal(it.status, 'ok');
+  const token = it.pseudo.match(/\[\[EMAIL_[A-Z0-9]+\]\]/)[0];
+  assert.equal(vault.valueOf(token), 'k.ochsenknecht@example.org');
+  assert.equal(lib.addUpload({ name: 'nochmal.txt', data, result, vault: tab }), id);
+  lib.renameFolder(it.folder, 'Uploads');
+  const again = lib.addUpload({ name: 'b.txt', data: Buffer.from('anders'), result: await lib.guard.process({ name: 'b.txt', data: Buffer.from('anders') }, tab, {}) });
+  assert.equal(lib.item(again).folder, it.folder);
+  void dir;
+});
+
+test('editing: Word files in the editor, earlier originals kept, edited versions checked again', async () => {
+  const { lib, dir } = setup();
+  const richdoc = require('../src/protect/richdoc');
+  const docx = richdoc.docToDocx({ v: 1, blocks: [{ type: 'p', runs: [{ text: 'Bericht über ' }, { text: 'Kunigunde Ochsenknecht', b: true }] }, { type: 'p', runs: [{ text: 'Mail: k.ochsenknecht@example.org' }] }] });
+  const [p] = files(dir, { 'in/Bericht.docx': docx });
+  const id = (await lib.importPaths([p])).ids[0];
+  await idle(lib);
+  assert.equal(lib.item(id).status, 'ok', lib.item(id).reason);
+  assert.equal(lib.view(lib.item(id)).can.edit, true);
+  const ed = await lib.editable(id, 'original');
+  assert.deepEqual(ed.lost, []);
+  assert.equal(ed.doc.blocks[0].runs[1].b, true);
+  ed.doc.blocks.push({ type: 'p', runs: [{ text: 'Neue Zeile' }] });
+  assert.deepEqual(await lib.saveEdit(id, 'original', ed.doc), { ok: true });
+  await idle(lib);
+  const it = lib.item(id);
+  assert.equal(it.versions.length, 1);
+  assert.match(it.text, /Neue Zeile/);
+  // The pseudonymised version, edited: a typed e-mail is replaced again.
+  const pd = await lib.editable(id, 'pseudo');
+  assert.ok(!JSON.stringify(pd.doc).includes('example.org'));
+  pd.doc.blocks.push({ type: 'p', runs: [{ text: 'Rückfragen an h.pfannenstiel@example.net' }] });
+  const saved = await lib.saveEdit(id, 'pseudo', pd.doc);
+  assert.equal(saved.ok, true);
+  assert.ok(it.outEdited > 0);
+  assert.ok(!it.pseudo.includes('h.pfannenstiel@') && /\[\[EMAIL_/.test(it.pseudo));
+  // Back to the first original.
+  assert.deepEqual(lib.restoreVersion(id, 0), { ok: true });
+  await idle(lib);
+  assert.doesNotMatch(lib.item(id).text, /Neue Zeile/);
+  assert.equal(lib.item(id).versions.length, 1);
 });

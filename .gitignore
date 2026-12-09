@@ -4,3 +4,4 @@ smoke-output/
 *.log
 vendor/
 assets/installer-license.rtf
+.claude/

@@ -1,0 +1,264 @@
+# Control corpus (Spanish): written blind (the author did not see the code or the other corpora) and never used to tune the rules. Everything here is made up.
+# One short text per line. Names, addresses, numbers and e-mails are invented; check digits (DNI, NIE, NSS, CIF, IBAN, cards) are computed to be valid.
+# Spanish from Spain (all regions) plus some Latin American places and names; a small Spanish/German group at the end.
+
+## Personas
+Mi vecina [Encarna Robles|PERSON] me ha pedido que le ayude con una carta para el banco.
+¿Cómo felicito a mi jefe, [Ignacio Valverde|PERSON], por su jubilación sin que suene cursi?
+Mi hermana [Nuria|PERSON] y su marido [Óscar|PERSON] se separan, ¿qué les digo?
+Escribe un mensaje de cumpleaños para mi sobrino [Hugo|PERSON], que cumple 7 años el [14 de mayo|DATE].
+La profesora de mi hija, [Begoña Arrieta Zubizarreta|PERSON], quiere una reunión, ¿cómo le contesto?
+[Ramón Quintana|PERSON] y [Jesús Arévalo|PERSON] son los avalistas del préstamo.
+Mi suegra [Remedios|PERSON] vive sola en [Lorca|LOCATION] y no quiere que la llevemos a una residencia.
+He discutido con [Yolanda Pizarro|PERSON] del trabajo, ayúdame a pedirle disculpas.
+Redacta una dedicatoria para el libro que les regalo a [Ainhoa|PERSON] y a [Iker|PERSON].
+El fontanero, un tal [Paco Lozano|PERSON], nos cobró de más y no nos dio factura.
+Mi abuelo [Benito Carrasco Mora|PERSON] falleció ayer en [Plasencia|LOCATION], ¿cómo redacto la esquela?
+Necesito una carta de recomendación para [Irene Calvo Peña|PERSON], que fue becaria conmigo.
+¿Cómo le digo a [Xabier|PERSON] que no voy a ir a su boda?
+Mi compañera de piso, [Jimena Ballesteros|PERSON], no paga su parte de la luz.
+
+## Títulos y nombres compuestos
+Estimada Sra. [Gómez|PERSON]: le escribo en relación con la factura pendiente.
+Estimados señores: les escribo para solicitar información sobre el curso de primeros auxilios.
+D. [José Luis Fernández de la Vega|PERSON] actuará como representante de la familia.
+Dña. [María José Pérez-Llorca Sanz|PERSON] solicita la baja voluntaria con efectos inmediatos.
+El Dr. [Ortega|PERSON] me ha recetado reposo por una [hernia discal|OTHER], ¿cómo se lo explico a mi jefe?
+La Dra. [Inmaculada de los Ríos Barrios|PERSON] firmó el informe de alta.
+Srta. [Mari Carmen Villalobos|PERSON], le confirmo la reserva para el sábado.
+Don [Juan Carlos Herrero y Gil|PERSON] y doña [Asunción del Pino|PERSON] comparecen como vendedores.
+El Lic. [Alejandro Fuentes Garza|PERSON] es el abogado de mi primo en [Monterrey|LOCATION].
+A la atención de D. [Tomás Echevarría|PERSON], jefe de recursos humanos.
+Sr. [Gutiérrez|PERSON], ¿puede firmar el documento antes del viernes?
+Querida [María de los Ángeles|PERSON]: gracias por tu visita y por las flores.
+
+## Nombres que también son palabras
+Mi madre, [Rosa|PERSON], quiere aprender a usar el móvil, ¿por dónde empiezo?
+¿Cuántas rosas lleva un ramo de novia tradicional?
+[Luz Marina Ospina|PERSON] es la niñera de los niños, ¿cómo le hago un contrato?
+Hay poca luz en el salón, ¿qué lámparas me recomiendas?
+La señora [Pilar|PERSON] del tercero se queja del ruido de la lavadora.
+¿Qué es un pilar de carga y se puede quitar en una reforma?
+Mi tía [Dolores Fajardo|PERSON] está ingresada y no puede ir a la notaría.
+Tengo dolores de espalda desde hace semanas, ¿qué estiramientos me recomiendas?
+Escribe un mensaje a [Rocío|PERSON] y [Consuelo|PERSON] para quedar el domingo.
+¿Qué precio tiene un [Mercedes|ORG~] Clase A de segunda mano?
+Mi jefa, [Mercedes Blanco|PERSON], me ha negado las vacaciones de agosto.
+El Sr. [Pastor|PERSON] es el presidente de la comunidad y no contesta los correos.
+El pastor alemán del vecino ladra toda la noche, ¿cómo se lo digo con educación?
+[Amparo|PERSON] y [Soledad|PERSON] se jubilan en junio, ¿qué les regalamos?
+[Paz Esteban|PERSON] me ha pedido que le revise el contrato de arras.
+La familia [León|PERSON] alquila el piso de arriba y siempre paga tarde.
+¿Qué ver en [León|LOCATION~] en un fin de semana?
+Mi amiga [Blanca|PERSON] se muda a [Soria|LOCATION] por trabajo.
+[Santiago Mérida|PERSON] me debe 300 euros desde Navidad.
+Quiero hacer el Camino hasta [Santiago|LOCATION~], ¿cuántas etapas son desde Sarria?
+
+## Lugares (personales)
+Vivo en [Getafe|LOCATION] y trabajo en [Alcobendas|LOCATION], ¿me compensa el abono de transporte?
+Mi padre, [Celedonio|PERSON], es natural de [Albacete|LOCATION] y quiere volver allí cuando se jubile.
+Nos mudamos a [Ponferrada|LOCATION] en verano, ¿qué documentos necesito para el colegio?
+Estoy empadronada en [Arrecife|LOCATION] pero estudio en [La Laguna|LOCATION].
+Mi hijo [Darío|PERSON] estudia en [Cáceres|LOCATION] y vive en una residencia universitaria.
+Mi novia es de [Medellín|LOCATION] y quiere homologar su título de enfermera.
+[Teruel|LOCATION], 12 de febrero de 2025\nEstimado Sr. [Lahoz|PERSON]:\nle remito la documentación solicitada.
+Mis padres viven en [Ceuta|LOCATION] y yo en [Málaga|LOCATION], ¿cómo organizo las visitas?
+Domiciliado en [Elche|LOCATION], con DNI [48217635K|ID].
+Resido en [Mahón|LOCATION] desde hace diez años y quiero votar en las municipales.
+Me ha salido un trabajo en [Vitoria-Gasteiz|LOCATION], ¿cuánto cuesta allí un alquiler?
+Mi prima vive en [Rosario|LOCATION], en Argentina, y quiere venir a España con su hija.
+
+## Lugares (generales)
+¿Qué ver en [Granada|LOCATION~] en dos días?
+¿Qué tiempo suele hacer en [Santander|LOCATION~] en octubre?
+¿Cuántos kilómetros hay entre [Badajoz|LOCATION~] y [Lisboa|LOCATION~]?
+Explícame la historia de la Mezquita de [Córdoba|LOCATION~].
+¿Merece la pena visitar [Cuenca|LOCATION~] en invierno?
+¿Cuántos habitantes tiene [Ciudad de México|LOCATION~]?
+¿Qué playas hay cerca de [Cádiz|LOCATION~] que no estén masificadas?
+Recomiéndame una ruta de tapas por [Logroño|LOCATION~].
+¿Por qué Andalucía tiene tantas fiestas populares?
+¿Es mejor jubilarse en España o en Portugal?
+
+## Direcciones
+Mi dirección nueva es [Calle Mayor 5, 3º 2ª|ADDRESS], [50001 Zaragoza|ADDRESS].
+Envíen la documentación a [C/ Alcalá 120, 4º B|ADDRESS], [28009 Madrid|ADDRESS].
+Vivimos en la [calle Toledo|ADDRESS] y hay obras todo el día.
+El local está en [Avda. de la Constitución 22|ADDRESS], [41001 Sevilla|ADDRESS].
+Mi madre vive en [Paseo de Gracia 41, 2º 1ª|ADDRESS], [08007 Barcelona|ADDRESS].
+Recogida en [Camino Viejo 7|ADDRESS], [33201 Gijón|ADDRESS], a nombre de [Covadonga Suárez|PERSON].
+La casa de mis abuelos está en [Travesía del Mar 4|ADDRESS], [15001 A Coruña|ADDRESS].
+Tengo la peluquería en [c/ San Juan nº 14, bajo|ADDRESS], [30001 Murcia|ADDRESS].
+Me he comprado un piso en [Plaza de España 3|ADDRESS], [47001 Valladolid|ADDRESS].
+Dejadlo en conserjería: [Ronda de Toledo 1|ADDRESS], [28005 Madrid|ADDRESS].
+El paquete de [Leire|PERSON] va a [Calle Ercilla 18, 5º izda.|ADDRESS], [48009 Bilbao|ADDRESS].
+La Gran Vía de [Madrid|LOCATION~] es la calle más conocida de la ciudad.
+
+## Contacto
+Mi móvil es el [612 345 678|PHONE], llámame después de las seis.
+Puede contactar conmigo en [lucia.fernandez@example.org|EMAIL] o en el [+34 655 21 87 43|PHONE].
+El fijo de casa es el [912 345 678|PHONE], pregunta por mi madre.
+Pásame el número de [Gonzalo|PERSON]: [699 48 21 07|PHONE].
+Mi tía vive en [Guadalajara|LOCATION], en México, y su número es [+52 33 1234 5678|PHONE].
+Soy [Julián Martín Ruiz|PERSON], escríbeme a [jmartin.ruiz@example.com|EMAIL] cuando tengas el presupuesto.
+Tel. [93 123 45 67|PHONE], correo [talleres.ruiz@example.net|EMAIL], pregunten por [Andreu|PERSON].
+Mi hijo está en [Buenos Aires|LOCATION], su número es [+54 9 11 2345 6789|PHONE].
+El WhatsApp de [Marisol|PERSON] es el [0034 622 918 304|PHONE].
+¿El teléfono de atención al cliente de [Iberia|ORG~] es gratuito?
+Contacto: [Arantxa Goikoetxea|PERSON], [943 21 45 67|PHONE], [arantxa.goiko@example.com|EMAIL].
+¿Cómo se marca un número de Colombia desde España?
+
+## Dinero y tarjetas
+Hazme la transferencia a [ES91 2100 0418 4502 0005 1332|IBAN], a nombre de [Ángel Sevilla Prieto|PERSON].
+Mi IBAN es [ES7921000813610123456789|IBAN], ¿puedes comprobar si está bien escrito?
+Me han cobrado dos veces la cuota de [Gimnasio Atlántico Vigo|ORG] en la tarjeta [4111 1111 1111 1111|CARD].
+Domicilien el recibo en la cuenta [ES49 0049 1500 0627 1234 5678|IBAN] del [Banco Santander|ORG].
+Con la tarjeta [5555 5555 5555 4444|CARD] no me deja pagar en ninguna web, ¿por qué será?
+¿Cuánto cuesta abrir una cuenta en [ING|ORG~]?
+El alquiler son 850 euros al mes, ¿es razonable para un piso de dos habitaciones?
+Devuélvanme los 129,90 € a la cuenta [ES59 0182 2370 4002 0159 3847|IBAN], titular [Fátima Benali|PERSON].
+Tengo la hipoteca en [Unicaja|ORG] y me han subido la cuota.
+Pagué con la [4532 0151 1283 0366|CARD] y el pedido no ha llegado.
+¿Qué es el código IBAN y cuántos caracteres tiene en España?
+
+## Números de identificación
+Mi DNI es [45821937A|ID], ¿la letra está bien?
+DNI: [52.381.746-M|ID]
+Tengo el NIE [X2846193N|ID], ¿cómo renuevo la tarjeta de residencia?
+Número de afiliación a la Seguridad Social: [28/12345678/40|ID].
+Mi número de la Seguridad Social es [084512309724|ID], ¿cómo pido la vida laboral?
+La empresa [Construcciones Llobregat S.L.|ORG] tiene el CIF [B84521939|ID].
+Nº de póliza: [0047-2291-883|ID], siniestro del [14/03/2025|DATE].
+Me han denegado el paro, expediente [EXP-2024/018372|ID], ¿cómo recurro?
+Referencia catastral de mi piso: [4518305VK4741N0012RT|ID].
+Mi número de cliente en [Iberdrola|ORG] es [CL-00482917|ID].
+Pasaporte [PAF482913|ID], ¿puedo viajar a Marruecos si caduca en seis meses?
+La matrícula de mi coche es [4821 KLM|ID] y me ha llegado una multa que no es mía.
+NIE [Y-4731852-F|ID] y tarjeta sanitaria [GRLP780415118016|ID].
+Factura nº [F-2025-00317|ID], cliente [Ascensión Montoro|PERSON].
+Número de empleado [E-20417|ID], departamento de logística.
+¿Cómo se calcula la letra del DNI?
+Contrato nº [CT-88412-B|ID] con [Endesa|ORG], ¿cómo lo doy de baja?
+Mi marido tiene el NIE [Z1958274J|ID] y yo el DNI [30219874-J|ID].
+
+## Fechas
+Nací el [3 de mayo de 1985|DATE] en [Huelva|LOCATION].
+Fecha de nacimiento: [01/02/1990|DATE]
+Tengo cita con el traumatólogo, el Dr. [Requena|PERSON], el [17 de junio|DATE] a las 9:30, ¿qué le pregunto?
+Mi hija [Carla|PERSON] nació el [12/04/2019|DATE], ¿hasta cuándo puedo pedir la reducción de jornada?
+Entré en la empresa el [1 de septiembre de 2017|DATE] y me despidieron el [28 de febrero de 2025|DATE].
+El accidente fue el [9/11/2024|DATE] y el parte amistoso lo rellenó mi mujer.
+F. nac.: [23-07-1962|DATE]
+¿En qué fecha cae Semana Santa en 2026?
+El contrato de alquiler empieza el [1/10/2025|DATE] y termina el [30/09/2026|DATE].
+Estuve de baja del [3/3/2025|DATE] al [21/3/2025|DATE], ¿me lo pagan completo?
+El 12 de octubre es fiesta nacional en España.
+Nacida el [12/04/1979|DATE], con domicilio en [Calle Real 8|ADDRESS], [37001 Salamanca|ADDRESS].
+
+## Salud y categorías especiales
+Mi padre tiene [párkinson|OTHER] y ya no puede firmar, ¿qué hacemos con el banco?
+Me han diagnosticado [diabetes tipo 2|OTHER], ¿qué desayuno me conviene?
+¿Qué es la diabetes tipo 2?
+Mi madre toma [Sintrom 4 mg|OTHER] y le van a sacar una muela.
+Estoy [embarazada|OTHER] de cuatro meses, ¿cómo se lo digo a mi jefe, [Arturo|PERSON]?
+Mi hijo tiene una [discapacidad del 45 %|OTHER], ¿qué ayudas hay en [Castellón|LOCATION]?
+Soy [musulmana|OTHER] y quiero pedir un cambio de turno durante el Ramadán.
+Mi hijo es [gay|OTHER] y quiero apoyarle, ¿cómo empiezo la conversación?
+Estoy afiliado a [CCOO|OTHER] y en [Frutas Segura S.L.|ORG] me quieren despedir, ¿pueden hacerlo?
+Mi cuñado [Fidel|PERSON] tiene [antecedentes penales|OTHER], ¿puede trabajar de vigilante?
+[Germán|PERSON] tiene [depresión|OTHER] y no sale de casa desde hace un mes.
+¿Cuáles son los primeros síntomas del párkinson?
+A mi marido le han detectado un [cáncer de colon|OTHER] y lo operan el [8 de abril|DATE].
+Soy [testigo de Jehová|OTHER], ¿pueden obligarme a una transfusión?
+Mi hermana está afiliada al [PSOE|OTHER] y la quieren poner en la lista.
+Tomo [lorazepam 1 mg|OTHER] por las noches, ¿puedo beber una copa de vino?
+Mi abuela tiene [alzhéimer|OTHER] y vive sola en [Zamora|LOCATION].
+
+## Organizaciones
+Trabajo en [Talleres Hermanos Ruiz S.L.|ORG], en [Linares|LOCATION], desde 2015 y quiero pedir un aumento.
+Mi seguro es [Sanitas|ORG] y no me cubren la resonancia.
+¿Cuánto factura [Inditex|ORG~] al año?
+Mi hija va al colegio [Nuestra Señora del Carmen|ORG] de [Badalona|LOCATION].
+Me han ofrecido un puesto en el [Mercadona|ORG] de [Paterna|LOCATION], ¿qué tal es el horario?
+¿Quién fundó [Zara|ORG~]?
+Tengo la cuenta en [Abanca|ORG] y me cobran comisiones de mantenimiento.
+Los trenes de [Renfe|ORG~] llegan tarde casi siempre en Cercanías.
+Me atendieron en la [Clínica Dental Sonrisas Arganda|ORG] y el empaste se ha caído.
+Soy socia de la [Asociación Vecinal Las Fuentes|ORG] y llevo las cuentas.
+¿Cuántos empleados tiene [Telefónica|ORG~]?
+Mi marido trabaja en [Gestoría Almansa y Asociados|ORG], en [Almansa|LOCATION].
+El seguro del coche lo tengo con [Mapfre|ORG], póliza [0921-774310|ID].
+
+## Contraseñas, web e IP
+La contraseña del wifi es [Gato#2023|SECRET], apúntala en la nevera.
+El código del portal es [4719|SECRET].
+El PIN de la tarjeta es el [8302|SECRET], no se lo digas a nadie.
+Mi web personal es [https://www.example.com/lauraortizfoto|URL], ¿le falta algo?
+Mi IP es [83.45.172.19|IP] y no puedo entrar en la banca online de [Cajamar|ORG].
+Mi perfil profesional: [https://example.net/in/raquel-molina-diaz|URL]
+¿Qué es una dirección IP y para qué sirve?
+Contraseña de acceso a la intranet: [Paella_Mixta!77|SECRET]
+
+## Coloquial y erratas
+holaa, mi nombre es [carmen lopez ruiz|PERSON] y necesito ayuda con una reclamacion
+tia, [pepi|PERSON] me ha dicho q se va a vivir a [burgos|LOCATION] jajaja
+oye q el dni de mi madre es [24519863T|ID] y no se si lo he puesto bien
+me llamo [jorge|PERSON] y vivo en [mostoles|LOCATION], q curro me recomiendas
+porfa corrige esto: "ola soy [Maite|PERSON] y kiero darme de baja del gimnasio"
+soy [eli|PERSON], mi movil [634 12 98 70|PHONE] por si acaso
+lo de [javi|PERSON] y [lorena|PERSON] es un drama, ayudame a escribirles algo bonito
+vivo en la [c/ las flores 3 2ºA|ADDRESS] de [vigo|LOCATION] y el casero no arregla la caldera
+mi correo es [manoli.ferrer@example.net|EMAIL] xq no me llegan las facturas
+estoy [enbarazada|OTHER] y no se como decirselo a mis padres
+el dr. [ramirez|PERSON] me a dicho q tengo [ansiedad|OTHER], es grave?
+ke pasa si no pago una multa de trafico
+mi hermano [Kike|PERSON] curra en el [bar Manolo|ORG] de [Triana|LOCATION]
+q tiempo hace mañana en [malaga|LOCATION~]
+nos vemos en casa de [Chelo|PERSON] a las 9, [calle Pez 12|ADDRESS]
+
+## Mixto español/alemán
+Kannst du diese WhatsApp ins Deutsche übersetzen? "Hola [Marta|PERSON], mi nuevo número es el [678 90 12 34|PHONE]."
+Mein Kollege [Raúl Domínguez|PERSON] wohnt in der [Calle Larios 9, 2º|ADDRESS], [29005 Málaga|ADDRESS].
+Ich ziehe nach [Valencia|LOCATION] und brauche eine NIE, meine Passnummer ist [C4F7R2K91|ID].
+Übersetze bitte: "Le informamos de que su cita es el [22 de mayo|DATE] con la Dra. [Sáez|PERSON]."
+Traduce al español: "Sehr geehrte Frau [Lehmann|PERSON], vielen Dank für Ihre Nachricht."
+Meine Schwiegermutter [Concepción|PERSON] lebt in [Jerez de la Frontera|LOCATION] und hat [Demenz|OTHER].
+Mi jefe alemán me ha escrito "Bitte schicken Sie mir Ihre IBAN" y le voy a mandar [ES16 2038 1124 5160 0072 9184|IBAN].
+Wie sagt man "Atentamente" auf Deutsch?
+¿Qué significa "Kündigung"? Me la ha mandado [Bauer Logistik GmbH|ORG], donde trabajo en [Múnich|LOCATION].
+Mein Freund [Diego|PERSON] aus [Bogotá|LOCATION] hat die E-Mail [diego.rincon@example.com|EMAIL].
+Ist es in [Palma|LOCATION~] im Oktober noch warm genug zum Baden?
+
+## Sin datos personales
+Hola, ¿qué tal? ¿Me ayudas con una receta de paella valenciana?
+Estimado cliente: le informamos de que nuestras oficinas cerrarán del 1 al 15 de agosto.
+Atentamente, el equipo de atención al cliente.
+Saludos cordiales y feliz Navidad a todos.
+¿En qué año publicó [Cervantes|PERSON~] la primera parte de [Don Quijote|PERSON~]?
+Explícame el Guernica de [Picasso|PERSON~] como si tuviera diez años.
+¿Qué gol marcó [Iniesta|PERSON~] en la final del Mundial de 2010?
+¿Cómo murió [Federico García Lorca|PERSON~]?
+Resume la vida de [Isabel la Católica|PERSON~] en cinco frases.
+¿Qué canciones conocidas tiene [Rosalía|PERSON~]?
+¿Cuánto cuesta un iPhone 15 en España?
+Dame una receta de tortilla de patatas sin cebolla.
+El modelo XR-4500 cuesta 349,99 €, ¿es buena compra?
+¿Qué pasó en 1492?
+Código de producto: SKU-77821-AZ, talla M, color azul marino.
+¿Cuál es el río más largo de España?
+¿Qué diferencia hay entre gazpacho y salmorejo?
+¿Cuántas ligas ha ganado el [Real Madrid|ORG~]?
+¿Cuándo murió [Francisco Franco|PERSON~]?
+¿Por qué se llama así el Paseo de la Castellana?
+Las Ramblas de [Barcelona|LOCATION~] están llenas de turistas en agosto.
+¿Cuántas calorías tiene un plátano de Canarias?
+¿Cuándo se terminará la Sagrada Familia de [Gaudí|PERSON~]?
+¿Cuál es el mejor hospital de [Madrid|LOCATION~] para cardiología?
+Los Reyes Magos llegan la noche del 5 de enero.
+¿Qué es mejor para ciudad, un [Seat|ORG~] León o un [Seat|ORG~] Ibiza?
+Precio medio del metro cuadrado en 2024: 2.150 €.
+¿Cuándo se usa "Estimado" y cuándo "Querido" en una carta?
+¿Por qué recibió el Nobel [Santiago Ramón y Cajal|PERSON~]?
+La romería de El Rocío se celebra en [Almonte|LOCATION~] cada Pentecostés.
+Escribe un poema corto sobre la luz de otoño en Castilla.
+¿Cuál es el prefijo telefónico de Canarias?

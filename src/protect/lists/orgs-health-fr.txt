@@ -1,0 +1,76 @@
+# Krankenkassen und Versicherungen (Frankreich, Belgien, Luxemburg, Schweiz, Québec)
+# Statutory health insurance, mutuelles, health insurers and other insurers
+# in France, Belgium, Luxembourg, French-speaking Switzerland and Quebec,
+# compiled for this project. In a sentence about someone ("je suis à la
+# MGEN") they are replaced, elsewhere only suggested. Used by
+# src/protect/names.js.
+Aésio
+AG Insurance
+AG2R
+AG2R La Mondiale
+Allianz
+Apicil
+April Assurances
+Assura
+Atupri
+AXA
+Baloise
+Beneva
+BNP Paribas Cardif
+CAAMI
+Caisse nationale de santé
+Caisse primaire d'assurance maladie
+CNAM
+CNS
+Covéa
+Croix Bleue
+CSS Assurance
+Desjardins Assurances
+Ethias
+Foyer Assurances
+Generali
+GMF
+Groupama
+Groupe Mutuel
+Harmonie Mutuelle
+Helan
+Helsana
+Helvetia
+Industrielle Alliance
+Intact Assurance
+Klesia
+La Luxembourgeoise
+La Mobilière
+La Mutuelle Générale
+LMDE
+MAAF
+Macif
+MACSF
+MAIF
+Malakoff Humanis
+Malakoff Médéric
+Manuvie
+Matmut
+MGEN
+MMA
+MNT
+MSA
+Mutualité chrétienne
+Mutualité libérale
+Mutualité socialiste
+Mutuelle Générale
+Ociane
+Partenamut
+PRO BTP
+Régie de l'assurance maladie du Québec
+Sanitas
+Sécurité sociale
+Solidaris
+SSQ
+SSQ Assurance
+Sun Life
+Swica
+Swiss Life
+Sympany
+Vaudoise Assurances
+Visana

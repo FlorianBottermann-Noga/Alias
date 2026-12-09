@@ -41,6 +41,8 @@ const { ShieldStore } = require('./shield-store');
 const { Shield } = require('./shield');
 const { Recognizer, registerScheme } = require('./recognizer');
 const { FileGuard } = require('./files');
+const pdfModule = require('./pdf');
+const { DocOpener } = require('./doc-open');
 const { Folders } = require('./folders');
 const { Library } = require('./library');
 const { createUploads } = require('./uploads');
@@ -58,7 +60,7 @@ const {
   SEARCH_ENGINES, DEFAULT_SEARCH_ENGINE, BLANK_URL, BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, isPersistentPartition,
 } = config;
 
-registerScheme();
+registerScheme([pdfModule.schemeEntry()]); // one call for all privileged schemes
 
 // The data folder keeps its first name (config.DATA_DIR): renaming it would
 // lose sign-ins, tabs and the encrypted mappings. Tests set their own.
@@ -79,6 +81,7 @@ let tabs = null;
 let shieldStore = null;
 let shield = null;
 let recognizer = null;
+let pdf = null; // PDF text and the reader (pdf.js in sandboxed pages, src/main/pdf.js)
 let downloads = null;
 let sandbox = null;
 let permissions = null;
@@ -86,6 +89,7 @@ let websec = null;
 let guard = null;
 let folders = null;
 let library = null;
+let opener = null; // "Mit Word öffnen" (src/main/doc-open.js)
 let uploads = null;
 let share = null; // screen sharing picker (screenshare.js)
 
@@ -551,12 +555,16 @@ function listsSnapshot() {
   const presets = presetList().map((p) => ({ ...p, label: t(p.label), on: lists.presets[p.id] !== false }));
   presets.push({ id: 'places', label: t('Orte in Deutschland, Österreich und der Schweiz (GeoNames)'), kind: 'LOCATION', count: placeCount(), on: true, fixed: true });
   presets.push({ id: 'places-en', label: t('Orte in Großbritannien, Irland und den USA (GeoNames)'), kind: 'LOCATION', count: placeCount('en'), on: true, fixed: true });
+  presets.push({ id: 'places-fr', label: t('Orte in Frankreich, Belgien, Luxemburg, Monaco und Québec (GeoNames)'), kind: 'LOCATION', count: placeCount('fr'), on: true, fixed: true });
+  presets.push({ id: 'places-es', label: t('Orte in Spanien, Andorra und Lateinamerika (GeoNames)'), kind: 'LOCATION', count: placeCount('es'), on: true, fixed: true });
   return { ...lists, kinds: kindList(), presets };
 }
 
 function presetEntries(id, query) {
   if (id === 'places') return placeEntries(query);
   if (id === 'places-en') return placeEntries(query, 200, 'en');
+  if (id === 'places-fr') return placeEntries(query, 200, 'fr');
+  if (id === 'places-es') return placeEntries(query, 200, 'es');
   return PRESET_IDS.includes(id) ? namesOf(id, query) : null;
 }
 
@@ -807,6 +815,7 @@ function createWindow() {
     cancelWaiting();
     tabs.destroyAll();
     recognizer.stop();
+    if (pdf) pdf.stop();
     shieldStore.flush();
     win = null;
   });
@@ -865,6 +874,7 @@ const ctx = {
   get share() { return share; },
   get folders() { return folders; },
   get library() { return library; },
+  get opener() { return opener; },
   get guard() { return guard; },
   restoreDownload,
 };
@@ -928,6 +938,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     websec = createWebSecurity({ getSetting: (key, fallback) => store.getSetting(key, fallback) });
     recognizer = new Recognizer({ onStatus: () => broadcastSoon() });
+    pdf = new pdfModule.PdfService();
+    pdf.serveViewer();
     shield = new Shield({
       store: shieldStore,
       recognizer,
@@ -946,6 +958,7 @@ if (!app.requestSingleInstanceLock()) {
       recognizer,
       profileMatchers: () => shield.profileMatchers(),
       tempDir: app.getPath('temp'),
+      pdf,
     });
     guard.cleanTemp();
     folders = new Folders({
@@ -970,6 +983,16 @@ if (!app.requestSingleInstanceLock()) {
         if (!libraryTimer) libraryTimer = setTimeout(() => { libraryTimer = null; send('library-changed'); }, 120);
       },
     });
+    // Documents opened with another app; saved there → back into the library.
+    DocOpener.cleanStale(require('os').tmpdir());
+    opener = new DocOpener({
+      tempDir: require('os').tmpdir(),
+      read: (id, which) => library.fileOf(id, which),
+      write: (id, which, data) => library.replaceFile(id, which, data),
+      openPath: (file) => shell.openPath(file),
+      onEvent: (ev) => send('library-opened', ev),
+    });
+    library.onRemove = (id) => opener.forget(id);
     uploads = createUploads({
       guard,
       folders,
@@ -981,6 +1004,7 @@ if (!app.requestSingleInstanceLock()) {
       partitionOf: (id) => TabManager.partitionOf(store.find(id)),
       activate: (id) => { if (store.activeId !== id) tabs.activate(id, { focus: false }); },
       titleOf: (id) => { const tab = store.find(id); return (tab && (shownTitle(tab) || hostOf(tab.url))) || ''; },
+      library: () => library,
     });
     configureSession(ARTIFACT_PARTITION);
     tabs = new TabManager({
@@ -1028,6 +1052,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     if (folders) folders.stop();
     if (library) library.stop();
+    if (opener) opener.stopAll();
     if (shieldStore) shieldStore.flush();
     if (guard) guard.cleanTemp(true);
   });
@@ -1050,6 +1075,7 @@ module.exports = {
   getShieldStore: () => shieldStore,
   getFolders: () => folders,
   getLibrary: () => library,
+  getPdf: () => pdf,
   getUploads: () => uploads,
   getPermissions: () => permissions,
   getShare: () => share,

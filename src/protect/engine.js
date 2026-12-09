@@ -17,9 +17,10 @@ const { TOKEN_PATTERN } = require('./vault');
 const { findProfile } = require('./profile');
 const { findPlaces, personalSentences, commonPlaceWord, germanAt } = require('./places');
 const { findNames, findOrgs } = require('./names');
-const { findSpecial } = require('./special');
+const { findSpecial, isRomance } = require('./special');
 const { notPersonal, insideFamous } = require('./famous');
 const { ROLE_WORDS_EN, germanText } = require('./patterns-en');
+const { languageAt, textLean } = require('./language');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -188,7 +189,10 @@ function completeNames(text, spans) {
     const x = out[i];
     if (x.kind !== 'PERSON' || !GUESSED.has(x.source)) continue;
     const before = INITIALS.exec(text.slice(Math.max(0, x.start - 16), x.start));
-    if (before) {
+    // "M. Grosjean" in French is "Monsieur", "D. Emilio Durán" in Spanish "Don": titles, not initials.
+    const title = before && /^([MD])\.[ \t]*$/.exec(before[0]);
+    const titleLang = title && (title[1] === 'M' ? 'fr' : 'es');
+    if (before && !(title && (languageAt(text, x.start) === titleLang || textLean(text) === titleLang))) {
       const start = x.start - before[0].length;
       if (!out[i - 1] || out[i - 1].end <= start) x.start = start;
     }
@@ -232,7 +236,25 @@ const MODEL_NOISE = new Set([
   'hello', 'hey', 'thanks', 'cheers', 'regards', 'sincerely', 'yours', 'lol', 'tbh', 'asap', 'fyi', 'pto', 'ooo', 'eta',
   'wfh', 'tl;dr', 'tldr', 'dm', 'ta', 'rota', 'mon', 'tue', 'tues', 'wed', 'thu', 'thur', 'thurs', 'fri', 'sat', 'sun',
   'diolch', 'rsvp', 'aob',
+  // French and Spanish greetings, sign-offs, family and address words
+  'bonjour', 'bonsoir', 'madame', 'monsieur', 'mademoiselle', 'messieurs', 'mesdames', 'cordialement', 'merci', 'coucou',
+  'salut', 'bisous', 'bises', 'mamie', 'mamy', 'mémé', 'papy', 'pépé', 'tonton', 'tatie', 'maman', 'frérot', 'sœurette',
+  'chéri', 'chérie', 'doudou', 'courriel', 'estimado', 'estimada', 'estimados', 'atentamente', 'saludos', 'hola', 'abuela',
+  'abuelo', 'abuelita', 'abuelito', 'yaya', 'yayo', 'mamá', 'papá', 'tía', 'tío', 'señor', 'señora', 'señorita', 'doña',
+  'dña', 'querido', 'querida', 'cariño', 'gracias', 'besos', 'móvil', 'asunto',
 ]);
+// Words that are names in English or German but in a French or Spanish
+// sentence are pronouns, articles, family or address words: "Je" after
+// "Client :", "una" and "ella" from the first-name lists ("Una", "Ella"),
+// "Don", "Tata". Dropped from model, pattern and list persons there.
+const NOISE_RO = new Set(['je', 'tu', 'il', 'elle', 'on', 'nous', 'vous', 'ils', 'elles', 'moi', 'toi', 'lui', 'eux', 'papi',
+  'tata', 'papa', 'mamie', 'tonton', 'yo', 'él', 'ella', 'ellos', 'ellas', 'usted', 'ustedes', 'una', 'uno', 'unos', 'unas',
+  'sean', 'sea', 'este', 'esta', 'ese', 'esa', 'eso', 'esto', 'don', 'sr', 'sra', 'srta', 'mama', 'tia', 'tio', 'nena', 'nene',
+  'chica', 'chico', 'chicos', 'chicas', 'hija', 'hijo', 'madre', 'padre', 'mere', 'pere', 'mi', 'su', 'mon', 'ma', 'son', 'sa',
+  'le', 'la', 'les', 'el', 'los', 'las', 'un', 'une', 'des', 'del', 'al', 'de', 'du', 'et', 'y', 'ou', 'o', 'que', 'qui',
+  ...MODEL_NOISE]);
+const romanceNoise = (text, x) => x.kind === 'PERSON' && NOISE_RO.has(text.slice(x.start, x.end).trim().toLowerCase())
+  && isRomance(text, x.start); // also "… que no sean carísimos", where languageAt finds no function word
 // Mail and letter abbreviations and country codes the model takes for an
 // organisation ("Fwd: Re:", "DE-…"). Only as an organisation: "USA" stays
 // a place. English: forms, taxes, qualifications and meeting words
@@ -317,6 +339,7 @@ function modelNoise(text, x) {
   // belongs to the person, not a name.
   if (x.kind === 'PERSON' && !/\s/.test(value) && /\p{L}['’][ \t]+$/u.test(text.slice(Math.max(0, x.start - 40), x.start))) return true;
   const lead = text.slice(x.start, x.end).search(/\S/);
+  if (romanceNoise(text, x)) return true;
   return MODEL_NOISE.has(value.toLowerCase()) || notPersonal(text, { ...x, start: x.start + Math.max(0, lead), end: x.start + Math.max(0, lead) + value.length });
 }
 
@@ -360,6 +383,7 @@ function analyze(text, o) {
   for (const x of patterns) {
     if (!(prose || STRONG_KINDS.includes(x.kind))) continue;
     if ((x.kind === 'PERSON' || x.kind === 'ORG') && notPersonal(text, x)) continue; // "Frau Holle", "Google Analytics"
+    if (romanceNoise(text, x)) continue; // "Client : Je n'ai jamais …"
     if (x.weak) { if (on(x.kind)) weakHits.push(wholeCompound(text, x)); continue; }
     if (on(x.kind) || x.birth) candidates.push(wholeCompound(text, x)); // birth dates even with "Datum" off
     else if (x.kind === 'URL') suggestions.push(x);
@@ -374,7 +398,7 @@ function analyze(text, o) {
   // First names from the lists, in any spelling the user types ("petra").
   // Public people ("Angela Merkel") are dropped once the whole name is known.
   const listed = o.mode === 'full' && on('PERSON')
-    ? completeNames(text, findNames(text, { presets: o.presets })).filter((x) => !notPersonal(text, x)) : [];
+    ? completeNames(text, findNames(text, { presets: o.presets })).filter((x) => !notPersonal(text, x) && !romanceNoise(text, x)) : [];
   for (const x of listed) candidates.push(wholeCompound(text, x));
   if (prose) {
     const persons = [...patterns, ...modelHits, ...listed].filter((x) => x.kind === 'PERSON');

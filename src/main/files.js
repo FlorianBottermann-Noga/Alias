@@ -16,7 +16,10 @@ const crypto = require('crypto');
 const { analyze, normalize } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
-const { tk } = require('./i18n');
+const { isMail, readMail, mailToText } = require('../protect/mail');
+const i18n = require('./i18n');
+
+const { t, tk } = i18n;
 
 const CHUNK = 2000;
 const TEMP_PREFIX = 'adk-upload-';
@@ -37,6 +40,7 @@ class FileGuard {
    * @param {import('./recognizer').Recognizer} deps.recognizer
    * @param {() => Array} deps.profileMatchers   "Meine Angaben" (shield.profileMatchers)
    * @param {string} deps.tempDir
+   * @param {import('./pdf').PdfService} [deps.pdf]  reads and writes PDFs (sandboxed)
    */
   constructor(deps) {
     Object.assign(this, deps);
@@ -152,8 +156,20 @@ class FileGuard {
    * plus tokens (placeholders used) and modelMissing.
    */
   async process(file, vault, { onProgress, choices } = {}) {
+    if (isMail(file.name)) {
+      let mail;
+      try {
+        mail = readMail(file.name, file.data);
+      } catch (err) {
+        return { kind: null, name: file.name, reason: (err && err.message) || tk('Die Datei ist keine lesbare E-Mail.') };
+      }
+      return this.processMail(file.name, mail, vault, { onProgress, choices });
+    }
     const a = this.analyzer(vault, { onProgress, choices });
-    const r = await pseudonymiseFile(file, a);
+    const pdf = this.pdf && this.pdf.available
+      ? { extract: (data) => this.pdf.extract(data), write: (doc) => this.pdf.write(doc) }
+      : null;
+    const r = await pseudonymiseFile(file, { ...a, pdf, lang: i18n.lang() });
     if (!r.kind) return r;
     const notes = [...r.notes];
     if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar: Namen wurden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.'));
@@ -168,6 +184,41 @@ class FileGuard {
       original: pieces.map((p) => p.before).join('\n'),
       pseudonymised: pieces.map((p) => p.after).join('\n'),
     };
+  }
+
+  /**
+   * A mail (.msg/.eml, read by src/protect/mail.js): its text – header lines
+   * and body – as a pseudonymised text file, and each attachment on its own
+   * (a mail inside a mail likewise). Pictures embedded in the text
+   * (signatures, logos) are left out. Result as process(), kind 'mail', with
+   * parts: [{ name, data (original), result }] and mail: the header.
+   */
+  async processMail(name, mail, vault, { onProgress, choices, depth = 0 } = {}) {
+    const labels = { subject: t('Betreff'), from: t('Von'), to: t('An'), cc: t('Cc'), bcc: t('Bcc'), date: t('Datum'), attachments: t('Anhänge') };
+    const text = mailToText(mail, labels);
+    const base = path.basename(name, path.extname(name)) || mail.subject || 'E-Mail'; // i18n-ignore: file name fallback
+    const r = await this.process({ name: `${base}.txt`, data: Buffer.from(text, 'utf8') }, vault, { onProgress, choices });
+    if (!r.kind) return r;
+    const parts = [];
+    let inline = 0;
+    for (const att of mail.attachments || []) {
+      if (att.inline && /^image\//i.test(att.mime || '')) { inline += 1; continue; }
+      let result;
+      try {
+        result = att.mail
+          ? await this.processMail(att.name, att.mail, vault, { choices, depth: depth + 1 })
+          : await this.process({ name: att.name, data: att.data }, vault, { choices });
+      } catch (err) {
+        result = { kind: null, name: att.name, reason: (err && err.message) || tk('Unbekannter Fehler') };
+      }
+      parts.push({ name: att.name, data: att.data, mail: Boolean(att.mail), result });
+    }
+    const notes = [...r.notes];
+    if (inline) notes.push(inline === 1 ? tk('Ein Bild im Text der E-Mail (z. B. ein Logo) wurde weggelassen.') : tk('Bilder im Text der E-Mail (z. B. Logos) wurden weggelassen.'));
+    const head = {
+      subject: mail.subject || '', from: mail.from || null, to: mail.to || [], cc: mail.cc || [], date: mail.date || '', format: mail.format,
+    };
+    return { ...r, kind: 'mail', notes, parts, mail: head };
   }
 
   /** Real values back into a file (download from a protected tab). */

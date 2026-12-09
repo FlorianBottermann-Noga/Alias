@@ -18,15 +18,22 @@ data shown again, on your screen only.
 > classify it wrongly or replace too much. Always check what will be sent
 > before you send it.
 
-The interface is in **English or German** (Settings › General › Language:
-"Like Windows", Deutsch or English). Recognition always covers **both
-languages** at once, also in mixed texts: German (Germany, Austria,
+The interface is in **English, German, French or Spanish** (Settings › General ›
+Language: "Like Windows", Deutsch, English, Français or Español). Recognition
+always covers **all its languages** at once, whatever the interface language,
+also in mixed texts: German (Germany, Austria,
 Switzerland) and English (United Kingdom, Ireland, United States) – phone
 numbers, postcodes, Eircodes and ZIP codes, street addresses, National
 Insurance, NHS, Social Security and PPS numbers, sort codes and account
 numbers, routing numbers, dates, salutations and sign-offs, company forms
-and place names from GeoNames. The English terms of use are a translation;
-the German text is binding.
+and place names from GeoNames. French (France, Belgium, Luxembourg,
+French-speaking Switzerland) and Spanish (Spain) are recognised the same way:
+NIR, SIREN/SIRET, Belgian national register numbers, Luxembourg matricules,
+AVS numbers, DNI/NIE, CIF, Spanish social security numbers, phone numbers,
+postcodes and addresses, birth dates, salutations, sign-offs, company forms
+and places from GeoNames, plus the large cities of Quebec and Latin America
+(as places only, not their ID numbers). The English, French and Spanish
+terms of use are translations; the German text is binding.
 
 ## What it does
 
@@ -50,15 +57,20 @@ the German text is binding.
   plates, IP addresses, passwords and API keys, special categories (health,
   religion …) when they are about someone, places where someone lives or
   works. A **local** multilingual NER model (DistilBERT, runs offline in
-  WebAssembly) plus patterns, built-in lists (first names, surnames, 36,000
-  places from GeoNames) and your own lists.
+  WebAssembly) plus patterns, built-in lists (first names, surnames, banks and
+  insurers, about 160,000 places from GeoNames) and your own lists.
 - **"Meine Angaben" (your details):** your own name, e-mail, phone, address
   and birth date are always replaced, in every spelling.
 - **Files:** uploads from a protected tab are pseudonymised first (text,
-  Word, Excel, PowerPoint; photos lose GPS and camera metadata). Downloads
-  get the real data back.
+  Word, Excel, PowerPoint, PDF as a new plain PDF, e-mails (.msg, .eml) with
+  their attachments; photos lose GPS and camera metadata), also when dragged
+  in from the desktop or Outlook. Original and pseudonymised version can be
+  kept in the library ("Hochgeladen"). Downloads get the real data back.
 - **Documents library:** pseudonymise documents ahead of time, keep the
-  service's answers next to them and read them with the real data. Stored
+  service's answers next to them and read them with the real data. Write
+  formatted texts (bold, italic, underline, lists, headings, alignment), edit
+  Word files in Alias or open them in Word, and read PDFs in the built-in
+  reader (thumbnails, outline, zoom, search, print). Stored
   encrypted (AES-256-GCM, key bound to your Windows account via DPAPI).
 - **Safer browsing in browser tabs:** HTTPS first, tracking protection,
   private tabs in memory only, risky downloads held back, "open in Windows
@@ -95,7 +107,8 @@ npm start                     # run the app
 npm test                      # unit tests, recognition floors, repository hygiene
 npm run eval                  # recognition report (rules and lists only)
 npm run smoke:shield          # end-to-end test against local test servers (offline)
-npm run smoke:i18n            # the interface in English and back (offline)
+npm run pdfjs -- --download   # PDF reader (pdf.js, SHA-256 checked)
+npm run smoke:i18n            # the interface in English, French, Spanish and back (offline)
 npm run dist                  # Windows installer + SHA256SUMS.txt in .\dist
 ```
 
@@ -118,5 +131,8 @@ changed version for sale) needs a separate written license:
 Bottermann-Noga@SlowAutomatics.com
 
 The code of Alias uses no third-party libraries. Third-party components shipped with the app (Electron/Chromium,
-the NER model, Transformers.js, ONNX Runtime Web, GeoNames place names) keep
+the NER model, Transformers.js, ONNX Runtime Web, GeoNames place names of
+Germany, Austria, Switzerland, the UK, Ireland, the US, France, Belgium,
+Luxembourg, Monaco, Spain, Andorra and large cities of Quebec and Latin
+America under CC BY 4.0, selected and shortened) keep
 their own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -28,7 +28,7 @@ const { t } = require('./i18n');
 function defaults() {
   return {
     version: 1,
-    settings: { kinds: defaultKinds(), preview: 'found', display: 'tokens', composer: true, dictionary: [], exceptions: [], exceptionsAdded: {}, customKinds: [], presets: {}, profile: cleanProfile({}), accountChecked: false, folders: [], restoreDownloads: true, askUnreadable: false },
+    settings: { kinds: defaultKinds(), preview: 'found', display: 'tokens', composer: true, dictionary: [], exceptions: [], exceptionsAdded: {}, customKinds: [], presets: {}, profile: cleanProfile({}), accountChecked: false, folders: [], restoreDownloads: true, fileUploads: true, askUnreadable: false },
     vaults: {},
     // Key for the placeholders of all saved accounts (src/protect/vault.js).
     secret: newKey().toString('base64'),
@@ -114,6 +114,7 @@ class ShieldStore {
           composer: s.composer !== false,
           folders: cleanFolders(s.folders),
           restoreDownloads: s.restoreDownloads !== false,
+          fileUploads: s.fileUploads !== false,
           askUnreadable: s.askUnreadable === true,
         },
         vaults: raw.vaults && typeof raw.vaults === 'object' ? raw.vaults : {},
@@ -212,6 +213,12 @@ class ShieldStore {
   /** Downloads of protected tabs get the real values back. */
   setRestoreDownloads(on) {
     this.data.settings.restoreDownloads = Boolean(on);
+    this.saveSoon();
+  }
+
+  /** Files uploaded in protected tabs are kept in "Dokumente" (Hochgeladen). */
+  setFileUploads(on) {
+    this.data.settings.fileUploads = Boolean(on);
     this.saveSoon();
   }
 

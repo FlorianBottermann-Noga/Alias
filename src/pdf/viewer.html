@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>PDF</title>
+  <link rel="stylesheet" href="../pdfjs/web/pdf_viewer.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <!-- The PDF reader of "Dokumente". Runs in its own origin inside our UI,
+       without network and without access to Alias; gets the file by
+       postMessage (src/pdf/viewer.js). -->
+  <div id="bar" role="toolbar">
+    <button type="button" id="side-btn" class="tb" data-label="Seitenleiste" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg>
+    </button>
+    <span class="sep"></span>
+    <button type="button" id="prev" class="tb" data-label="Vorherige Seite">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5l5-5 5 5"/></svg>
+    </button>
+    <button type="button" id="next" class="tb" data-label="Nächste Seite">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5"/></svg>
+    </button>
+    <input id="page" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-label="Seite">
+    <span id="pages" class="muted"></span>
+    <span class="sep"></span>
+    <button type="button" id="zoom-out" class="tb" data-label="Verkleinern">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11"/></svg>
+    </button>
+    <select id="zoom" data-label="Zoom">
+      <option value="auto" data-text="Automatisch"></option>
+      <option value="page-width" data-text="Seitenbreite"></option>
+      <option value="page-fit" data-text="Ganze Seite"></option>
+      <option value="0.5">50 %</option>
+      <option value="0.75">75 %</option>
+      <option value="1">100 %</option>
+      <option value="1.25">125 %</option>
+      <option value="1.5">150 %</option>
+      <option value="2">200 %</option>
+      <option value="3">300 %</option>
+      <option value="4">400 %</option>
+      <option value="custom" hidden></option>
+    </select>
+    <button type="button" id="zoom-in" class="tb" data-label="Vergrößern">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11M12 6.5v11"/></svg>
+    </button>
+    <button type="button" id="rotate" class="tb" data-label="Drehen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2.2-4.9"/><path d="M17 3.5v4h-4"/></svg>
+    </button>
+    <span class="grow"></span>
+    <div id="find" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.5 14.5l5 5"/></svg>
+      <input id="find-input" type="search" autocomplete="off" spellcheck="false" data-label="Im Dokument suchen" data-placeholder="Suchen">
+      <span id="find-count" class="muted"></span>
+      <button type="button" id="find-prev" class="tb small" data-label="Vorheriger Treffer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5l5-5 5 5"/></svg>
+      </button>
+      <button type="button" id="find-next" class="tb small" data-label="Nächster Treffer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5"/></svg>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <button type="button" id="print" class="tb" data-label="Drucken">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 9V4.5h9V9"/><rect x="4.5" y="9" width="15" height="7.5" rx="1.5"/><path d="M7.5 14.5h9v5h-9z"/></svg>
+    </button>
+  </div>
+  <div id="body">
+    <aside id="side" hidden>
+      <div id="side-tabs" role="tablist">
+        <button type="button" role="tab" id="tab-thumbs" aria-selected="true" data-text="Seiten"></button>
+        <button type="button" role="tab" id="tab-outline" aria-selected="false" data-text="Inhalt"></button>
+      </div>
+      <div id="thumbs" role="tabpanel"></div>
+      <div id="outline" role="tabpanel" hidden></div>
+    </aside>
+    <div id="viewerMain">
+      <div id="viewerContainer" tabindex="0">
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+    </div>
+  </div>
+  <div id="state" role="status" aria-live="polite"></div>
+  <form id="password" hidden>
+    <label for="password-input" id="password-label"></label>
+    <input id="password-input" type="password" autocomplete="off">
+    <button type="submit" id="password-ok"></button>
+  </form>
+  <div id="print-pages" aria-hidden="true"></div>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

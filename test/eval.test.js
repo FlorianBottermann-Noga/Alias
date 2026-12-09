@@ -164,3 +164,76 @@ test('floors on the blind English control corpus (rules only, default level)', (
   assert.ok(metrics(r.kinds.ID).covered >= 0.95, 'ID numbers');
   assert.ok(r.unneeded.length <= 18, r.unneeded.map((u) => u.value).join(', '));
 });
+
+// French (France, Belgium, Luxembourg, Romandie, Quebec) and Spanish (Spain):
+// fr.txt / es.txt grow with the rules, *-chat.txt and *-documents.txt were
+// written by others, kontrolle-fr.txt / kontrolle-es.txt are blind control
+// corpora, never tuned on. First measured with 0.22.0 (rules, default level):
+// fr covered 93.9 %, precision 97.6 %; es 92.8 %, 96.7 %; kontrolle-fr 85.1 %,
+// 97.2 %; kontrolle-es 88.7 %, 95.8 %. The floors sit a little below.
+for (const lang of ['fr', 'es']) {
+  const hand = CORPORA[lang].filter((f) => path.basename(f) === `${lang}.txt`);
+
+  test(`floors on ${lang}.txt (rules only, default and strict level)`, () => {
+    const r = run(hand, 'standard');
+    const all = metrics(r.total);
+    assert.ok(all.covered >= 0.98, `covered ${all.covered}`);
+    assert.ok(all.overlap.precision >= 0.98, `precision ${all.overlap.precision}`);
+    for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'SECRET', 'ID', 'OTHER', 'ADDRESS', 'LOCATION']) {
+      assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+    }
+    assert.equal(r.unneeded.length, 0, r.unneeded.map((u) => u.value).join(', '));
+    const strict = run(hand, 'streng');
+    assert.ok(metrics(strict.total).covered >= 0.98, `strict covered ${metrics(strict.total).covered}`);
+    assert.equal(strict.unneeded.length, 0, strict.unneeded.map((u) => u.value).join(', '));
+  });
+}
+
+test('floors on the French corpus (rules only, default and strict level)', () => {
+  const r = run(CORPORA.fr, 'standard');
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.92, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.96, `precision ${all.overlap.precision}`);
+  const covered = (kind) => metrics(r.kinds[kind]).covered;
+  assert.ok(covered('PERSON') >= 0.92, `persons ${covered('PERSON')}`);
+  assert.ok(covered('ORG') >= 0.7, `organisations ${covered('ORG')}`);
+  assert.ok(covered('LOCATION') >= 0.97, `places ${covered('LOCATION')}`);
+  assert.ok(covered('ADDRESS') >= 0.94, `addresses ${covered('ADDRESS')}`);
+  assert.ok(covered('OTHER') >= 0.95, `special categories ${covered('OTHER')}`);
+  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID', 'SECRET']) assert.equal(covered(kind), 1, kind);
+  assert.ok(r.unneeded.length <= 7, r.unneeded.map((u) => u.value).join(', '));
+  const strict = metrics(run(CORPORA.fr, 'streng').total);
+  assert.ok(strict.covered >= 0.92, `strict covered ${strict.covered}`);
+  assert.ok(strict.overlap.precision >= 0.94, `strict precision ${strict.overlap.precision}`);
+});
+
+test('floors on the Spanish corpus (rules only, default and strict level)', () => {
+  const r = run(CORPORA.es, 'standard');
+  const all = metrics(r.total);
+  assert.ok(all.covered >= 0.91, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.95, `precision ${all.overlap.precision}`);
+  const covered = (kind) => metrics(r.kinds[kind]).covered;
+  assert.ok(covered('PERSON') >= 0.91, `persons ${covered('PERSON')}`);
+  assert.ok(covered('ORG') >= 0.72, `organisations ${covered('ORG')}`);
+  assert.ok(covered('LOCATION') >= 0.85, `places ${covered('LOCATION')}`);
+  assert.ok(covered('ADDRESS') >= 0.97, `addresses ${covered('ADDRESS')}`);
+  assert.ok(covered('OTHER') >= 0.87, `special categories ${covered('OTHER')}`);
+  assert.ok(covered('SECRET') >= 0.85, `secrets ${covered('SECRET')}`);
+  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID']) assert.equal(covered(kind), 1, kind);
+  assert.ok(r.unneeded.length <= 9, r.unneeded.map((u) => u.value).join(', '));
+  const strict = metrics(run(CORPORA.es, 'streng').total);
+  assert.ok(strict.covered >= 0.9, `strict covered ${strict.covered}`);
+  assert.ok(strict.overlap.precision >= 0.94, `strict precision ${strict.overlap.precision}`);
+});
+
+// The blind control corpora: floors only catch a change that makes things worse.
+test('floors on the blind French and Spanish control corpora (rules only, default level)', () => {
+  for (const [name, coveredMin, precisionMin, unneededMax] of [['kontrolle-fr', 0.83, 0.95, 5], ['kontrolle-es', 0.86, 0.94, 8]]) {
+    const r = run(CORPORA[name], 'standard');
+    const all = metrics(r.total);
+    assert.ok(all.covered >= coveredMin, `${name} covered ${all.covered}`);
+    assert.ok(all.overlap.precision >= precisionMin, `${name} precision ${all.overlap.precision}`);
+    for (const kind of ['EMAIL', 'PHONE', 'IBAN']) assert.equal(metrics(r.kinds[kind]).covered, 1, `${name} ${kind}`);
+    assert.ok(r.unneeded.length <= unneededMax, `${name}: ${r.unneeded.map((u) => u.value).join(', ')}`);
+  }
+});

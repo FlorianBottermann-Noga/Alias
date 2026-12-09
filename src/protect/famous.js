@@ -82,6 +82,54 @@ const PEOPLE = [
   'Kim Kardashian', 'Muhammad Ali', 'Michael Jordan', 'Serena Williams', 'Tiger Woods', 'David Beckham',
   'Wayne Rooney', 'Andy Murray', 'Roy Keane', 'George Best', 'Conor McGregor', 'Katie Taylor', 'Lionel Messi',
   'Cristiano Ronaldo', 'Gareth Bale', 'Mo Farah',
+  // French-speaking history, politics, culture, sport
+  'Napoléon', 'Napoléon Bonaparte', 'Napoléon III', 'Louis XIV', 'Louis XVI', 'Marie-Antoinette', 'Jeanne d\'Arc',
+  'Charlemagne', 'Henri IV', 'François Ier', 'Robespierre', 'Danton', 'Lafayette', 'Molière', 'Racine', 'Corneille',
+  'Voltaire', 'Jean-Jacques Rousseau', 'Montesquieu', 'Diderot', 'Descartes', 'René Descartes',
+  'Blaise Pascal', 'Montaigne', 'La Fontaine', 'Jean de La Fontaine', 'Victor Hugo', 'Balzac', 'Honoré de Balzac',
+  'Flaubert', 'Gustave Flaubert', 'Émile Zola', 'Zola', 'Baudelaire', 'Charles Baudelaire', 'Rimbaud', 'Arthur Rimbaud',
+  'Verlaine', 'Paul Verlaine', 'Apollinaire', 'Proust', 'Marcel Proust', 'Albert Camus', 'Camus', 'Jean-Paul Sartre',
+  'Sartre', 'Simone de Beauvoir', 'Marguerite Duras', 'Antoine de Saint-Exupéry', 'Jules Verne', 'Alexandre Dumas',
+  'George Sand', 'Stendhal', 'Maupassant', 'Guy de Maupassant', 'Annie Ernaux', 'Michel Houellebecq', 'Marie Curie',
+  'Pierre Curie', 'Louis Pasteur', 'Claude Debussy', 'Maurice Ravel', 'Hector Berlioz', 'Claude Monet',
+  'Monet', 'Auguste Renoir', 'Renoir', 'Paul Cézanne', 'Cézanne', 'Edgar Degas', 'Degas', 'Henri Matisse', 'Matisse',
+  'Auguste Rodin', 'Rodin', 'Coco Chanel', 'Christian Dior', 'Yves Saint Laurent', 'Édith Piaf', 'Edith Piaf', 'Piaf',
+  'Charles Aznavour', 'Jacques Brel', 'Serge Gainsbourg', 'Johnny Hallyday', 'Stromae', 'Céline Dion', 'Louis de Funès',
+  'Gérard Depardieu', 'Catherine Deneuve', 'Brigitte Bardot', 'Omar Sy', 'Jean Moulin', 'Charles de Gaulle', 'de Gaulle',
+  'Général de Gaulle', 'Simone Veil', 'Georges Pompidou', 'Valéry Giscard d\'Estaing', 'François Mitterrand', 'Mitterrand',
+  'Jacques Chirac', 'Chirac', 'Nicolas Sarkozy', 'Sarkozy', 'François Hollande', 'Emmanuel Macron', 'Macron',
+  'Marine Le Pen', 'Jean-Marie Le Pen', 'Jean-Luc Mélenchon', 'Mélenchon', 'Édouard Philippe', 'Gabriel Attal',
+  'Michel Barnier', 'François Bayrou', 'Jordan Bardella', 'Zinédine Zidane', 'Zidane', 'Kylian Mbappé', 'Mbappé',
+  'Michel Platini', 'Antoine Griezmann', 'Karim Benzema', 'Teddy Riner', 'Léon Marchand', 'Thierry Henry',
+  'Roland Garros', 'Jacques Cousteau', 'Abbé Pierre', 'Coluche', 'Astérix', 'Obélix', 'Tintin', 'Milou', 'Le Petit Prince',
+  'Arsène Lupin', 'Maigret', 'Commissaire Maigret', 'Jules Ferry', 'Jean Jaurès', 'Léon Blum', 'Pierre de Coubertin',
+  'Gustave Eiffel', 'Louis Braille', 'frères Lumière', 'Jacques Brel', 'Eddy Merckx', 'Hergé', 'Roi Baudouin',
+  'Albert II', 'Philippe Ier', 'Roi Philippe', 'Grand-Duc Henri', 'Henri Dunant', 'Le Corbusier', 'Roger Federer',
+  'René Lévesque', 'Céline Dion', 'Guillaume Tell',
+  // Spanish-speaking history, politics, culture, sport
+  'Miguel de Cervantes', 'Cervantes', 'Don Quijote', 'Don Quixote', 'Sancho Panza', 'Lope de Vega', 'Calderón de la Barca',
+  'Quevedo', 'Góngora', 'Garcilaso de la Vega', 'Federico García Lorca', 'García Lorca', 'Lorca', 'Antonio Machado',
+  'Miguel de Unamuno', 'Unamuno', 'Juan Ramón Jiménez', 'Rosalía de Castro', 'Benito Pérez Galdós', 'Galdós',
+  'Gustavo Adolfo Bécquer', 'Bécquer', 'Camilo José Cela', 'Miguel Delibes', 'Carmen Laforet', 'Almudena Grandes',
+  'Arturo Pérez-Reverte', 'Carlos Ruiz Zafón', 'Javier Marías', 'Gabriel García Márquez', 'García Márquez',
+  'Mario Vargas Llosa', 'Vargas Llosa', 'Pablo Neruda', 'Neruda', 'Gabriela Mistral', 'Jorge Luis Borges', 'Borges',
+  'Julio Cortázar', 'Isabel Allende', 'Octavio Paz', 'Juan Rulfo', 'Velázquez', 'Diego Velázquez', 'Goya',
+  'Francisco de Goya', 'El Greco', 'El Bosco', 'Zurbarán', 'Sorolla', 'Joaquín Sorolla', 'Dalí',
+  'Salvador Dalí', 'Joan Miró', 'Antoni Gaudí', 'Gaudí', 'Frida Kahlo', 'Diego Rivera', 'Manuel de Falla',
+  'Isaac Albéniz', 'Paco de Lucía', 'Camarón', 'Julio Iglesias', 'Enrique Iglesias', 'Alejandro Sanz',
+  'Shakira', 'Pedro Almodóvar', 'Almodóvar', 'Luis Buñuel', 'Buñuel', 'Penélope Cruz', 'Antonio Banderas',
+  'Javier Bardem', 'Cristóbal Colón', 'Hernán Cortés', 'Francisco Pizarro', 'Isabel la Católica',
+  'Fernando el Católico', 'Reyes Católicos', 'Carlos V', 'Felipe II', 'Felipe VI', 'Juan Carlos I', 'Rey Juan Carlos',
+  'Reina Letizia', 'Princesa Leonor', 'Francisco Franco', 'Adolfo Suárez',
+  'Felipe González', 'José María Aznar', 'Aznar', 'José Luis Rodríguez Zapatero', 'Zapatero', 'Mariano Rajoy', 'Rajoy',
+  'Pedro Sánchez', 'Alberto Núñez Feijóo', 'Feijóo', 'Santiago Abascal', 'Yolanda Díaz', 'Isabel Díaz Ayuso',
+  'Pablo Iglesias', 'Carles Puigdemont', 'Puigdemont', 'Simón Bolívar', 'Bolívar', 'José de San Martín', 'Che Guevara',
+  'Fidel Castro', 'Evita', 'Eva Perón', 'Juan Perón', 'Rafa Nadal', 'Rafael Nadal', 'Nadal', 'Carlos Alcaraz',
+  'Andrés Iniesta', 'Iniesta', 'Xavi Hernández', 'Sergio Ramos', 'Iker Casillas', 'Fernando Alonso', 'Pau Gasol',
+  'Diego Maradona', 'Maradona', 'Pelé', 'Severo Ochoa', 'Santiago Ramón y Cajal', 'Ramón y Cajal', 'Teresa de Jesús',
+  'San Juan de la Cruz', 'Ignacio de Loyola', 'Papa Francisco', 'El Cid', 'Cid Campeador', 'Lazarillo de Tormes',
+  'Mafalda', 'Mortadelo', 'Filemón', 'Mortadelo y Filemón', 'Reyes Magos', 'Ratoncito Pérez', 'Papá Noel', 'Père Noël',
+  'Fulano', 'Mengano', 'Zutano', 'Perengano', 'Monsieur Tout-le-monde', 'Madame Michu',
   // fictional figures, idioms
   'Dr Watson', 'Doctor Watson', 'Hercule Poirot', 'Poirot', 'Miss Marple', 'James Bond', 'Bond',
   'Oliver Twist', 'David Copperfield', 'Ebenezer Scrooge', 'Scrooge', 'Tiny Tim', 'Elizabeth Bennet', 'Mr Darcy',
@@ -182,6 +230,32 @@ const ORGS = [
   'Failte Ireland', 'Tidy Towns', 'British Army', 'Royal Navy', 'Royal Air Force', 'RAF', 'US Army', 'Scouts',
   'Girl Guides', 'Brownies', 'Information Commissioner', 'Information Commissioner\'s Office', 'ICO',
   'National Treatment Purchase Fund', 'NTPF', 'Earl Grey', 'Roth IRA',
+  // France, Belgium, Switzerland, Luxembourg: companies, brands, institutions (not the
+  // ones people name as their employer, shop or carrier in the corpora: a well-known
+  // organisation is dropped even in a personal sentence)
+  'Renault', 'Peugeot', 'Citroën', 'Stellantis', 'TotalEnergies', 'Total', 'L\'Oréal', 'LVMH', 'Louis Vuitton', 'Hermès',
+  'Chanel', 'Dior', 'Danone', 'Michelin', 'Sanofi', 'Orange', 'Bouygues', 'Free', 'Air France', 'SNCF', 'RATP', 'TGV',
+  'Eurostar', 'Thalys', 'La Poste', 'EDF', 'Engie', 'Veolia', 'Société Générale', 'BNP Paribas', 'Fnac', 'Decathlon',
+  'Ikea', 'Le Monde', 'Le Figaro', 'Libération', 'Les Échos', 'Ouest-France', 'France Télévisions', 'France 2', 'TF1',
+  'Arte', 'Radio France', 'France Inter', 'Assemblée nationale', 'Sénat', 'Élysée', 'Matignon', 'Conseil d\'État',
+  'Conseil constitutionnel', 'Cour de cassation', 'Éducation nationale', 'Sécurité sociale', 'Assurance maladie',
+  'Pôle emploi', 'France Travail', 'CAF', 'URSSAF', 'Urssaf', 'impots.gouv', 'Ameli', 'ameli', 'Doctolib', 'Leboncoin',
+  'Le Bon Coin', 'Blablacar', 'BlaBlaCar', 'Sorbonne', 'La Sorbonne', 'Sciences Po', 'Louvre', 'Musée du Louvre',
+  'Tour Eiffel', 'Château de Versailles', 'Notre-Dame', 'Mont-Saint-Michel', 'Panthéon', 'Arc de Triomphe', 'Ligue 1',
+  'PSG', 'Paris Saint-Germain', 'OM', 'Olympique de Marseille', 'Tour de France', 'Académie française', 'Croix-Rouge',
+  'Restos du Cœur', 'Emmaüs', 'Secours populaire', 'Secours catholique', 'RTBF', 'RTS', 'SBB', 'CFF', 'Swisscom', 'Nestlé',
+  'Novartis', 'UBS', 'Migros', 'Coop', 'Proximus', 'SNCB', 'Delhaize', 'Colruyt', 'ArcelorMittal', 'Cactus',
+  // Spain: companies, brands, institutions
+  'Telefónica', 'Movistar', 'Zara', 'Inditex', 'Mango', 'Mercadona', 'El Corte Inglés', 'Banco Santander', 'BBVA', 'Iberia',
+  'Vueling', 'Renfe', 'AVE', 'Adif', 'Correos', 'Iberdrola', 'Endesa', 'Naturgy', 'Repsol', 'Cepsa', 'SEAT', 'Cupra',
+  'Chupa Chups', 'Mahou', 'Estrella Damm', 'RTVE', 'TVE', 'Antena 3', 'Telecinco', 'La Sexta', 'Cadena SER', 'COPE',
+  'El País', 'El Mundo', 'La Vanguardia', 'Real Madrid', 'FC Barcelona', 'Barça', 'Atlético de Madrid',
+  'Athletic Club', 'Sevilla FC', 'Valencia CF', 'LaLiga', 'La Liga', 'Museo del Prado', 'Reina Sofía',
+  'Museo Reina Sofía', 'Guggenheim', 'Sagrada Familia', 'Alhambra', 'Congreso de los Diputados', 'Congreso', 'Moncloa',
+  'La Moncloa', 'Senado', 'Tribunal Supremo', 'Tribunal Constitucional', 'Casa Real', 'Hacienda', 'Agencia Tributaria',
+  'Seguridad Social', 'SEPE', 'DGT', 'Guardia Civil', 'Policía Nacional', 'Mossos', 'Mossos d\'Esquadra', 'Ertzaintza',
+  'Cruz Roja', 'Cáritas', 'ONCE', 'RAE', 'Real Academia Española', 'Instituto Cervantes', 'Bizum', 'Wallapop', 'Glovo',
+  'Cabify', 'Idealista', 'Fotocasa', 'Roland Garros',
 ];
 
 // Imperatives and request words at the start of a prompt that the model takes for names.
@@ -192,7 +266,19 @@ const IMPERATIVES = new Set(['prüfe', 'prüf', 'schreib', 'schreibe', 'mach', '
   'write', 'check', 'summarise', 'summarize', 'make', 'help', 'draft', 'fix', 'rewrite', 'reword', 'proofread',
   'explain', 'tell', 'give', 'list', 'create', 'compose', 'reply', 'turn', 'convert', 'format', 'shorten', 'improve',
   'polish', 'tidy', 'edit', 'review', 'can', 'could', 'would', 'hello', 'hiya', 'thanks', 'dear', 'morning', 'ok', 'okay',
-  'quick', 'urgent', 'pls', 'plz']);
+  'quick', 'urgent', 'pls', 'plz',
+  // French
+  'corrige', 'rédige', 'redige', 'traduis', 'traduisez', 'résume', 'résumez', 'écris', 'ecris', 'écrivez', 'reformule',
+  'reformulez', 'explique', 'expliquez', 'explique-moi', 'aide-moi', 'aide', 'aidez-moi', 'vérifie', 'verifie', 'vérifiez',
+  'fais', 'fais-moi', 'faites', 'donne-moi', 'donne', 'propose', 'propose-moi', 'rends', 'raccourcis', 'améliore', 'simplifie',
+  'adapte', 'transforme', 'mets', 'complète', 'relis', 'remplis', 'prépare', 'liste', 'peux-tu', 'pourrais-tu', 'pouvez-vous',
+  'bonjour', 'bonsoir', 'salut', 'coucou', 'merci', 'cher', 'chère', 'chers', 'madame', 'monsieur', 'svp', 'stp', 'urgent',
+  // Spanish
+  'redacta', 'traduce', 'tradúceme', 'resume', 'resúmeme', 'escribe', 'escríbeme', 'escribeme', 'explica', 'explícame',
+  'explicame', 'ayúdame', 'ayudame', 'ayuda', 'revisa', 'revísame', 'haz', 'hazme', 'dame', 'dime', 'mejora', 'reescribe',
+  'ordena', 'prepara', 'completa', 'rellena', 'adapta', 'simplifica', 'acorta', 'convierte', 'crea', 'genera', 'puedes',
+  'podrías', 'hola', 'buenas', 'buenos', 'gracias', 'estimado', 'estimada', 'estimados', 'querido', 'querida', 'señor',
+  'señora', 'porfa', 'porfavor', 'oye']);
 
 const fold = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const KNOWN = new Set([...PEOPLE, ...ORGS].map(fold));
@@ -204,11 +290,11 @@ const KNOWN = new Set([...PEOPLE, ...ORGS].map(fold));
 function notPersonal(text, x) {
   const value = text.slice(x.start, x.end);
   const key = fold(value.replace(/[’']s$/, ''));
-  const title = /(?:^|[^\p{L}])(Frau|Herr|Herrn|Dr\.|Prof\.|Fr\.|Hr\.|Mr\.?|Mrs\.?|Ms\.?|Miss|Dr|Sir|Dame|Lady|Lord)[ \t]+$/u.exec(text.slice(Math.max(0, x.start - 8), x.start));
+  const title = /(?:^|[^\p{L}])(Frau|Herr|Herrn|Dr\.|Prof\.|Fr\.|Hr\.|Mr\.?|Mrs\.?|Ms\.?|Miss|Dr|Sir|Dame|Lady|Lord|M\.|Mme\.?|Mlle\.?|Madame|Monsieur|Docteur|Dra?\.|Sr\.|Sra\.|Srta\.|D\.|Dña\.|Doña|Don|Señor|Señora)[ \t]+$/u.exec(text.slice(Math.max(0, x.start - 12), x.start));
   if (title) return KNOWN.has(fold(`${title[1]} ${key}`)); // "Frau Holle" yes, "Frau Merkel" no
   if (KNOWN.has(key)) return true;
-  // "Prüfe", "Hallo" at the start of the text or a line
-  if (IMPERATIVES.has(key) && /(?:^|\n)[ \t"„]*$/u.test(text.slice(Math.max(0, x.start - 4), x.start))) return true;
+  // "Prüfe", "Hallo", "Corrige", "¡Hola" at the start of the text or a line
+  if (IMPERATIVES.has(key) && /(?:^|\n)[ \t"„«“¿¡]*$/u.test(text.slice(Math.max(0, x.start - 4), x.start))) return true;
   // "young Charles", "Dickens died …" in a text about Charles Dickens
   if (!/\s/.test(key) && famousParts(text).has(key)) return true;
   return false;

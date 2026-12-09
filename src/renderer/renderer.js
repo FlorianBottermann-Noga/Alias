@@ -1333,9 +1333,48 @@ function startFiles(payload) {
     items: payload.items.map((x) => ({ ...x })),
     done: false,
     include: new Set(),
+    exclude: new Set(), // attachments of a mail the user leaves out
+    keep: payload.keep === true,
   };
+  $('#files-keep').hidden = payload.keep === null || payload.keep === undefined;
+  $('#files-keep-box').checked = filesReq.keep;
   renderFiles();
   showSheet('files').then(() => { if (openSheet === 'files') $('#files-cancel').focus(); });
+}
+
+/** One attachment of a mail in the sheet: ticked unless left out. */
+function filePartRow(part) {
+  const row = el('div', `file-row file-part ${part.state}`);
+  row.style.setProperty('--depth', String(part.depth || 0));
+  const head = el('label', 'file-head inline-check');
+  const box = el('input');
+  box.type = 'checkbox';
+  const off = () => [...filesReq.exclude].some((k) => part.key === k || part.key.startsWith(`${k}.`));
+  if (part.state === 'ok') {
+    box.checked = !off();
+    box.addEventListener('change', () => { if (box.checked) filesReq.exclude.delete(part.key); else filesReq.exclude.add(part.key); renderFiles(); });
+  } else {
+    box.checked = filesReq.include.has(part.key);
+    box.disabled = !part.canRaw;
+    box.addEventListener('change', () => { if (box.checked) filesReq.include.add(part.key); else filesReq.include.delete(part.key); renderFilesFoot(); });
+  }
+  head.append(box, el('strong', 'file-name', part.name));
+  if (part.state === 'ok' && part.newName && part.newName !== part.name) head.append(el('span', 'file-arrow', '→'), el('span', 'file-new', part.newName));
+  row.append(head);
+  if (part.state === 'ok') {
+    const lines = [];
+    if (part.kind !== 'image') {
+      lines.push(!part.replaced ? t('Keine persönlichen Angaben gefunden')
+        : part.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: part.replaced }));
+    }
+    if (part.removed && part.removed.length) lines.push(t('Entfernt: {list}', { list: part.removed.map(tm).join(', ') }));
+    row.append(el('p', 'file-line', lines.join(' · ')));
+    for (const n of part.notes || []) row.append(el('p', 'fine warn-text', tm(n)));
+  } else {
+    row.append(el('p', 'warning', tm(part.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
+    if (part.canRaw) row.append(el('p', 'fine', t('Angehakt geht dieser Anhang unverändert mit – mit allen persönlichen Angaben.')));
+  }
+  return row;
 }
 
 function fileRow(item, index) {
@@ -1370,6 +1409,16 @@ function fileRow(item, index) {
       d.append(el('summary', '', t('So bekommt der Dienst den Text')), el('pre', '', item.excerpt));
       row.append(d);
     }
+    if (item.kind === 'mail') {
+      row.append(el('p', 'fine', item.parts && item.parts.length
+        ? t('Die E-Mail geht als Textdatei, jeder Anhang als eigene Datei.')
+        : t('Die E-Mail geht als Textdatei.')));
+      if (item.parts && item.parts.length) {
+        const box = el('div', 'file-parts');
+        box.append(...item.parts.map(filePartRow));
+        row.append(box);
+      }
+    }
   } else {
     row.append(el('p', 'warning', tm(item.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
     const label = el('label', 'inline-check danger-check');
@@ -1396,8 +1445,14 @@ function renderFiles() {
 
 function renderFilesFoot() {
   if (!filesReq) return;
-  const ok = filesReq.items.filter((x) => x.state === 'ok').length;
-  const n = ok + filesReq.include.size;
+  const excluded = (key) => [...filesReq.exclude].some((k) => key === k || key.startsWith(`${k}.`));
+  let n = 0;
+  for (const x of filesReq.items) {
+    if (x.state !== 'ok') continue;
+    n += 1;
+    for (const p of x.parts || []) if (p.state === 'ok' && !excluded(p.key)) n += 1;
+  }
+  n += [...filesReq.include].filter((k) => typeof k === 'number' || !excluded(k)).length;
   const button = $('#files-upload');
   button.disabled = !filesReq.done || n === 0;
   button.textContent = filesReq.done ? (n > 1 ? t('{n} Dateien hochladen', { n }) : t('Hochladen')) : t('Wird vorbereitet …');
@@ -1422,7 +1477,9 @@ api.onFilesUpdate((requestId, index, item) => {
 function answerFiles(action) {
   if (!filesReq) return;
   if (action === 'upload' && $('#files-upload').disabled) return;
-  api.filesAnswer(filesReq.requestId, { action, include: [...filesReq.include] });
+  api.filesAnswer(filesReq.requestId, {
+    action, include: [...filesReq.include], exclude: [...filesReq.exclude], keep: !$('#files-keep').hidden && $('#files-keep-box').checked,
+  });
   filesReq = null;
   hideSheet();
   if (filesQueue.length) startFiles(filesQueue.shift());
@@ -1655,7 +1712,7 @@ function renderCrumbs() {
   const parts = [back];
   const sep = () => el('span', 'crumb-sep', '›');
   if (docsOpen) {
-    const sub = lib.view === 'item' && lib.item ? lib.item.title
+    const sub = (lib.view === 'item' || lib.view === 'doc') && lib.item ? lib.item.title
       : lib.view === 'back' ? t('Antwort zurückholen') : lib.view === 'backup' ? t('Sicherung') : null;
     if (!sub) nav.replaceChildren(back, sep(), crumb(t('Dokumente'), null, true));
     else nav.replaceChildren(back, sep(), crumb(t('Dokumente'), () => { showLibView('list'); refreshLib(0); }), sep(), crumb(sub, null, true));
@@ -1813,6 +1870,7 @@ function renderPanel({ fill }) {
   $('#composer-toggle').checked = settings.composer !== false;
   $('#preview-section').hidden = settings.composer !== false;
   $('#restore-downloads').checked = settings.restoreDownloads !== false;
+  $('#file-uploads').checked = settings.fileUploads !== false;
   $('#ask-unreadable').checked = settings.askUnreadable === true;
   renderFolders(panel.folders || []);
 
@@ -1922,6 +1980,10 @@ async function restoreFilesPicked() {
   } else showToast({ text: results[0].error || t('In der Datei waren keine bekannten Platzhalter.'), level: results[0].error ? 'error' : 'info' });
 }
 $('#files-restore').addEventListener('click', () => restoreFilesPicked());
+$('#file-uploads').addEventListener('change', (event) => {
+  api.setFileUploads(event.target.checked);
+  if (panel) panel.settings = { ...panel.settings, fileUploads: event.target.checked };
+});
 $('#restore-downloads').addEventListener('change', (event) => {
   api.setRestoreDownloads(event.target.checked);
   if (panel) panel.settings = { ...panel.settings, restoreDownloads: event.target.checked };
@@ -3874,10 +3936,11 @@ function libRow(it) {
 
 function showLibView(view) {
   if (lib.view === 'item' && view !== 'item') saveItemNow();
+  if (lib.view === 'doc' && view !== 'doc' && docView.mode) { resetDocBody(); docView.mode = null; docView.seq += 1; }
   lib.view = view;
-  for (const v of ['list', 'item', 'back', 'backup']) $(`#lib-${v}-view`).hidden = v !== view;
+  for (const v of ['list', 'item', 'back', 'backup', 'doc']) $(`#lib-${v}-view`).hidden = v !== view;
   closeLibAsk();
-  if (view !== 'item') { lib.item = null; lib.mark = null; $('#lib-mark').hidden = true; }
+  if (view !== 'item' && view !== 'doc') { lib.item = null; lib.mark = null; $('#lib-mark').hidden = true; }
   if (lib.data && lib.data.available) { renderLibNav(); if (view === 'list') renderLibList(); }
   $('#lib-main').scrollTop = 0;
   renderCrumbs();
@@ -4121,7 +4184,7 @@ async function openLibItem(id) {
   $('#lib-answer-add').disabled = true;
   renderItem({ fill: true });
   renderCrumbs();
-  if (detail.kind === 'text') { $('#lib-original').focus(); checkItemSoon(0); }
+  if (detail.kind === 'text') { libEditor.focus(); checkItemSoon(0); }
   else $('#lib-item-title').blur();
 }
 
@@ -4137,13 +4200,13 @@ function openNewText() {
   lib.item = {
     id: null, kind: 'text', type: 'note', title: t('Neuer Text'), name: '', folder: currentFolder(), path: [], tags: [],
     created: Date.now(), updated: Date.now(), size: 0, status: 'ok', reason: '', replaced: 0, answers: [],
-    original: '', pseudo: '', found: [], choices: { off: [], on: [], manual: [] }, notes: [], removed: [], fileKind: 'text',
+    original: '', doc: { v: 1, blocks: [] }, pseudo: '', found: [], choices: { off: [], on: [], manual: [] }, notes: [], removed: [], fileKind: 'text',
   };
   lib.choices = { off: [], on: [], manual: [] };
   $('#lib-answer-text').value = '';
   renderItem({ fill: true });
   renderCrumbs();
-  $('#lib-original').focus();
+  libEditor.focus();
 }
 
 /** After a change in main: the shown document again (a text keeps its editor). */
@@ -4157,6 +4220,7 @@ async function reloadItem() {
   if (detail.kind === 'text') {
     // The editor is the truth while it is open.
     detail.original = lib.item.original; // last saved; the editor keeps what is typed
+    detail.doc = lib.item.doc;
     detail.title = document.activeElement === $('#lib-item-title') ? lib.item.title : detail.title;
   }
   lib.item = detail;
@@ -4207,18 +4271,19 @@ function renderItem({ fill }) {
   if (photo) notes.push(t('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));
   $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
   // The two columns.
-  $('#lib-original').hidden = !text;
+  $('#lib-rt').hidden = !text;
   $('#lib-original-view').hidden = text;
+  renderItemOpeners();
   $('#lib-item-view .lib-cols').hidden = photo;
   if (text) {
-    if (fill) $('#lib-original').value = it.original || '';
+    if (fill) { libEditor.setDoc(it.doc); markEmpty(); }
   } else {
     renderOriginalView();
     if (!waiting) renderFoundChips(it.found.map((x) => ({ ...x, off: x.source === 'manual' ? false : lib.choices.off.includes(choiceKey(x.value)) })));
     renderPseudo(waiting ? '' : it.pseudo, waiting ? t('Wird vorbereitet …') : it.status === 'error' ? '–' : '');
   }
   if (!text && waiting) renderFoundChips([]);
-  const ready = text ? Boolean(($('#lib-original').value || '').trim()) : it.status === 'ok';
+  const ready = text ? Boolean(libEditor.plainText().trim()) : it.status === 'ok';
   $('#lib-copy').disabled = !ready || photo;
   $('#lib-export').disabled = !ready;
   $('#lib-export-original').disabled = !it.id;
@@ -4309,21 +4374,44 @@ function saveItemNow() {
   clearTimeout(lib.saveTimer);
   const it = lib.item;
   if (!it || it.kind !== 'text') return;
-  const text = $('#lib-original').value;
-  if (text === it.original) return;
+  const doc = libEditor.getDoc();
+  const text = AliasEditor.plainText(doc);
+  if (text === it.original && JSON.stringify(doc) === JSON.stringify(it.doc)) return;
   it.original = text;
-  saveItemPatch({ text });
+  it.doc = doc;
+  saveItemPatch({ text, doc });
 }
 
-$('#lib-original').addEventListener('input', () => { saveItemSoon(); checkItemSoon(); readLibSelection(); });
-for (const type of ['select', 'keyup', 'mouseup']) $('#lib-original').addEventListener(type, () => readLibSelection());
+// The paragraph styles (a select is not translated with the page).
+for (const [value, label] of [['p', tk('Normaler Text')], ['h1', tk('Überschrift 1')], ['h2', tk('Überschrift 2')], ['h3', tk('Überschrift 3')]]) {
+  const option = $(`#lib-rt-bar select[data-cmd="block"] option[value="${value}"]`);
+  if (option) option.textContent = t(label);
+}
+/** The editor of "Dokumente" (src/renderer/editor.js): texts written here, Word files. */
+const libEditor = AliasEditor.create({
+  area: $('#lib-original'),
+  toolbar: $('#lib-rt-bar'),
+  t,
+  onInput: () => {
+    markEmpty();
+    if (lib.docEdit) { docEditChanged(); return; }
+    saveItemSoon();
+    checkItemSoon();
+  },
+  onSelect: (text) => { if (!lib.docEdit) readLibSelection(text); },
+});
+/** The placeholder text shows while the editor is empty. */
+function markEmpty() {
+  const area = $('#lib-original');
+  area.classList.toggle('is-empty', !area.textContent.trim() && !area.querySelector('li, table'));
+}
 $('#lib-original-view').addEventListener('mouseup', () => readLibSelection());
 $('#lib-original-view').addEventListener('keyup', () => readLibSelection());
 
 function checkItemSoon(delay) {
   clearTimeout(lib.checkTimer);
   // Long texts: wait a little longer for a pause in typing.
-  const wait = delay ?? (($('#lib-original').value || '').length > 4000 ? 600 : 250);
+  const wait = delay ?? (libEditor.plainText().length > 4000 ? 600 : 250);
   lib.checkTimer = setTimeout(checkItem, wait);
   // Typing while a version is being made: say at once that it follows.
   if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus({ phase: 'check' });
@@ -4343,7 +4431,7 @@ async function checkItem() {
   const it = lib.item;
   if (!it || it.kind !== 'text' || lib.view !== 'item') return;
   const key = lib.openKey;
-  const text = $('#lib-original').value;
+  const text = libEditor.plainText();
   const seq = ++lib.checkSeq;
   const current = () => seq === lib.checkSeq && lib.openKey === key && lib.view === 'item' && docsOpen;
   lib.checkPhase = { phase: 'check' };
@@ -4484,9 +4572,29 @@ async function renderPseudo(text, fallback = '') {
   if (!text) { delete box.dataset.text; box.textContent = fallback || '–'; return; }
   const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
   if (seq !== lib.pseudoSeq) return;
-  if (box.dataset.text === text && box.childNodes.length) return;
+  // A text written here is drawn again when only its formatting changed.
+  const look = lib.item && lib.item.kind === 'text' ? JSON.stringify(libEditor.getDoc()) : '';
+  if (box.dataset.text === text && box.dataset.look === look && box.childNodes.length) return;
   box.dataset.text = text;
+  box.dataset.look = look;
+  box.classList.remove('rt-doc');
   if (!res) { box.textContent = text; return; }
+  // A text written here: the pseudonymised version with its formatting.
+  if (lib.item && lib.item.kind === 'text') {
+    const values = new Map(res.parts.filter((p) => typeof p !== 'string' && p.value !== null).map((p) => [p.token, p.value]));
+    const pdoc = AliasEditor.pseudonymisedDoc(libEditor.getDoc(), text, (tok) => values.get(tok) || null);
+    if (pdoc) {
+      const marks = (str) => str.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean).map((piece) => {
+        if (!/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece)) return document.createTextNode(piece);
+        const span = el('span', 'token-mark', piece);
+        if (values.has(piece)) span.title = values.get(piece);
+        return span;
+      });
+      box.classList.add('rt-doc');
+      box.replaceChildren(...AliasEditor.docToNodes(document, pdoc, { marks }));
+      return;
+    }
+  }
   box.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     const span = el('span', 'token-mark', p.token);
@@ -4580,12 +4688,11 @@ function choicesChanged() {
 }
 
 /** Text selected in the original can be protected by hand. */
-function readLibSelection() {
+function readLibSelection(selected = '') {
   const it = lib.item;
   let value = '';
   if (it && it.kind === 'text') {
-    const ta = $('#lib-original');
-    value = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    value = selected;
   } else if (it) {
     const sel = window.getSelection();
     if (sel && sel.rangeCount && $('#lib-original-view').contains(sel.anchorNode)) value = sel.toString();
@@ -4659,6 +4766,332 @@ async function libExport(which) {
 }
 $('#lib-export').addEventListener('click', () => libExport('pseudo'));
 $('#lib-export-original').addEventListener('click', () => libExport('original'));
+
+// ------------------------------------------------- a document on its own ---
+// "Ansehen" / "Bearbeiten" of a document (original or pseudonymised): the PDF
+// reader (src/pdf/viewer.*, adk-pdf://, its own origin: it gets the bytes
+// by postMessage), pictures, Word and text files in the editor
+// (src/renderer/editor.js; saved by library.saveEdit: an earlier original is
+// kept, an edited pseudonymised version is checked again).
+
+const PDF_STRINGS = [
+  tk('Automatisch'), tk('Drehen'), tk('Drucken'), tk('Ganze Seite'), tk('Im Dokument suchen'), tk('Inhalt'), tk('Nächste Seite'),
+  tk('Nächster Treffer'), tk('Seite'), tk('Seiten'), tk('Seitenbreite'), tk('Seitenleiste'), tk('Suchen'), tk('Vergrößern'),
+  tk('Verkleinern'), tk('Vorherige Seite'), tk('Vorheriger Treffer'), tk('Zoom'), tk('Das Passwort stimmt nicht. Versuch es noch einmal.'),
+  tk('Die PDF-Datei ist beschädigt oder keine PDF.'), tk('Diese PDF hat kein Inhaltsverzeichnis.'), tk('Diese PDF ist mit einem Passwort geschützt.'),
+  tk('Druck wird vorbereitet …'), tk('PDF wird geöffnet …'), tk('Seite {n}'), tk('keine'), tk('von {n}'), tk('{n} von {m}'), tk('Öffnen'),
+];
+const PDF_TOKENS = ['--accent', '--active-bg', '--border', '--font', '--hover', '--icon-stroke', '--input-bg', '--main-bg', '--muted',
+  '--on-accent', '--page-bg', '--radius-s', '--surface', '--text'];
+const PDF_ORIGIN = 'adk-pdf://local';
+const PDF_VIEWER = `${PDF_ORIGIN}/app/viewer.html`;
+const docView = { id: null, which: null, mode: null, seq: 0, url: null, pdf: null, leave: 0 };
+lib.docEdit = null; // { id, which, dirty } while a file is in the editor
+const extOfName = (name) => (String(name || '').match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
+const isWordName = (name) => /^do[ct][xm]$/.test(extOfName(name));
+
+/** The "open with" label for the document's type. */
+function openLabel(it) {
+  if (it.kind === 'text' || isWordName(it.name)) return t('Mit Word öffnen');
+  const ext = extOfName(it.name);
+  if (/^xl/.test(ext)) return t('Mit Excel öffnen');
+  if (/^p[po]t/.test(ext)) return t('Mit PowerPoint öffnen');
+  return t('Mit Standard-App öffnen');
+}
+
+/** The buttons above the columns, the photo, attachments, earlier versions. */
+function renderItemOpeners() {
+  const it = lib.item;
+  if (!it) return;
+  const can = it.can || {};
+  const text = it.kind === 'text';
+  const saved = Boolean(it.id);
+  const label = openLabel(it);
+  $('#lib-view-original').hidden = text || !can.view;
+  $('#lib-edit-original').hidden = text || !can.edit;
+  $('#lib-open-original').hidden = !saved || !can.open;
+  $('#lib-open-original').textContent = label;
+  $('#lib-view-pseudo').hidden = text || !can.viewPseudo;
+  $('#lib-edit-pseudo').hidden = text || !can.editPseudo;
+  $('#lib-open-pseudo').hidden = !saved || !can.openPseudo || (text && !libEditor.plainText().trim());
+  $('#lib-open-pseudo').textContent = label;
+  // An attachment: the way to its mail.
+  $('#lib-item-parent').hidden = !it.parent;
+  $('#lib-item-parent-btn').textContent = it.parentTitle || t('E-Mail');
+  renderItemPhoto();
+  renderItemParts();
+  renderItemVersions();
+}
+
+function renderItemPhoto() {
+  const it = lib.item;
+  const show = it.fileKind === 'image' && it.status === 'ok' && Boolean(it.id);
+  const box = $('#lib-photo');
+  if (!show) { box.hidden = true; return; }
+  const key = `${it.id}|${it.updated}`;
+  if (box.dataset.key === key) { box.hidden = false; return; }
+  box.dataset.key = key;
+  api.libraryFile(it.id, 'pseudo').then((f) => {
+    if (!f || !lib.item || lib.item.id !== it.id) return;
+    const img = $('#lib-photo-img');
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.dataset.url = URL.createObjectURL(new Blob([f.data]));
+    img.src = img.dataset.url;
+    box.hidden = false;
+  }).catch(() => {});
+}
+
+function renderItemParts() {
+  const parts = (lib.item && lib.item.partItems) || [];
+  $('#lib-parts-box').hidden = !parts.length;
+  $('#lib-parts-count').textContent = parts.length ? String(parts.length) : '';
+  $('#lib-parts').replaceChildren(...parts.map((p) => {
+    const li = el('li');
+    const state = p.status === 'error' ? t('nicht pseudonymisiert: {reason}', { reason: p.reason || t('unbekannter Fehler') })
+      : p.status !== 'ok' ? t('wird vorbereitet …')
+        : p.fileKind === 'image' ? t('Metadaten entfernt')
+          : !p.replaced ? t('nichts ersetzt') : p.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: p.replaced });
+    const open = el('button', 'btn small subtle', t('Öffnen'));
+    open.type = 'button';
+    open.addEventListener('click', () => openLibItem(p.id));
+    li.append(docIcon(p.type), el('span', 'lib-part-name', p.name || p.title), el('span', `fine${p.status === 'error' ? ' warn-text' : ''}`, state), open);
+    return li;
+  }));
+}
+
+function renderItemVersions() {
+  const versions = (lib.item && lib.item.versions) || [];
+  $('#lib-versions-box').hidden = !versions.length;
+  $('#lib-versions-count').textContent = versions.length ? String(versions.length) : '';
+  $('#lib-versions').replaceChildren(...versions.map((v) => {
+    const li = el('li');
+    const back = el('button', 'btn small subtle', t('Wiederherstellen'));
+    back.type = 'button';
+    back.addEventListener('click', async () => {
+      const r = await api.libraryVersionRestore(lib.item.id, v.index).catch(() => null);
+      if (r && r.error) showToast({ text: r.error, level: 'error' });
+      else if (r && r.ok) showToast(t('Die frühere Fassung ist wieder das Original. Die pseudonymisierte Fassung wird neu gemacht.'));
+    });
+    const save = el('button', 'btn small subtle', t('Exportieren…'));
+    save.type = 'button';
+    save.addEventListener('click', async () => {
+      const r = await api.libraryVersionExport(lib.item.id, v.index).catch(() => null);
+      if (r && r.ok) showToast(t('Original gespeichert: „{name}“ – mit allen echten Angaben.', { name: r.name }));
+      else if (r && r.error) showToast({ text: r.error, level: 'error' });
+    });
+    li.append(el('span', 'lib-part-name', libDate(v.at)), el('span', 'fine', formatBytes(v.size)), back, save);
+    return li;
+  }));
+}
+
+$('#lib-item-parent-btn').addEventListener('click', () => { if (lib.item && lib.item.parent) openLibItem(lib.item.parent); });
+$('#lib-photo').addEventListener('click', () => openDocView('pseudo', 'view'));
+$('#lib-view-original').addEventListener('click', () => openDocView('original', 'view'));
+$('#lib-edit-original').addEventListener('click', () => openDocView('original', 'edit'));
+$('#lib-view-pseudo').addEventListener('click', () => openDocView('pseudo', 'view'));
+$('#lib-edit-pseudo').addEventListener('click', () => openDocView('pseudo', 'edit'));
+$('#lib-open-original').addEventListener('click', () => openWithApp('original'));
+$('#lib-open-pseudo').addEventListener('click', () => openWithApp('pseudo'));
+
+async function openWithApp(which) {
+  saveItemNow();
+  await lib.saving;
+  const id = docView.mode && !$('#lib-doc-view').hidden ? docView.id : lib.item && lib.item.id;
+  if (!id) return;
+  const r = await api.libraryOpenExternal(id, which).catch(() => null);
+  if (!r || r.cancelled) return;
+  if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
+  showToast(which === 'pseudo'
+    ? t('Geöffnet. Speicherst du dort, prüft Alias die Fassung noch einmal und übernimmt sie.')
+    : t('Geöffnet. Speicherst du dort, übernimmt Alias die Änderung als neue Fassung.'));
+}
+
+api.onLibraryOpened((ev) => {
+  if (!ev) return;
+  if (ev.type === 'saved') showToast(t('Die Änderung aus der anderen App ist übernommen.'));
+  else showToast({ text: t('Die Änderung aus der anderen App konnte nicht übernommen werden: {reason}', { reason: tm(ev.error) || t('unbekannter Fehler') }), level: 'error' });
+});
+
+/** The document on its own, to read ('view') or to change ('edit'). */
+async function openDocView(which, mode) {
+  const it = lib.item;
+  if (!it || !it.id) return;
+  saveItemNow();
+  await lib.saving;
+  const seq = ++docView.seq;
+  resetDocBody();
+  Object.assign(docView, { id: it.id, which, mode, leave: 0 });
+  showLibView('doc');
+  $('#lib-doc-title').textContent = it.title;
+  $('#lib-doc-which').textContent = which === 'pseudo' ? t('Pseudonymisierte Fassung') : t('Original – mit allen echten Angaben');
+  $('#lib-doc-state').textContent = t('Wird geöffnet …');
+  const can = it.can || {};
+  $('#lib-doc-external').textContent = openLabel(it);
+  $('#lib-doc-external').hidden = !(which === 'pseudo' ? can.openPseudo : can.open);
+  $('#lib-doc-edit').hidden = mode === 'edit' || !(which === 'pseudo' ? can.editPseudo : can.edit);
+  $('#lib-doc-save').hidden = mode !== 'edit';
+  $('#lib-doc-cancel').hidden = mode !== 'edit';
+  const ext = extOfName(it.name);
+  const fail = (text) => { if (seq === docView.seq) { $('#lib-doc-state').textContent = ''; showToast({ text, level: 'error' }); closeDocView(); } };
+  // A PDF (the pseudonymised version of a PDF is a PDF too) and pictures.
+  if (mode === 'view' && (it.fileKind === 'pdf' || it.fileKind === 'image')) {
+    const f = await api.libraryFile(it.id, which).catch(() => null);
+    if (seq !== docView.seq) return;
+    if (!f) { fail(t('Die Datei ließ sich nicht lesen.')); return; }
+    $('#lib-doc-state').textContent = '';
+    if (it.fileKind === 'image') {
+      docView.url = URL.createObjectURL(new Blob([f.data]));
+      $('#lib-doc-img').src = docView.url;
+      $('#lib-doc-img').alt = it.title;
+      $('#lib-doc-image').hidden = false;
+      return;
+    }
+    docView.pdf = f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength);
+    const frame = $('#lib-pdf');
+    frame.hidden = false;
+    frame.src = `${PDF_VIEWER}?v=${seq}`;
+    return;
+  }
+  // Excel and PowerPoint: their text, as Alias read it.
+  if (mode === 'view' && !isWordName(it.name) && !/^(txt|text|md|markdown|log)$/.test(ext)) {
+    const box = $('#lib-doc-html');
+    box.classList.remove('rt-doc');
+    box.replaceChildren(el('pre', 'lib-doc-pre', which === 'pseudo' ? it.pseudo || '–' : it.original || '–'));
+    box.hidden = false;
+    $('#lib-doc-state').textContent = '';
+    $('#lib-doc-note').hidden = false;
+    $('#lib-doc-note').textContent = t('Hier steht der Text, so wie Alias ihn gelesen hat. Die Datei selbst öffnest du mit der passenden App.');
+    return;
+  }
+  // Word and text files: the document model, read or edited.
+  const res = await api.libraryEditable(it.id, which).catch(() => null);
+  if (seq !== docView.seq) return;
+  if (!res || res.error) { fail((res && res.error && tm(res.error)) || t('Das Dokument ließ sich nicht öffnen.')); return; }
+  $('#lib-doc-state').textContent = '';
+  const lost = (res.lost || []).map(tm);
+  if (mode === 'view') {
+    const box = $('#lib-doc-html');
+    box.classList.add('rt-doc');
+    box.replaceChildren(...AliasEditor.docToNodes(document, res.doc, { marks: tokenMarks }));
+    box.hidden = false;
+    if (lost.length) {
+      $('#lib-doc-lost').hidden = false;
+      $('#lib-doc-lost').textContent = t('Nicht angezeigt: {list}. Die Datei selbst enthält sie weiter.', { list: lost.join(', ') });
+    }
+    return;
+  }
+  // Edit: the editor of "Dokumente" moves here for the time being.
+  lib.docEdit = { id: it.id, which, dirty: false };
+  $('#lib-doc-editor').append($('#lib-rt'));
+  $('#lib-rt').hidden = false;
+  libEditor.setDoc(res.doc);
+  markEmpty();
+  $('#lib-doc-editor').hidden = false;
+  const notes = [];
+  if (lost.length) notes.push(t('Beim Speichern gehen verloren: {list}.', { list: lost.join(', ') }));
+  notes.push(which === 'pseudo'
+    ? t('Alias prüft deine Änderungen beim Speichern noch einmal und ersetzt neue Angaben.')
+    : t('Die bisherige Fassung bleibt unter „Frühere Fassungen“ erhalten; die pseudonymisierte Fassung wird neu gemacht.'));
+  $('#lib-doc-lost').hidden = !lost.length;
+  $('#lib-doc-lost').textContent = notes[0];
+  $('#lib-doc-note').hidden = false;
+  $('#lib-doc-note').textContent = notes[notes.length - 1];
+  if (lost.length && notes.length === 1) $('#lib-doc-note').hidden = true;
+  libEditor.focus();
+}
+
+/** Placeholders in a shown document, marked like everywhere else. */
+function tokenMarks(str) {
+  return str.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean)
+    .map((piece) => (/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece) ? el('span', 'token-mark', piece) : document.createTextNode(piece)));
+}
+
+function resetDocBody() {
+  if (lib.docEdit) {
+    $('#lib-rt-host').append($('#lib-rt'));
+    lib.docEdit = null;
+  }
+  if (docView.url) { URL.revokeObjectURL(docView.url); docView.url = null; }
+  docView.pdf = null;
+  const frame = $('#lib-pdf');
+  if (!frame.hidden) { try { frame.contentWindow.postMessage({ type: 'close' }, PDF_ORIGIN); } catch (_) { /* gone */ } }
+  frame.hidden = true;
+  frame.removeAttribute('src');
+  for (const id of ['#lib-doc-editor', '#lib-doc-image', '#lib-doc-html', '#lib-doc-lost', '#lib-doc-note']) $(id).hidden = true;
+  $('#lib-doc-html').replaceChildren();
+  $('#lib-doc-img').removeAttribute('src');
+  $('#lib-doc-state').textContent = '';
+}
+
+/** Back to the document. Unsaved changes: a second click discards them. */
+function closeDocView({ force = false } = {}) {
+  if (!force && lib.docEdit && lib.docEdit.dirty && Date.now() - docView.leave > 4000) {
+    docView.leave = Date.now();
+    $('#lib-doc-state').textContent = t('Nicht gespeichert – noch einmal klicken, um die Änderungen zu verwerfen.');
+    return false;
+  }
+  const id = docView.id;
+  resetDocBody();
+  docView.mode = null;
+  docView.seq += 1;
+  if (id && lib.item && lib.item.id === id) {
+    showLibView('item');
+    reloadItem();
+    if (lib.item.kind === 'text') renderItem({ fill: true });
+  } else showLibView('list');
+  return true;
+}
+
+function docEditChanged() {
+  if (!lib.docEdit) return;
+  lib.docEdit.dirty = true;
+  $('#lib-doc-state').textContent = t('Nicht gespeichert');
+}
+
+async function saveDocEdit() {
+  const ed = lib.docEdit;
+  if (!ed) return;
+  const r = await libBusy($('#lib-doc-save'), t('Wird gespeichert …'), () => api.librarySaveEdit(ed.id, ed.which, libEditor.getDoc()).catch(() => null));
+  if (!r || r.cancelled) return;
+  if (r.error) { showToast({ text: tm(r.error), level: 'error' }); return; }
+  ed.dirty = false;
+  showToast(ed.which === 'pseudo'
+    ? t('Gespeichert. Alias hat die Fassung noch einmal geprüft.')
+    : t('Gespeichert. Die pseudonymisierte Fassung wird neu gemacht.'));
+  closeDocView({ force: true });
+}
+
+$('#lib-doc-back').addEventListener('click', () => closeDocView());
+$('#lib-doc-cancel').addEventListener('click', () => closeDocView({ force: true }));
+$('#lib-doc-save').addEventListener('click', () => saveDocEdit());
+$('#lib-doc-edit').addEventListener('click', () => openDocView(docView.which, 'edit'));
+$('#lib-doc-external').addEventListener('click', () => openWithApp(docView.which));
+$('#lib-doc-export').addEventListener('click', () => libExport(docView.which));
+$('#lib-doc-view').addEventListener('keydown', (event) => {
+  if (event.key === 's' && (event.ctrlKey || event.metaKey) && lib.docEdit) { event.preventDefault(); saveDocEdit(); }
+  if (event.key === 'Escape' && !event.defaultPrevented && !lib.docEdit) { event.preventDefault(); closeDocView(); }
+});
+
+// The reader talks to us only by messages; it gets the file once it is ready.
+window.addEventListener('message', (event) => {
+  const frame = $('#lib-pdf');
+  if (frame.hidden || event.source !== frame.contentWindow || !event.data || typeof event.data !== 'object') return;
+  const m = event.data;
+  if (m.type === 'ready' && docView.pdf) {
+    const css = getComputedStyle(document.documentElement);
+    const tokens = Object.fromEntries(PDF_TOKENS.map((k) => [k, css.getPropertyValue(k).trim()]).filter(([, v]) => v));
+    const strings = Object.fromEntries(PDF_STRINGS.map((k) => [k, t(k)]));
+    const data = docView.pdf;
+    docView.pdf = null;
+    frame.contentWindow.postMessage({ type: 'open', data, strings, tokens, lang: I18N.lang }, PDF_ORIGIN, [data]);
+  } else if (m.type === 'link' && typeof m.url === 'string') {
+    api.libraryOpenLink(m.url.slice(0, 2000)).catch(() => {});
+  } else if (m.type === 'escape') {
+    closeDocView();
+  } else if (m.type === 'error' && typeof m.message === 'string') {
+    $('#lib-doc-state').textContent = tm(m.message);
+  }
+});
 $('#lib-delete').addEventListener('click', async () => {
   saveItemNow();
   await lib.saving;
