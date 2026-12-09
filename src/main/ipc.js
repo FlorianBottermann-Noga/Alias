@@ -687,6 +687,9 @@ function registerIpc(ctx) {
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     return saveAs(which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
   });
+  // Updates (main.js, src/main/updater.js): check now, install and restart.
+  handle('update:check', (e) => (fromUi(e) ? ctx.checkForUpdates() : null));
+  on('update:restart', [], () => ctx.restartToUpdate());
   handle('library:send', (e, id, tabId, instruction) => {
     if (!fromUi(e) || !isId(id) || !isId(tabId) || !(instruction === undefined || isText(2000)(instruction))) return null;
     return ctx.sendDocument(id, tabId, String(instruction || '').trim());

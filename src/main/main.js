@@ -60,6 +60,9 @@ const spellingModule = require('./spelling');
 const { Reauth } = require('./reauth');
 const { AppLock } = require('./applock');
 const { Speech } = require('./speech');
+const { Updater } = require('./updater');
+const updateTrust = require('./update-trust');
+const childProcess = require('child_process');
 const speechCore = require('../renderer/speech-core');
 const { Shield } = require('./shield');
 const { Recognizer, registerScheme } = require('./recognizer');
@@ -117,6 +120,8 @@ let shieldStore = null;
 let appLock = null;
 // Dictation (src/main/speech.js): Whisper in a hidden, network-less window.
 let speech = null;
+// Updates of the installed app (src/main/updater.js); null until ready.
+let updater = null;
 const isLocked = () => Boolean(appLock && appLock.locked);
 let shield = null;
 let recognizer = null;
@@ -382,6 +387,10 @@ const actions = {
     else if (key === 'captureProtection') { store.setSetting(key, value === true); applyCaptureProtection(); }
     else if (key === 'serviceLinks' && LINK_TARGETS.includes(value)) store.setSetting(key, value);
     else if (key === 'uiZoom' && UI_ZOOMS.includes(Number(value))) { store.setSetting(key, Number(value)); applyUiZoom(); }
+    else if (key === 'autoUpdate') {
+      store.setSetting(key, value === true);
+      if (updater) send('update-status', updateSnapshot());
+    }
     else return;
     broadcast();
   },
@@ -575,7 +584,90 @@ function startUsing() {
   folders.start();
   library.load();
   startRetention();
+  startUpdates();
   send('library-changed');
+}
+
+// -------------------------------------------------------------- updates ---
+
+// Signed updates (src/main/update-trust.js, src/main/updater.js): once a day
+// the feed in update-trust.json is asked from a session of its own (in
+// memory, cleared before every check, a user agent without version), a newer
+// release is downloaded and checked, and installed when Alias quits. Only the
+// installed app updates itself; a development copy (npm start) never does.
+const UPDATE_PARTITION = 'adk-update';
+const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
+const UPDATE_FIRST_MS = 2 * 60 * 1000;
+const UPDATE_TRUST_FILE = path.join(__dirname, '..', '..', 'update-trust.json');
+const autoUpdate = () => store.getSetting('autoUpdate', true) !== false;
+let updateTimers = null;
+let updateAnnounced = null;
+let updateReason = null; // why there are no updates: 'dev' | 'setup' | null
+let installOnQuit = true;
+let quitForUpdate = () => app.quit();
+
+function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isPackaged } = {}) {
+  let pinned = trust;
+  if (!pinned) {
+    try { pinned = updateTrust.loadTrust(JSON.parse(fs.readFileSync(UPDATE_TRUST_FILE, 'utf8'))); } catch (_) { pinned = updateTrust.loadTrust(null); }
+  }
+  updateReason = !packaged ? 'dev' : (pinned.ready ? null : 'setup');
+  const ses = session.fromPartition(UPDATE_PARTITION);
+  ses.setUserAgent('SlowAutomatics-Alias-Update');
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  let lastStatus = null;
+  return new Updater({
+    trust: updateReason ? updateTrust.loadTrust(null) : pinned,
+    version: app.getVersion(),
+    product: APP_NAME,
+    dir: path.join(app.getPath('userData'), 'updates'),
+    fetchFn: (url, init) => ses.fetch(url, init),
+    spawnFn,
+    onChange: (snap) => {
+      send('update-status', updateSnapshot(snap));
+      if (snap.status === 'ready' && snap.version !== updateAnnounced) {
+        updateAnnounced = snap.version;
+        toast(autoUpdate()
+          ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: snap.version })
+          : t('Version {version} ist bereit.', { version: snap.version }), 'info', { id: 'update-restart', label: t('Jetzt neu starten') });
+      }
+      if (snap.status !== lastStatus) { lastStatus = snap.status; broadcastSoon(); }
+    },
+  });
+}
+
+function updateSnapshot(snap = updater ? updater.snapshot() : null) {
+  if (!snap) return null;
+  return { ...snap, reason: updateReason, auto: autoUpdate() };
+}
+
+/** Asks the feed now (the "check now" button, the daily timer). */
+async function checkForUpdates() {
+  if (!updater || !updater.available) return updateSnapshot();
+  try { await session.fromPartition(UPDATE_PARTITION).clearStorageData(); } catch (_) { /* nothing stored */ }
+  const snap = await updater.check();
+  if (snap.status === 'current' || snap.status === 'ready') store.setSetting('updateCheckedAt', snap.checkedAt);
+  return updateSnapshot(snap);
+}
+
+function startUpdates() {
+  if (!updater || !updater.available || updateTimers) return;
+  const due = () => autoUpdate() && Date.now() - Number(store.getSetting('updateCheckedAt', 0) || 0) >= UPDATE_EVERY_MS;
+  const tick = () => { if (due()) checkForUpdates().catch(() => {}); };
+  updateTimers = [setTimeout(tick, UPDATE_FIRST_MS), setInterval(tick, 60 * 60 * 1000)];
+  for (const timer of updateTimers) if (timer.unref) timer.unref();
+  updater.restore().catch(() => {});
+}
+
+/** "Jetzt neu starten": installer started (it runs the new version), Alias quits. */
+function restartToUpdate() {
+  if (!updater || !updater.install({ restart: true })) {
+    toast(t('Das Update konnte nicht gestartet werden.'), 'error');
+    return false;
+  }
+  installOnQuit = false;
+  quitForUpdate();
+  return true;
 }
 
 /**
@@ -723,7 +815,9 @@ function snapshot() {
       uiLanguage: i18n.lang(),
       version: app.getVersion(),
       engines: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}`,
+      autoUpdate: autoUpdate(),
     },
+    update: updateSnapshot(),
     downloads: downloads.list(),
     shield: {
       model: recognizer.state,
@@ -1335,6 +1429,7 @@ const ctx = {
   declineTerms,
   runToastAction: (id) => {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
+    if (id === 'update-restart') { restartToUpdate(); return; }
     if (String(id).startsWith('spell-relabel:')) { applyCorrection(String(id).slice(14)); return; }
     const m = /^file-show:(.+)$/.exec(String(id));
     if (m) { if (fs.existsSync(m[1])) shell.showItemInFolder(m[1]); return; }
@@ -1353,6 +1448,9 @@ const ctx = {
   get guard() { return guard; },
   get spelling() { return spelling; },
   restoreDownload,
+  checkForUpdates,
+  restartToUpdate,
+  updateSnapshot: () => updateSnapshot(),
 };
 
 if (!app.requestSingleInstanceLock()) {
@@ -1434,6 +1532,7 @@ if (!app.requestSingleInstanceLock()) {
     websec = createWebSecurity({ getSetting: (key, fallback) => store.getSetting(key, fallback) });
     recognizer = new Recognizer({ onStatus: () => broadcastSoon() });
     speech = new Speech({ onStatus: (st) => send('speech-status', st) });
+    updater = createUpdater();
     // Our own UI may use the microphone (dictation), nothing else; pages
     // have their own sessions and rules (permissions.js).
     const ourUi = (wc) => Boolean(wc) && wc === (win && win.webContents);
@@ -1582,6 +1681,15 @@ if (!app.requestSingleInstanceLock()) {
     if (guard) guard.cleanTemp(true);
   });
 
+  // A downloaded update is installed as Alias quits (setting autoUpdate);
+  // the installer runs detached and outlives us.
+  app.on('will-quit', () => {
+    if (updater && installOnQuit && autoUpdate() && updater.pending()) {
+      installOnQuit = false;
+      updater.install();
+    }
+  });
+
   app.on('window-all-closed', () => {
     if (!IS_MAC) app.quit();
   });
@@ -1612,6 +1720,18 @@ module.exports = {
   getRecognizer: () => recognizer,
   getSpeech: () => speech,
   getAppLock: () => appLock,
+  getUpdater: () => updater,
+  /** Tests: an updater with their own keys, feed and spawn; quit replaced. */
+  setUpdaterForTests({ trust, spawnFn, quit }) {
+    updater = createUpdater({ trust, spawnFn, packaged: true });
+    updateAnnounced = null;
+    installOnQuit = true;
+    if (quit) quitForUpdate = quit;
+    send('update-status', updateSnapshot());
+    broadcastSoon();
+    return updater;
+  },
+  checkForUpdates,
   lockWhenIdle,
   actions,
 };

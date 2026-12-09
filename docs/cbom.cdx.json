@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "artifactdock",
       "name": "SlowAutomatics Alias",
-      "version": "0.23.1"
+      "version": "0.24.0"
     },
     "properties": [
       {
@@ -52,7 +52,7 @@
       },
       {
         "name": "artifactdock:inventory:updates",
-        "value": "Installer und Updates | — (noch unsigniert) | Quantenrisiko: high"
+        "value": "Installer und Updates | Node.js crypto (update-trust.js); Authenticode des Installers noch offen | Quantenrisiko: low"
       },
       {
         "name": "artifactdock:inventory:random-ids",
@@ -160,6 +160,25 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/ed25519",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Edwards25519",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "artifactdock:usedBy",
+          "value": "updates"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/hmac-sha-256",
       "name": "HMAC-SHA-256",
       "cryptoProperties": {
@@ -191,6 +210,25 @@
         {
           "name": "artifactdock:usedBy",
           "value": "vault"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/ml-dsa-65",
+      "name": "ML-DSA-65",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "ML-DSA-65",
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "properties": [
+        {
+          "name": "artifactdock:usedBy",
+          "value": "updates"
         }
       ]
     },
@@ -246,7 +284,7 @@
       "properties": [
         {
           "name": "artifactdock:usedBy",
-          "value": "model-integrity, asar-integrity"
+          "value": "model-integrity, asar-integrity, updates"
         }
       ]
     },

@@ -84,7 +84,8 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 **0.8.0 – Quantensichere Updates**
 
 8. **P7 Signierte Updates von Anfang an hybrid:** Authenticode (für Windows nötig, klassisch) plus ein eigenes Update-Manifest mit **Ed25519 ‖ ML-DSA-65** (Konkatenation, beide müssen gültig sein, eigene Schlüssel nur dafür; TR-02102-1, 5.3.4). Prüfung in der App mit Electron-Bordmitteln vor jeder Installation, öffentliche Schlüssel fest eingebaut, Algorithmus-Kennungen im Manifest (austauschbar). Zustandsbehaftete Verfahren (LMS/XMSS) wären BSI-konform, sind aber für ein kleines Projekt fehleranfällig; SLH-DSA fehlt in Electron. Voraussetzung: Code-Signing-Zertifikat, Release-Ablage, Offline-Signierschlüssel.
-9. Regel: Electron zeitnah aktualisieren (PQC in TLS kommt aus Chromium).
+   **Stand 0.24.0:** Manifest, Prüfung und Updater umgesetzt (`update-trust.js`, `updater.js`, `npm run release:keys`/`release:sign`), automatische Updates mit Schalter (Voreinstellung an, Wunsch des Eigentümers). Offen: Authenticode, die Release-Ablage und die Schlüssel des Herausgebers.
+9. Regel: Electron zeitnah aktualisieren (PQC in TLS kommt aus Chromium). Seit 0.24.0 vollständig automatisiert: `npm run update:electron` (Prüfen, Installieren, alle Tests, Version, CHANGELOG), täglich als geplante Aufgabe.
 
 ### Bewusst nicht
 
@@ -95,7 +96,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 
 ## Nächste Schritte
 
-1. **Signierter Installer + automatische Updates** – siehe P7 oben (hybrid und quantensicher).
+1. **Authenticode-Signatur des Installers** (SmartScreen beim ersten Download) und die Release-Ablage – die signierten, automatischen Updates selbst gibt es seit 0.24.0 (P7).
 2. **Public Suffix List** für die Erkennung von Drittanbietern (genauer als die kurze Liste in `urls.siteOf`), offline mitgeliefert.
 3. **Drittanbieter-Speicher** (`document.cookie`, `localStorage` in fremden iframes) zusätzlich einschränken, wenn Electron dafür eine stabile Schnittstelle bietet.
 4. **Lesezeichen** als schlanke Liste (lokal, exportierbar), falls angeheftete Tabs nicht reichen.

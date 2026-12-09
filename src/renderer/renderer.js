@@ -2713,7 +2713,76 @@ function renderSettings() {
   renderAppLock();
   renderLinkSetting();
   renderLanguageSetting();
+  renderUpdates();
 }
+
+// ---------------------------------------------------------------- updates --
+// Einstellungen › Allgemein › Updates (main.js, src/main/updater.js). Main
+// checks once a day and installs on quit; here: the switch, the status, "Jetzt
+// prüfen" and "Jetzt neu starten".
+const UPDATE_OFFLINE = tk('Keine Verbindung zur Ablage der Releases. Alias versucht es später wieder.');
+const UPDATE_UNSIGNED = tk('Das angebotene Update war nicht richtig signiert und wurde verworfen.');
+const UPDATE_DAMAGED = tk('Das Update kam beschädigt an und wurde verworfen.');
+const UPDATE_ERRORS = {
+  network: UPDATE_OFFLINE,
+  http: UPDATE_OFFLINE,
+  signature: UPDATE_UNSIGNED,
+  format: UPDATE_UNSIGNED,
+  manifest: UPDATE_UNSIGNED,
+  untrusted: UPDATE_UNSIGNED,
+  size: UPDATE_DAMAGED,
+  hash: UPDATE_DAMAGED,
+  write: tk('Das Update konnte nicht gespeichert werden.'),
+};
+
+function updateStatusText(st) {
+  const when = st.checkedAt ? t('Zuletzt geprüft: {date}.', { date: new Date(st.checkedAt).toLocaleString(I18N.locale, { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
+  if (st.reason === 'dev') return t('Updates gibt es nur in der installierten App. Dies ist Version {current}.', { current: st.current });
+  if (!st.available) return t('In dieser Ausgabe sind keine Updates eingerichtet. Dies ist Version {current}.', { current: st.current });
+  if (st.status === 'checking') return t('Suche nach Updates …');
+  if (st.status === 'downloading') return t('Version {version} wird geladen …', { version: st.version });
+  if (st.status === 'ready') {
+    return st.auto
+      ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: st.version })
+      : t('Version {version} ist bereit.', { version: st.version });
+  }
+  if (st.status === 'current') return [t('Version {current} ist aktuell.', { current: st.current }), when].filter(Boolean).join(' ');
+  if (st.status === 'error') return [t(UPDATE_ERRORS[st.error] || UPDATE_OFFLINE), when].filter(Boolean).join(' ');
+  return [t('Version {current}.', { current: st.current }), when || t('Noch nicht geprüft.')].join(' ');
+}
+
+function renderUpdates() {
+  const st = state.update;
+  const sw = $('#setting-auto-update');
+  sw.checked = state.settings.autoUpdate !== false;
+  const usable = Boolean(st && st.available);
+  sw.disabled = !usable;
+  $('#update-status').textContent = st ? updateStatusText({ ...st, auto: state.settings.autoUpdate !== false }) : '';
+  const busy = Boolean(st) && ['checking', 'downloading'].includes(st.status);
+  const check = $('#update-check');
+  check.hidden = !usable;
+  check.disabled = busy;
+  $('#update-restart').hidden = !st || st.status !== 'ready';
+  const progress = $('#update-progress');
+  progress.hidden = !st || st.status !== 'downloading';
+  if (!progress.hidden) progress.value = st.progress || 0;
+}
+
+$('#setting-auto-update').addEventListener('change', (event) => {
+  api.setWebSetting('autoUpdate', event.target.checked);
+  state.settings = { ...state.settings, autoUpdate: event.target.checked };
+  renderUpdates();
+});
+$('#update-check').addEventListener('click', async () => {
+  const st = await api.checkUpdates().catch(() => null);
+  if (st) state.update = st;
+  renderUpdates();
+});
+$('#update-restart').addEventListener('click', () => api.restartToUpdate());
+api.onUpdateStatus((st) => {
+  state.update = st;
+  if (pageOpen === 'general') renderUpdates();
+});
 
 $('#setting-https').addEventListener('change', (event) => {
   api.setWebSetting('httpsFirst', event.target.checked);

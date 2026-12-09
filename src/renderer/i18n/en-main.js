@@ -367,4 +367,8 @@
   'Platzhalter, die schon gesendet wurden, bleiben Platzhalter: Alte Chats und Antworten zeigen an diesen Stellen danach keine echte Angabe mehr. Das lässt sich nicht rückgängig machen.': 'Placeholders that were already sent stay placeholders: old chats and answers no longer show a real detail in those places. This cannot be undone.',
   'Lokal in Alias diktieren': 'Dictate locally in Alias',
   '„Lokal in Alias diktieren“: Alias erkennt deine Sprache auf diesem PC und schreibt den Text in die rechte Leiste, wo er pseudonymisiert wird. Die Seite bekommt kein Mikrofon.': '“Dictate locally in Alias”: Alias recognises your speech on this PC and writes the text into the right panel, where it is pseudonymised. The page gets no microphone.',
+  'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'Version {version} is ready. Alias will install it when you quit.',
+  'Version {version} ist bereit.': 'Version {version} is ready.',
+  'Jetzt neu starten': 'Restart now',
+  'Das Update konnte nicht gestartet werden.': 'The update could not be started.',
 });

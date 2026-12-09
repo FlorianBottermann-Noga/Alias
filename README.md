@@ -289,7 +289,7 @@ Alias zeigt die offiziellen Web-Versionen, ohne vorgetäuschte Browser-Kennung (
 
 ## Datenschutz
 
-Alias hat keinen Server, keine Telemetrie und sendet nichts an Dritte. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
+Alias hat keinen Server und keine Telemetrie. Von sich aus fragt die installierte App nur einmal am Tag nach Updates (abschaltbar, siehe *Updates*); dabei erfährt die Ablage der Releases nur deine IP-Adresse. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
 
 - `tabs.json` – Tab-Liste (Link, Name, Farbe, Site-Icon, Pseudonymisierung an/aus, angeheftet), Berechtigungs-Entscheidungen, Einstellungen (inkl. globaler Schalter, Seitenleiste)
 - `shield.bin` – Einstellungen und Listen der Pseudonymisierung und die Zuordnungen Platzhalter ↔ echte Angabe, **verschlüsselt** mit deinem Windows-Konto (DPAPI). Steht keine Verschlüsselung zur Verfügung, bleiben die Zuordnungen nur bis zum Beenden im Speicher.
@@ -298,6 +298,7 @@ Alias hat keinen Server, keine Telemetrie und sendet nichts an Dritte. Für Vera
 - `lock.bin` – nur mit App-Sperre: der mit deinem Passwort (scrypt) verschlüsselte Schlüssel der zweiten Schicht
 - `speech` – das Sprachmodell des Diktats, wenn du es eingerichtet hast (öffentliche Dateien, keine Aufnahmen: Ton und Text des Diktats speichert Alias nicht)
 - `Dictionaries` – die mitgelieferten Wörterbücher der Rechtschreibprüfung
+- `updates` – ein heruntergeladenes Update bis zur Installation (nur die installierte App)
 - `%TEMP%\adk-upload-*` – pseudonymisierte Kopien auf dem Weg zur Seite (nur Platzhalter), nach zwei Stunden bzw. beim Beenden gelöscht
 - Anmeldedaten und Cache verwaltet die Browser-Engine (Chromium), getrennt pro Dienst. In der installierten Version sind die Cookies (also deine Anmeldungen) mit deinem Windows-Konto verschlüsselt.
 
@@ -308,6 +309,10 @@ Einen Dienst-Tab zu entfernen löscht seine Anmeldung und seine Zuordnungen. **E
 ## Installation
 
 `dist\SlowAutomatics-Alias-Setup-<version>.exe` ausführen. Der Installer ist nicht signiert; Windows SmartScreen warnt beim ersten Start: **Weitere Informationen → Trotzdem ausführen**. Ob die Datei unverändert ist, zeigt ihre Prüfsumme: `Get-FileHash <Datei> -Algorithm SHA256` muss mit der Zeile in `SHA256SUMS.txt` des Releases übereinstimmen.
+
+### Updates
+
+Die installierte App hält sich selbst aktuell: Einmal am Tag fragt sie nach einer neuen Version, lädt sie im Hintergrund und installiert sie beim Beenden (oder sofort mit *Jetzt neu starten*). Jedes Update ist doppelt signiert – klassisch (Ed25519) und quantensicher (ML-DSA-65); Alias installiert nur, was beide Signaturen trägt, zum fest eingebauten Schlüssel passt und neuer ist als die laufende Version. Die Anfrage enthält keine Cookies, keine Kennung und keine Versionsnummer. *Einstellungen › Allgemein › Updates*: *Automatisch aktualisieren* (an), *Jetzt prüfen*. Mit jeder neuen Electron-Version kommt sofort eine neue Alias-Version, damit die Sicherheitskorrekturen von Chromium ankommen.
 
 Die installierte Programmdatei ist gehärtet (Electron-Fuses): Sie lässt sich nicht als Node.js-Interpreter missbrauchen, ignoriert `NODE_OPTIONS` und Debug-Schalter, lädt den Programmcode nur aus dem geprüften App-Archiv und verschlüsselt Cookies. Hinweis: `npm start` (Entwicklungsversion) und die installierte Version nutzen denselben Datenordner. Hat die installierte Version Cookies verschlüsselt, kann die Entwicklungsversion diese Anmeldungen nicht lesen – bleib dann bei einer Version oder melde dich neu an.
 
@@ -327,6 +332,9 @@ npm run smoke:shield            # End-to-End-Test (Pseudonymisierung, Seitenleis
 npm run cbom                    # docs\cbom.cdx.json aus dem Krypto-Inventar neu schreiben
 npm run smoke                   # End-to-End-Test der App (braucht Internet)
 npm run check:electron          # Ist Electron (und damit Chromium) die neueste Version? Fragt die npm-Registry
+npm run update:electron         # Neuere Electron-Version übernehmen: installieren, alle Tests, Version und CHANGELOG fortschreiben
+npm run release:keys -- <Ordner> # Einmalig: Signaturschlüssel für Updates (außerhalb des Repositorys)
+npm run release:sign -- <Ordner> # Nach npm run dist: das signierte Update-Manifest dist\alias-update.json
 npm run dist                    # Windows-Installer in .\dist (mit den Nutzungsbedingungen zur Zustimmung)
 ```
 
@@ -375,7 +383,7 @@ Mehr zu Aufbau und Regeln: [CLAUDE.md](CLAUDE.md). Mitmachen: [CONTRIBUTING.md](
 - Siehe „Ehrliche Grenzen der Pseudonymisierung“ oben.
 - Der Tracking-Schutz sperrt Cookies, die Drittanbieter über Anfragen senden und setzen. Skripte in eingebetteten Seiten (`document.cookie`, lokaler Speicher) erfasst er nicht vollständig, und Werbung selbst wird nicht ausgeblendet. Für mehr Schutz: privater Tab.
 - Es gibt keine Prüfung gegen Listen gefährlicher Seiten (Safe Browsing), weil dafür besuchte Adressen an einen Dienst gehen müssten. Downloads prüft Windows SmartScreen beim Öffnen.
-- Keine Erweiterungen, kein Verlauf, keine Synchronisierung. Updates gibt es per neuem Installer; ein automatisches Update braucht einen signierten Installer und kommt später.
+- Keine Erweiterungen, kein Verlauf, keine Synchronisierung. Der Installer ist noch nicht per Authenticode signiert (SmartScreen warnt beim ersten Download); Updates prüft Alias über seine eigene, doppelte Signatur.
 - Die PQ-Anzeige gilt für die Verbindung zur Seite selbst (ihre Adresse), nicht für jeden eingebetteten Inhalt. Erzwingen lässt sich quantensichere Verschlüsselung nicht: Electron bietet keine Auswahl der Verfahren, und viele Seiten wären sonst nicht erreichbar.
 - Benachrichtigungen, die ein Dienst über einen Service Worker anzeigt, öffnen beim Anklicken nicht automatisch den Tab.
 - Videokonferenzen und Streaming: kein Kopierschutz (Netflix & Co.), Teams besser als Dienst, rotes Symbol nur für die Seite selbst – siehe *Videokonferenzen und Streaming → Was nicht geht*.

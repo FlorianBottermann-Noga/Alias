@@ -179,6 +179,9 @@ npm run places -- <dump dir> <alternatenames dir>   # rebuild src/protect/places
 npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/places-en.txt (UK, Ireland, US)
 npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # rebuild places-fr.txt (FR, BE, LU, MC, Quebec) and places-es.txt (ES, AD, Spanish-speaking Americas)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
+npm run update:electron       # newer Electron? install it, run every test, bump version + CHANGELOG + CBOM (-- --commit, --offline, --rollback)
+npm run release:keys -- <dir outside the repo> [--feed <url>]   # once: the update signing keys (Ed25519 + ML-DSA-65), public halves into update-trust.json
+npm run release:sign -- <key dir>   # after npm run dist: dist/alias-update.json, the signed update manifest
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
 npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch Whisper into vendor/speech (dev; SHA-256 checked)
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
@@ -188,7 +191,7 @@ npm run dist                  # verifies the model, writes the installer's terms
 ```
 
 Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
-`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_ONLY=a11y` (smoke-shield: the accessibility step alone). Electron's console output only shows up
+`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_ONLY=a11y` / `SMOKE_ONLY=update` (smoke-shield: the accessibility or the update step alone). Electron's console output only shows up
 when redirected to a file (`npx electron scripts/smoke.js *> smoke.log`).
 
 Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
@@ -226,6 +229,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
+| `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed; the updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
+| `scripts/update-electron.js`, `scripts/release-keys.js`, `release-sign.js` | Keeping Electron current in one command; the release keys and the signed manifest (`release-tools.js` shared) |
 | `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
@@ -290,6 +295,14 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   else may use the debugger of an unprotected tab (one client per tab).
 - Links opened by service/AI/artifact tabs go to `actions.openServiceLink`
   (setting `serviceLinks`: `external` default, `web`, `private`).
+- Updates (`src/main/updater.js`, `update-trust.js`, main.js "updates"):
+  `createUpdater` (a dev copy, `app.isPackaged` false, never updates),
+  `checkForUpdates` (button, timer: first after 2 min, then when 24 h since
+  `updateCheckedAt`), install on `will-quit` or `restartToUpdate`
+  (`/S --updated [--force-run]`, detached). Tests use
+  `setUpdaterForTests({ trust, spawnFn, quit })` – never start a real
+  installer. Release side: `npm run release:keys` (keys outside the repo,
+  passphrase-protected), `npm run release:sign` (dist/alias-update.json).
 - Crypto: no own implementations. Algorithm names and ratings live in
   `crypto-policy.js`; keep `docs/CRYPTO.md` and `npm run cbom` in step.
 - Offline tests for https use `scripts/fixtures/test-tls.*` (self-signed,
@@ -330,8 +343,7 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   VMP signing). Users open such sites with "Im Standardbrowser öffnen".
 
 Not built on purpose (see `docs/ROADMAP.md`): Safe Browsing (would send
-visited URLs out; not available in Electron), extensions, sync, history,
-auto-update (needs a signed installer and a release server), DRM.
+visited URLs out; not available in Electron), extensions, sync, history, DRM.
 
 ## How the shield works
 
@@ -677,6 +689,13 @@ auto-update (needs a signed installer and a release server), DRM.
   leave the PC, its window is network-less too; the speech model is fetched
   by main only when the user asks for it ("Diktat einrichten"), checked
   against `speech-assets.json`.
+  The one request Alias makes on its own is the daily update check (setting
+  `autoUpdate`, default on – the owner's choice, 2026-12-09): only the
+  installed app, only the feed in `update-trust.json`, from the in-memory
+  session `adk-update` (cleared before each check, user agent without
+  version); nothing is installed unless both signatures (Ed25519 ‖
+  ML-DSA-65, `update-trust.js`) verify under the pinned keys and the version
+  is strictly newer; the installer is hashed again right before it starts.
   Real values only go to our own UI, never into logs.
 - **Never test against real AI services automatically.** `smoke-shield.js`
   uses a local mock server; the owner tests ChatGPT/Claude/Gemini by hand
@@ -797,9 +816,9 @@ the dictionaries of its language (`AliasDicts[lang]`).
   PowerShell 5 `Set-Content`/`Out-File` (adds a BOM, mangles UTF-8). Regexes
   with backslashes: use the Edit tool, not heredocs/template strings.
 - Bump `version` in `package.json` and add a `CHANGELOG.md` entry per release.
-  Run `npm run check:electron` per release and keep Electron on the latest
-  release: web apps check the Chromium version, and security fixes come
-  with it.
+  Keep Electron on the latest release, majors too, without asking (the
+  owner's rule): `npm run update:electron`, then fix what breaks. Web apps
+  check the Chromium version, and security fixes come with it.
 
 ## Known limits
 

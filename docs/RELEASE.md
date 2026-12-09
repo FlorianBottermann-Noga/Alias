@@ -11,7 +11,8 @@
    $env:SMOKE_THEME='dark'; npm run smoke:shield
    Remove-Item Env:SMOKE_THEME
    npm run smoke
-   npm run check:electron
+   npm run smoke:i18n
+   npm run update:electron
    ```
 3. **Keine echten Daten:** `npm test` prüft Benutzerpfade, E-Mail-Adressen,
    Schlüsseldateien und Dateigrößen (`test/repo-hygiene.test.js`). Zusätzlich
@@ -31,8 +32,57 @@ npm run model -- --download   # einmalig: Modell nach vendor\model (SHA-256-gepr
 npm run dist                  # dist\SlowAutomatics-Alias-Setup-<version>.exe und dist\SHA256SUMS.txt
 ```
 
-Auf GitHub ein Release mit dem Tag `v<version>` anlegen, den Installer und
-`SHA256SUMS.txt` anhängen, den Abschnitt aus `CHANGELOG.md` als Text.
+Dann das Update-Manifest signieren (Schlüssel siehe unten):
+
+```powershell
+npm run release:sign -- E:\alias-release-keys   # dist\alias-update.json
+```
+
+Auf GitHub ein Release mit dem Tag `v<version>` anlegen, den Installer,
+`SHA256SUMS.txt` und `alias-update.json` anhängen, den Abschnitt aus
+`CHANGELOG.md` als Text. Erst wenn das Release veröffentlicht ist (nicht als
+Entwurf), finden die installierten Apps es.
+
+## Electron aktuell halten
+
+Jedes Electron-Update (auch eine neue Hauptversion) wird sofort übernommen:
+Mit Electron kommen die Sicherheitskorrekturen von Chromium.
+
+```powershell
+npm run update:electron              # prüfen; wenn neuer: installieren, alle Tests, Version + CHANGELOG + CBOM
+npm run update:electron -- --commit  # dasselbe und lokal committen
+```
+
+Exit-Code 1 heißt: ein Test schlägt mit der neuen Version fehl; sie bleibt
+installiert, damit der Fehler behoben werden kann (`--rollback` geht zurück).
+Die Protokolle liegen in `smoke-output\update-electron\`. Eine tägliche
+geplante Aufgabe (Claude) führt das aus, behebt Brüche und committet lokal.
+
+## Signierte Updates
+
+Die installierte App fragt einmal am Tag `alias-update.json` ab (Adresse
+`feed` in `update-trust.json`), prüft die beiden Signaturen (Ed25519 und
+ML-DSA-65) gegen die öffentlichen Schlüssel in `update-trust.json`, lädt den
+Installer, prüft Größe und SHA-256 und installiert ihn beim Beenden
+(`/S --updated`). Ohne Adresse und Schlüssel bleiben Updates aus.
+
+**Einmalig: die Release-Schlüssel.**
+
+```powershell
+npm run release:keys -- E:\alias-release-keys --feed https://github.com/<konto>/<repo>/releases/latest/download/alias-update.json
+```
+
+- Der Ordner muss außerhalb des Repositorys liegen (das Skript verweigert es
+  sonst), am besten auf einem USB-Stick, mit einer zweiten Kopie an einem
+  anderen Ort. Die Schlüssel sind mit einer Passphrase geschützt (mindestens
+  12 Zeichen; in Skripten über `ALIAS_RELEASE_PASSPHRASE`).
+- Das Skript trägt die öffentlichen Schlüssel und die Adresse in
+  `update-trust.json` ein; diese Datei wird committet und ist im App-Archiv.
+- **Wer die Schlüssel verliert, kann den bisherigen Installationen kein
+  Update mehr geben** – sie müssten den neuen Installer von Hand holen.
+- Schlüsselwechsel: `npm run release:keys` mit einem neuen Ordner hängt
+  neue Schlüssel an; ein Release, noch mit den alten signiert, bringt sie zu
+  allen. Danach können die alten aus `update-trust.json` entfernt werden.
 
 ## Prüfsumme kontrollieren (für Nutzer)
 
@@ -44,9 +94,11 @@ Der Wert muss mit der Zeile in `SHA256SUMS.txt` des Releases übereinstimmen.
 
 ## Signieren
 
-Der Installer ist noch nicht signiert; Windows SmartScreen warnt deshalb beim
-ersten Start. Mit einer Signatur verschwindet die Warnung nach und nach, und
-erst dann ist ein automatisches Update sinnvoll. Wege, Stand Dezember 2026:
+Der Installer ist noch nicht per Authenticode signiert; Windows SmartScreen
+warnt deshalb beim ersten Download. Die Updates selbst schützt seit 0.24.0
+das doppelt signierte Manifest (siehe oben); die Authenticode-Signatur ist
+für den ersten Kontakt. Mit ihr verschwindet die Warnung nach und nach. Wege,
+Stand Dezember 2026:
 
 | Weg | Was nötig ist | Hinweis |
 | --- | --- | --- |

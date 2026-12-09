@@ -394,6 +394,10 @@ async function run() {
     await a11yStep(id);
     return;
   }
+  if (process.env.SMOKE_ONLY === 'update') { // quick run of the update step alone
+    await updateStep();
+    return;
+  }
   check('no back entry for the start page', !(await status(id)).canGoBack);
   check('shield pill on', await ui(`document.querySelector('#shield-btn').classList.contains('on')`));
   const wc = viewOf(id).view.webContents;
@@ -1979,6 +1983,7 @@ async function run() {
   await filesStep(base);
   await docsStep();
   await privacyStep(ct.id);
+  await updateStep();
   await a11yStep(ct.id);
 
   // Last: our UI crashes while the preview waits for an answer. It must end
@@ -2957,6 +2962,140 @@ function a11yAudit(rootSelector) {
 
 // 25. Accessibility of every view: names, target sizes, id references, the
 // page language, unique ids, Windows' contrast themes (forced colours).
+// 26. Updates (src/main/updater.js, update-trust.js): a local feed over https
+// with keys made here. The real installer is never started: spawn and quit
+// are replaced. Covers: current version, tampered and foreign signatures, a
+// damaged download, a good one (ready, notice, restart), the switch, and that
+// the check carries no cookie and no version in its user agent.
+async function updateStep() {
+  const crypto = require('crypto');
+  const { session } = require('electron');
+  const trustLib = require('../src/main/update-trust');
+  const win = dockApp.getWindow();
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const statusText = () => ui(`document.querySelector('#update-status').textContent`);
+  const keyPair = (alg) => crypto.generateKeyPairSync(alg);
+  const ed = keyPair('ed25519');
+  const ml = keyPair('ml-dsa-65');
+  const foreign = keyPair('ed25519');
+  const signWith = [{ alg: 'ed25519', key: ed.privateKey }, { alg: 'ml-dsa-65', key: ml.privateKey }];
+  const installer = Buffer.from('MZ smoke installer, never run');
+  const name = 'SlowAutomatics-Alias-Setup-999.0.0.exe';
+  const files = {};
+  const requests = [];
+  let feedHits = 0;
+  const srv = https.createServer({
+    key: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.key')),
+    cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.crt')),
+  }, (req, res) => {
+    requests.push({ url: req.url, cookie: req.headers.cookie || '', ua: req.headers['user-agent'] || '' });
+    if (req.url === '/alias-update.json') feedHits += 1;
+    const body = files[req.url];
+    if (body === undefined) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'set-cookie': 'track=1; Secure; SameSite=None' });
+    res.end(body);
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const port = srv.address().port;
+  const feed = `https://updates.test:${port}/alias-update.json`;
+  const fileUrl = `https://updates.test:${port}/v999.0.0/${name}`;
+  session.fromPartition('adk-update').setCertificateVerifyProc((req, cb) => cb(/\.test$/.test(req.hostname) ? 0 : -3));
+  const manifest = (version, file = {}) => ({
+    format: trustLib.MANIFEST_FORMAT,
+    product: 'SlowAutomatics Alias',
+    version,
+    released: new Date().toISOString(),
+    file: { name, size: installer.length, sha256: crypto.createHash('sha256').update(installer).digest('hex'), url: fileUrl, ...file },
+  });
+  const trust = trustLib.loadTrust({ feed, keys: [
+    { alg: 'ed25519', spki: trustLib.exportPublic(ed.publicKey) },
+    { alg: 'ml-dsa-65', spki: trustLib.exportPublic(ml.publicKey) },
+  ] });
+  const spawned = [];
+  let quits = 0;
+  dockApp.setUpdaterForTests({ trust, spawnFn: (file, args) => { spawned.push({ file, args }); return { unref() {} }; }, quit: () => { quits += 1; } });
+  const updatesDir = path.join(app.getPath('userData'), 'updates');
+  const inDir = () => { try { return fs.readdirSync(updatesDir).sort(); } catch (_) { return []; } };
+  // Waits for the new request first: the status of the previous check is still there until then.
+  const checkNow = async (until) => {
+    const before = feedHits;
+    await waitFor(() => ui(`!document.querySelector('#update-check').disabled`), 3000);
+    await ui(`document.querySelector('#update-check').click()`);
+    await waitFor(() => feedHits > before, 10000);
+    return waitFor(async () => { const st = (await state()).update; return st && until.includes(st.status) ? st : null; }, 10000);
+  };
+
+  win.webContents.send('command', 'settings', 'general');
+  await waitFor(() => ui(`!document.querySelector('#page').hidden && !document.querySelector('.page-sec[data-page="general"]').hidden`), 3000);
+  check('updates: switch on by default, "Jetzt prüfen" offered', Boolean(await waitFor(() => ui(`document.querySelector('#setting-auto-update').checked && !document.querySelector('#setting-auto-update').disabled && !document.querySelector('#update-check').hidden && document.querySelector('#update-restart').hidden`), 3000))
+    && (await state()).settings.autoUpdate === true);
+  check('updates: the switch explains what goes out', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('nur deine IP-Adresse')`));
+
+  // The running version: nothing to do, nothing downloaded.
+  files['/alias-update.json'] = trustLib.sealEnvelope(manifest(app.getVersion()), signWith);
+  const cur = await checkNow(['current', 'error']);
+  check('updates: the same version counts as current', cur && cur.status === 'current' && /ist aktuell/.test(await statusText()), { cur, text: await statusText() });
+  check('updates: the check sends no cookie and no version', requests.length > 0 && requests.every((r) => !r.cookie && r.ua === 'SlowAutomatics-Alias-Update'), requests);
+
+  // Tampered: the manifest points elsewhere, the signatures do not match.
+  const env = JSON.parse(trustLib.sealEnvelope(manifest('999.0.0'), signWith));
+  env.payload = Buffer.from(JSON.stringify(manifest('999.0.0', { url: `https://evil.test:${port}/x.exe` }))).toString('base64');
+  files['/alias-update.json'] = JSON.stringify(env);
+  requests.length = 0;
+  const tampered = await checkNow(['error', 'ready']);
+  check('updates: a tampered manifest is refused, nothing downloaded', tampered && tampered.error === 'signature' && requests.every((r) => r.url === '/alias-update.json')
+    && /nicht richtig signiert/.test(await statusText()), { tampered, requests });
+
+  // Signed with a key the app does not pin.
+  files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), [{ alg: 'ed25519', key: foreign.privateKey }, signWith[1]]);
+  const unpinned = await checkNow(['error', 'ready']);
+  check('updates: a foreign key is refused (one valid signature is not enough)', unpinned && unpinned.error === 'signature', unpinned);
+
+  // Correctly signed, but the file that arrives is another one.
+  files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), signWith);
+  files[`/v999.0.0/${name}`] = Buffer.from('MZ another file of the same size!');
+  const damaged = await checkNow(['error', 'ready']);
+  check('updates: a damaged download is discarded and leaves nothing', damaged && ['hash', 'size'].includes(damaged.error) && inDir().length === 0
+    && /beschädigt/.test(await statusText()), { damaged, dir: inDir() });
+
+  // The real thing: downloaded, checked, ready; a notice offers the restart.
+  files[`/v999.0.0/${name}`] = installer;
+  const ready = await checkNow(['ready', 'error']);
+  check('updates: a newer signed release is downloaded and ready', ready && ready.status === 'ready' && ready.version === '999.0.0'
+    && inDir().includes(name) && inDir().includes('pending.json'), { ready, dir: inDir() });
+  check('updates: the notice says it installs on quit and offers a restart', Boolean(await toast('Version 999.0.0 ist bereit. Alias installiert sie beim Beenden.'))
+    && await ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes('Jetzt neu starten'))`));
+  check('updates: the settings show it and the restart button', /Version 999\.0\.0 ist bereit/.test(await statusText()) && !(await ui(`document.querySelector('#update-restart').hidden`)));
+  await ui(`document.querySelector('#updates').scrollIntoView({ block: 'start' })`);
+  await capture('shield-36-update-ready');
+
+  // Switched off: no install on quit, the text says so; on again.
+  await ui(`(() => { const s = document.querySelector('#setting-auto-update'); s.click(); })()`);
+  check('updates: switched off, the setting is kept and the text changes', Boolean(await waitFor(async () => (await state()).settings.autoUpdate === false, 3000))
+    && /Version 999\.0\.0 ist bereit\.$/.test((await statusText()).trim()), await statusText());
+  await ui(`document.querySelector('#setting-auto-update').click()`);
+  await waitFor(async () => (await state()).settings.autoUpdate === true, 3000);
+
+  // "Jetzt neu starten": the checked installer starts silently and runs the new version; Alias quits.
+  await ui(`document.querySelector('#update-restart').click()`);
+  await waitFor(() => quits > 0, 3000);
+  check('updates: restart starts the installer (silent, run afterwards) and quits', spawned.length === 1 && spawned[0].file === path.join(updatesDir, name)
+    && spawned[0].args.join(' ') === '/S --updated --force-run' && quits === 1, { spawned, quits });
+
+  // A changed file on disk is never started.
+  dockApp.setUpdaterForTests({ trust, spawnFn: (file, args) => { spawned.push({ file, args }); return { unref() {} }; }, quit: () => { quits += 1; } });
+  await dockApp.getUpdater().restore();
+  fs.writeFileSync(path.join(updatesDir, name), Buffer.alloc(installer.length, 7));
+  await ui(`document.querySelector('#update-restart').click()`);
+  check('updates: a file changed on disk is not started', Boolean(await toast('Das Update konnte nicht gestartet werden.')) && spawned.length === 1 && quits === 1, { spawned, quits });
+
+  // Done: an updater without keys, nothing left behind.
+  dockApp.setUpdaterForTests({ trust: trustLib.loadTrust(null), spawnFn: () => { throw new Error('never'); } });
+  fs.rmSync(updatesDir, { recursive: true, force: true });
+  srv.close();
+  await closePage();
+}
+
 async function a11yStep(tabId) {
   const win = dockApp.getWindow();
   dockApp.getTabs().activate(tabId, { focus: false });

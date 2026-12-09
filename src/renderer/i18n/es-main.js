@@ -337,4 +337,8 @@
   'Platzhalter, die schon gesendet wurden, bleiben Platzhalter: Alte Chats und Antworten zeigen an diesen Stellen danach keine echte Angabe mehr. Das lässt sich nicht rückgängig machen.': 'Los marcadores ya enviados siguen siendo marcadores: los chats y respuestas antiguos ya no muestran un dato real en esos lugares. No se puede deshacer.',
   'Lokal in Alias diktieren': 'Dictar localmente en Alias',
   '„Lokal in Alias diktieren“: Alias erkennt deine Sprache auf diesem PC und schreibt den Text in die rechte Leiste, wo er pseudonymisiert wird. Die Seite bekommt kein Mikrofon.': '«Dictar localmente en Alias»: Alias reconoce tu voz en este PC y escribe el texto en el panel derecho, donde se seudonimiza. La página no recibe micrófono.',
+  'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'La versión {version} está lista. Alias la instalará al cerrar.',
+  'Version {version} ist bereit.': 'La versión {version} está lista.',
+  'Jetzt neu starten': 'Reiniciar ahora',
+  'Das Update konnte nicht gestartet werden.': 'No se ha podido iniciar la actualización.',
 });

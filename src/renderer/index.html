@@ -728,6 +728,21 @@
             <button type="button" data-mode="web" role="radio">Browser-Tab</button>
             <button type="button" data-mode="private" role="radio">Privater Tab</button>
           </div>
+
+          <h2 id="updates">Updates</h2>
+          <label class="switch-row">
+            <span>
+              <strong>Automatisch aktualisieren</strong>
+              <small>Alias fragt einmal am Tag nach einer neuen Version und installiert sie beim Beenden. Dabei geht nur deine IP-Adresse an die Ablage der Releases. Jedes Update ist doppelt signiert – klassisch und quantensicher – und wird vor der Installation geprüft.</small>
+            </span>
+            <input id="setting-auto-update" type="checkbox" role="switch">
+          </label>
+          <p id="update-status" class="fine" role="status"></p>
+          <progress id="update-progress" max="1" value="0" aria-label="Update wird geladen" hidden></progress>
+          <div class="row-buttons">
+            <button type="button" id="update-check" class="btn small">Jetzt prüfen</button>
+            <button type="button" id="update-restart" class="btn small primary" hidden>Jetzt neu starten</button>
+          </div>
         </div>
 
         <div class="page-sec" data-page="shield" id="shield-panel" hidden>
@@ -1026,7 +1041,7 @@
             <li>„Dokumente“: deine Dokumente, ihre pseudonymisierten Fassungen und die Antworten – verschlüsselt.</li>
             <li>Das Sprachmodell für das Diktat, wenn du es einrichtest. Ton und Text des Diktats speichert Alias nicht.</li>
           </ul>
-          <p class="fine">Alles bleibt auf diesem PC. Alias sendet keine Nutzungsdaten und hat keinen Server. Aus dem Internet lädt es nur, was du selbst anstößt: das Sprachmodell für das Diktat (einmal, geprüft) und die Symbole der Webseiten.</p>
+          <p class="fine">Alles bleibt auf diesem PC. Alias sendet keine Nutzungsdaten und hat keinen Server. Von sich aus fragt es nur einmal am Tag nach Updates (abschaltbar unter Allgemein); sonst lädt es nur, was du selbst anstößt: das Sprachmodell für das Diktat (einmal, geprüft) und die Symbole der Webseiten.</p>
           <div class="settings-row">
             <span><strong>Datenordner</strong><small>Hier liegt alles, was Alias speichert.</small></span>
             <button type="button" id="data-folder" class="btn small">Öffnen</button>
@@ -1126,6 +1141,7 @@
             <li><strong>Schloss:</strong> Die Verbindung ist verschlüsselt und das Zertifikat gültig.</li>
             <li><strong>PQ:</strong> zusätzlich quantensicher – der Schlüsselaustausch kombiniert ML-KEM mit X25519, wie vom BSI empfohlen. So bleiben mitgeschnittene Daten auch für spätere Quantencomputer unlesbar.</li>
             <li><strong>Nicht sicher:</strong> unverschlüsselt. Gib dort keine Passwörter oder persönlichen Daten ein.</li>
+            <li><strong>Updates:</strong> Jede neue Version ist doppelt signiert – klassisch (Ed25519) und quantensicher (ML-DSA-65). Alias installiert nur, was beide Signaturen trägt und neuer ist als die laufende Version (Einstellungen › Allgemein › Updates).</li>
           </ul>
 
           <h2>Videokonferenzen und Streaming</h2>

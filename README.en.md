@@ -106,7 +106,9 @@ not pseudonymised.
 
 ## Privacy
 
-No server, no telemetry, nothing sent to third parties. The model ships with
+No server, no telemetry. On its own, the installed app only asks once a day
+whether there is an update (can be switched off); only your IP address goes
+to where the releases are stored. The model ships with
 the installer and is checked against SHA-256 sums before loading. The mapping
 between placeholders and real data never leaves your PC and is stored
 encrypted. Details: [README.md › Datenschutz](README.md#datenschutz),
@@ -121,6 +123,13 @@ releases. The installer is not code-signed yet, so SmartScreen warns on first
 start (*More info › Run anyway*). Compare the file with the published sum:
 `Get-FileHash <file> -Algorithm SHA256` against `SHA256SUMS.txt`.
 
+Afterwards the app keeps itself current: once a day it checks for a new
+version, verifies its two signatures (Ed25519 and the quantum-safe
+ML-DSA-65) against keys built into the app, and installs it when you quit
+(*Settings › General › Updates*). It never installs an older version. Every
+new Electron release (and with it Chromium's security fixes) leads to a new
+Alias release right away.
+
 ## Build and test
 
 Requires [Node.js](https://nodejs.org).
@@ -134,7 +143,9 @@ npm run eval                  # recognition report (rules and lists only)
 npm run smoke:shield          # end-to-end test against local test servers (offline)
 npm run pdfjs -- --download   # PDF reader (pdf.js, SHA-256 checked)
 npm run smoke:i18n            # the interface in English, French, Spanish and back (offline)
+npm run update:electron       # newer Electron? install it, run every test, bump version and CHANGELOG
 npm run dist                  # Windows installer + SHA256SUMS.txt in .\dist
+npm run release:sign -- <dir> # the signed update manifest (keys: npm run release:keys, see docs/RELEASE.md)
 ```
 
 Architecture and rules: [CLAUDE.md](CLAUDE.md). Contributing:

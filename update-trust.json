@@ -1,0 +1,5 @@
+{
+  "about": "Signed updates (src/main/update-trust.js): the feed of alias-update.json and the pinned public keys. Filled by npm run release:keys, see docs/RELEASE.md.",
+  "feed": null,
+  "keys": []
+}

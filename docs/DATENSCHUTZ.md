@@ -40,6 +40,7 @@ Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
 | `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
 | `speech\` | Nur nach „Diktat einrichten“: das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
 | `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |
+| `updates\` | Nur in der installierten App: ein heruntergeladenes Update bis zur Installation (Installer und sein signiertes Manifest) | Signaturen und SHA-256 geprüft; nach der Installation gelöscht |
 | `%TEMP%\adk-upload-*`, `adk-open-*`, `adk-sandbox-*` | Kurzlebige Kopien zum Hochladen, zum Öffnen mit Word, für die Windows-Sandbox | Beim Beenden und beim nächsten Start gelöscht |
 | Arbeitsspeicher | Private Tabs (Sitzung, Zuordnungen), Downloads-Liste, Entwürfe der rechten Leiste, Ton beim Diktat | Nicht auf der Festplatte; weg beim Schließen bzw. Sperren |
 
@@ -61,7 +62,12 @@ Verläufe, Passwörter von Webseiten (dafür ist dein Passwort-Manager da).
 - **Antworten:** bleiben beim Dienst mit Platzhaltern; die echten Angaben
   setzt Alias nur in seiner eigenen Oberfläche, in der Zwischenablage und in
   deinen eigenen Dateien ein.
-- **Alias selbst** lädt nur, wenn du es auslöst: das Sprachmodell
+- **Updates:** Von sich aus fragt die installierte App einmal am Tag nach
+  einer neuen Version (Einstellungen › Allgemein › Updates, abschaltbar).
+  Dabei erfährt die Ablage der Releases (z. B. GitHub) nur die IP-Adresse:
+  keine Cookies, keine Kennung, keine Versionsnummer. Installiert wird nur,
+  was doppelt signiert und neuer ist.
+- **Alias selbst** lädt sonst nur, wenn du es auslöst: das Sprachmodell
   (Hugging Face) und die Symbole der Webseiten. Namenserkennung, Diktat und
   Rechtschreibprüfung laufen in Fenstern ohne Netzzugang.
 - **Windows:** „Meine Angaben“ werden einmal aus deinem Windows-Konto
@@ -82,7 +88,8 @@ Verläufe, Passwörter von Webseiten (dafür ist dein Passwort-Manager da).
 | Vertraulichkeit gespeicherter Daten | DPAPI, AES-256-GCM, optionale App-Sperre (scrypt; Sperre beim Sperren von Windows, mit Strg+Umschalt+L und nach Inaktivität, Standard 15 Minuten) |
 | Zugriffskontrolle | Windows-Konto; Windows Hello (oder das Passwort der App-Sperre) vor dem Aufdecken echter Angaben, gültig fünf Minuten; Zuordnungen in der Oberfläche verdeckt |
 | Schutz vor Mitlesen | Fenster von Bildschirmaufnahmen ausgenommen (Standard an); die installierte App startet nicht mit Fernsteuer-Schaltern (Debugging, Proxy) |
-| Integrität | Modelle und Wörterbücher gegen SHA-256 geprüft; Seiten in Sandbox-Prozessen; „Fail closed“ |
+| Integrität | Modelle und Wörterbücher gegen SHA-256 geprüft; Updates nur mit zwei gültigen Signaturen (Ed25519 und ML-DSA-65, quantensicher) und nie älter; Seiten in Sandbox-Prozessen; „Fail closed“ |
+| Aktualität | Tägliche Prüfung auf Updates, Installation beim Beenden; Electron und damit Chromium wird bei jeder neuen Version sofort übernommen |
 | Datenminimierung und Speicherbegrenzung (Art. 5 Abs. 1 lit. c, e) | Zuordnungen ohne Verwendung nach 365 Tagen gelöscht, „Hochgeladen“ nach 90 Tagen (einstellbar, auch „nie“); Platzhalter in Dokumenten bleiben erhalten |
 | Löschung | „Eine Person überall“ löscht alle Zuordnungen einer Person (auf Wunsch mit ihren Dokumenten); private Tabs und Sitzungen lassen sich löschen |
 | Transparenz | Jede Ersetzung ist vor dem Senden sichtbar („So kommt es an“) und lässt sich ändern |

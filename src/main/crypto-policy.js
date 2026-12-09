@@ -143,11 +143,11 @@ const INVENTORY = [
   {
     id: 'updates',
     component: 'Installer und Updates', // i18n-ignore
-    provider: '— (noch unsigniert)', // i18n-ignore
-    algorithms: [],
+    provider: 'Node.js crypto (update-trust.js); Authenticode des Installers noch offen', // i18n-ignore
+    algorithms: ['Ed25519', 'ML-DSA-65', 'SHA-256'],
     purpose: 'Echtheit neuer Versionen',
-    quantum: 'high',
-    note: 'Geplant (0.8.0): Authenticode + Manifest mit Ed25519 ‖ ML-DSA-65.', // i18n-ignore
+    quantum: 'low',
+    note: 'Seit 0.24.0: Manifest mit Ed25519 ‖ ML-DSA-65 (beide müssen gelten, Schlüssel fest eingebaut), Installer per SHA-256 darin; keine ältere Version.', // i18n-ignore
   },
   {
     id: 'random-ids',
@@ -172,6 +172,8 @@ const ALGORITHMS = {
   'ChaCha20-Poly1305': { primitive: 'ae', level: 5, parameterSet: '256' },
   RSA: { primitive: 'signature', level: 0 },
   ECDSA: { primitive: 'signature', level: 0 },
+  Ed25519: { primitive: 'signature', level: 0, curve: 'Edwards25519' },
+  'ML-DSA-65': { primitive: 'signature', level: 3, parameterSet: 'ML-DSA-65' },
   'AES-256': { primitive: 'block-cipher', level: 5, mode: 'cbc', parameterSet: '256' },
   'HMAC-SHA-512': { primitive: 'mac', level: 5 },
   'HMAC-SHA-256': { primitive: 'mac', level: 5 },

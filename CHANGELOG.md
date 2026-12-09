@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.24.0 – 2026-12-09
+
+- **Alias bleibt von selbst aktuell:** Die installierte App fragt einmal am Tag nach einer neuen Version, lädt sie im Hintergrund und installiert sie beim Beenden – oder sofort mit *Jetzt neu starten*. *Einstellungen › Allgemein › Updates*: *Automatisch aktualisieren* (an), *Jetzt prüfen*. Eine Meldung sagt, wenn eine Version bereitliegt.
+- **Doppelt signiert, quantensicher:** Jedes Update trägt zwei Signaturen, klassisch (Ed25519) und quantensicher (ML-DSA-65), wie es das BSI für neue Update-Wege verlangt. Alias installiert nur, was beide trägt, zu den fest eingebauten Schlüsseln passt und neuer ist als die laufende Version; der Installer wird beim Herunterladen und direkt vor dem Start geprüft. Die Anfrage enthält keine Cookies, keine Kennung und keine Versionsnummer.
+- **Electron immer aktuell:** `npm run update:electron` übernimmt jede neue Electron-Version (auch Hauptversionen), lässt alle Tests laufen und schreibt Version und Änderungen fort; eine tägliche Aufgabe führt es aus.
+- **Für Herausgeber:** `npm run release:keys` erzeugt die Signaturschlüssel (passwortgeschützt, außerhalb des Repositorys), `npm run release:sign` signiert das Manifest eines Releases. Beschrieben in `docs/RELEASE.md`.
+- Datenschutzseite, `docs/DATENSCHUTZ.md`, `docs/CRYPTO.md` und die CBOM nennen die Update-Prüfung.
+
 ## 0.23.1 – 2026-12-09
 
 - **Electron 45.6.2** (Chromium 156.0.8078.129, Node 24.23.0): Sicherheitskorrekturen aus Chromium.
