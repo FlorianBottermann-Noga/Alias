@@ -32,6 +32,14 @@ npm run model -- --download   # einmalig: Modell nach vendor\model (SHA-256-gepr
 npm run dist                  # dist\SlowAutomatics-Alias-Setup-<version>.exe und dist\SHA256SUMS.txt
 ```
 
+Der Installer ersetzt immer eine vorhandene Installation (gleiche `appId`),
+die Daten in `%APPDATA%\ArtifactDock` bleiben. Von Hand gestartet, erkennt er
+eine installierte Version und sagt auf einer ersten Seite, was passiert
+(Aktualisierung, dieselbe Version erneut, ältere Version);
+`assets/installer.nsh`, Texte in allen vier Sprachen
+(`test/installer.test.js`). Das stille Update aus der App (`/S --updated`)
+zeigt keine Seiten.
+
 Dann das Update-Manifest signieren (Schlüssel siehe unten):
 
 ```powershell

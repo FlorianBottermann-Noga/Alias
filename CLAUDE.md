@@ -759,7 +759,10 @@ Alias is unusable until the user accepts the current terms
 - Installer: `build.nsis.license` is `assets/installer-license.rtf`,
   written from `docs/NUTZUNGSBEDINGUNGEN.md` by
   `scripts/installer-license.js` in `npm run dist` (git-ignored). Keep
-  `oneClick: false`, or there is no license page. The installer's
+  `oneClick: false`, or there is no license page. `assets/installer.nsh`
+  (`build.nsis.include`) detects an installed version and turns the wizard
+  into an update (first page, title, button, progress, finish); its texts
+  exist in the four `installerLanguages` (`test/installer.test.js`). The installer's
   acceptance is not passed to the app; the app asks itself.
 - scripts/smoke.js tests the gate (locked, decline, accept);
   smoke-shield seeds the acceptance.

@@ -68,6 +68,13 @@
       "createStartMenuShortcut": true,
       "shortcutName": "SlowAutomatics Alias",
       "license": "assets/installer-license.rtf",
+      "include": "assets/installer.nsh",
+      "installerLanguages": [
+        "en_US",
+        "de_DE",
+        "fr_FR",
+        "es_ES"
+      ],
       "artifactName": "SlowAutomatics-Alias-Setup-${version}.${ext}"
     },
     "extraResources": [

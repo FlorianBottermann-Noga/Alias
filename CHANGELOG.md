@@ -3,6 +3,7 @@
 ## 0.24.1 – 2026-12-14
 
 - **Electron 45.7.0** (Chromium 156.0.8078.129, Node 24.23.0): Sicherheitskorrekturen aus Chromium.
+- **Installer erkennt eine vorhandene Installation:** Ist Alias schon installiert, sagt die erste Seite, welche Version installiert ist und auf welche aktualisiert wird (oder dass dieselbe Version neu eingespielt bzw. eine ältere installiert wird), und dass Tabs, Anmeldungen, Einstellungen, Zuordnungen und Dokumente erhalten bleiben. Fenstertitel, Schaltfläche (*Aktualisieren*), Fortschritt und Abschluss sprechen dann von einer Aktualisierung. Es entsteht nie eine zweite Installation. Der Installer spricht Deutsch, Englisch, Französisch und Spanisch wie die App.
 
 ## 0.24.0 – 2026-12-09
 
