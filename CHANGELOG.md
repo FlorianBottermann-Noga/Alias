@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.24.1 – 2026-12-14
+
+- **Electron 45.7.0** (Chromium 156.0.8078.129, Node 24.23.0): Sicherheitskorrekturen aus Chromium.
+
 ## 0.24.0 – 2026-12-09
 
 - **Alias bleibt von selbst aktuell:** Die installierte App fragt einmal am Tag nach einer neuen Version, lädt sie im Hintergrund und installiert sie beim Beenden – oder sofort mit *Jetzt neu starten*. *Einstellungen › Allgemein › Updates*: *Automatisch aktualisieren* (an), *Jetzt prüfen*. Eine Meldung sagt, wenn eine Version bereitliegt.

@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "artifactdock",
       "name": "SlowAutomatics Alias",
-      "version": "0.24.0"
+      "version": "0.24.1"
     },
     "properties": [
       {
