@@ -64,7 +64,10 @@ Die installierte App fragt einmal am Tag `alias-update.json` ab (Adresse
 `feed` in `update-trust.json`), prüft die beiden Signaturen (Ed25519 und
 ML-DSA-65) gegen die öffentlichen Schlüssel in `update-trust.json`, lädt den
 Installer, prüft Größe und SHA-256 und installiert ihn beim Beenden
-(`/S --updated`). Ohne Adresse und Schlüssel bleiben Updates aus.
+(`/S --updated`). Ohne Adresse und Schlüssel bleiben Updates aus: Wer
+einen solchen Build installiert hat, holt den ersten Build mit Adresse von
+Hand; ab dann aktualisiert er sich selbst. `npm run release:sign` ist erst
+nötig, wenn `update-trust.json` Adresse und Schlüssel hat.
 
 **Einmalig: die Release-Schlüssel.**
 
@@ -94,7 +97,8 @@ Der Wert muss mit der Zeile in `SHA256SUMS.txt` des Releases übereinstimmen.
 
 ## Signieren
 
-Der Installer ist noch nicht per Authenticode signiert; Windows SmartScreen
+Der Installer ist noch nicht per Authenticode signiert (Entscheidung des
+Eigentümers, Dezember 2026: die ersten Releases ohne, mit Prüfsummen); Windows SmartScreen
 warnt deshalb beim ersten Download. Die Updates selbst schützt seit 0.24.0
 das doppelt signierte Manifest (siehe oben); die Authenticode-Signatur ist
 für den ersten Kontakt. Mit ihr verschwindet die Warnung nach und nach. Wege,
@@ -102,7 +106,7 @@ Stand Dezember 2026:
 
 | Weg | Was nötig ist | Hinweis |
 | --- | --- | --- |
-| **Microsoft Trusted Signing** (Azure) | Azure-Konto, Identitätsprüfung, geringe Monatsgebühr | Von Microsoft, eingebaut in electron-builder (`win.azureSignOptions`). Vorher prüfen, ob der Dienst Einzelpersonen in Deutschland annimmt. |
+| **Microsoft Trusted Signing** (Azure) | Azure-Konto, Identitätsprüfung, geringe Monatsgebühr | Von Microsoft (heute „Artifact Signing“), eingebaut in electron-builder (`win.azureSignOptions`). Einzelpersonen nimmt der Dienst nur in den USA und Kanada an; aus Deutschland nur Organisationen (auch Einzelunternehmen, über die Organisations-Prüfung). Kein kostenloses Azure-Abo. |
 | **OV-Zertifikat** einer Zertifizierungsstelle | Zertifikat auf Hardware-Token oder in einem Cloud-HSM, Identitätsprüfung | Jährliche Kosten. Seit 2023 nicht mehr als Datei erhältlich. |
 | **SignPath Foundation** (kostenlos für Open Source) | Projekt unter einer von der OSI anerkannten Open-Source-Lizenz | Kommt nur infrage, wenn Alias unter eine solche Lizenz gestellt wird. |
 
