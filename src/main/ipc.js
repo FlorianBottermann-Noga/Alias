@@ -584,7 +584,7 @@ function registerIpc(ctx) {
   on('folders:remove', [isText(1000)], (p) => { ctx.folders.remove(p); ctx.broadcast(); });
   on('folders:open', [isText(1000)], (p) => {
     const f = shieldStore.settings.folders.find((x) => x.out === p || x.path === p);
-    if (f) shell.openPath(p === f.out ? f.out : f.path);
+    if (f) ctx.files.open(p === f.out ? f.out : f.path);
   });
 
   // ---------------------------------------------------------- "Dokumente" ---
@@ -837,7 +837,7 @@ function registerIpc(ctx) {
       }
     }
     const first = results.find((r) => r.file);
-    if (first) shell.showItemInFolder(first.file);
+    if (first) ctx.files.show(first.file);
     return results;
   });
 

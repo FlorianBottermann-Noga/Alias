@@ -38,6 +38,11 @@ view whose effective state changed.
 
 Sidebar: sections `pinned` / `services` (service + artifact) / `web`
 (`sectionOf`, `sidebarOrder` in store.js; the renderer mirrors them).
+At start (and after unlocking) every tab loads, not only the active one:
+`loadAllTabs()` in main.js creates the views one after another in the
+background (`LOAD_ALL_GAP_MS`), so unread counters work without a click
+(owner's choice). A folded section shows its tab count and, for unread
+messages, a red `.section-unread` counter like a tab row's.
 `tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
 `sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
 …`SIDEBAR_MAX`, `#sidebar-resizer`: drag, dblclick, arrow keys; dragged
@@ -58,8 +63,10 @@ with profile/lists/entries/files, tabs, security, privacy, help;
 `.page-nav-item[data-page]`, `openPage(page)`, `closePage()`); the top bar
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
-"Dokumente" (`#docs-btn` above the gear in `footer.sidebar-footer`, icon
-only in the rail; not a tab, not a section) is a page of its own, `section#docs`
+"Dokumente" (a card `.docs-card` above the gear in `footer.sidebar-footer`:
+`#docs-btn` with a line on what it is, and three quick buttons
+`[data-docs-quick]` that open Dokumente and click "Neuer Text", "Dateien…"
+or "Antwort zurückholen" there; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
 hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
 `openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
@@ -187,6 +194,7 @@ npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
 npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
 npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
+npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID)
 npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
 ```
 
@@ -222,6 +230,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
 | `src/main/speech.js`, `speech-models.js`, `speech-tiers.js`, `src/speech-host/`, `src/renderer/speech-core.js` | Dictation: Whisper in a hidden, network-less window (its own session, served under `adk-model://local/assets/speech/`, every file checked against `speech-assets.json`); `speech-models.js` downloads one tier (large/small/base) checked into `<userData>/speech`; `speech-tiers.js` picks the tier (GPU probe, RAM, cores, calibration); `speech-core.js` (UMD, renderer and main) resamples, cuts the mic stream into utterances, joins and cleans the text. `npm run eval:speech` measures it |
 | `src/main/websecurity.js` | Browser + private sessions only: HTTPS-First (`webRequest` redirect, fallback interstitial `https-only`), third-party cookie stripping, `Sec-GPC` |
+| `src/main/file-open.js` | Opening a file with its program or showing it in Explorer, for every place in Alias (checked path, error notice); Electron-free, unit-tested |
 | `src/main/downloads.js` | Downloads (in-memory list, progress, pause/resume), risky files held until confirmed, Mark-of-the-Web, "open in sandbox" |
 | `src/main/sandbox.js` | Windows Sandbox: copies a file to `%TEMP%\adk-sandbox-*`, writes a `.wsb` (no network/clipboard, read-only folder), launches `WindowsSandbox.exe`; `launch` is replaceable for tests |
 | `src/main/connection-info.js` | TLS key-exchange group per tab via CDP `Network.responseReceived` → `securityDetails`; shown as "PQ" |
@@ -518,7 +527,12 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    (`#toast` inside `#composer-notices`, at most three, none replaces
    another); without the panel `placeNotices()` moves it to `#main` as
    `.floating` (newest only, over the top bar). `toast(text, level,
-   action, sticky)`: sticky notices (protected browser tab switched on,
+   action, sticky)`: `action` is one or a list of buttons; those that act
+   in main come from `noticeAction(label, run)` (a short id, the data stays
+   in main – never put paths into an id). Opening a file or showing it in
+   Explorer always goes through `files` (`src/main/file-open.js`: checked,
+   and the user hears when it fails; tests replace `files.open`/`show`).
+   Sticky notices (protected browser tab switched on,
    `PROTECTED_TAB_NOTE`) have no timer, are never pushed out and only go
    with their "Gelesen" tick (`.toast-read`).
    Permissions (`permissions.js` `BYPASSING`): `media` and `clipboard-read`

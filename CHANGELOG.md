@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.25.0 – 2026-12-15
+
+- **Alle Tabs laden beim Start:** Nicht mehr nur der aktive Tab, sondern alle Dienste und Tabs laden nacheinander im Hintergrund. Neue Nachrichten zählen so sofort, ohne dass du erst auf den Dienst klicken musst.
+- **Zugeklappte Bereiche:** Statt „3 · 4 neu“ steht hinter „Dienste“ nur die Anzahl der Tabs; die ungelesenen Nachrichten zeigt ein roter Zähler wie bei einem einzelnen Tab.
+- **Globaler Schalter erklärt:** Unter „Pseudonymisierung“ oben links steht jetzt „Alle Dienste und Tabs“.
+- **Als PDF speichern:** Der Hinweis bietet „Öffnen“ (das PDF öffnet im Standardprogramm, meist im Browser) und „Im Ordner zeigen“. Alle Stellen, die eine Datei öffnen oder im Explorer zeigen (Hinweise, Downloads, geschützte Ordner, zurückgeholte Dateien, Datenordner), gehen jetzt einen gemeinsamen Weg: Der Pfad wird geprüft, und klappt es nicht, sagt Alias das, statt still nichts zu tun. Knöpfe in Hinweisen schicken nur noch eine kurze Kennung, keine Pfade.
+- **Einstellungen › Pseudonymisierung:** Die erste Zeile heißt jetzt „Dieser Tab: …“ und erklärt, dass sie für den Tab gilt, aus dem du die Einstellungen geöffnet hast. Unter „Was ersetzt wird“ stehen auch deine eigenen Kategorien (ein Klick öffnet ihre Liste) und „+ Eigene Kategorie…“, das direkt zu den Listen führt.
+- **Dokumente in der Seitenleiste:** Eine Karte mit kurzer Erklärung („Vorab schützen, zurückholen“; der Tooltip sagt mehr) und drei Schnellknöpfen: Neuer Text, Dateien hinzufügen, Antwort zurückholen.
+- **Behoben:** Die Pille oben konnte nach dem Senden weiter „… Angaben erkannt“ zeigen, wenn die Zählung zum gerade getippten Text erst nach dem Senden fertig wurde. Eine verspätete Zählung zählt jetzt nicht mehr.
+- **Verknüpfung für die Entwicklungsfassung:** `npm run shortcut` legt „SlowAutomatics Alias (aktuell)“ auf den Desktop, mit dem aktuellen Logo und der App-Kennung von Alias, sodass auch die Taskleiste das neue Logo zeigt.
+
 ## 0.24.1 – 2026-12-14
 
 - **Electron 45.7.0** (Chromium 156.0.8078.129, Node 24.23.0): Sicherheitskorrekturen aus Chromium.

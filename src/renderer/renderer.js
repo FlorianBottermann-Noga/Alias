@@ -341,12 +341,18 @@ function showToast(input) {
     read.addEventListener('click', () => hideToast(node));
     node.append(read);
   }
-  if (toast.action) {
-    const button = el('button', 'toast-action', toast.action.label);
-    button.type = 'button';
-    // An action of main (id) or of our UI (run, e.g. undo).
-    button.addEventListener('click', () => { if (toast.action.run) toast.action.run(); else api.toastAction(toast.action.id); hideToast(node); });
-    node.append(button);
+  // One action or several ("Öffnen", "Im Ordner zeigen"): of main (id) or
+  // of our UI (run, e.g. undo).
+  const actions = [].concat(toast.action || []).filter((x) => x && x.label);
+  if (actions.length) {
+    const row = el('span', 'toast-actions');
+    for (const action of actions) {
+      const button = el('button', 'toast-action', action.label);
+      button.type = 'button';
+      button.addEventListener('click', () => { if (action.run) action.run(); else api.toastAction(action.id); hideToast(node); });
+      row.append(button);
+    }
+    node.append(row);
   }
   node.addEventListener('mouseenter', () => clearTimeout(node.timer));
   node.addEventListener('mouseleave', () => armToast(node, 2500));
@@ -408,10 +414,15 @@ function renderTabs() {
     box.classList.toggle('folded', isFolded);
     box.querySelector('.section-toggle').setAttribute('aria-expanded', String(!isFolded));
     const unread = tabs.reduce((sum, tab) => sum + (statusOf(tab.id).unread || 0), 0);
-    const count = box.querySelector('.section-count');
-    count.textContent = tabs.length ? String(tabs.length) : '';
-    count.classList.toggle('unread', isFolded && unread > 0);
-    if (isFolded && unread > 0) count.textContent = t('{count} · {unread} neu', { count: tabs.length, unread });
+    box.querySelector('.section-count').textContent = tabs.length ? String(tabs.length) : '';
+    // Folded: the unread messages of its tabs as one red counter, like a tab's.
+    const badge = box.querySelector('.section-unread');
+    badge.hidden = !(isFolded && unread > 0);
+    if (!badge.hidden) {
+      const shown = el('span', '', unread > 99 ? '99+' : String(unread));
+      shown.setAttribute('aria-hidden', 'true');
+      badge.replaceChildren(shown, el('span', 'sr-only', t('{n} ungelesen', { n: unread })));
+    }
     box.querySelector('.section-toggle').title = isFolded ? t('Bereich aufklappen') : t('Bereich zuklappen');
   }
   if (focusedId) {
@@ -1817,13 +1828,14 @@ function renderPanel({ fill }) {
   const tabRow = $('#shield-tab-row');
   tabRow.hidden = !tab;
   if (tab) {
-    $('#shield-tab-label').textContent = t('Pseudonymisierung für „{title}“', { title: tab.title });
+    // The tab the settings were opened from – not a setting of its own.
+    $('#shield-tab-label').textContent = t('Dieser Tab: {title}', { title: tab.title });
     $('#shield-toggle').checked = tab.protect;
     $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
     tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
     $('#shield-tab-hint').textContent = panel.pseudoAll
       ? t('Gerade für alle Tabs eingeschaltet (Schalter oben links).')
-      : t('Beim Umschalten lädt der Tab neu.');
+      : t('Du hast die Einstellungen aus diesem Tab geöffnet. Jeder Tab hat in der Seitenleiste seinen eigenen Schalter, der Schalter oben links gilt für alle Dienste und Tabs. Beim Umschalten lädt der Tab neu.');
   }
 
   const rows = [
@@ -1857,13 +1869,24 @@ function renderPanel({ fill }) {
   // Rebuilt on every change: the keyboard focus stays on its chip.
   const focusedKind = document.activeElement && document.activeElement.closest('#shield-kinds [data-kind]');
   const keepKind = focusedKind ? focusedKind.dataset.kind : null;
+  const ownKinds = panel.kinds.filter((k) => k.custom).map((k) => {
+    // Own categories are always replaced: no switch, a way to their list.
+    const chip = el('button', 'kind-chip own', k.label);
+    chip.type = 'button';
+    chip.dataset.listKind = k.id;
+    chip.title = t('Eigene Kategorie – in den Listen bearbeiten');
+    return chip;
+  });
+  const addKind = el('button', 'kind-chip add', t('+ Eigene Kategorie…'));
+  addKind.type = 'button';
+  addKind.dataset.newKind = '1';
   $('#shield-kinds').replaceChildren(...panel.kinds.filter((k) => !k.custom).map((k) => {
     const chip = el('button', 'kind-chip', k.label);
     chip.type = 'button';
     chip.dataset.kind = k.id;
     chip.setAttribute('aria-pressed', String(Boolean(settings.kinds[k.id])));
     return chip;
-  }));
+  }), ...ownKinds, addKind);
   if (keepKind) $(`#shield-kinds [data-kind="${keepKind}"]`)?.focus();
 
   const level = levelOf(settings.kinds, panel.kinds.filter((k) => !k.custom).map((k) => k.id));
@@ -2278,6 +2301,13 @@ $('#shield-view').addEventListener('click', (event) => {
 $('#shield-kinds').addEventListener('click', (event) => {
   const chip = event.target.closest('.kind-chip');
   if (!chip || !panel) return;
+  if (chip.dataset.listKind || chip.dataset.newKind) {
+    lists.cat = chip.dataset.listKind || lists.cat;
+    lists.adding = Boolean(chip.dataset.newKind);
+    lists.error = '';
+    showPageSection('lists');
+    return;
+  }
   const on = chip.getAttribute('aria-pressed') !== 'true';
   api.setShieldKind(chip.dataset.kind, on);
   panel.settings.kinds = { ...panel.settings.kinds, [chip.dataset.kind]: on };
@@ -5828,6 +5858,14 @@ $('#lib-reset').addEventListener('click', async () => {
 });
 
 $('#docs-btn').addEventListener('click', () => openDocs());
+// Quick buttons on the card: open Dokumente and do what the button there does.
+const DOCS_QUICK = { text: '#lib-new-text', files: '#lib-import', back: '.lib-nav-item[data-lib-view="back"]' };
+document.querySelector('.docs-quick').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-docs-quick]');
+  if (!button || !DOCS_QUICK[button.dataset.docsQuick]) return;
+  openDocs();
+  if (docsOpen) $(DOCS_QUICK[button.dataset.docsQuick]).click();
+});
 // Links to the page ("Zu den Dokumenten").
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-open-docs]')) openDocs();

@@ -374,7 +374,7 @@ class Shield {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
     const typed = normalize(text).slice(0, 100000);
-    if (typed.length < 3) { tab.live = null; this.onActivity(tabId); return; }
+    if (typed.length < 3) { Shield.endLive(tab); this.onActivity(tabId); return; }
     const now = Date.now();
     tab.typed = tab.typed.filter((x) => now - x.at < TYPED_TTL && !typed.startsWith(x.text) && x.text !== typed);
     tab.typed.push({ text: typed, at: now });
@@ -400,10 +400,10 @@ class Shield {
     this.onTyped(tabId, text);
     tab.submits = tab.submits.filter((x) => Date.now() - x.at < SUBMIT_TTL);
     tab.submits.push({ text: sent, at: Date.now() });
-    // The live count is about text still in the field: once sent, a pending
-    // count must not come back after the request has cleared it.
-    clearTimeout(tab.previewTimer);
-    tab.previewToken = (tab.previewToken || 0) + 1;
+    // The live count is about text still in the field: once sent it is
+    // over, and a count still pending must not bring it back.
+    Shield.endLive(tab);
+    this.onActivity(tabId);
   }
 
   /**
@@ -440,6 +440,16 @@ class Shield {
       tab.live = plan ? { count: plan.spans.length, kinds: [...new Set(plan.spans.map((x) => x.kind))] } : null;
       this.onActivity(tab.id);
     } catch (_) { /* only an indicator */ }
+  }
+
+  /**
+   * The live count is over (text sent, field emptied, tab reset). A count
+   * still waiting or running for the old text must not bring it back.
+   */
+  static endLive(tab) {
+    clearTimeout(tab.previewTimer);
+    tab.previewToken = (tab.previewToken || 0) + 1;
+    tab.live = null;
   }
 
   static matches(n, list) {
@@ -980,7 +990,7 @@ class Shield {
 
     // The typed text has left: the live count of the input field is over.
     const sentTyped = [...plans.values()].some((x) => x && x.mode === 'full' && this.isSubmitted(tab, x.s));
-    if (sentTyped) tab.live = null;
+    if (sentTyped) Shield.endLive(tab);
     if (count) tab.replaced += count;
     if (count || sentTyped) this.onActivity(tab.id);
     if (created) {
@@ -1205,7 +1215,7 @@ class Shield {
       this.decide(tab, text, []);
       this.release(tab, plan ? plan.spans.map((x) => x.value) : []);
       this.release(tab, this.guardedIn(tab, text).map((x) => x.value));
-      tab.live = null;
+      Shield.endLive(tab);
       this.onActivity(tab.id);
       return { text, replaced: 0, raw: true };
     }
@@ -1216,7 +1226,7 @@ class Shield {
     const r = apply(text, on, vault);
     // The page will send exactly this text: already checked.
     this.decide(tab, r.text, []);
-    tab.live = null;
+    Shield.endLive(tab);
     if (r.replaced.length) tab.replaced += r.replaced.length;
     // Placeholders pasted from elsewhere (a document's, another chat's):
     // this tab gets to know them (hover tip, restoring).
@@ -1259,7 +1269,7 @@ class Shield {
       tab.decisions.clear();
       tab.released.clear();
       tab.allowed.clear();
-      tab.live = null;
+      Shield.endLive(tab);
       // The pages' placeholder tables go too (main still reloads or hides them).
       if (tab.wc && !tab.wc.isDestroyed()) tab.wc.send('shield:map', []);
     }

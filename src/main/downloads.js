@@ -16,7 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, shell } = require('electron');
+const { app } = require('electron');
 const { isRiskyFile, hostOf } = require('./urls');
 const { t } = require('./i18n');
 
@@ -50,7 +50,7 @@ function markOfTheWeb(file) {
  * @param {(rec, partition) => Promise<{ file, restored }|null>} [deps.afterDownload]
  *   puts real values back into files with placeholders (src/main/main.js)
  */
-function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownload = null }) {
+function createDownloads({ notify, onChange, confirm, files, sandbox = null, afterDownload = null }) {
   const configured = new WeakSet();
   const records = new Map(); // id -> record (shown in the UI)
   const handles = new Map(); // id -> DownloadItem while it runs
@@ -187,8 +187,8 @@ function createDownloads({ notify, onChange, confirm, sandbox = null, afterDownl
     if (action === 'pause' && item && !item.isPaused()) { item.pause(); rec.state = 'paused'; }
     else if (action === 'resume' && item && rec.state !== 'held' && item.canResume()) { item.resume(); rec.state = 'progressing'; }
     else if (action === 'cancel' && item) { rec.state = 'cancelled'; item.cancel(); }
-    else if (action === 'open' && rec.state === 'completed' && fs.existsSync(rec.file)) shell.openPath(rec.file);
-    else if (action === 'show' && fs.existsSync(rec.file)) shell.showItemInFolder(rec.file);
+    else if (action === 'open' && rec.state === 'completed') files.open(rec.file);
+    else if (action === 'show' && rec.file) files.show(rec.file);
     else if (action === 'sandbox' && rec.state === 'completed' && sandbox) {
       const result = sandbox.open(rec.file);
       notify(result.ok

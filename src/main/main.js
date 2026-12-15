@@ -42,11 +42,12 @@ if (app.isPackaged || process.env.ADK_LAUNCH_GUARD === '1') {
 }
 
 const config = require('./config');
-const { Store } = require('./store');
+const { Store, sidebarOrder } = require('./store');
 const { TabManager } = require('./tabs');
 const { createPermissions } = require('./permissions');
 const account = require('./account'); // via the module object: tests replace lookupAccount
 const { createDownloads } = require('./downloads');
+const { createFileOpener } = require('./file-open');
 const { createWebSecurity } = require('./websecurity');
 const { ConnectionInfo } = require('./connection-info');
 const { createSandbox } = require('./sandbox');
@@ -196,9 +197,26 @@ function applyCorrection(id) {
 }
 
 /** sticky: stays until the user ticks it off as read. */
+/** action: { id, label } (main runs it, see noticeAction), { run } in our UI, or a list of them. */
 function toast(text, level = 'info', action = null, sticky = false) {
   send('toast', { text, level, action, sticky });
 }
+
+// Buttons in notices that act here in main ("Öffnen", "Im Ordner zeigen"):
+// the UI gets a short id and sends it back; paths and other data never make
+// the round trip through the UI (no length limits, nothing to check there).
+const NOTICE_ACTIONS_MAX = 50;
+const noticeActions = new Map();
+let noticeActionSeq = 0;
+function noticeAction(label, run) {
+  const id = `run:${++noticeActionSeq}`;
+  noticeActions.set(id, run);
+  if (noticeActions.size > NOTICE_ACTIONS_MAX) noticeActions.delete(noticeActions.keys().next().value);
+  return { id, label };
+}
+
+// Every "open this file" and "show it in Explorer" of Alias (src/main/file-open.js).
+const files = createFileOpener({ shell, exists: (p) => fs.existsSync(p), notify: (text) => toast(text, 'error') });
 
 /**
  * Whether a tab is pseudonymised right now: the global switch in the header
@@ -361,7 +379,10 @@ const actions = {
     try {
       const data = await e.view.webContents.printToPDF({ printBackground: true });
       fs.writeFileSync(filePath, data);
-      toast(t('Als PDF gespeichert: {name}', { name: path.basename(filePath) }), 'info', { id: `file-show:${filePath}`, label: t('Im Ordner zeigen') });
+      toast(t('Als PDF gespeichert: {name}', { name: path.basename(filePath) }), 'info', [
+        noticeAction(t('Öffnen'), () => files.open(filePath)),
+        noticeAction(t('Im Ordner zeigen'), () => files.show(filePath)),
+      ]);
     } catch (err) {
       toast(t('Das PDF konnte nicht gespeichert werden ({error}).', { error: err.message }), 'error');
     }
@@ -556,7 +577,7 @@ const actions = {
   },
 
   openDataFolder() {
-    shell.openPath(app.getPath('userData'));
+    files.open(app.getPath('userData'));
   },
 };
 
@@ -575,11 +596,29 @@ function termsRecord() {
 function termsAccepted() { return Boolean(termsRecord()); }
 
 let started = false;
+// Every tab loads at start, not only the active one, so services count new
+// messages without a click (owner's choice, 2026-12-15). One after another
+// in the background, in the sidebar's order, so the PC is not flooded.
+const LOAD_ALL_GAP_MS = 500;
+let loadAllRun = 0;
+function loadAllTabs() {
+  const run = ++loadAllRun;
+  const queue = sidebarOrder(store.tabs).map((tab) => tab.id).filter((id) => id !== store.activeId);
+  const next = () => {
+    if (run !== loadAllRun || !termsAccepted() || isLocked() || !getWindow()) return;
+    const tab = store.find(queue.shift());
+    if (tab && !tabs.entry(tab.id)) { tabs.ensureView(tab); broadcast(); }
+    if (queue.length) setTimeout(next, LOAD_ALL_GAP_MS);
+  };
+  if (queue.length) setTimeout(next, LOAD_ALL_GAP_MS);
+}
+
 /** What runs once the terms are accepted (at start or right after). */
 function startUsing() {
   if (started || !termsAccepted() || isLocked()) return;
   started = true;
   if (store.activeId && getWindow()) tabs.activate(store.activeId, { focus: false });
+  loadAllTabs();
   suggestProfileFromAccount();
   folders.start();
   library.load();
@@ -710,6 +749,7 @@ function afterUnlock() {
   else {
     startRetention();
     if (store.activeId) tabs.activate(store.activeId, { focus: false });
+    loadAllTabs();
   }
   if (spelling) spelling.changed();
   send('library-changed');
@@ -1378,6 +1418,7 @@ function createWindow() {
 // Shared context for menus.js and ipc.js.
 const ctx = {
   getWindow,
+  files,
   // Opens Alias's own input ("Geschützte Eingabe") for a protected tab.
   openComposer(id, text, extra) {
     const w = getWindow();
@@ -1431,8 +1472,8 @@ const ctx = {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
     if (id === 'update-restart') { restartToUpdate(); return; }
     if (String(id).startsWith('spell-relabel:')) { applyCorrection(String(id).slice(14)); return; }
-    const m = /^file-show:(.+)$/.exec(String(id));
-    if (m) { if (fs.existsSync(m[1])) shell.showItemInFolder(m[1]); return; }
+    const run = noticeActions.get(String(id));
+    if (run) { run(); return; }
     downloads.runAction(id);
   },
   get downloads() { return downloads; },
@@ -1524,6 +1565,7 @@ if (!app.requestSingleInstanceLock()) {
     try { sandbox.cleanup(); } catch (_) { /* best effort */ }
     downloads = createDownloads({
       sandbox,
+      files,
       notify: ({ text, level, action }) => toast(text, level, action),
       onChange: () => broadcastSoon(),
       confirm: (options) => messageBox(options).then(({ response }) => response === 1),
@@ -1721,6 +1763,8 @@ module.exports = {
   getSpeech: () => speech,
   getAppLock: () => appLock,
   getUpdater: () => updater,
+  /** Opening and showing files (tests replace open/show: never a real program). */
+  files,
   /** Tests: an updater with their own keys, feed and spawn; quit replaced. */
   setUpdaterForTests({ trust, spawnFn, quit }) {
     updater = createUpdater({ trust, spawnFn, packaged: true });

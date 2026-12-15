@@ -498,7 +498,11 @@ async function run() {
     return /Elfriede/.test(t) ? t : null;
   }, 3000);
   check('page title restored in the sidebar', Boolean(title), (await state()).tabs.find((x) => x.id === id).title);
-  check('replaced count in the pill', /ersetzt/.test(await ui(`document.querySelector('#shield-label').textContent`)));
+  const pillText = await waitFor(async () => {
+    const text = await ui(`document.querySelector('#shield-label').textContent`);
+    return /ersetzt/.test(text) ? text : null;
+  }, 3000);
+  check('replaced count in the pill', Boolean(pillText), { pill: await ui(`document.querySelector('#shield-label').textContent`), shield: (await status(id)).shield });
   await capture('shield-04-answer');
 
   // 5. Copying an answer puts the real values on the clipboard.
@@ -1101,6 +1105,17 @@ async function run() {
   dockApp.actions.savePdf(webId);
   const pdf = path.join(DATA, 'gespeichert.pdf');
   check('page saved as PDF', Boolean(await waitFor(() => fs.existsSync(pdf) && fs.readFileSync(pdf).slice(0, 4).toString() === '%PDF', 8000)));
+  // The notice offers "Öffnen" and "Im Ordner zeigen"; a click reaches main by
+  // a short id (the path stays in main) and opens the file (no real program here).
+  const pdfNotice = `[...document.querySelectorAll('#toast .toast')].find((x) => x.textContent.includes('gespeichert.pdf'))`;
+  const pdfButtons = await waitFor(() => ui(`(() => { const n = ${pdfNotice}; return n ? [...n.querySelectorAll('.toast-action')].map((b) => b.textContent) : null; })()`), 3000);
+  check('PDF notice offers "Öffnen" and "Im Ordner zeigen"', Array.isArray(pdfButtons) && pdfButtons.join('|') === 'Öffnen|Im Ordner zeigen', pdfButtons);
+  const realOpen = dockApp.files.open;
+  const pdfOpened = [];
+  dockApp.files.open = async (file) => { pdfOpened.push(file); return true; };
+  await ui(`${pdfNotice}.querySelector('.toast-action').click()`);
+  check('"Öffnen" opens the saved PDF', Boolean(await waitFor(() => pdfOpened[0] === pdf, 2000)), pdfOpened);
+  dockApp.files.open = realOpen;
 
   // 13h. Sound: speaker in the sidebar and mute (only if this PC reports audio).
   await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);

@@ -12,8 +12,11 @@
     <!-- Same height and bottom line as #topbar: one divider across the window. -->
     <header class="sidebar-header drag">
       <label id="pseudo-global" class="pseudo-global no-drag">
-        <input id="pseudo-all" type="checkbox" role="switch" class="small" aria-label="Pseudonymisierung für alle Tabs">
-        <span>Pseudonymisierung</span>
+        <input id="pseudo-all" type="checkbox" role="switch" class="small" aria-label="Pseudonymisierung für alle Tabs" aria-describedby="pseudo-global-sub">
+        <span class="pseudo-global-text">
+          <span class="pseudo-global-title">Pseudonymisierung</span>
+          <span class="pseudo-global-sub" id="pseudo-global-sub">Alle Dienste und Tabs</span>
+        </span>
       </label>
       <div class="header-actions no-drag">
         <button id="tabsearch-btn" class="icon-btn" aria-label="Tabs durchsuchen">
@@ -35,6 +38,7 @@
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
             <span class="section-label">Angeheftet</span>
             <span class="section-count"></span>
+            <span class="section-unread" hidden></span>
           </button>
         </div>
         <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Angeheftet"></div>
@@ -46,6 +50,7 @@
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
             <span class="section-label">Dienste</span>
             <span class="section-count"></span>
+            <span class="section-unread" hidden></span>
           </button>
           <button type="button" id="add-btn" class="icon-btn section-add" aria-label="Tab hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
@@ -58,6 +63,7 @@
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
             <span class="section-label">Browser-Tabs</span>
             <span class="section-count"></span>
+            <span class="section-unread" hidden></span>
           </button>
           <button type="button" id="private-btn" class="icon-btn section-add private" aria-label="Neuer privater Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg></button><button type="button" id="web-btn" class="icon-btn section-add" aria-label="Neuer Browser-Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
@@ -69,10 +75,29 @@
     <footer class="sidebar-footer">
       <!-- "Dokumente": the library of documents and texts, pseudonymised
            ahead of time. Not a tab and not a section: a place of its own. -->
-      <button type="button" id="docs-btn" class="docs-entry" aria-label="Dokumente" title="Dokumente – deine Bibliothek: vorab pseudonymisieren, Antworten zurückholen">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg>
-        <span class="docs-entry-label">Dokumente</span>
-      </button>
+      <!-- A card: what is behind it in one line, and its three most common
+           uses as quick buttons. In the rail only the icon stays. -->
+      <div class="docs-card">
+        <button type="button" id="docs-btn" class="docs-entry" aria-label="Dokumente" aria-describedby="docs-entry-sub" title="Dokumente – deine Bibliothek: vorab pseudonymisieren, Antworten zurückholen">
+          <span class="docs-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg></span>
+          <span class="docs-entry-label">
+            <span class="docs-entry-title">Dokumente</span>
+            <span class="docs-entry-sub" id="docs-entry-sub">Vorab schützen, zurückholen</span>
+          </span>
+          <svg class="docs-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+        </button>
+        <div class="docs-quick" role="group" aria-label="Dokumente: Schnellzugriff">
+          <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="text" aria-label="Neuer Text" title="Neuer Text – schreiben und pseudonymisieren">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h8M4.5 11h6M4.5 15h3.5"/><path d="M12.5 19.5 13 17l6-6a1.4 1.4 0 0 1 2 2l-6 6Z"/></svg>
+          </button>
+          <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="files" aria-label="Dateien hinzufügen" title="Dateien hinzufügen – verschlüsselt ablegen, pseudonymisiert daneben">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.5v6M9 14.5h6"/></svg>
+          </button>
+          <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="back" aria-label="Antwort zurückholen" title="Antwort zurückholen – Platzhalter wieder durch echte Angaben ersetzen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 5 11l4.5 4.5"/><path d="M5 11h8.5a4.5 4.5 0 0 1 0 9H11"/></svg>
+          </button>
+        </div>
+      </div>
       <div class="footer-row">
       <button id="menu-btn" class="icon-btn" aria-label="Einstellungen und Hilfe" aria-haspopup="menu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.10 9.47L18.46 10.63L20.52 10.80L20.52 13.20L18.46 13.37L18.10 14.53L17.54 15.59L18.87 17.18L17.18 18.87L15.59 17.54L14.53 18.10L13.37 18.46L13.20 20.52L10.80 20.52L10.63 18.46L9.47 18.10L8.41 17.54L6.82 18.87L5.13 17.18L6.46 15.59L5.90 14.53L5.54 13.37L3.48 13.20L3.48 10.80L5.54 10.63L5.90 9.47L6.46 8.41L5.13 6.82L6.82 5.13L8.41 6.46L9.47 5.90L10.63 5.54L10.80 3.48L13.20 3.48L13.37 5.54L14.53 5.90L15.59 6.46L17.18 5.13L18.87 6.82L17.54 8.41Z"/><circle cx="12" cy="12" r="2.8"/></svg>
@@ -767,6 +792,7 @@
 
           <h2>Was ersetzt wird</h2>
           <div id="shield-kinds" class="kind-chips"></div>
+          <p class="fine">Eigene Kategorien wie „Projekte“ oder „Kundennummern“ legst du unter <button type="button" class="link-btn" data-goto-page="lists">Listen</button> an. Was darin steht, wird immer ersetzt.</p>
           <p class="fine">Orte, an denen jemand wohnt, arbeitet oder herkommt („ich wohne in Regensburg“), werden immer ersetzt. „Weitere Angaben“ sind besonders geschützte Daten wie Diagnosen, Religion oder Vorstrafen – wenn der Text von dir oder anderen handelt.</p>
 
           <h2>Eingabe</h2>

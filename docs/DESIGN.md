@@ -85,7 +85,15 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   Großbuchstaben-Überschriften, die Anzahl direkt dahinter, Einträge mit Site-Icon oder einfarbiger
   Kachel. Breite 200–460 px,
   am rechten Rand ziehbar (Doppelklick: 260 px), ganz nach links gezogen
-  klappt sie auf 56 px ein. Unten links das Zahnrad (Einstellungen und
+  klappt sie auf 56 px ein. Ein zugeklappter Bereich zeigt hinter dem
+  Namen die Anzahl seiner Tabs und rechts für ungelesene Nachrichten den
+  roten Zähler eines Tabs. Oben unter „Pseudonymisierung“ steht klein
+  „Alle Dienste und Tabs“. Unten die Karte **Dokumente** (Fläche
+  `--surface`, dünner Rahmen, Radius 12 px): graue Kachel mit Symbol,
+  fetter Titel, darunter ein Satz in `--muted`, rechts ein Winkel; nach
+  einer Haarlinie drei Schnellknöpfe (Neuer Text, Dateien hinzufügen,
+  Antwort zurückholen). Keine Farbe, kein Leuchten. In der eingeklappten
+  Leiste bleibt nur das Symbol. Darunter das Zahnrad (Einstellungen und
   Hilfe als Menü) und die Downloads.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
   380 px, Hintergrund wie die Seitenleiste; oben Titel mit Schild und

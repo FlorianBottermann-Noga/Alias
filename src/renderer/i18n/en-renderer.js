@@ -78,7 +78,6 @@
   'Artefakt {id}': 'Artifact {id}',
   'Gelesen': 'Mark as read',
   'Gelesen – Hinweis schließen': 'Mark as read – close notice',
-  '{count} · {unread} neu': '{count} · {unread} new',
   'Bereich aufklappen': 'Expand section',
   'Bereich zuklappen': 'Collapse section',
   'Pseudonymisierung an (global)': 'Pseudonymisation on (global)',
@@ -193,6 +192,8 @@
 
   // Settings › Pseudonymisierung
   'Pseudonymisierung für „{title}“': 'Pseudonymisation for “{title}”',
+  'Dieser Tab: {title}': 'This tab: {title}',
+  'Du hast die Einstellungen aus diesem Tab geöffnet. Jeder Tab hat in der Seitenleiste seinen eigenen Schalter, der Schalter oben links gilt für alle Dienste und Tabs. Beim Umschalten lädt der Tab neu.': 'You opened the settings from this tab. Every tab has its own switch in the sidebar; the switch at the top left applies to all services and tabs. Switching reloads the tab.',
   'Gerade für alle Tabs eingeschaltet (Schalter oben links).': 'Currently switched on for all tabs (switch at the top left).',
   'Beim Umschalten lädt der Tab neu.': 'Switching reloads the tab.',
   'Namenserkennung': 'Name recognition',
@@ -243,6 +244,8 @@
   'Name, z. B. Projekte': 'Name, e.g. Projects',
   'Name der neuen Kategorie': 'Name of the new category',
   '+ Neue Kategorie': '+ New category',
+  'Eigene Kategorie – in den Listen bearbeiten': 'Own category – edit in the lists',
+  '+ Eigene Kategorie…': '+ Own category…',
   'Angabe, die nie ersetzt wird': 'Detail that is never replaced',
   'Neuer Eintrag ({kind})': 'New entry ({kind})',
   'Angabe': 'Detail',

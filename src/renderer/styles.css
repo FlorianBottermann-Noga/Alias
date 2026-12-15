@@ -255,7 +255,24 @@ body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section::befo
 .section-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The number right after the name ("BROWSER-TABS 1"). */
 .section-count { margin-left: 2px; font-weight: 500; letter-spacing: 0; text-transform: none; }
-.section-count.unread { color: var(--danger); }
+/* A folded section's unread messages: the red counter of a tab row. */
+.section-unread {
+  min-width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.section-unread[hidden] { display: none; }
 .section-add { width: 24px; height: 24px; flex: none; }
 .section-add svg { width: 16px; height: 16px; }
 .section-empty {
@@ -514,7 +531,39 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
 .docs-entry:hover { background: var(--hover); color: var(--text); }
 .docs-entry[aria-current="page"] { background: var(--active-bg); color: var(--text); font-weight: 600; }
 .docs-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-body.sidebar-collapsed .docs-entry { justify-content: center; width: 36px; height: 36px; margin: 0 auto 4px; padding: 0; }
+/* The card: icon tile, title and one line on what it is, a chevron; below a
+   hairline its three quick buttons. Greys only (docs/DESIGN.md). */
+.docs-card {
+  margin: 2px 0 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.docs-card .docs-entry { width: 100%; height: auto; min-height: 44px; margin: 0; padding: 5px 6px; color: var(--text); }
+.docs-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--radius);
+  background: var(--tile-bg);
+  box-shadow: inset 0 0 0 1px var(--tile-border);
+  color: var(--muted);
+}
+.docs-entry:hover .docs-icon, .docs-entry[aria-current="page"] .docs-icon { color: var(--text); }
+.docs-entry-label { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+.docs-entry-title { font-weight: 600; }
+.docs-entry-sub { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
+.docs-entry .docs-chevron { width: 16px; height: 16px; color: var(--faint); stroke-width: var(--icon-stroke-small); }
+.docs-quick { position: relative; display: flex; gap: 4px; margin-top: 4px; padding-top: 5px; }
+.docs-quick::before { content: ""; position: absolute; top: 0; left: 6px; right: 6px; height: 1px; background: var(--border); }
+.docs-quick .docs-quick-btn { flex: 1; width: auto; height: 30px; }
+body.sidebar-collapsed .docs-card { margin: 0 0 4px; padding: 0; border: 0; background: none; }
+body.sidebar-collapsed .docs-quick, body.sidebar-collapsed .docs-chevron { display: none; }
+body.sidebar-collapsed .docs-icon { width: auto; height: auto; background: none; box-shadow: none; color: inherit; }
+body.sidebar-collapsed .docs-entry { justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0 auto; padding: 0; }
 body.sidebar-collapsed .docs-entry-label { display: none; }
 body.sidebar-collapsed .footer-row { flex-direction: column; }
 
@@ -631,6 +680,8 @@ body.sidebar-collapsed .sidebar-footer { justify-content: center; padding: 6px 0
   cursor: default;
 }
 #toast.floating .toast-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.toast-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+#toast.floating .toast-actions { flex: none; flex-wrap: nowrap; }
 #toast.floating .toast-action { flex: none; }
 #toast.floating .toast::before { top: 12px; }
 #toast.floating .toast:not(:last-child) { display: none; }
@@ -795,7 +846,12 @@ body.page-open #topbar .actions { display: none; }
   white-space: nowrap;
   cursor: pointer;
 }
-.pseudo-global span { overflow: hidden; text-overflow: ellipsis; }
+/* Title and one line of explanation ("Alle Dienste und Tabs"). */
+.pseudo-global { height: 36px; }
+.pseudo-global-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.pseudo-global-title, .pseudo-global-sub { overflow: hidden; text-overflow: ellipsis; }
+.pseudo-global-sub { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+body.pseudo-all .pseudo-global-sub { color: inherit; }
 .pseudo-global:hover { background: var(--hover); color: var(--text); }
 body.pseudo-all .pseudo-global { color: var(--safe); }
 input[role="switch"].small { width: 28px; height: 16px; border-radius: 8px; }
@@ -1423,6 +1479,10 @@ input[role="switch"]:disabled { opacity: 0.55; cursor: not-allowed; }
   text-decoration: none;
 }
 .kind-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Own categories (always replaced, a link to their list) and the way to add one. */
+.kind-chip.own { color: var(--text); text-decoration: none; border-color: color-mix(in srgb, var(--safe) 45%, transparent); background: color-mix(in srgb, var(--safe) 10%, transparent); }
+.kind-chip.add { color: var(--muted); text-decoration: none; border-style: dashed; }
+.kind-chip.own:hover, .kind-chip.add:hover { color: var(--text); background: var(--hover); }
 
 .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .lists label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
