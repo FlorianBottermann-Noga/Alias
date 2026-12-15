@@ -2502,7 +2502,7 @@ async function docsStep() {
   const noteCopy = await waitFor(async () => (await clipboard.readText()) || null, 5000);
   const noteToken = ((noteCopy || '').match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   check('… copied pseudonymised, its mappings kept for the way back', Boolean(noteToken) && !NAMES.test(noteCopy) && store.documents().valueOf(noteToken) !== null, noteCopy);
-  check('… and the library shows it: count, kind, saved', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types').innerText.includes('Texte') && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
+  check('… and the library shows it: count, saved (kinds only from ten documents)', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types-head').hidden && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
     await ui(`[document.querySelector('#lib-total').textContent, document.querySelector('#lib-item-meta').textContent]`));
   await capture('shield-40d-library-text');
   await ui(`(() => {
@@ -2652,8 +2652,14 @@ async function docsStep() {
   const fromSettings = await waitFor(() => ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open') && !document.body.classList.contains('docs-open')`), 3000);
   check('settings replace "Dokumente" (the tab stays hidden)', Boolean(fromSettings) && dockApp.getTabs().pageOpen === true);
   check('protected folders and "Datei zurückholen" are in the settings', await ui(`!!document.querySelector('#page #folder-add').offsetParent && !!document.querySelector('#page #files-restore').offsetParent`));
+  await ui(`document.querySelector('#files-restore').click()`);
+  check('"Zurückholen" there leads to Dokumente › Zurückholen', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && !document.querySelector('#lib-back-view').hidden && document.querySelector('#page').hidden`), 3000)));
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, metaKey: true, bubbles: true }))`);
+  await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
+  await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
   await ui(`document.querySelector('.page-sec[data-page="files"] [data-open-docs]').click()`);
   check('… and link to "Dokumente"', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
 
   // Esc: from a document to the list, then back to the tab.
   await ui(`document.querySelector('#lib-items .lib-row-main[data-id]').click()`);

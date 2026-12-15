@@ -374,4 +374,5 @@
   'Version {version} ist bereit.': 'Version {version} is ready.',
   'Jetzt neu starten': 'Restart now',
   'Das Update konnte nicht gestartet werden.': 'The update could not be started.',
+  'Sicherheit und Datenschutz': 'Security and privacy',
 });

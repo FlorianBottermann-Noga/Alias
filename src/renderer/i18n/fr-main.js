@@ -344,4 +344,5 @@
   'Version {version} ist bereit.': 'La version {version} est prête.',
   'Jetzt neu starten': 'Redémarrer maintenant',
   'Das Update konnte nicht gestartet werden.': 'La mise à jour n’a pas pu être lancée.',
+  'Sicherheit und Datenschutz': 'Sécurité et confidentialité',
 });

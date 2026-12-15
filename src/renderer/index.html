@@ -93,7 +93,7 @@
           <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="files" aria-label="Dateien hinzufügen" title="Dateien hinzufügen – verschlüsselt ablegen, pseudonymisiert daneben">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.5v6M9 14.5h6"/></svg>
           </button>
-          <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="back" aria-label="Antwort zurückholen" title="Antwort zurückholen – Platzhalter wieder durch echte Angaben ersetzen">
+          <button type="button" class="icon-btn docs-quick-btn" data-docs-quick="back" aria-label="Zurückholen" title="Zurückholen – Platzhalter wieder durch echte Angaben ersetzen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 5 11l4.5 4.5"/><path d="M5 11h8.5a4.5 4.5 0 0 1 0 9H11"/></svg>
           </button>
         </div>
@@ -237,7 +237,8 @@
       <div id="lib" class="lib">
         <nav class="lib-nav" aria-label="Bibliothek">
           <h1 id="docs-title" class="lib-nav-title">Dokumente</h1>
-          <button type="button" class="lib-nav-item" data-scope="all"><span>Alle Dokumente</span><span class="lib-count" id="lib-total"></span></button>
+          <button type="button" class="lib-nav-item" data-scope="all"><span class="lib-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/></svg></span><span class="lib-nav-label">Alle Dokumente</span><span class="lib-count" id="lib-total"></span></button>
+          <button type="button" class="lib-nav-item" data-lib-view="back"><span class="lib-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 5 11l4.5 4.5"/><path d="M5 11h8.5a4.5 4.5 0 0 1 0 9H11"/></svg></span><span class="lib-nav-label">Zurückholen</span></button>
           <div class="lib-nav-head"><span>Ordner</span><button type="button" id="lib-folder-new" class="icon-btn small" aria-label="Neuer Ordner" title="Neuer Ordner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
           <div id="lib-folders" class="lib-tree"></div>
           <div class="lib-nav-head" id="lib-types-head"><span>Arten</span></div>
@@ -245,7 +246,6 @@
           <div class="lib-nav-head" id="lib-tags-head"><span>Schlagwörter</span></div>
           <div id="lib-tags"></div>
           <div class="lib-nav-foot">
-            <button type="button" class="lib-nav-item" data-lib-view="back"><span>Antwort zurückholen</span></button>
             <button type="button" class="lib-nav-item" data-lib-view="backup"><span>Sicherung</span></button>
           </div>
         </nav>
@@ -266,7 +266,7 @@
               </select>
               <button type="button" id="lib-new-text" class="btn primary small">Neuer Text</button>
               <button type="button" id="lib-import" class="btn small">Dateien…</button>
-              <button type="button" id="lib-import-folder" class="btn small">Ordner…</button>
+              <button type="button" id="lib-import-folder" class="btn small subtle">Ordner…</button>
             </div>
             <div class="lib-head">
               <div class="lib-head-text">
@@ -498,7 +498,7 @@
 
           <!-- The way back for text from anywhere: which document is it? -->
           <div id="lib-back-view" class="lib-view" hidden>
-            <h2>Antwort zurückholen</h2>
+            <h2>Zurückholen</h2>
             <p class="fine">Füg eine Antwort mit Platzhaltern wie <span class="token-mark" translate="no">[[PERSON_K7QM2X]]</span> ein. Du siehst sie mit den echten Angaben, und Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört – dort kannst du sie ablegen.</p>
             <div class="lib-cols">
               <div class="lib-col">
@@ -517,7 +517,7 @@
             </div>
             <div class="lib-actions">
               <button type="button" id="lib-back-copy" class="btn" disabled>Mit echten Angaben kopieren</button>
-              <button type="button" id="lib-back-restore-file" class="btn subtle">Datei zurückholen…</button>
+              <button type="button" id="lib-back-restore-file" class="btn">Datei zurückholen…</button>
             </div>
           </div>
 
@@ -644,15 +644,15 @@
             <button type="button" id="composer-back-copy" class="btn primary" disabled>Mit echten Angaben kopieren</button>
             <button type="button" id="composer-back-clear" class="btn subtle">Leeren</button>
           </div>
-          <div class="composer-block composer-tips">
-            <span class="composer-label">Meist geht es ohne diesen Umweg</span>
+          <details class="composer-block composer-tips">
+            <summary class="composer-label">Meist geht es ohne diesen Umweg</summary>
             <ul class="plain-list">
               <li><strong>Kopieren im Tab</strong> (Strg+C oder der Kopieren-Knopf der Seite): In der Zwischenablage stehen schon die echten Angaben.</li>
               <li><strong>Downloads</strong> aus geschützten Tabs bekommen die echten Angaben automatisch zurück.</li>
-              <li><strong>Antworten zu einem Dokument</strong> legst du unter <button type="button" class="link-btn" data-open-docs>Dokumente</button> bei ihm ab – dort stehen sie mit den echten Angaben. Dateien mit Platzhaltern: <button type="button" class="link-btn" data-goto-page="files">Datei zurückholen</button>.</li>
-              <li><strong>Lesen im Tab:</strong> Zeig mit der Maus auf einen Platzhalter, dann siehst du die echte Angabe. Oder lass sie einsetzen (<button type="button" class="link-btn" data-goto-page="shield">Anzeige in den Tabs</button>) – dann kann die Seite sie aber lesen.</li>
+              <li><strong>Antworten zu einem Dokument</strong> legst du unter <button type="button" class="link-btn" data-open-docs>Dokumente</button> bei ihm ab – dort stehen sie mit den echten Angaben. Dateien mit Platzhaltern: <button type="button" class="link-btn" data-open-docs="back">Datei zurückholen</button>.</li>
+              <li><strong>Lesen im Tab:</strong> Zeig mit der Maus auf einen Platzhalter, dann siehst du die echte Angabe. Oder lass sie einsetzen (<button type="button" class="link-btn" data-goto-page="shield" data-goto-open="shield-advanced">Anzeige in den Tabs</button>) – dann kann die Seite sie aber lesen.</li>
             </ul>
-          </div>
+          </details>
         </div>
       </div>
     </aside>
@@ -670,8 +670,7 @@
         <button type="button" class="page-nav-item sub" data-page="entries" data-parent="shield">Zuordnungen</button>
         <button type="button" class="page-nav-item sub" data-page="files" data-parent="shield">Dateien und Ordner</button>
         <button type="button" class="page-nav-item" data-page="tabs">Tabs</button>
-        <button type="button" class="page-nav-item" data-page="security">Sicherheit</button>
-        <button type="button" class="page-nav-item" data-page="privacy">Datenschutz</button>
+        <button type="button" class="page-nav-item" data-page="security">Sicherheit und Datenschutz</button>
         <span class="spacer"></span>
         <button type="button" class="page-nav-item" data-page="help">Hilfe</button>
         <button type="button" class="page-nav-item" data-page="terms">Nutzungsbedingungen</button>
@@ -795,6 +794,9 @@
           <p class="fine">Eigene Kategorien wie „Projekte“ oder „Kundennummern“ legst du unter <button type="button" class="link-btn" data-goto-page="lists">Listen</button> an. Was darin steht, wird immer ersetzt.</p>
           <p class="fine">Orte, an denen jemand wohnt, arbeitet oder herkommt („ich wohne in Regensburg“), werden immer ersetzt. „Weitere Angaben“ sind besonders geschützte Daten wie Diagnosen, Religion oder Vorstrafen – wenn der Text von dir oder anderen handelt.</p>
 
+          <details id="shield-advanced" class="page-more">
+            <summary>Erweitert</summary>
+            <p class="fine">Für die meisten passt, was hier eingestellt ist.</p>
           <h2>Eingabe</h2>
           <label class="switch-row" id="composer-row">
             <span>
@@ -827,6 +829,7 @@
             </span>
             <input id="ask-unreadable" type="checkbox" role="switch">
           </label>
+          </details>
           <p class="fine">Platzhalter sind Pseudonymisierung, keine Anonymisierung. Prüfe, was du sendest.</p>
         </div>
 
@@ -947,8 +950,8 @@
           <div><button type="button" id="folder-add" class="btn small">Ordner hinzufügen…</button></div>
           <h2>Zurückholen</h2>
           <div class="settings-row">
-            <span><strong>Datei zurückholen</strong><small>Eine Datei mit Platzhaltern, z. B. die Antwort eines Dienstes, bekommt die echten Angaben zurück („… (mit echten Angaben)“).</small></span>
-            <button type="button" id="files-restore" class="btn small">Datei wählen…</button>
+            <span><strong>Texte und Dateien zurückholen</strong><small>Mit Platzhaltern, z. B. die Antwort eines Dienstes: Unter Dokumente › Zurückholen bekommen sie ihre echten Angaben zurück.</small></span>
+            <button type="button" id="files-restore" class="btn small" data-open-docs="back">Zurückholen</button>
           </div>
           <label class="switch-row">
             <span>
@@ -989,6 +992,13 @@
               <small>Browser-Tabs laden Seiten verschlüsselt. Bietet eine Seite das nicht an, fragt Alias vorher. Geräte im eigenen Netz (Router, NAS) sind ausgenommen.</small>
             </span>
             <input id="setting-https" type="checkbox" role="switch">
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>Tracking-Schutz</strong>
+              <small>In Browser-Tabs bekommen und setzen fremde Seiten (Werbe- und Analysedienste) keine Cookies, und jede Anfrage sagt „bitte nicht verkaufen oder weitergeben“. Dienste sind nicht betroffen.</small>
+            </span>
+            <input id="setting-tracking" type="checkbox" role="switch">
           </label>
           <h2>Mitlesen verhindern</h2>
           <label class="switch-row">
@@ -1049,16 +1059,6 @@
           <p class="fine">Alias speichert keine Passwörter und füllt nichts automatisch aus. Nutze deinen Passwort-Manager oder Passkeys mit Windows Hello – bei Passkeys verlässt kein Geheimnis deinen PC.</p>
           <h2>Private Tabs</h2>
           <p class="fine">Eigene Sitzung im Arbeitsspeicher, nichts wird gespeichert (<span class="mod-key">Strg+</span>Umschalt+N).</p>
-        </div>
-
-        <div class="page-sec" data-page="privacy" hidden>
-          <label class="switch-row">
-            <span>
-              <strong>Tracking-Schutz</strong>
-              <small>In Browser-Tabs bekommen und setzen fremde Seiten (Werbe- und Analysedienste) keine Cookies, und jede Anfrage sagt „bitte nicht verkaufen oder weitergeben“. Dienste sind nicht betroffen.</small>
-            </span>
-            <input id="setting-tracking" type="checkbox" role="switch">
-          </label>
           <h2>Was Alias speichert</h2>
           <ul class="plain-list">
             <li>Deine Tabs und Einstellungen.</li>
@@ -1122,7 +1122,7 @@
             <li><strong>Prüfen:</strong> Ein Dokument zeigt links das Original und rechts die pseudonymisierte Fassung. Unter „Wird ersetzt“ schaltest du einzelne Angaben für dieses Dokument aus; was fehlt, markierst du links und schützt es. Einen Text schreibst du links, rechts siehst du ihn sofort mit Platzhaltern.</li>
             <li><strong>Verwenden:</strong> „Pseudonymisiert kopieren“ oder „Pseudonymisiert exportieren…“ und dann im Dienst einfügen oder hochladen.</li>
             <li><strong>An KI senden:</strong> Wähl einen Tab mit Pseudonymisierung und schreib dazu, was die KI tun soll. Alias kopiert beides, wechselt zum Tab und merkt sich, wohin das Dokument ging. Im Tab fügst du es mit Strg+V ins Eingabefeld ein und sendest es selbst. Die Antworten aus diesem Tab ordnet Alias dann diesem Dokument zu.</li>
-            <li><strong>Zurückholen:</strong> Die Antwort des Dienstes fügst du beim Dokument unter „Antworten“ ein, oder unter „Antwort zurückholen“: Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört, legt sie dort ab und zeigt sie mit den echten Angaben. Eine Datei mit den Platzhaltern eines Dokuments, die du in die Bibliothek ziehst, wird von selbst zu seiner Antwort.</li>
+            <li><strong>Zurückholen:</strong> Die Antwort des Dienstes fügst du beim Dokument unter „Antworten“ ein, oder unter „Zurückholen“: Alias erkennt an den Platzhaltern, zu welchem Dokument sie gehört, legt sie dort ab und zeigt sie mit den echten Angaben. Eine Datei mit den Platzhaltern eines Dokuments, die du in die Bibliothek ziehst, wird von selbst zu seiner Antwort.</li>
             <li><strong>Ordnen:</strong> Ordner und Unterordner, Schlagwörter, Arten (Texte, Word, Excel, …), Suche im ganzen Inhalt, sortiert nach Datum oder Name.</li>
             <li><strong>Sicherung:</strong> Der Schlüssel der Bibliothek gehört zu deinem Windows-Konto auf diesem PC. Für einen neuen PC brauchst du eine Sicherung mit deinem eigenen Passwort.</li>
             <li><strong>Geschützte Ordner</strong> (Einstellungen › Dateien und Ordner) gibt es weiter für Fortgeschrittene: Alias legt Kopien neben den Dateien eines Ordners auf deinem PC an.</li>
@@ -1146,7 +1146,7 @@
 
           <h2>Schutz vor Mitlesen</h2>
           <ul class="plain-list">
-            <li><strong>Bildschirmaufnahmen:</strong> Bildschirmfotos, Aufnahmen und Bildschirmteilen zeigen Alias nur schwarz (Einstellungen › Sicherheit).</li>
+            <li><strong>Bildschirmaufnahmen:</strong> Bildschirmfotos, Aufnahmen und Bildschirmteilen zeigen Alias nur schwarz (Einstellungen › Sicherheit und Datenschutz).</li>
             <li><strong>App-Sperre:</strong> Ein eigenes Passwort für Alias. Gesperrt (Strg+Umschalt+L, oder mit Windows) bleiben Zuordnungen, Listen, „Dokumente“ und Ordner verschlüsselt, auch für andere Programme unter deinem Konto. Vergisst du es, gibt es keine Wiederherstellung.</li>
             <li><strong>Fernsteuerung:</strong> Mit Schaltern, über die Programme Alias von außen steuern könnten, startet Alias nicht.</li>
           </ul>

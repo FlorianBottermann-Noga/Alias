@@ -59,20 +59,24 @@ The gear `#menu-btn` opens a native menu of the settings pages + Hilfe.
 Settings and help are a page in the main area, `#page` (over the views,
 which are hidden via `api.setPage`, never destroyed: a tab keeps its state
 and stays marked active). Pages: `PAGES` in renderer.js (general, shield
-with profile/lists/entries/files, tabs, security, privacy, help;
+with profile/lists/entries/files, tabs, security = "Sicherheit und
+Datenschutz" (one page since 0.26; `openPage('privacy')` maps to it), help;
+rarely needed options folded in `details.page-more` "Erweitert",
+`#shield-advanced` opens by itself when something there is not default;
 `.page-nav-item[data-page]`, `openPage(page)`, `closePage()`); the top bar
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
 "Dokumente" (a card `.docs-card` above the gear in `footer.sidebar-footer`:
 `#docs-btn` with a line on what it is, and three quick buttons
 `[data-docs-quick]` that open Dokumente and click "Neuer Text", "Dateien…"
-or "Antwort zurückholen" there; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
+or "Zurückholen" there; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
 hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
 `openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
 `{ stayHidden: true }`; the right panel is not shown there). It is the
 library (`src/main/library.js`, IPC `library:*`, renderer state `lib`):
-nav (all, folder tree, kinds, tags, "Antwort zurückholen", "Sicherung") |
+nav (all, "Zurückholen" right below it, folder tree, kinds – only from
+`TYPES_FROM` documents –, tags; "Sicherung" at the bottom) |
 views list / item / back / backup (`showLibView`). Life cycle: take in
 (`importPaths`: files, folders → library folders, twins by SHA-256 refused,
 a file carrying a document's placeholders becomes its answer;
@@ -89,8 +93,11 @@ only in our UI; `composer:restore` returns `match` so the panel's
 key this account cannot open → `unreadable`, set aside on reset, never
 overwritten. Backups: `ADLB1` + scrypt + AES-256-GCM over the gzipped data,
 blobs and the placeholders' vault entries. A changed `shieldStore.fingerprint()`
-redoes file versions. "Geschützte Ordner" and "Datei zurückholen" stay in
-Einstellungen › Dateien und Ordner, which links to Dokumente (`[data-open-docs]`).
+redoes file versions. "Geschützte Ordner" stay in Einstellungen › Dateien und Ordner, which links
+to Dokumente (`[data-open-docs]`; `data-open-docs="back"` goes straight to
+"Zurückholen": restoring texts and files has that one place). A document's
+column heads show one button each (Ansehen, else Bearbeiten, else Mit …
+öffnen); the reader offers the rest.
 Tokens, colours, logo rules:
 `docs/DESIGN.md` – use the CSS variables, no own colours; green only for
 "protected". Icons: 24 grid, one fine stroke (`--icon-stroke`), no colour

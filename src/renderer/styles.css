@@ -1757,7 +1757,8 @@ body.docs-open #topbar .actions { display: none; }
 .lib-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .lib-cols[hidden] { display: none; }
 .lib-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.lib-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 20px; }
+.lib-col-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 24px; }
+.lib-col-head > * { white-space: nowrap; }
 .lib-text {
   box-sizing: border-box; width: 100%; height: clamp(260px, 52vh, 720px); margin: 0; padding: 12px 14px;
   border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); color: var(--text);
@@ -2052,6 +2053,9 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .composer-back-result { font-family: var(--font); font-size: 13px; max-height: 40vh; }
 .composer-back-foot { display: flex; gap: 8px; }
 .composer-back-foot #composer-back-copy { flex: 1; }
+.composer-tips > summary { cursor: pointer; width: fit-content; border-radius: var(--radius-s); }
+.composer-tips > summary:hover { color: var(--text); }
+.composer-tips > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .composer-tips ul { font-size: 12px; color: var(--muted); }
 .composer-tips strong { color: var(--text); font-weight: 600; }
 
@@ -2172,6 +2176,13 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 #page-title { margin: 0 0 16px; font-family: var(--font-display); font-size: 22px; font-weight: 600; }
 .page-sec { display: flex; flex-direction: column; gap: 10px; }
 .page-sec h2 { margin: 20px 0 0; font-size: 14px; font-weight: 600; }
+/* "Erweitert": rarely needed options, folded (nothing is gone). */
+.page-more { display: block; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border); }
+.page-more > * + * { margin-top: 10px; }
+.page-more > h2 { margin-top: 20px; }
+.page-more > summary { width: fit-content; cursor: pointer; font-size: 14px; font-weight: 600; border-radius: var(--radius-s); }
+.page-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-more > .fine { margin: 0; }
 .page-sec h3 { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .page-sec > h2:first-child { margin-top: 0; }
 .page-sec p { margin: 0; line-height: 1.55; }

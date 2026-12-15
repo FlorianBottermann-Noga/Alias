@@ -178,15 +178,12 @@
   'Listen': 'Lists',
   'Zuordnungen': 'Mappings',
   'Dateien und Ordner': 'Files and folders',
-  'Sicherheit': 'Security',
-  'Datenschutz': 'Privacy',
   'Hilfe': 'Help',
   'Nutzungsbedingungen': 'Terms of use',
   'Einstellungen': 'Settings',
   'Zurück': 'Back',
   'Zurück zu „{title}“ (Esc)': 'Back to “{title}” (Esc)',
   'Zurück (Esc)': 'Back (Esc)',
-  'Antwort zurückholen': 'Restore an answer',
   'Sicherung': 'Backup',
   'Dokumente': 'Documents',
 
@@ -707,4 +704,6 @@
   'Version {current} ist aktuell.': 'Version {current} is up to date.',
   'Version {current}.': 'Version {current}.',
   'Noch nicht geprüft.': 'Not checked yet.',
+  'Sicherheit und Datenschutz': 'Security and privacy',
+  'Zurückholen': 'Restore',
 });

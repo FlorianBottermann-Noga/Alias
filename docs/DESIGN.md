@@ -92,7 +92,7 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   `--surface`, dünner Rahmen, Radius 12 px): graue Kachel mit Symbol,
   fetter Titel, darunter ein Satz in `--muted`, rechts ein Winkel; nach
   einer Haarlinie drei Schnellknöpfe (Neuer Text, Dateien hinzufügen,
-  Antwort zurückholen). Keine Farbe, kein Leuchten. In der eingeklappten
+  Zurückholen). Keine Farbe, kein Leuchten. In der eingeklappten
   Leiste bleibt nur das Symbol. Darunter das Zahnrad (Einstellungen und
   Hilfe als Menü) und die Downloads.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
@@ -119,12 +119,20 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   steht es links bündig. Felder in Frames bekommen keine Markierung.
 - **Einstellungen und Hilfe** – eine Seite im Hauptbereich (kein Fenster
   darüber): links Navigation (Allgemein, Pseudonymisierung mit
-  Unterpunkten, Tabs, Sicherheit, Datenschutz; unten Hilfe), rechts
-  Seitentitel und Zeilen. In der Kopfzeile steht statt der Adresse eine
+  Unterpunkten, Tabs, Sicherheit und Datenschutz; unten Hilfe), rechts
+  Seitentitel und Zeilen. Selten Gebrauchtes steht eingeklappt unter
+  **Erweitert** (`details.page-more`, Haarlinie darüber); es klappt von
+  selbst auf, wenn dort etwas vom Standard abweicht. In der Kopfzeile steht statt der Adresse eine
   Brotkrumen-Navigation „‹ Tab › Einstellungen › …“. Der Tab, aus dem man
   kam, bleibt links markiert und behält seinen Stand; ein Klick auf ihn,
   der Zurück-Krümel oder Esc führt zurück. Pfeiltasten bewegen sich durch
   die Navigation.
+- **Einfach halten (KISS)** – eine Aufgabe hat einen Ort: Zurückholen
+  (Texte und Dateien) steht in Dokumente › Zurückholen, alle anderen
+  Stellen verweisen dorthin; der Reiter „Zurückholen“ der rechten Leiste
+  bleibt für den schnellen Weg im Tab. Je Bereich höchstens eine blaue
+  Hauptaktion; über einer Spalte höchstens ein Knopf. Ordnungen, die erst
+  bei vielen Einträgen helfen (Arten in Dokumente), erscheinen erst dann.
 - **Hinweise** – in der Leiste rechts direkt unter ihrem Kopf, Fläche `--surface`, dünner
   Rahmen rundum, Radius 12 px, vorn ein 7-px-Punkt in der Farbe der Stufe
   (blau Info, bernstein Warnung, rot Fehler). Sie erscheinen bei jeder

@@ -1619,6 +1619,9 @@ $('#share-list').addEventListener('keydown', (event) => {
 // tab stays marked as active in the sidebar. Back: the path in the top bar,
 // a click on a tab, or Esc.
 
+/** A long title cut to `max` characters with an ellipsis. */
+const clip = (text, max) => { const s = String(text || ''); return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s; };
+
 const PAGES = {
   general: { title: tk('Allgemein') },
   shield: { title: tk('Pseudonymisierung') },
@@ -1627,8 +1630,7 @@ const PAGES = {
   entries: { title: tk('Zuordnungen'), parent: 'shield' },
   files: { title: tk('Dateien und Ordner'), parent: 'shield' },
   tabs: { title: tk('Tabs') },
-  security: { title: tk('Sicherheit') },
-  privacy: { title: tk('Datenschutz') },
+  security: { title: tk('Sicherheit und Datenschutz') },
   help: { title: tk('Hilfe'), top: true },
   terms: { title: tk('Nutzungsbedingungen'), top: true },
 };
@@ -1643,6 +1645,7 @@ let panelTimer = null;
 
 async function openPage(page = 'general') {
   if (isModal()) return;
+  if (page === 'privacy') page = 'security'; // one page since 0.26
   if (docsOpen) closeDocs({ stayHidden: true });
   const name = PAGES[page] ? page : 'general';
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
@@ -1736,7 +1739,7 @@ function renderCrumbs() {
   const sep = () => el('span', 'crumb-sep', '›');
   if (docsOpen) {
     const sub = (lib.view === 'item' || lib.view === 'doc') && lib.item ? lib.item.title
-      : lib.view === 'back' ? t('Antwort zurückholen') : lib.view === 'backup' ? t('Sicherung') : null;
+      : lib.view === 'back' ? t('Zurückholen') : lib.view === 'backup' ? t('Sicherung') : null;
     if (!sub) nav.replaceChildren(back, sep(), crumb(t('Dokumente'), null, true));
     else nav.replaceChildren(back, sep(), crumb(t('Dokumente'), () => { showLibView('list'); refreshLib(0); }), sep(), crumb(sub, null, true));
     return;
@@ -1829,7 +1832,7 @@ function renderPanel({ fill }) {
   tabRow.hidden = !tab;
   if (tab) {
     // The tab the settings were opened from – not a setting of its own.
-    $('#shield-tab-label').textContent = t('Dieser Tab: {title}', { title: tab.title });
+    $('#shield-tab-label').textContent = t('Dieser Tab: {title}', { title: clip(tab.title, 48) });
     $('#shield-toggle').checked = tab.protect;
     $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
     tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
@@ -1908,6 +1911,8 @@ function renderPanel({ fill }) {
   $('#restore-downloads').checked = settings.restoreDownloads !== false;
   $('#file-uploads').checked = settings.fileUploads !== false;
   $('#ask-unreadable').checked = settings.askUnreadable === true;
+  // "Erweitert" opens by itself when something there differs from the default.
+  if (settings.composer === false || !panel.showTokens || settings.askUnreadable === true) $('#shield-advanced').open = true;
   $('#shield-domains').checked = settings.separateDomains !== false;
   $('#shield-person-memory').checked = settings.personMemory !== false;
   selectDays($('#shield-retention'), settings.retentionDays);
@@ -2271,7 +2276,6 @@ async function restoreFilesPicked() {
     }) });
   } else showToast({ text: results[0].error || t('In der Datei waren keine bekannten Platzhalter.'), level: results[0].error ? 'error' : 'info' });
 }
-$('#files-restore').addEventListener('click', () => restoreFilesPicked());
 $('#file-uploads').addEventListener('change', (event) => {
   api.setFileUploads(event.target.checked);
   if (panel) panel.settings = { ...panel.settings, fileUploads: event.target.checked };
@@ -3977,9 +3981,13 @@ $('#composer-back-clear').addEventListener('click', () => {
   restoreBackSoon(0);
   $('#composer-back-text').focus();
 });
-$('#composer-back').addEventListener('click', (event) => {
+$('#composer-back').addEventListener('click', async (event) => {
   const link = event.target.closest('[data-goto-page]');
-  if (link) openPage(link.dataset.gotoPage);
+  if (!link) return;
+  await openPage(link.dataset.gotoPage);
+  // data-goto-open: a folded part of that page to open and show.
+  const part = link.dataset.gotoOpen ? document.getElementById(link.dataset.gotoOpen) : null;
+  if (part && pageOpen) { part.open = true; part.scrollIntoView({ block: 'start' }); }
 });
 $('#composer-wide').addEventListener('click', () => {
   const wide = state.settings.composerWide !== true;
@@ -4153,7 +4161,7 @@ api.onComposerFocus((id) => {
 // back. Shown in the workspace instead of the tab, whose view waits hidden
 // (api.setPage), like the settings. Views: the list (a place: all, a
 // folder, a kind or a tag; searched and sorted), one document (original |
-// pseudonymised, findings, answers), "Antwort zurückholen" and "Sicherung".
+// pseudonymised, findings, answers), "Zurückholen" and "Sicherung".
 
 const lib = {
   scope: 'all', query: '', sort: 'new',
@@ -4295,6 +4303,8 @@ function navItem(scope, label, count, { depth = 0, icon = null, caret = null } =
   return b;
 }
 
+const TYPES_FROM = 10; // documents before the nav groups them by kind
+
 function renderLibNav() {
   const data = lib.data;
   const all = $('#lib .lib-nav-item[data-scope="all"]');
@@ -4318,7 +4328,10 @@ function renderLibNav() {
   }
   $('#lib-folders').replaceChildren(...rows);
   if (!rows.length) $('#lib-folders').append(el('p', 'fine lib-nav-none', t('Noch keine Ordner')));
-  $('#lib-types-head').hidden = !data.types.length;
+  // Kinds help only in a larger library; a kind in use stays visible.
+  const showTypes = data.types.length > 0 && (data.total >= TYPES_FROM || String(lib.scope).startsWith('type:'));
+  $('#lib-types-head').hidden = !showTypes;
+  $('#lib-types').hidden = !showTypes;
   $('#lib-types').replaceChildren(...data.types.map((type) => navItem(`type:${type.id}`, type.label, type.count, { icon: type.id })));
   $('#lib-tags-head').hidden = !data.tags.length;
   $('#lib-tags').replaceChildren(...data.tags.map((tag) => navItem(`tag:${tag.name}`, `#${tag.name}`, tag.count)));
@@ -5297,14 +5310,15 @@ function renderItemOpeners() {
   const text = it.kind === 'text';
   const saved = Boolean(it.id);
   const label = openLabel(it);
-  $('#lib-view-original').hidden = text || !can.view;
-  $('#lib-edit-original').hidden = text || !can.edit;
-  $('#lib-open-original').hidden = !saved || !can.open;
-  $('#lib-open-original').textContent = label;
-  $('#lib-view-pseudo').hidden = text || !can.viewPseudo;
-  $('#lib-edit-pseudo').hidden = text || !can.editPseudo;
-  $('#lib-open-pseudo').hidden = !saved || !can.openPseudo || (text && !libEditor.plainText().trim());
-  $('#lib-open-pseudo').textContent = label;
+  // One button per column (KISS): the reader behind "Ansehen" offers
+  // editing, opening with the program and exporting itself.
+  const one = (which, view, edit, open) => {
+    const pick = view ? 'view' : edit ? 'edit' : open ? 'open' : null;
+    for (const k of ['view', 'edit', 'open']) $(`#lib-${k}-${which}`).hidden = pick !== k;
+    $(`#lib-open-${which}`).textContent = label;
+  };
+  one('original', !text && can.view, !text && can.edit, saved && can.open);
+  one('pseudo', !text && can.viewPseudo, !text && can.editPseudo, saved && can.openPseudo && !(text && !libEditor.plainText().trim()));
   // An attachment: the way to its mail.
   $('#lib-item-parent').hidden = !it.parent;
   $('#lib-item-parent-btn').textContent = it.parentTitle || t('E-Mail');
@@ -5760,7 +5774,7 @@ $('#lib-answer-pick').addEventListener('click', async () => {
   else showToast(t('Datei als Antwort abgelegt.'));
 });
 
-// ------------------------------------------------- "Antwort zurückholen" ---
+// --------------------------------------------------------- "Zurückholen" ---
 
 function restoreLibBackSoon(delay = 200) {
   clearTimeout(lib.backTimer);
@@ -5868,7 +5882,11 @@ document.querySelector('.docs-quick').addEventListener('click', (event) => {
 });
 // Links to the page ("Zu den Dokumenten").
 document.addEventListener('click', (event) => {
-  if (event.target.closest('[data-open-docs]')) openDocs();
+  const link = event.target.closest('[data-open-docs]');
+  if (!link) return;
+  openDocs();
+  // data-open-docs="back": straight to "Zurückholen" there.
+  if (docsOpen && link.dataset.openDocs === 'back') $(DOCS_QUICK.back).click();
 });
 api.onLibraryChanged(() => { if (docsOpen) refreshLib(); });
 

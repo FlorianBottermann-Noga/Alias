@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.26.0 – 2026-12-15
+
+Einfacher (KISS): Jede Aufgabe hat einen Ort, Seltenes steht weiter hinten, nichts fällt weg. Der Plan steht in `docs/PLAN-0.26.md`.
+
+- **Zurückholen an einem Ort:** In Dokumente steht *Zurückholen* jetzt oben in der Navigation, direkt unter „Alle Dokumente“, für Texte und Dateien. Einstellungen › Dateien und Ordner, die Karte Dokumente und die rechte Leiste führen dorthin. Die Tipps im Reiter „Zurückholen“ der rechten Leiste sind eingeklappt.
+- **Ein Dokument, weniger Knöpfe:** Über jeder Spalte steht nur noch ein Knopf (*Ansehen*, sonst *Bearbeiten*, sonst *Mit … öffnen*); der Leser bietet den Rest. Die Knöpfe liefen vorher bei normaler Fensterbreite übereinander und machten die Seite seitlich scrollbar.
+- **Dokumente-Liste:** „Arten“ erscheint erst ab zehn Dokumenten; „Ordner…“ ist ein leiser Knopf neben „Neuer Text“ und „Dateien…“.
+- **Einstellungen › Pseudonymisierung:** Oben bleiben der Schalter des Tabs, die Schutzstufe und was ersetzt wird. Eingabe, Anzeige in den Tabs und „Bei unlesbaren Daten nachfragen“ stehen unter *Erweitert* (klappt von selbst auf, wenn dort etwas vom Standard abweicht). Ein langer Tab-Titel wird gekürzt.
+- **Sicherheit und Datenschutz** sind eine Seite; Navigation und Zahnrad-Menü haben einen Eintrag weniger.
+
 ## 0.25.0 – 2026-12-15
 
 - **Alle Tabs laden beim Start:** Nicht mehr nur der aktive Tab, sondern alle Dienste und Tabs laden nacheinander im Hintergrund. Neue Nachrichten zählen so sofort, ohne dass du erst auf den Dienst klicken musst.

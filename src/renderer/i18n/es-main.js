@@ -344,4 +344,5 @@
   'Version {version} ist bereit.': 'La versión {version} está lista.',
   'Jetzt neu starten': 'Reiniciar ahora',
   'Das Update konnte nicht gestartet werden.': 'No se ha podido iniciar la actualización.',
+  'Sicherheit und Datenschutz': 'Seguridad y privacidad',
 });
