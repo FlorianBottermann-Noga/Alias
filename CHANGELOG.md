@@ -8,7 +8,7 @@ Einfacher (KISS): Jede Aufgabe hat einen Ort, Seltenes steht weiter hinten, nich
 - **Ein Dokument, weniger Knöpfe:** Über jeder Spalte steht nur noch ein Knopf (*Ansehen*, sonst *Bearbeiten*, sonst *Mit … öffnen*); der Leser bietet den Rest. Die Knöpfe liefen vorher bei normaler Fensterbreite übereinander und machten die Seite seitlich scrollbar.
 - **Dokumente-Liste:** „Arten“ erscheint erst ab zehn Dokumenten; „Ordner…“ ist ein leiser Knopf neben „Neuer Text“ und „Dateien…“.
 - **Einstellungen › Pseudonymisierung:** Oben bleiben der Schalter des Tabs, die Schutzstufe und was ersetzt wird. Eingabe, Anzeige in den Tabs und „Bei unlesbaren Daten nachfragen“ stehen unter *Erweitert* (klappt von selbst auf, wenn dort etwas vom Standard abweicht). Ein langer Tab-Titel wird gekürzt.
-- **Sicherheit und Datenschutz** sind eine Seite; Navigation und Zahnrad-Menü haben einen Eintrag weniger.
+- **Sicherheit und Datenschutz** sind eine Seite; Navigation und Zahnrad-Menü haben einen Eintrag weniger. Die Nutzungsbedingungen nennen die Seite mit ihrem neuen Namen (keine inhaltliche Änderung, keine neue Zustimmung nötig).
 
 ## 0.25.0 – 2026-12-15
 

@@ -28,7 +28,7 @@ Alias wird so bereitgestellt, wie es ist, ohne Zusage bestimmter Eigenschaften o
 
 ## 6. Deine Daten
 
-Erkennung und Zuordnungen bleiben auf deinem PC; Alias sendet nichts an einen eigenen Server. Was Alias speichert, steht unter *Einstellungen › Datenschutz*.
+Erkennung und Zuordnungen bleiben auf deinem PC; Alias sendet nichts an einen eigenen Server. Was Alias speichert, steht unter *Einstellungen › Sicherheit und Datenschutz*.
 
 ## 7. Rechte und Lizenz
 
