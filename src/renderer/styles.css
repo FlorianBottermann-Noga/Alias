@@ -22,6 +22,8 @@
   --accent: #2f6fd6;
   --accent-hover: #2763c4;
   --on-accent: #ffffff;
+  --on-status: #ffffff; /* text on --danger and --safe badges */
+  --knob: #ffffff; /* the knob of a switch */
   --danger: #b23a34;
   --warn: #93580a;
   --safe: #27704c;
@@ -70,6 +72,7 @@
     --accent: #4b8fe8;
     --accent-hover: #63a0ee;
     --danger: #f28982;
+    --on-status: #1f1e1d; /* light badges in the dark design need dark text */
     --warn: #e0a043;
     --safe: #4fbf86;
     --mark: #5b4a12;
@@ -266,7 +269,7 @@ body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section::befo
   display: grid;
   place-items: center;
   background: var(--danger);
-  color: #fff;
+  color: var(--on-status);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0;
@@ -351,7 +354,7 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   border-radius: 50%;
   background: var(--safe);
   box-shadow: 0 0 0 2px var(--sidebar-bg);
-  color: #fff;
+  color: var(--on-status);
 }
 .tab.active .shield-mark { box-shadow: 0 0 0 2px var(--active-bg); }
 .tab .shield-mark svg { width: 9px; height: 9px; fill: currentColor; stroke: none; }
@@ -377,7 +380,7 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   transition: transform 120ms;
 }
@@ -430,7 +433,7 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   display: grid;
   place-items: center;
   background: var(--danger);
-  color: #fff;
+  color: var(--on-status);
   font-size: 10.5px;
   font-weight: 600;
 }
@@ -891,7 +894,7 @@ input[role="switch"].small:checked::after { transform: translateX(12px); }
 .shield-pill.on.alert {
   border-color: var(--safe);
   background: var(--safe);
-  color: #fff;
+  color: var(--on-status);
 }
 
 /* ------------------------------------------------------------ find bar -- */
@@ -1280,7 +1283,7 @@ mark.pii:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
   background: var(--main-bg);
 }
 
-#review-ai summary, #shield-entries-box summary {
+#review-ai summary {
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
@@ -1321,8 +1324,8 @@ mark.pii:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .disclaimer { color: var(--muted); }
 .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .link-btn:hover { color: var(--accent-hover); }
-.real-mark { background: rgba(46, 160, 103, .16); text-decoration: underline dotted rgba(46, 160, 103, .9); text-decoration-thickness: 1.5px; text-underline-offset: 3px; color: var(--text); }
-.token-mark { background: rgba(46, 120, 200, .16); text-decoration: underline dotted rgba(46, 120, 200, .9); text-decoration-thickness: 1.5px; text-underline-offset: 3px; color: var(--text); font-family: var(--mono, monospace); }
+.real-mark { background: color-mix(in srgb, var(--safe) 16%, transparent); text-decoration: underline dotted var(--safe); text-decoration-thickness: 1.5px; text-underline-offset: 3px; color: var(--text); }
+.token-mark { background: color-mix(in srgb, var(--accent) 16%, transparent); text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; color: var(--text); font-family: var(--mono, monospace); }
 
 /* Settings */
 .sheet-icon.neutral { background: var(--hover); color: var(--muted); }
@@ -1419,7 +1422,7 @@ input[role="switch"]::after {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   transition: transform 120ms;
 }
@@ -1593,6 +1596,39 @@ body.docs-open #topbar .address,
 body.docs-open #topbar .actions { display: none; }
 #docs { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; background: var(--main-bg); user-select: text; }
 #docs[hidden] { display: none; }
+
+/* Lesemodus: the article of a browser tab, in our own view. The address
+   bar stays; the page's view is hidden underneath (api.setPage). */
+body.reader-open #viewport { display: none; }
+#reader { position: relative; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; background: var(--main-bg); user-select: text; }
+#reader[hidden] { display: none; }
+.reader-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--main-bg); border-bottom: 1px solid var(--border); }
+.reader-site { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.reader-size { display: flex; gap: 2px; }
+.reader-a { font-family: var(--font-serif); font-size: 17px; line-height: 1; }
+.reader-a.small { font-size: 13px; }
+.reader-doc { --reader-size: 18px; max-width: 680px; margin: 0 auto; padding: 32px 24px 64px; font-family: var(--font-serif); font-size: var(--reader-size); line-height: 1.65; color: var(--text); }
+.reader-doc h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: 1.6em; font-weight: 600; line-height: 1.25; outline: none; }
+.reader-meta { margin: 0 0 28px; font-family: var(--font); font-size: 13px; color: var(--muted); }
+.reader-body h2, .reader-body h3, .reader-body h4 { margin: 1.6em 0 .5em; font-family: var(--font-display); font-weight: 600; line-height: 1.3; }
+.reader-body h2 { font-size: 1.25em; }
+.reader-body h3 { font-size: 1.1em; }
+.reader-body h4 { font-size: 1em; }
+.reader-body p { margin: 0 0 1em; white-space: pre-line; overflow-wrap: anywhere; }
+.reader-body ul, .reader-body ol { margin: 0 0 1em; padding-left: 1.4em; }
+.reader-body li { margin: 0 0 .35em; white-space: pre-line; }
+.reader-body blockquote { margin: 0 0 1em; padding: 0 0 0 1em; color: var(--muted); font-style: italic; box-shadow: inset 2px 0 0 var(--border); }
+.reader-body pre { margin: 0 0 1em; padding: 12px 14px; overflow-x: auto; font-family: "Cascadia Mono", Consolas, monospace; font-size: .8em; line-height: 1.5; background: var(--hover); border-radius: var(--radius); white-space: pre; }
+.reader-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.reader-link:hover { text-decoration-thickness: 2px; }
+.reader-note { margin-top: 40px; font-family: var(--font); }
+#reader-btn[aria-pressed="true"] { background: var(--active-bg); color: var(--text); }
+#reader-btn[aria-busy="true"] { cursor: progress; }
+@media (forced-colors: active) {
+  .reader-link { color: LinkText; }
+  .reader-body blockquote { box-shadow: none; border-left: 2px solid CanvasText; }
+  #reader-btn[aria-pressed="true"] { outline: 2px solid Highlight; }
+}
 #docs.file-over::after {
   content: "Loslassen, um in die Bibliothek aufzunehmen";
   position: absolute; inset: 10px; z-index: 5; display: grid; place-items: center;
@@ -1782,7 +1818,7 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .lib-pstatus[hidden] { display: none; }
 .lib-pstatus .lib-spinner { margin-top: 2px; }
 .lib-pstatus.error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
-.lib-pstatus.error .lib-spinner, .lib-pstatus.quiet .lib-spinner { display: none; }
+.lib-pstatus.error .lib-spinner { display: none; }
 .lib-pstatus-body { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
 .lib-pstatus-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .lib-pstatus-line strong { font-weight: 600; color: var(--text); }
@@ -1902,10 +1938,6 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
   border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); outline: none;
 }
 .lib-doc-html:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.lib-mail-head { margin: 0 0 14px; padding: 0 0 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.lib-mail-head div { display: flex; gap: 8px; }
-.lib-mail-head dt { min-width: 64px; color: var(--muted); }
-.lib-mail-head dd { margin: 0; }
 .lib-parts { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 12px; padding: 0; list-style: none; }
 .lib-parts li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .lib-parts li .fine { margin-left: auto; }
@@ -2284,7 +2316,7 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 #composer-rail-count:empty { display: none; }
 #composer-rail-count {
   position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: 8px; background: var(--safe); color: #fff; font-size: 9.5px; font-weight: 600; line-height: 16px; text-align: center;
+  border-radius: 8px; background: var(--safe); color: var(--on-status); font-size: 9.5px; font-weight: 600; line-height: 16px; text-align: center;
   box-shadow: 0 0 0 2px var(--sidebar-bg);
 }
 .composer-foot { display: flex; flex-direction: column; gap: 6px; }

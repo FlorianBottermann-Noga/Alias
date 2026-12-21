@@ -59,13 +59,13 @@ terms of use are translations; the German text is binding.
   works. A **local** multilingual NER model (DistilBERT, runs offline in
   WebAssembly) plus patterns, built-in lists (first names, surnames, banks and
   insurers, about 160,000 places from GeoNames) and your own lists.
-- **"Meine Angaben" (your details):** your own name, e-mail, phone, address
-  and birth date are always replaced, in every spelling.
+- **My details:** your own name, e-mail addresses, phone numbers, address,
+  birth date and employer are always replaced, in every spelling.
 - **Files:** uploads from a protected tab are pseudonymised first (text,
   Word, Excel, PowerPoint, PDF as a new plain PDF, e-mails (.msg, .eml) with
   their attachments; photos lose GPS and camera metadata), also when dragged
   in from the desktop or Outlook. Original and pseudonymised version can be
-  kept in the library ("Hochgeladen"). Downloads get the real data back.
+  kept in Documents ("Uploaded"). Downloads get the real data back.
 - **Documents library:** pseudonymise documents ahead of time, keep the
   service's answers next to them and read them with the real data. Write
   formatted texts (bold, italic, underline, lists, headings, alignment), edit
@@ -80,6 +80,11 @@ terms of use are translations; the German text is binding.
   network-less window; the model is downloaded once on request (SHA-256
   checked) in a size that suits your PC. A protected page asking for the
   microphone can be answered with "Dictate locally in Alias" instead.
+- **Spell checking, offline:** in the right panel and the editor, with
+  Windows' checker and bundled dictionaries (de, en-GB, en-US, fr, es); names
+  Alias knows count as correct and come first in suggestions; your own words
+  are stored encrypted, never in Windows' plain-text dictionary
+  (Settings › General › Spelling).
 - **Mappings under control:** separate placeholders per account (no service
   can link its placeholders to another's), the same placeholder for a
   person's given name or surname alone when that is certain (`_V`/`_N`),
@@ -97,7 +102,10 @@ terms of use are translations; the German text is binding.
   ([docs/BARRIEREFREIHEIT.md](docs/BARRIEREFREIHEIT.md), German).
 - **Safer browsing in browser tabs:** HTTPS first, tracking protection,
   private tabs in memory only, risky downloads held back, "open in Windows
-  Sandbox", post-quantum TLS indicator (X25519MLKEM768).
+  Sandbox", post-quantum TLS indicator (X25519MLKEM768), and a **reading
+  mode** (F9) that shows an article's text alone – no ads, navigation,
+  pictures or scripts – read only when you click and without changing the
+  page.
 
 **Honest limits:** pseudonymisation is not anonymisation; recognition is never
 perfect (`npm run eval` measures it on made-up test corpora); a signed-in
@@ -142,6 +150,7 @@ npm test                      # unit tests, recognition floors, repository hygie
 npm run eval                  # recognition report (rules and lists only)
 npm run smoke:shield          # end-to-end test against local test servers (offline)
 npm run pdfjs -- --download   # PDF reader (pdf.js, SHA-256 checked)
+npm run dictionaries -- --download   # spell-check dictionaries (SHA-256 checked)
 npm run smoke:i18n            # the interface in English, French, Spanish and back (offline)
 npm run update:electron       # newer Electron? install it, run every test, bump version and CHANGELOG
 npm run dist                  # Windows installer + SHA256SUMS.txt in .\dist
@@ -167,7 +176,10 @@ changed version for sale) needs a separate written license:
 Bottermann-Noga@SlowAutomatics.com
 
 The code of Alias uses no third-party libraries. Third-party components shipped with the app (Electron/Chromium,
-the NER model, Transformers.js, ONNX Runtime Web, GeoNames place names of
+the NER model, Transformers.js, ONNX Runtime Web, PDF.js (Apache-2.0) with
+its fonts and image decoders, OpenAI Whisper (MIT), the spell-check
+dictionaries (igerman98 GPL-2.0, SCOWL, Dicollecte MPL-2.0, Spanish GPL),
+GeoNames place names of
 Germany, Austria, Switzerland, the UK, Ireland, the US, France, Belgium,
 Luxembourg, Monaco, Spain, Andorra and large cities of Quebec and Latin
 America under CC BY 4.0, selected and shortened) keep

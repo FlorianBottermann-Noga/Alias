@@ -155,6 +155,12 @@ class Spelling {
   /** The UI re-checks its fields (src/preload/ui.js). */
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
+  /** App lock: checked words and known names leave memory (built again when needed). */
+  forget() {
+    this.cache.clear();
+    this.names = null;
+  }
+
   changed() {
     this.cache.clear();
     this.names = null;

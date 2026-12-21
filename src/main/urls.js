@@ -44,6 +44,17 @@ function isExternalSafe(url) {
   return /^(https?|mailto):/i.test(String(url || ''));
 }
 
+/**
+ * A file name Windows accepts, for every place in Alias that writes one:
+ * no reserved characters, no trailing dots or spaces, no device names
+ * ("CON", "NUL" …), at most `max` characters; empty → the fallback.
+ */
+function safeFileName(name, fallback = 'datei', max = 180) {
+  let safe = String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, max).replace(/[. ]+$/, '');
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(safe)) safe = `_${safe}`;
+  return safe || fallback;
+}
+
 /** Turns user input into a full http(s) link or throws a message for the UI. */
 function normalizeUrl(input) {
   let text = String(input || '').trim();
@@ -104,7 +115,7 @@ function resolveSearchEngine(engines, key, custom, fallbackKey) {
       return { id: 'custom', name: cleanInputTitle(custom.name) || hostOf(custom.search.replace(/%s/g, '')) || t('Eigene Suche'), search: normalizeSearchTemplate(custom.search) };
     } catch (_) { /* invalid: use the default */ }
   }
-  const id = engines[key] ? key : fallbackKey;
+  const id = typeof key === 'string' && Object.hasOwn(engines, key) ? key : fallbackKey;
   return { id, ...engines[id] };
 }
 
@@ -249,6 +260,7 @@ module.exports = {
   kindForUrl,
   isAuthUrl,
   isExternalSafe,
+  safeFileName,
   normalizeUrl,
   addressToUrl,
   normalizeSearchTemplate,

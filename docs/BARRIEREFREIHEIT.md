@@ -1,6 +1,6 @@
 # Barrierefreiheit von SlowAutomatics Alias
 
-Stand: 9. Dezember 2026 (Alias 0.23).
+Stand: 21. Dezember 2026 (Alias 0.27).
 
 ## Ziel und Stand
 

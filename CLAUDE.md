@@ -93,9 +93,9 @@ only in our UI; `composer:restore` returns `match` so the panel's
 key this account cannot open → `unreadable`, set aside on reset, never
 overwritten. Backups: `ADLB1` + scrypt + AES-256-GCM over the gzipped data,
 blobs and the placeholders' vault entries. A changed `shieldStore.fingerprint()`
-redoes file versions. "Geschützte Ordner" stay in Einstellungen › Dateien und Ordner, which links
-to Dokumente (`[data-open-docs]`; `data-open-docs="back"` goes straight to
-"Zurückholen": restoring texts and files has that one place). A document's
+redoes file versions. "Geschützte Ordner" stay in Einstellungen › Pseudonymisierung › Dateien und Ordner, whose
+"Zurückholen" button goes straight to Dokumente › Zurückholen
+(`data-open-docs="back"`: restoring texts and files has that one place). A document's
 column heads show one button each (Ansehen, else Bearbeiten, else Mit …
 öffnen); the reader offers the rest.
 Tokens, colours, logo rules:
@@ -121,7 +121,7 @@ dialog); "Tab schließen" (Ctrl+W, tab menu; services/artifacts ask first).
 Keyboard and focus (renderer.js): `cover(reason, nodes)` / `uncover` make
 parts `inert` – sheets cover `#sidebar` + `#main` (`showSheet` remembers
 `sheetReturn` and gives the focus back in `hideSheet`), settings cover
-`#viewport`, `#composer`, `#docs`, Dokumente cover `#viewport` +
+`#viewport`, `#composer`, `#docs`, Dokumente and the Lesemodus cover `#viewport` +
 `#composer`; `renderTerms` keeps covered parts inert. Never set `inert`
 on those nodes directly. `[role="radiogroup"]` buttons: roving tabIndex
 (set where aria-checked is set) + one document keydown for arrows/Home/End.
@@ -168,6 +168,23 @@ microphone alone gets a third button "Lokal in Alias diktieren"
 (`permissions.js` `onDictate`): the page is refused, main sends
 `command('dictate', tabId)` and the panel listens.
 
+Lesemodus (reading mode; browser tabs only, `kind === 'web'`): the book
+button `#reader-btn` in the top bar or F9 (`command('reader')`) →
+`api.readArticle` → IPC `tab:reader` → `actions.readArticle` (main.js) runs
+`reader.SNAPSHOT_SOURCE` in the isolated world `READER_WORLD` (1002, 8 s
+timeout): a plain copy of the visible DOM (text, headings, lists, quotes,
+code, http(s) links; no scripts, images, frames or forms). `reader.js`
+`pickArticle` (Electron-free, `test/reader.test.js`) scores it
+readability-style and drops nav/aside/footer/forms and ad, cookie,
+newsletter, related, share … blocks; null → a notice "kein Artikel".
+`section#reader` replaces `#viewport` like Dokumente (body class
+`reader-open`, `cover('reader', [#viewport, #composer])`, views hidden via
+`api.setPage`, the address bar stays); settings, Dokumente and the reader
+replace each other with `{ stayHidden: true }`. Switching or navigating the
+tab, Esc or "Zur Seite" closes it; a link inside navigates the tab. Text
+size: setting `readerSize` (0–4, `READER_SIZES`). The page is never
+changed (smoke step `readerStep` compares its HTML and counts mutations).
+
 "An KI senden" (Dokumente, `#lib-send`): `library:send` →
 `sendDocument` (main.js): only to a protected, non-private tab; the
 pseudonymised text (with the user's instruction) goes to the clipboard, its
@@ -202,7 +219,9 @@ npm run eval:speech           # dictation measured with Windows' voices (Electro
 npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
 npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
 npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID)
-npm run dist                  # verifies the model, writes the installer's terms (RTF), builds the NSIS installer
+npm run dist                  # verifies the model, pdf.js and the dictionaries, writes the installer's terms (RTF), builds the NSIS installer, writes dist/SHA256SUMS.txt
+npm run icons                 # assets/icon-dark.*, icon-light.*, icon.* (PNG, ICO) from the SVGs (strokeFor)
+npm run checksums             # dist/SHA256SUMS.txt for the installers of this version (last step of dist)
 ```
 
 Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
@@ -232,6 +251,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups, mails with their attachments as children, the folder "Hochgeladen", edits and versions); Electron-free (safeStorage injected), unit-tested |
 | `src/main/doc-open.js` | "Mit Word öffnen": a library file decrypted into `%TEMP%\adk-open-*`, opened with the default app, watched; a save there comes back via `library.replaceFile`; copies deleted on quit and at the next start |
 | `src/main/pdf.js`, `pdf-html.js`, `src/pdf/` | PDFs: text read by pdf.js in a hidden, network-less window (`adk-pdf://`, own in-memory session, scripting off); the pseudonymised PDF printed from our own HTML in another hidden window; the reader in Dokumente is an iframe from `adk-pdf://local` talking to our UI by postMessage only (`src/pdf/viewer.js`) |
+| `src/main/reader.js` | Lesemodus: `SNAPSHOT_SOURCE` (page code run in `READER_WORLD`, a plain copy of the visible DOM) and `pickArticle` (the article's blocks, title, byline, reading time); Electron-free, unit-tested |
 | `src/main/useragent.js` | User agent of service tabs: plain Chrome UA of the running engine (no app/Electron token); Google and AI keep the original; Electron-free, unit-tested |
 | `src/main/screenshare.js` | Screen sharing: `getDisplayMedia` → `#share` sheet (tabs, windows, screens) → streams for the page; Electron-free, unit-tested |
 | `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
@@ -254,7 +274,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
-| `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), popover, preview. Strict CSP |
+| `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
@@ -677,7 +697,10 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   or version), no ad/content filters, no automation (no automatic reading,
   sending or clicking), no scraping. The shield is the one deliberate,
   per-tab, opt-in exception: it only changes the user's own outgoing data
-  and the on-screen display. Plain artifact tabs get no preload.
+  and the on-screen display. The Lesemodus (owner's choice, 2026-12-21) is
+  no filter either: only on the user's click or F9, it reads a copy of the
+  visible text in an isolated world and shows it in our own UI; the page,
+  its requests and its ads stay untouched. Plain artifact tabs get no preload.
   The composer's "Geschützt einfügen und senden" only passes on the Enter the user
   pressed (or the button they clicked) to the page's field; it never sends
   on its own.

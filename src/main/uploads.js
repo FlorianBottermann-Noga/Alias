@@ -144,7 +144,7 @@ function createUploads(deps) {
     const req = { id, cancelled: false, originals: [], prepared: [], results: [] };
     const answer = new Promise((resolve) => { req.resolve = resolve; });
     requests.set(id, req);
-    if (w.isMinimized()) w.restore();
+    if (w && !w.isDestroyed() && w.isMinimized()) w.restore();
     command('files', {
       requestId: id,
       title,

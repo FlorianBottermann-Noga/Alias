@@ -48,6 +48,7 @@ const { createPermissions } = require('./permissions');
 const account = require('./account'); // via the module object: tests replace lookupAccount
 const { createDownloads } = require('./downloads');
 const { createFileOpener } = require('./file-open');
+const reader = require('./reader');
 const { createWebSecurity } = require('./websecurity');
 const { ConnectionInfo } = require('./connection-info');
 const { createSandbox } = require('./sandbox');
@@ -77,7 +78,8 @@ const { registerIpc } = require('./ipc');
 const menus = require('./menus');
 const i18n = require('./i18n');
 const { t, tk } = i18n;
-const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine } = require('./urls');
+const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine, safeFileName } = require('./urls');
+const { kindOf } = require('../protect/files');
 const { KINDS, KIND_IDS } = require('../protect/kinds');
 const { presetList, presetEntries: namesOf, PRESET_IDS } = require('../protect/names');
 const { placeCount, placeEntries } = require('../protect/places');
@@ -231,7 +233,8 @@ const protectOf = (tab) => Boolean(tab) && (pseudoAll() || Boolean(tab.protect))
  */
 const shownTitle = (tab) => {
   const title = (tab && tab.title) || '';
-  if (!shield || title.indexOf('[[') < 0) return title;
+  // Locked: no vault to read; the stored title (with placeholders) stands.
+  if (!shield || title.indexOf('[[') < 0 || shieldStore.locked) return title;
   return shield.restore(TabManager.partitionOf({ ...tab, protect: true }), title);
 };
 
@@ -304,6 +307,10 @@ const partitionInUse = (partition, exceptId) => store.tabs.some((tab) => tab.id 
 
 // --------------------------------------------------------------- actions ---
 
+// Lesemodus: its own isolated world (tabs.js uses 1001), and how long a page may take.
+const READER_WORLD = 1002;
+const READER_TIMEOUT_MS = 8000;
+
 const actions = {
   afterCorrection,
   /** Context menu of our fields: a name the checker does not know goes into the own dictionary and the always-protect list. */
@@ -363,11 +370,36 @@ const actions = {
 
   print(id) { tabs.print(id); },
 
+  /**
+   * Lesemodus: on the user's click only, the visible text of a browser tab
+   * is read in an isolated world (page scripts cannot see or change our
+   * code) and the article picked in reader.js. The page stays as it is.
+   */
+  async readArticle(id) {
+    const tab = store.find(id);
+    const e = tabs.entry(id);
+    if (!tab || tab.kind !== 'web' || !e || e.status.blank || !e.view) return null;
+    const wc = e.view.webContents;
+    if (!wc || wc.isDestroyed() || !/^https?:/i.test(wc.getURL())) return null;
+    let timer = null;
+    try {
+      const snap = await Promise.race([
+        wc.executeJavaScriptInIsolatedWorld(READER_WORLD, [{ code: reader.SNAPSHOT_SOURCE }]),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), READER_TIMEOUT_MS); }),
+      ]);
+      return reader.pickArticle(snap);
+    } catch (_) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
   async savePdf(id) {
     const tab = store.find(id);
     const e = tabs.entry(id);
     if (!tab || !e || e.status.blank) return;
-    const name = String(shownTitle(tab) || hostOf(tab.url) || t('Seite')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
+    const name = safeFileName(shownTitle(tab) || hostOf(tab.url), t('Seite'), 100);
     const w = getWindow();
     const options = {
       title: t('Als PDF speichern'),
@@ -736,7 +768,7 @@ function lockApp() {
   reauth.reset();
   for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
   tabs.destroyAll();
-  if (speech) speech.dispose();
+  if (speech) speech.suspend();
   if (opener) opener.stopAll();
   if (guard) guard.cleanTemp(true);
   send('locked');
@@ -843,6 +875,7 @@ function snapshot() {
       sidebarWidth: store.getSetting('sidebarWidth', config.SIDEBAR_DEFAULT),
       composerPanel: store.getSetting('composerPanel', true) !== false,
       composerWide: store.getSetting('composerWide', false) === true,
+      readerSize: store.getSetting('readerSize', 1),
       sidebarSections: store.getSetting('sidebarSections', {}),
       httpsFirst: store.getSetting('httpsFirst', true) !== false,
       sandboxAvailable: Boolean(sandbox && sandbox.available()),
@@ -1157,6 +1190,9 @@ function shieldSnapshot() {
  */
 async function restoreDownload(rec, partition) {
   if (!guard || shieldStore.locked || shieldStore.settings.restoreDownloads === false) return null;
+  // Only kinds Alias can restore (src/protect/files.js); others are not read.
+  const kind = kindOf(rec.name);
+  if (!kind || kind === 'image') return null;
   const st = await fs.promises.stat(rec.file);
   if (st.size > 100 * 1024 * 1024) return null;
   const data = await fs.promises.readFile(rec.file);
@@ -1164,7 +1200,7 @@ async function restoreDownload(rec, partition) {
   if (!r || (!r.restored && r.name === rec.name)) return null;
   if (r.restored) await fs.promises.writeFile(rec.file, r.data);
   let file = rec.file;
-  const name = r.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+  const name = safeFileName(r.name, rec.name);
   if (name !== rec.name) {
     const ext = path.extname(name);
     let target = path.join(path.dirname(rec.file), name);
@@ -1301,6 +1337,7 @@ function handleShortcut(event, input, source = null) {
   else if (input.alt && key === 'ArrowRight') { if (active) tabs.goForward(active); }
   else if (key === 'F12' && store.getSetting('devTools', false) === true) { if (source) source.toggleDevTools(); }
   else if (key === 'F1') command('help');
+  else if (key === 'F9' && !mod && !input.alt) command('reader');
   else if (mod && input.shift && key === 'l' && appLock && appLock.enabled) lockApp();
   // F6 / Shift+F6: to the next / previous part of the window (sidebar, top
   // bar, page, right panel), also out of a tab's page.
@@ -1638,7 +1675,7 @@ if (!app.requestSingleInstanceLock()) {
       tempDir: require('os').tmpdir(),
       read: (id, which) => library.fileOf(id, which),
       write: (id, which, data) => library.replaceFile(id, which, data),
-      openPath: (file) => shell.openPath(file),
+      openPath: (file) => files.tryOpen(file),
       onEvent: (ev) => send('library-opened', ev),
     });
     library.onRemove = (id) => opener.forget(id);
@@ -1650,6 +1687,14 @@ if (!app.requestSingleInstanceLock()) {
       return a && b ? new Set([...a, ...b]) : null;
     };
     appLock.register({ dropSecrets: () => shield.dropSecrets() });
+    // Typed text, names and real values held in caches leave memory too.
+    appLock.register({
+      dropSecrets: () => {
+        if (recognizer) recognizer.clearCache();
+        if (spelling) spelling.forget();
+        pendingCorrections.clear();
+      },
+    });
     appLock.register({ afterUnlock: () => setImmediate(afterUnlock) });
     uploads = createUploads({
       guard,

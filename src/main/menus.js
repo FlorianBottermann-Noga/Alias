@@ -40,7 +40,8 @@ function showPageMenu(ctx, id, wc, params) {
   // Our own fields (right panel, editor): Alias's spell checker
   // (src/main/spelling.js) with known names first and its own encrypted
   // dictionary. The suggestions take a moment, so the menu opens after them.
-  if (!id && params.misspelledWord && ctx.spelling) {
+  const own = ctx.getWindow() && wc === ctx.getWindow().webContents; // not a sign-in popup
+  if (!id && own && params.misspelledWord && ctx.spelling) {
     const word = params.misspelledWord;
     ctx.spelling.suggest(word).catch(() => []).then((suggestions) => {
       const items = [];
@@ -129,7 +130,7 @@ function showTabMenu(ctx, id) {
       // Benachrichtigungen … nutzen?": the site asks again next time.
       label: t('Freigaben zurücksetzen'),
       enabled: ctx.store.hasPermissions(origin),
-      click: () => ctx.store.clearPermissions(origin),
+      click: () => { ctx.store.clearPermissions(origin); ctx.broadcast(); },
     },
     ...(tab.kind === 'service' ? [{ label: t('Abmelden…'), click: () => ctx.actions.signOutTab(id) }] : []),
     // Only when switched on in Einstellungen › Tabs.

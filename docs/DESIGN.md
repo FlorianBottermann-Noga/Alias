@@ -1,6 +1,6 @@
 # SlowAutomatics Alias – Gestaltung
 
-Stand 0.15.0. Diese Datei hält fest, wie Alias aussieht und warum. Die
+Stand 0.27.0. Diese Datei hält fest, wie Alias aussieht und warum. Die
 Werte stehen als CSS-Variablen in `src/renderer/styles.css` (`:root`, dunkel
 in `@media (prefers-color-scheme: dark)`); neue Oberflächen benutzen nur
 diese Variablen, keine eigenen Farben.
@@ -11,7 +11,7 @@ Alias ist ein ruhiger Arbeitsplatz, kein Browser-Spielzeug. Vorbild für
 Aufbau und Ton waren aufgeräumte Desktop-Apps für die Arbeit mit KI:
 warme Grautöne statt kaltem Weiß, wenige Linien, viel Luft, ein einziger
 Akzent. Übernommen ist das **Muster** (Seitenleiste links, Inhalt in der
-Mitte, ausklappbare Leiste rechts, Einstellungen als Fenster in der Mitte
+Mitte, ausklappbare Leiste rechts, Einstellungen als Seite im Hauptbereich
 mit Unterseiten), nicht die Marke: keine fremden Logos, Farben oder
 Schriften. Alias bleibt als inoffiziell gekennzeichnet.
 
@@ -50,11 +50,10 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
 
 - **Oberfläche:** Segoe UI Variable (Windows-Systemschrift), 13 px Grundgröße;
   Titel von Fenstern 18–20 px, halbfett.
-- **Wortmarke und große Überschriften:** Cambria (Serifenschrift von
-  Windows). Nur für „Alias“ in der Seitenleiste und für die Überschrift
-  leerer Seiten – sie gibt der App ihre ruhige, „gedruckte“ Note. Darüber
-  steht die Dachmarke „SlowAutomatics“ klein in Versalien (9 px, halbfett,
-  Sperrung 0,9 px, `--faint`).
+- **Große Überschriften und Lesetext:** Cambria (Serifenschrift von
+  Windows), nur für die Überschrift leerer Seiten und Fehlerseiten
+  (`.state h1`), die Buchstaben B/I/U/S der Formatleiste und den Text im
+  Lesemodus – sie gibt der App ihre ruhige, „gedruckte“ Note.
 - **Platzhalter und Code:** Cascadia Mono.
 
 ## Formen und Abstände
@@ -189,9 +188,9 @@ Graustufen:
 - **Helles Design:** fast schwarze Linie (`#1f1e1d`) – `assets/icon-light.*`.
 - **Dunkles Design:** hellgraue Linie (`#ecebe7`) – `assets/icon-dark.*`.
 
-In der Oberfläche ist das Logo inline-SVG (Klassen `logo`/`state-logo`,
-Linie `--logo`) und folgt so dem Design; 22 px mit Strich 1,5, groß
-(64 px) mit 0,9. Das Fenster-/Taskleisten-Symbol wechselt mit Windows
+In der Oberfläche steht das Logo nur als inline-SVG auf leeren Seiten
+(Klasse `state-logo`, Linie `--logo`, 64 px mit Strich 0,9) und folgt so
+dem Design. Das Fenster-/Taskleisten-Symbol wechselt mit Windows
 (`PATHS.iconFor`, `nativeTheme` in `main.js`). `npm run icons` erzeugt
 PNG und ICO aus den beiden SVGs und passt die Strichstärke der Größe an
 (`strokeFor`: 16–24 px kräftiger, damit die Linie ein Pixel deckt, ab
@@ -200,7 +199,7 @@ Variante. Keine Farbe, kein Verlauf, keine Fläche, keine Logos von Anbietern.
 
 ## Sprache
 
-Deutsch, „du“, kurze Sätze. Knöpfe sagen, was passiert („Einfügen und
-senden“, „Ordner hinzufügen…“); drei Punkte, wenn noch etwas folgt. Die
-Funktion heißt immer „Pseudonymisierung“, das Feld rechts „Geschützte
-Eingabe“.
+Deutsch, „du“, kurze Sätze. Knöpfe sagen, was passiert („Geschützt
+einfügen und senden“, „Ordner hinzufügen…“); drei Punkte, wenn noch etwas
+folgt. Die Funktion heißt immer „Pseudonymisierung“, die Leiste rechts
+„rechte Leiste“ (Titel „Pseudonymisierung“).

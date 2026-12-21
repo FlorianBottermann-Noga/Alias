@@ -1,6 +1,6 @@
 # Datenschutz mit Alias: Unterlagen für Verantwortliche
 
-Stand: 9. Dezember 2026 (Alias 0.23). Diese Unterlagen helfen dir, Alias in
+Stand: 21. Dezember 2026 (Alias 0.27). Diese Unterlagen helfen dir, Alias in
 deiner eigenen Dokumentation nach DSGVO zu beschreiben: Was speichert Alias,
 wohin fließen Daten, welche Schutzmaßnahmen gibt es, und was bleibt deine
 Aufgabe. Sie sind eine Einschätzung des Herstellers und **keine
@@ -16,8 +16,9 @@ Rechtsberatung**. Prüfe sie mit deiner oder deinem Datenschutzbeauftragten.
 - **Du (oder deine Organisation) bist Verantwortlicher** (Art. 4 Nr. 7
   DSGVO) für alles, was du mit Alias verarbeitest und an Dienste sendest.
 - **SlowAutomatics verarbeitet keine Daten für dich.** Alias läuft nur auf
-  deinem PC; es gibt keinen Server, kein Konto, keine Telemetrie und keine
-  automatische Aktualisierung. Deshalb ist kein Vertrag zur
+  deinem PC; es gibt keinen Server, kein Konto und keine Telemetrie. Von sich
+  aus fragt die installierte App nur einmal am Tag nach Updates (abschaltbar).
+  Deshalb ist kein Vertrag zur
   Auftragsverarbeitung (Art. 28) mit SlowAutomatics nötig.
 - **Die Dienste, die du in Alias öffnest** (KI-Assistenten, Mail, Chat …),
   sind eigene Anbieter. Für sie gelten deren Bedingungen; ob du mit ihnen
@@ -38,7 +39,7 @@ Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
 | `folders.bin` | Liste der „Geschützten Ordner“ und ihrer Kopien | DPAPI (und App-Sperre) |
 | `lock.bin` | Nur bei eingerichteter App-Sperre: Salz und Prüfwert des Passworts, nie das Passwort | DPAPI |
 | `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
-| `speech\` | Nur nach „Diktat einrichten“: das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
+| `speech\` | Nur nach „Herunterladen und einrichten“ (Einstellungen › Allgemein › Diktat): das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
 | `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |
 | `updates\` | Nur in der installierten App: ein heruntergeladenes Update bis zur Installation (Installer und sein signiertes Manifest) | Signaturen und SHA-256 geprüft; nach der Installation gelöscht |
 | `%TEMP%\adk-upload-*`, `adk-open-*`, `adk-sandbox-*` | Kurzlebige Kopien zum Hochladen, zum Öffnen mit Word, für die Windows-Sandbox | Beim Beenden und beim nächsten Start gelöscht |
@@ -173,8 +174,9 @@ Alias wird derzeit nicht kommerziell bereitgestellt. Für einen späteren
 kommerziellen Vertrieb ist vorbereitet: Liste der Kryptografie
 (`docs/CRYPTO.md`, `docs/cbom.cdx.json`), Liste der Komponenten Dritter
 (`THIRD_PARTY_NOTICES.md`), Meldeweg für Schwachstellen (`SECURITY.md`).
-Offen sind eine Signatur des Installationsprogramms und ein Weg für
-Sicherheitsupdates.
+Offen ist eine Authenticode-Signatur des Installationsprogramms;
+Sicherheitsupdates kommen seit 0.24 automatisch und doppelt signiert
+(Ed25519 + ML-DSA-65).
 
 ## 10. Barrierefreiheit
 

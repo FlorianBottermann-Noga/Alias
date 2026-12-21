@@ -5,14 +5,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ipcMain, clipboard, ClipboardItem, nativeImage, app, dialog, shell } = require('electron');
+const { ipcMain, clipboard, ClipboardItem, nativeImage, app, dialog } = require('electron');
 const { IS_MAC, SEARCH_ENGINES, BLANK_URL, SIDEBAR_MIN, SIDEBAR_MAX } = require('./config');
-const { normalizeUrl, cleanInputTitle, kindForUrl, addressToUrl, normalizeSearchTemplate } = require('./urls');
+const { normalizeUrl, cleanInputTitle, kindForUrl, addressToUrl, normalizeSearchTemplate, safeFileName } = require('./urls');
 const menus = require('./menus');
 const { TabManager } = require('./tabs');
 const { restoreParts } = require('../protect/vault');
 const { DOCUMENTS_TAB } = require('./shield');
 const { DOCUMENTS } = require('./shield-store');
+const { SECTIONS } = require('./store');
 const { t, tm } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
@@ -23,6 +24,7 @@ const isText = (max) => (x) => typeof x === 'string' && x.length <= max;
 const isBool = (x) => typeof x === 'boolean';
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+const MAX_URL = 8000; // an address or what was typed into the address bar
 const opt = (check) => (x) => x === undefined || x === null || check(x);
 const MAX_TEXT = 200000; // typed text, copy payloads
 
@@ -59,7 +61,7 @@ function registerIpc(ctx) {
   // ------------------------------------------------------------- tabs ---
 
   handle('tab:add', (e, data = {}) => {
-    if (!fromUi(e)) return { ok: false };
+    if (!fromUi(e) || !isObj(data) || (data.url !== undefined && !isText(MAX_URL)(data.url))) return { ok: false };
     if (data.kind === 'web' && data.private) {
       const before = store.activeId;
       ctx.actions.openPrivateTab(typeof data.url === 'string' ? data.url : '');
@@ -109,7 +111,7 @@ function registerIpc(ctx) {
   });
 
   handle('tab:update', async (e, id, data = {}) => {
-    if (!fromUi(e)) return { ok: false };
+    if (!fromUi(e) || !isId(id) || !isObj(data) || !isText(MAX_URL)(data.url)) return { ok: false };
     const tab = store.find(id);
     if (!tab) return { ok: false, error: t('Dieser Tab existiert nicht mehr.') };
     let url;
@@ -145,8 +147,11 @@ function registerIpc(ctx) {
     return { ok: true };
   });
 
+  // Lesemodus: the article of a browser tab, read on the user's click.
+  handle('tab:reader', (e, id) => (fromUi(e) && isId(id) ? ctx.actions.readArticle(id) : null));
+
   handle('tab:navigate', (e, id, input) => {
-    if (!fromUi(e)) return { ok: false };
+    if (!fromUi(e) || !isId(id) || !isText(MAX_URL)(input)) return { ok: false };
     const tab = store.find(id);
     if (!tab) return { ok: false };
     let url;
@@ -183,8 +188,6 @@ function registerIpc(ctx) {
   on('tab:menu', [isId], (id) => menus.showTabMenu(ctx, id));
   on('tab:stop', [isId], (id) => tabs.stop(id));
   on('tab:mute', [isId, isBool], (id, muted) => ctx.actions.setMuted(id, muted));
-  on('tab:print', [isId], (id) => ctx.actions.print(id));
-  on('tab:pdf', [isId], (id) => ctx.actions.savePdf(id));
   on('tab:load-insecure', [isId], (id) => ctx.actions.loadInsecure(id));
   on('downloads:act', [isId, (a) => ['pause', 'resume', 'cancel', 'open', 'show', 'remove', 'sandbox'].includes(a)],
     (id, action) => ctx.downloads.act(id, action));
@@ -624,9 +627,9 @@ function registerIpc(ctx) {
   handle('library:import-pick', async (e, folder, folders) => {
     if (!fromUi(e) || !isFolderId(folder) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), folders === true
-      ? { title: t('Ordner in die Bibliothek übernehmen (mit Unterordnern)'), defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
+      ? { title: t('Ordner in „Dokumente“ übernehmen (mit Unterordnern)'), defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
       : {
-        title: t('Dateien in die Bibliothek übernehmen'),
+        title: t('Dateien in „Dokumente“ übernehmen'),
         defaultPath: startDir(),
         properties: ['openFile', 'multiSelections'],
         filters: [{ name: t('Text, Office und Fotos'), extensions: DOC_TYPES }, { name: t('Alle Dateien'), extensions: ['*'] }],
@@ -650,7 +653,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !lib()) return false;
     const it = lib().item(id);
     if (!it) return false;
-    const ok = await confirm(t('„{name}“ löschen?', { name: it.title }), t('Das Original in der Bibliothek, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.'), t('Löschen'));
+    const ok = await confirm(t('„{name}“ löschen?', { name: it.title }), t('Das Original in „Dokumente“, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.'), t('Löschen'));
     if (ok) lib().remove(id);
     return ok;
   });
@@ -680,12 +683,13 @@ function registerIpc(ctx) {
       const ext = path.extname(res.filePath).slice(1).toLowerCase();
       const fmt = ['txt', 'md'].includes(ext) ? ext : 'docx';
       const out = fmt === 'docx' ? first : (which === 'pseudo' ? await lib().pseudonymised(id, fmt) : lib().original(id, fmt));
-      try { fs.writeFileSync(res.filePath, out.data); } catch (_) { return { ok: false, error: t('Die Datei konnte dort nicht gespeichert werden.') }; }
+      if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+      try { await fs.promises.writeFile(res.filePath, out.data); } catch (_) { return { ok: false, error: t('Die Datei konnte dort nicht gespeichert werden.') }; }
       return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
     }
     const out = which === 'pseudo' ? await lib().pseudonymised(id, format || 'docx') : lib().original(id, format || 'docx');
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
-    return saveAs(which === 'pseudo' ? t('Pseudonymisierte Fassung speichern') : t('Original speichern (mit allen echten Angaben)'), out.name, out.data);
+    return saveAs(title, out.name, out.data);
   });
   // Updates (main.js, src/main/updater.js): check now, install and restart.
   handle('update:check', (e) => (fromUi(e) ? ctx.checkForUpdates() : null));
@@ -739,7 +743,7 @@ function registerIpc(ctx) {
   handle('library:open-link', async (e, url) => {
     if (!fromUi(e) || !isText(2000)(url) || !/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(url)) return false;
     const ok = await confirm(t('Diesen Link öffnen?'), url, t('Im Standardbrowser öffnen'));
-    if (ok) await shell.openExternal(url);
+    if (ok) ctx.openExternal(url);
     return ok;
   });
   handle('library:version-restore', async (e, id, index) => {
@@ -765,7 +769,11 @@ function registerIpc(ctx) {
     if (res.canceled || !res.filePaths.length) return null;
     try { return await lib().addAnswerFile(id, res.filePaths[0]); } catch (_) { return { error: t('Die Datei ließ sich nicht lesen.') }; }
   });
-  handle('library:answer-delete', (e, id, aid) => { if (fromUi(e) && isId(id) && isId(aid) && lib()) lib().removeAnswer(id, aid); return true; });
+  handle('library:answer-delete', (e, id, aid) => {
+    if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return false;
+    lib().removeAnswer(id, aid);
+    return true;
+  });
   handle('library:answer-export', async (e, id, aid) => {
     if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return null;
     const out = await lib().answerRestored(id, aid);
@@ -785,14 +793,14 @@ function registerIpc(ctx) {
     let data;
     try { data = lib().backup(password); } catch (err) { return { ok: false, error: err.message }; }
     const day = new Date().toISOString().slice(0, 10);
-    return saveAs(t('Sicherung der Bibliothek speichern'), t('Alias-Bibliothek {day}.aliasbackup', { day }), data);
+    return saveAs(t('Sicherung von „Dokumente“ speichern'), t('Alias-Dokumente {day}.aliasbackup', { day }), data);
   });
   handle('library:restore', async (e, password) => {
     if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: t('Sicherung der Bibliothek laden'),
+      title: t('Sicherung von „Dokumente“ laden'),
       properties: ['openFile'],
-      filters: [{ name: t('Sicherung der Alias-Bibliothek'), extensions: ['aliasbackup'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
+      filters: [{ name: t('Alias-Sicherung von „Dokumente“'), extensions: ['aliasbackup'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
     });
     if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
     try {
@@ -805,7 +813,7 @@ function registerIpc(ctx) {
   // A library this Windows account cannot open: set aside, start anew.
   handle('library:reset', async (e) => {
     if (!fromUi(e) || !ctx.library || !ctx.library.unreadable) return false;
-    const ok = await confirm(t('Neue Bibliothek anlegen?'), t('Die alte wird nicht gelöscht: Sie bleibt im Datenordner liegen („library.nicht-lesbar-…“). Eine Sicherung kannst du danach laden.'), t('Neue Bibliothek anlegen'));
+    const ok = await confirm(t('„Dokumente“ neu anlegen?'), t('Die alte wird nicht gelöscht: Sie bleibt im Datenordner liegen („library.nicht-lesbar-…“). Eine Sicherung kannst du danach laden.'), t('„Dokumente“ neu anlegen'));
     return ok ? ctx.library.resetUnreadable() : false;
   });
 
@@ -827,7 +835,7 @@ function registerIpc(ctx) {
         if (!r) { results.push({ name: path.basename(file), error: t('Dieser Dateityp wird nicht unterstützt.') }); continue; }
         if (!r.restored) { results.push({ name: path.basename(file), restored: 0 }); continue; }
         const ext = path.extname(r.name);
-        const base = r.name.slice(0, r.name.length - ext.length).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+        const base = safeFileName(r.name.slice(0, r.name.length - ext.length), 'datei');
         let target = path.join(path.dirname(file), t('{base} (mit echten Angaben){ext}', { base, ext }));
         for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), t('{base} (mit echten Angaben {n}){ext}', { base, ext, n }));
         fs.writeFileSync(target, r.data);
@@ -845,7 +853,7 @@ function registerIpc(ctx) {
 
   on('settings:search-engine', [isText(40)], (key) => {
     const ownSaved = key === 'custom' && store.getSetting('customSearch', null);
-    if (SEARCH_ENGINES[key] || ownSaved) { store.setSetting('searchEngine', key); ctx.broadcast(); }
+    if (Object.hasOwn(SEARCH_ENGINES, key) || ownSaved) { store.setSetting('searchEngine', key); ctx.broadcast(); }
   });
 
   on('settings:pseudo-all', [isBool], (value) => ctx.actions.setPseudoAll(value));
@@ -918,10 +926,11 @@ function registerIpc(ctx) {
     if (typeof data.collapsed === 'boolean') store.setSetting('sidebarCollapsed', data.collapsed);
     if (typeof data.composerPanel === 'boolean') store.setSetting('composerPanel', data.composerPanel);
     if (typeof data.composerWide === 'boolean') store.setSetting('composerWide', data.composerWide);
+    if (Number.isInteger(data.readerSize) && data.readerSize >= 0 && data.readerSize <= 4) store.setSetting('readerSize', data.readerSize);
     if (Number.isFinite(data.width)) store.setSetting('sidebarWidth', Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, data.width))));
     if (data.sections && typeof data.sections === 'object') {
       const sections = {};
-      for (const key of ['pinned', 'services', 'web']) if (data.sections[key] === true) sections[key] = true;
+      for (const key of SECTIONS) if (data.sections[key] === true) sections[key] = true;
       store.setSetting('sidebarSections', sections); // true = folded
     }
     ctx.broadcast();
@@ -929,7 +938,7 @@ function registerIpc(ctx) {
 
   // The user's own search engine: checked here, then used right away.
   handle('settings:custom-search', (e, data = {}) => {
-    if (!fromUi(e)) return { ok: false };
+    if (!fromUi(e) || !isObj(data) || !isText(MAX_URL)(data.url) || (data.name !== undefined && !isText(200)(data.name))) return { ok: false };
     let search;
     try { search = normalizeSearchTemplate(data.url); } catch (err) { return { ok: false, error: err.message }; }
     store.setSetting('customSearch', { name: cleanInputTitle(data.name), search });

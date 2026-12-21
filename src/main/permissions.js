@@ -61,7 +61,8 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
     pending.set(key, []);
 
     const tab = store.tabs.find((item) => originOf(item.url) === origin);
-    const name = (tab && tab.title) || hostOf(origin);
+    // Titles of protected tabs are stored with placeholders: then the host.
+    const name = (tab && tab.title && !tab.title.includes('[[') ? tab.title : '') || hostOf(origin);
     const options = {
       type: 'question',
       buttons: [t('Erlauben'), t('Blockieren')],
@@ -74,8 +75,7 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
     };
     let allowed = false;
     try {
-      const win = getWindow();
-      const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      const { response } = await prompt(options);
       allowed = response === 0;
       decisions.set(origin, permission, allowed);
     } finally {

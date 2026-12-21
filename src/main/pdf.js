@@ -157,7 +157,8 @@ class PdfService {
     this.win.webContents.on('will-navigate', (e) => e.preventDefault());
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.win.on('closed', () => { this.win = null; });
-    this.win.webContents.on('console-message', (e) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', e.message); });
+    // Debugging only, and never the message itself: it can hold the PDF's text.
+    this.win.webContents.on('console-message', (e) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', e.level, e.lineNumber); });
     this.win.loadURL(`${SCHEME}://local/app/host.html`).catch((err) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', err.message); fail(tk('Der PDF-Leser konnte nicht starten.')); });
     return this.ready;
   }

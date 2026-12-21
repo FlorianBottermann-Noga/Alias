@@ -17,14 +17,14 @@
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
-const { isRiskyFile, hostOf } = require('./urls');
+const { isRiskyFile, hostOf, safeFileName } = require('./urls');
 const { t } = require('./i18n');
 
 const MAX_ITEMS = 50;
 const ZONE_IDENTIFIER = '[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n';
 
 function uniquePath(dir, name) {
-  const safe = String(name || 'download').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 180) || 'download';
+  const safe = safeFileName(name, 'download');
   const ext = path.extname(safe);
   const base = safe.slice(0, safe.length - ext.length);
   let candidate = path.join(dir, safe);

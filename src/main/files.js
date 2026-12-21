@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { analyze, normalize, tokensFor } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
+const { safeFileName } = require('./urls');
 const { isMail, readMail, mailToText } = require('../protect/mail');
 const i18n = require('./i18n');
 
@@ -31,7 +32,7 @@ const applyReps = (text, reps) => {
   return out;
 };
 
-const safeName = (name) => String(name || 'datei').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || 'datei';
+const safeName = (name) => safeFileName(name, 'datei');
 
 class FileGuard {
   /**

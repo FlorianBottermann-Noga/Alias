@@ -28,8 +28,10 @@ examples only.*
    Pseudonymisierung auch `npm run smoke:shield` (offline, lokale
    Test-Server).
 2. Aufbau, Regeln und Begriffe stehen in [CLAUDE.md](CLAUDE.md) (für Menschen
-   und Coding-Agenten). Oberfläche auf Deutsch mit „du“, Kommentare auf
-   Englisch.
+   und Coding-Agenten). Oberfläche: Deutsch mit „du“ ist die Quelle; jeder
+   neue Text braucht seine Übersetzung in `src/renderer/i18n/{en,fr,es}-*.js`
+   (englisch „you“, französisch „vous“, spanisch „tú“), sonst schlägt
+   `npm test` fehl. Kommentare auf Englisch.
 3. Sicherheit geht vor Bequemlichkeit: Was nicht geprüft werden kann, wird
    blockiert, nicht durchgelassen.
 4. Der Hinweis „Alias kann bei der Pseudonymisierung Fehler machen“ bleibt

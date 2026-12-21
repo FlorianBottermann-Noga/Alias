@@ -22,11 +22,19 @@ function createFileOpener({ shell, exists, notify }) {
     return false;
   };
 
+  /**
+   * The same check and call, for a caller that tells the user itself
+   * ("Mit Word öffnen"): '' = opened, otherwise the reason.
+   */
+  async function tryOpen(file) {
+    if (!usable(file) || !exists(file)) return t('Die Datei gibt es nicht mehr.');
+    try { return (await shell.openPath(file)) || ''; } catch (err) { return (err && err.message) || String(err); }
+  }
+
   /** Opens the file with the program Windows has for it. true = opened. */
   async function open(file) {
     if (!usable(file) || !exists(file)) return gone(file);
-    let error = '';
-    try { error = await shell.openPath(file); } catch (err) { error = (err && err.message) || String(err); }
+    const error = await tryOpen(file);
     if (!error) return true;
     notify(t('„{name}“ konnte nicht geöffnet werden ({error}).', { name: path.basename(file), error }));
     return false;
@@ -44,7 +52,7 @@ function createFileOpener({ shell, exists, notify }) {
     }
   }
 
-  return { open, show };
+  return { open, tryOpen, show };
 }
 
 module.exports = { createFileOpener };

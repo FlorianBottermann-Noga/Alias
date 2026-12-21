@@ -1,5 +1,27 @@
 # Änderungen
 
+## 0.27.0 – 2026-12-21
+
+- **Lesemodus für Browser-Tabs:** Das Buch-Symbol oben (oder F9) zeigt den Text eines Artikels ohne Werbung, Menüs, Seitenleisten, Cookie-Hinweise und Bilder, in ruhiger Schrift mit Titel, Autor und Lesezeit. Die Schrift lässt sich in fünf Stufen vergrößern (wird gemerkt). Esc, „Zur Seite“ oder ein Tabwechsel schließen ihn; ein Link darin öffnet sich im Tab. Alias liest dafür nur eine Kopie des sichtbaren Textes, auf deinem PC und erst auf deinen Klick. Die Seite selbst, ihre Anfragen und ihre Werbung bleiben unverändert. Findet Alias keinen Artikel, sagt es das.
+- **Gleiche Wörter für gleiche Dinge:** Überall heißt es jetzt „Dokumente“ statt „Bibliothek“, auch in Sicherungen, Dialogen und Meldungen. Einheitlich sind auch „+ Eigene Kategorie…“, der Hinweis, wenn die Namenserkennung fehlt (ein Text statt drei), und die Du-Form der Anleitungen („Klick“, „Füg … ein“).
+- **Weniger Doppeltes:** Einstellungen › Tabs erklärt das Tab-Menü nicht mehr ein zweites Mal, sondern verweist auf die Hilfe. Einstellungen › Dateien und Ordner führt nur noch einmal zu Dokumente (zum Zurückholen). Der zweite Hinweis „Platzhalter sind Pseudonymisierung“ unter Pseudonymisierung entfällt; der Hinweis „Alias kann bei der Pseudonymisierung Fehler machen“ bleibt oben stehen.
+- **Hilfe:** neu „Rechtschreibung“, der Lesemodus und Strg+P (Drucken) bei den Tastenkürzeln; die App-Sperre nennt das Sperren nach Inaktivität; die Wege zu „Meine Angaben“ und „Dateien und Ordner“ stimmen wieder.
+- **Dunkles Design:** Zähler und Abzeichen auf Rot oder Grün haben dunkle statt weißer Schrift und sind dadurch gut lesbar. Markierungen für echte Angaben und Platzhalter und die Zahl auf dem Taskleisten-Symbol nehmen ihre Farben aus dem Design.
+- **Sicherer beim Start:** Wird ein geschützter Tab geladen, während die Pseudonymisierung noch startet oder ihr Anhängen fehlschlug, lädt Alias die Seite jetzt erst, wenn der Schutz steht. Vorher konnte die Seite in diesem Moment ungeschützt laden.
+- **App-Sperre:** Beim Sperren vergisst Alias auch zwischengespeicherte Erkennungsergebnisse, Rechtschreib-Namen und offene Korrekturen. Das Diktat behält dabei seine Einstellungen.
+- **Dateinamen:** Gespeicherte PDFs, Downloads, Kopien zum Öffnen und Sicherungen bekommen überall dieselben sicheren Namen (keine verbotenen Zeichen, keine Windows-Gerätenamen wie „CON“).
+- **Kleinere Korrekturen:**
+  - Zurückgeholte Downloads nur noch für Dateiarten, die Alias lesen kann.
+  - Die Rechtschreibung im Kontextmenü nur noch in Alias' eigenem Fenster.
+  - „Freigaben zurücksetzen“ zeigt die Liste sofort neu.
+  - „Mit … öffnen“ meldet eine fehlende Datei.
+  - Ist Alias gesperrt, zeigen geschützte Tabs ihren Titel mit Platzhaltern, statt die echten Angaben aus dem gesperrten Speicher lesen zu wollen.
+  - Ein Sicherungs-Export ohne Ziel meldet einen Fehler statt still nichts zu tun.
+  - Downloads-Tooltip mit Einzahl und Mehrzahl.
+  - Sicherungen von „Dokumente“ sind auf 300 MB begrenzt (vorher 1 GB, was zu groß für den Speicher sein konnte).
+- **Schneller:** Die Markierung am Eingabefeld zeichnet sich nur neu, wenn sich etwas ändert. Die Sichtbarkeit der Tabs wird nur neu berechnet, wenn der aktive Tab sich ändert.
+- **IPC strenger:** Mehr Kanäle prüfen Art und Länge ihrer Argumente. Zwei ungenutzte Kanäle (Drucken, PDF) sind entfernt.
+
 ## 0.26.0 – 2026-12-15
 
 Einfacher (KISS): Jede Aufgabe hat einen Ort, Seltenes steht weiter hinten, nichts fällt weg. Der Plan steht in `docs/PLAN-0.26.md`.

@@ -76,7 +76,7 @@ class Recognizer {
     this.state = this.installed() ? 'idle' : 'missing';
     this.detail = '';
     this.pending = new Map(); // id -> { resolve, reject, timer }
-    this.cache = new Map(); // text -> hits
+    this.cache = new Map(); // text -> hits (typed text: cleared on app lock)
     this.nextId = 1;
     this.keyed = new Map(); // key -> id of its newest request
     this.idleTimer = null;
@@ -110,6 +110,11 @@ class Recognizer {
         for (const w of this.readyWaiters.splice(0)) w(state === 'ready');
       }
     });
+  }
+
+  /** App lock: texts the user typed and their hits leave memory. */
+  clearCache() {
+    this.cache.clear();
   }
 
   installed() {

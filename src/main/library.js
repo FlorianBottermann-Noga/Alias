@@ -52,7 +52,8 @@ const MAX_HAY = 120000; // characters searched per document
 const MAX_IMPORT = 500;
 const MAX_DEPTH = 10;
 const MAX_TAGS = 30;
-const MAX_BACKUP = 1024 * 1024 * 1024;
+// The backup is one JSON string (base64 blobs): far below V8's largest string.
+const MAX_BACKUP = 300 * 1024 * 1024;
 const MAX_VERSIONS = 5; // earlier originals kept per document (edits, Word)
 const MAX_SENT = 20; // "An KI senden": the latest sendings kept per document
 const EDIT_TEXT = /^(txt|text|md|markdown|log)$/;
@@ -132,7 +133,7 @@ function sealBackup(password, payload) {
 function unsealBackup(password, buf) {
   const m = BACKUP_MAGIC.length;
   if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
-    throw new Error(t('Das ist keine Sicherung der Alias-Bibliothek.'));
+    throw new Error(t('Das ist keine Sicherung von „Dokumente“.'));
   }
   const key = crypto.scryptSync(String(password), buf.subarray(m, m + 16), 32, SCRYPT);
   try {
@@ -213,7 +214,7 @@ class Library {
     this.locked = false;
     this.hay.clear();
     if (!this.crypt.isEncryptionAvailable()) {
-      this.problem = tk('Die Bibliothek braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.');
+      this.problem = tk('„Dokumente“ braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.');
       return;
     }
     if (this.lock && this.lock.locked) { this.locked = true; return; }
@@ -239,7 +240,7 @@ class Library {
       // Never overwritten: perhaps another Windows account can open it, or a
       // backup helps. The user can start a new library (resetUnreadable).
       this.unreadable = true;
-      this.problem = tk('Die Bibliothek lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst eine neue anlegen und eine Sicherung hineinladen; die alte bleibt dabei unangetastet liegen.');
+      this.problem = tk('„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst es neu anlegen und eine Sicherung hineinladen; das alte bleibt dabei unangetastet liegen.');
       return;
     }
     // Interrupted when Alias closed: again.
@@ -664,7 +665,7 @@ class Library {
         const data = fs.readFileSync(f.path);
         const hash = crypto.createHash('sha256').update(data).digest('hex');
         const twin = this.data.items.find((it) => it.hash === hash);
-        if (twin) { report.skipped.push({ name, reason: t('Ist schon in der Bibliothek („{title}“).', { title: twin.title }) }); continue; }
+        if (twin) { report.skipped.push({ name, reason: t('Ist schon in „Dokumente“ („{title}“).', { title: twin.title }) }); continue; }
         const tokens = fileKind === 'image' ? [] : await this.tokensOfFile(name, data);
         const owner = this.match(tokens);
         if (owner) {
@@ -1244,7 +1245,7 @@ class Library {
 
   /** Everything, in one file encrypted with the user's password. */
   backup(password) {
-    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('Die Bibliothek ist nicht verfügbar.'));
+    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
     if (typeof password !== 'string' || password.length < 8) throw new Error(t('Das Passwort braucht mindestens 8 Zeichen.'));
     this.flush();
     const blobs = {};
@@ -1253,7 +1254,7 @@ class Library {
       if (!id || blobs[id]) return;
       const data = this.readBlob(id);
       size += data.length;
-      if (size > MAX_BACKUP) throw new Error(t('Die Bibliothek ist für eine Sicherung zu groß (höchstens 1 GB).'));
+      if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß (höchstens 300 MB).'));
       blobs[id] = data.toString('base64');
     };
     const tokens = new Set();
@@ -1281,7 +1282,7 @@ class Library {
    * is here stays. Returns { added, skipped, conflicts }.
    */
   restoreBackup(buf, password) {
-    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('Die Bibliothek ist nicht verfügbar.'));
+    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
     const raw = JSON.parse(zlib.gunzipSync(unsealBackup(password, buf)).toString('utf8'));
     if (!raw || raw.version !== 1 || !raw.data) throw new Error(t('Diese Sicherung kann Alias nicht lesen.'));
     const data = Library.cleanData(raw.data);

@@ -202,6 +202,26 @@ self.addEventListener('message', (e) => {
     if (url.pathname === '/dw.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end("fetch('/from-dedicated', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mail: 'kunigunde.ochsenknecht@example.org' }) })"); return; }
     if (url.pathname === '/shw.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end("fetch('/from-shared', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mail: 'kunigunde.ochsenknecht@example.org' }) })"); return; }
     if (url.pathname === '/konferenz') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Testkonferenz</title><h1>Testkonferenz</h1><video id="v" muted></video>'); return; }
+    // A news-like page with navigation, ads and a sidebar (Lesemodus). The
+    // page counts changes to its own DOM: the reading view must make none.
+    if (url.pathname === '/artikel') {
+      const port = String(req.headers.host || '').split(':')[1];
+      const scheme = req.socket.encrypted ? 'https' : 'http';
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Die Uhrmacherin | Testzeitung</title>
+<header class="site-header"><a href="/">Testzeitung</a><nav><a href="/politik">Politik</a> <a href="/sport">Sport</a></nav></header>
+<div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
+<p>Elfriede Wunderlich eröffnete am Montag in Bregenz eine kleine Werkstatt für alte Uhren, in der sie Pendeluhren, Taschenuhren und Wecker repariert.</p>
+<div class="ad-slot">Anzeige: Jetzt Uhren kaufen, nur heute zum halben Preis!</div>
+<p>Die Kundschaft kommt aus der ganzen Region, viele bringen Erbstücke mit, die seit Jahrzehnten still stehen. Mehr im <a id="dossier" href="${scheme}://site-a.test:${port}/page3">Dossier</a>.</p>
+<h2>Ein Handwerk mit Zukunft</h2>
+<p>Am Nachmittag zeigt sie Schulklassen, wie ein Uhrwerk aufgebaut ist, welche Teile sich abnutzen und warum Geduld wichtiger ist als Werkzeug.</p>
+<p style="display:none">Unsichtbarer Absatz, den niemand lesen soll, weil er versteckt ist.</p></article>
+<aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div>
+<footer>Impressum · Datenschutz</footer>
+<script>window.__changes = 0; new MutationObserver((m) => { window.__changes += m.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });</script>`);
+      return;
+    }
     if (url.pathname === '/page3') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Seite drei</title><p>drei</p>'); return; }
     // A sign-in page (path), for the sign-in window of a protected tab.
     if (url.pathname === '/auth/anmelden') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Anmelden</title><p>Anmelden</p>'); return; }
@@ -993,6 +1013,8 @@ async function run() {
   check('without tracking protection the tracker sets its cookie (control)', Boolean(await waitFor(async () => (await browserSes.cookies.get({ domain: 'tracker.test' })).some((c) => c.name === 'track'), 3000)));
   dockApp.actions.setWebSetting('trackingProtection', true);
   await browserSes.cookies.remove(`https://tracker.test:${tls}/`, 'track');
+
+  await readerStep(trkId, tls);
 
   // Invalid certificate: blocked, no way around it.
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://bad.invalid:${tls}/')`);
@@ -1975,7 +1997,7 @@ async function run() {
   check('the preview setting only shows without it', await ui(`document.querySelector('#preview-section').hidden`));
   check('settings fill the main area, topics on the left', await ui(`(() => { const p = document.querySelector('#page').getBoundingClientRect(); const m = document.querySelector('#main').getBoundingClientRect(); return Math.abs(p.left - m.left) < 2 && Math.abs(p.right - m.right) < 2 && document.querySelector('.page-nav-item[data-page="shield"]').getAttribute('aria-current') === 'page'; })()`));
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
-  check('files have their own page: protected folders, and the way to "Dokumente"', await ui(`!document.querySelector('.page-sec[data-page="files"]').hidden && document.querySelector('#shield-panel').hidden && document.querySelector('#page-title').textContent.includes('Dateien') && !!document.querySelector('#folder-add').offsetParent && !!document.querySelector('.page-sec[data-page="files"] [data-open-docs]').offsetParent`),
+  check('files have their own page: protected folders, and the way to "Zurückholen" in Dokumente', await ui(`!document.querySelector('.page-sec[data-page="files"]').hidden && document.querySelector('#shield-panel').hidden && document.querySelector('#page-title').textContent.includes('Dateien') && !!document.querySelector('#folder-add').offsetParent && !!document.querySelector('.page-sec[data-page="files"] [data-open-docs]').offsetParent`),
     await ui(`document.querySelector('#page-title').textContent`));
   await capture('shield-25d-prefs-files');
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
@@ -2014,6 +2036,51 @@ async function run() {
 
 // 23a. The sidebar can be dragged wider and narrower; the width is kept, the
 // page follows, dragging far left folds it to the rail.
+/** Lesemodus: the article of a browser tab, read on click, the page untouched. */
+async function readerStep(id, tls) {
+  const url = `https://site-a.test:${tls}/artikel`;
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(url)})`);
+  check('reader: article page loads (test setup)', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /artikel/.test(st.url || ''); }, 10000)));
+  check('reader: the button shows for a browser tab', await ui(`!document.querySelector('#reader-btn').hidden && !document.querySelector('#reader-btn').disabled`));
+  const before = await viewOf(id).view.webContents.executeJavaScript('document.documentElement.outerHTML');
+  await ui(`document.querySelector('#reader-btn').click()`);
+  check('reader: opens over the tab, the view hidden', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden && document.body.classList.contains('reader-open')`), 5000))
+    && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
+  const shown = await ui(`({ title: document.querySelector('#reader-title').textContent, meta: document.querySelector('#reader-meta').textContent, body: document.querySelector('#reader-body').innerText, pressed: document.querySelector('#reader-btn').getAttribute('aria-pressed'), focus: document.activeElement && document.activeElement.id })`);
+  check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta), shown);
+  check('reader: the article text, headings kept, byline not repeated', /Elfriede Wunderlich eröffnete/.test(shown.body) && !/Von Max Mustermann/.test(shown.body) && /Ein Handwerk mit Zukunft/.test(shown.body) && /Geduld wichtiger/.test(shown.body), shown.body);
+  check('reader: no ads, navigation, sidebar, footer or hidden text', !/Anzeige|Politik|Meistgelesen|Impressum|Unsichtbarer/.test(shown.body), shown.body);
+  check('reader: button pressed, focus on the title', shown.pressed === 'true' && shown.focus === 'reader-title', shown);
+  check('reader: address bar stays, no right panel', await ui(`!document.querySelector('#address-form').hidden && getComputedStyle(document.querySelector('#address-form')).display !== 'none' && document.querySelector('#composer').hidden`));
+  const after = await viewOf(id).view.webContents.executeJavaScript('[document.documentElement.outerHTML, window.__changes]');
+  check('reader: the page itself is unchanged', after[0] === before && after[1] === 0, { changes: after[1] });
+  await capture('shield-41a-reader');
+  await ui(`document.querySelector('#reader-larger').click()`);
+  check('reader: larger text, remembered', Boolean(await waitFor(async () => (await state()).settings.readerSize === 2, 3000))
+    && await ui(`getComputedStyle(document.querySelector('#reader-doc')).fontSize === '20px'`));
+  await ui(`document.querySelector('#reader-smaller').click()`);
+  await waitFor(async () => (await state()).settings.readerSize === 1, 3000);
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('reader: Esc goes back to the page', Boolean(await waitFor(() => ui(`document.querySelector('#reader').hidden && !document.body.classList.contains('reader-open')`), 3000))
+    && Boolean(await waitFor(() => viewOf(id).visible && dockApp.getTabs().pageOpen === false, 3000)));
+  // F9 from our window (main's shortcut) opens it again.
+  const uiWc = dockApp.getWindow().webContents;
+  uiWc.sendInputEvent({ type: 'keyDown', keyCode: 'F9' });
+  uiWc.sendInputEvent({ type: 'keyUp', keyCode: 'F9' });
+  check('reader: F9 opens it', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden`), 5000)));
+  // A link: this tab goes there, the reading view closes.
+  await ui(`document.querySelector('#reader-body a.reader-link').click()`);
+  check('reader: a link opens in this tab and closes the view', Boolean(await waitFor(async () => /page3/.test((await status(id)).url || '') && await ui(`document.querySelector('#reader').hidden`), 8000)) && Boolean(await waitFor(() => viewOf(id).visible, 3000)));
+  // A page without an article: a notice, the page stays.
+  await waitFor(async () => (await status(id)).ready && !(await status(id)).loading, 8000);
+  await ui(`document.querySelector('#reader-btn').click()`);
+  check('reader: no article → a notice, the page stays', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => /keinen Artikel/.test(n.textContent))`), 5000))
+    && await ui(`document.querySelector('#reader').hidden`) && viewOf(id).visible);
+  // Main refuses other kinds of tabs.
+  const service = dockApp.getStore().tabs.find((tab) => tab.kind !== 'web');
+  check('reader: only browser tabs (main refuses others)', !service || await dockApp.actions.readArticle(service.id) === null);
+}
+
 async function sidebarStep(tabId) {
   const uiWc = dockApp.getWindow().webContents;
   const rect = await ui(`(() => { const r = document.querySelector('#sidebar-resizer').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
@@ -2355,7 +2422,7 @@ async function docsStep() {
     && Boolean(await waitFor(() => ui(`document.querySelector('#lib-gate').hidden && !document.querySelector('#lib').hidden`), 3000)));
   check('the top bar is the path back', await ui(`!document.querySelector('#crumbs').hidden && document.querySelector('#crumbs').innerText.includes('Dokumente') && document.querySelector('#address-form').offsetParent === null`));
   check('the notice is on the page', await ui(`document.querySelector('#lib-list-view').innerText.includes('Alias kann bei der Pseudonymisierung Fehler machen')`));
-  check('empty: it says how to start', await ui(`!document.querySelector('#lib-empty').hidden && document.querySelector('#lib-empty').innerText.includes('Neuen Text')`));
+  check('empty: it says how to start', await ui(`!document.querySelector('#lib-empty').hidden && document.querySelector('#lib-empty').innerText.includes('Neuer Text')`));
 
   // Take in: files (an old .doc cannot be), then a whole folder.
   picks.push([letter, docx, oldWord]);
@@ -2374,7 +2441,7 @@ async function docsStep() {
   check('the list shows both, with what was replaced', Boolean(await waitFor(async () => { const t = await listText(); return t.includes('Brief an Hiltrud Pfannenstiel') && t.includes('Vertrag') && t.includes('ersetzt'); }, 5000)), await listText());
   picks.push([letter]);
   await ui(`document.querySelector('#lib-import').click()`);
-  check('the same file twice is refused', Boolean(await toast('schon in der Bibliothek')));
+  check('the same file twice is refused', Boolean(await toast('schon in „Dokumente“')));
   picks.push([path.join(DIR, 'Projekte')]);
   await ui(`document.querySelector('#lib-import-folder').click()`);
   await waitFor(() => byTitle('Alte Notiz') || null, 15000);
@@ -2658,7 +2725,7 @@ async function docsStep() {
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
   await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
   await ui(`document.querySelector('.page-sec[data-page="files"] [data-open-docs]').click()`);
-  check('… and link to "Dokumente"', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
+  check('… and that link opens Dokumente', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
   await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
 
   // Esc: from a document to the list, then back to the tab.

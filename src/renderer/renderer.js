@@ -75,7 +75,7 @@ const PRESET_GROUPS = [
     presets: [
       // No fixed link: the chip says what to paste (placeholder, hint).
       { key: 'artifact', name: 'Claude-Artefakt', url: '', placeholder: 'https://claude.ai/public/artifacts/…',
-        hint: tk('Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
+        hint: tk('Füg den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
       { key: 'local-ai', name: 'Lokale KI', url: '', translated: true, ai: true, placeholder: tk('z. B. http://localhost:8080'),
         hint: tk('Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.') },
     ],
@@ -251,6 +251,9 @@ function tn(n, one, many, vars) {
   return t(n === 1 ? one : many, { n, ...vars });
 }
 
+/** Said wherever findings show while the local name model is missing. */
+const NER_MISSING = () => t('Die lokale Namenserkennung ist gerade nicht verfügbar. Alias findet nur, was Muster, deine Listen und bekannte Angaben erkennen – markier fehlende Namen selbst.');
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -302,10 +305,6 @@ function placeNotices() {
   const slot = inPanel ? $('#composer-notices') : $('#main');
   if (els.toast.parentElement !== slot) slot.prepend(els.toast);
   els.toast.classList.toggle('floating', !inPanel);
-}
-
-function hideAllToasts() {
-  for (const node of [...els.toast.children]) hideToast(node);
 }
 
 function armToast(node, ms) {
@@ -383,6 +382,10 @@ function render() {
   if (docsOpen) {
     if (state.activeId !== docsTab) closeDocs();
     else renderCrumbs();
+  }
+  if (readerOpen) {
+    const now = statusOf(readerTab);
+    if (state.activeId !== readerTab || !now || (now.url && noHash(now.url) !== noHash(readerUrl))) closeReader();
   }
 }
 
@@ -585,6 +588,10 @@ function renderMain() {
   renderSecurity(tab, status);
   renderTitleSecurity(tab, status);
   $('#external-btn').disabled = !tab || isBlankTab(tab, status);
+  const readerBtn = $('#reader-btn');
+  readerBtn.hidden = !isWeb;
+  readerBtn.disabled = !tab || isBlankTab(tab, status);
+  readerBtn.setAttribute('aria-pressed', String(readerOpen));
 
   const zoom = Number(status.zoom) || 0;
   const zoomBadge = $('#zoom-badge');
@@ -686,11 +693,12 @@ function renderTaskbarBadge() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#d93a50';
+  const css = getComputedStyle(document.documentElement);
+  ctx.fillStyle = css.getPropertyValue('--danger').trim() || 'red';
   ctx.beginPath();
   ctx.arc(16, 16, 16, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = css.getPropertyValue('--on-status').trim() || 'white';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const text = total > 99 ? '99+' : String(total);
@@ -897,6 +905,7 @@ document.addEventListener('keydown', (event) => {
     else if (docsOpen && lib.ask) { event.preventDefault(); closeLibAsk(); }
     else if (docsOpen && lib.view !== 'list') { event.preventDefault(); showLibView('list'); $('#lib-search').focus(); }
     else if (docsOpen) { event.preventDefault(); closeDocs(); }
+    else if (readerOpen) { event.preventDefault(); closeReader(); }
     return;
   }
   event.preventDefault();
@@ -1150,7 +1159,7 @@ function startReview(payload) {
   const degraded = review.items.some((i) => i.modelMissing) || ['missing', 'error'].includes(review.model);
   warning.hidden = !degraded;
   warning.textContent = degraded
-    ? t('Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wurde nur, was Muster und deine Listen erkennen – prüfe Namen bitte selbst.')
+    ? NER_MISSING()
     : '';
 
   renderReview();
@@ -1165,9 +1174,9 @@ function renderReview() {
   $('#review-title').textContent = on ? t('Vor dem Senden geschützt') : t('Vor dem Senden prüfen');
   $('#review-sub').textContent = on
     ? (on === 1
-      ? t('„{title}“: 1 Angabe wird durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.', { title: review.title })
-      : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klicke eine Markierung an, um sie auszuschalten, oder markiere weiteren Text.', { title: review.title, n: on }))
-    : t('„{title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.', { title: review.title });
+      ? t('„{title}“: 1 Angabe wird durch Platzhalter ersetzt. Klick eine Markierung an, um sie auszuschalten, oder markier weiteren Text.', { title: review.title })
+      : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klick eine Markierung an, um sie auszuschalten, oder markier weiteren Text.', { title: review.title, n: on }))
+    : t('„{title}“: Keine persönlichen Angaben erkannt. Markier Text, den du schützen möchtest.', { title: review.title });
   $('#review-send').textContent = on ? t('Geschützt senden') : t('Senden');
 
   $('#review-items').replaceChildren(...review.items.map((item) => {
@@ -1638,6 +1647,10 @@ let pageOpen = null; // the page shown, or null
 // "Dokumente" (see below): shown instead of the tab, like a page.
 const DOCS_ID = 'documents';
 let docsOpen = false;
+// Lesemodus (below): shown instead of a browser tab's page.
+let readerOpen = false;
+let readerTab = null; // the tab it reads
+let readerUrl = null; // its address then: a new address closes the view
 let docsTab = null; // the tab the user came from
 let pageTab = null; // the tab the user came from
 let panel = null; // last shield snapshot (api.getShield)
@@ -1647,6 +1660,7 @@ async function openPage(page = 'general') {
   if (isModal()) return;
   if (page === 'privacy') page = 'security'; // one page since 0.26
   if (docsOpen) closeDocs({ stayHidden: true });
+  if (readerOpen) closeReader({ stayHidden: true });
   const name = PAGES[page] ? page : 'general';
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
   else if (openSheet) hideSheet({ keepSnapshot: false });
@@ -1838,7 +1852,7 @@ function renderPanel({ fill }) {
     tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
     $('#shield-tab-hint').textContent = panel.pseudoAll
       ? t('Gerade für alle Tabs eingeschaltet (Schalter oben links).')
-      : t('Du hast die Einstellungen aus diesem Tab geöffnet. Jeder Tab hat in der Seitenleiste seinen eigenen Schalter, der Schalter oben links gilt für alle Dienste und Tabs. Beim Umschalten lädt der Tab neu.');
+      : t('Der Tab, aus dem du die Einstellungen geöffnet hast. Jeder Tab hat seinen Schalter in der Seitenleiste; der oben links gilt für alle. Beim Umschalten lädt der Tab neu.');
   }
 
   const rows = [
@@ -2218,7 +2232,7 @@ $('#shield-toggle').addEventListener('change', (event) => {
 function renderFolders(folders) {
   const list = $('#folder-list');
   if (!folders.length) {
-    list.replaceChildren(el('p', 'fine', t('Noch kein Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
+    list.replaceChildren(el('p', 'fine', t('Noch kein Ordner. Füg den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
     return;
   }
   list.replaceChildren(...folders.map((f) => {
@@ -2440,7 +2454,7 @@ function renderListsNow() {
     nodes.push(form);
     requestAnimationFrame(() => input.focus());
   } else {
-    const add = el('button', 'cat-item cat-new-btn', t('+ Neue Kategorie'));
+    const add = el('button', 'cat-item cat-new-btn', t('+ Eigene Kategorie…'));
     add.type = 'button';
     add.dataset.action = 'new';
     nodes.push(add);
@@ -2637,6 +2651,7 @@ const SHORTCUTS = [
   [`${MOD}Tab`, t('Nächster Tab')],
   [`${MOD}W`, t('Tab schließen')],
   [`${MOD}F`, t('Auf der Seite suchen')],
+  [`${MOD}P`, t('Drucken')],
   [`${MOD}L`, t('Zur Adressleiste')],
   [`${MOD}${SHIFT}A`, t('Tabs durchsuchen')],
   [`${MOD}${SHIFT}B`, t('Seitenleiste ein- oder ausklappen')],
@@ -2646,8 +2661,9 @@ const SHORTCUTS = [
   [`${MOD},`, t('Einstellungen')],
   ['F6, ' + SHIFT + 'F6', t('Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste')],
   [`${MOD}${SHIFT}L`, t('Alias sperren (mit App-Sperre)')],
+  ['F9', t('Lesemodus ein- oder ausschalten (Browser-Tabs)')],
   ['F1', t('Hilfe')],
-  ['Esc', t('Aus Einstellungen und Hilfe zurück zum Tab')],
+  ['Esc', t('Aus Einstellungen, Hilfe, Dokumente und Lesemodus zurück zum Tab')],
 ];
 
 function fillHelpList(node, rows) {
@@ -2656,7 +2672,6 @@ function fillHelpList(node, rows) {
 }
 
 function renderHelp() {
-  fillHelpList($('#tabmenu-settings'), TAB_MENU_HELP);
   fillHelpList($('#tabmenu-help'), TAB_MENU_HELP);
   fillHelpList($('#shortcut-help'), SHORTCUTS);
   $('#about-version').textContent = `SlowAutomatics Alias ${state.settings.version || ''} · ${state.settings.engines || ''}`;
@@ -3077,7 +3092,7 @@ const DOWNLOAD_STATE = {
   interrupted: t('Unterbrochen'),
   failed: t('Fehlgeschlagen'),
 };
-const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state) && d.state !== 'completed';
+const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state);
 
 function renderDownloadsButton() {
   const list = state.downloads || [];
@@ -3089,7 +3104,7 @@ function renderDownloadsButton() {
   button.classList.toggle('active', running.length > 0);
   button.style.setProperty('--p', total ? String(Math.round((received / total) * 100)) : '0');
   button.title = running.length
-    ? t('Downloads: {n} läuft{progress} ({key})', { n: running.length, progress: total ? ` (${Math.round((received / total) * 100)} %)` : '', key: `${MOD}${SHIFT}J` })
+    ? tn(running.length, tk('Downloads: 1 läuft{progress} ({key})'), tk('Downloads: {n} laufen{progress} ({key})'), { progress: total ? ` (${Math.round((received / total) * 100)} %)` : '', key: `${MOD}${SHIFT}J` })
     : t('Downloads ({key})', { key: `${MOD}${SHIFT}J` });
 }
 
@@ -3197,6 +3212,7 @@ els.tabList.addEventListener('click', (event) => {
     // From settings, help or "Dokumente": a click on a tab (also the one we came from) goes back.
     closePage();
     closeDocs();
+    closeReader();
     api.activateTab(node.dataset.id);
   }
 });
@@ -3226,6 +3242,7 @@ els.tabList.addEventListener('keydown', (event) => {
     event.preventDefault();
     closePage();
     closeDocs();
+    closeReader();
     api.activateTab(node.dataset.id);
   } else if (event.key === 'Delete') {
     event.preventDefault();
@@ -3609,7 +3626,7 @@ const composerChoices = (raw = false) => ({ off: [...composer.off], on: [...comp
  * the panel unfolded – not over the page "Dokumente" (it has its own editor).
  */
 function composerAvailable() {
-  if (docsOpen) return false;
+  if (docsOpen || readerOpen) return false;
   const tab = state.tabs.find((entry) => entry.id === state.activeId);
   return Boolean(tab && isProtected(tab) && !(state.shield && state.shield.composer === false));
 }
@@ -3811,7 +3828,7 @@ async function checkComposer() {
   const warning = $('#composer-warning');
   warning.hidden = !res.modelMissing;
   warning.textContent = res.modelMissing
-    ? t('Die lokale Namenserkennung ist gerade nicht verfügbar. Gefunden wird nur, was Muster und deine Listen erkennen – markier Namen bitte selbst.')
+    ? NER_MISSING()
     : '';
   sendMirror();
 }
@@ -4223,6 +4240,7 @@ function openDocs() {
   else if (openSheet) hideSheet({ keepSnapshot: false });
   if (findOpenFor) closeFind({ refocus: false });
   if (pageOpen) closePage({ stayHidden: true });
+  if (readerOpen) closeReader({ stayHidden: true });
   if (!docsOpen) {
     docsOpen = true;
     docsTab = state.activeId;
@@ -4280,7 +4298,7 @@ function renderLib() {
   $('#lib-gate').hidden = !gate;
   $('#lib').hidden = gate;
   if (gate) {
-    $('#lib-gate-text').textContent = data.problem || t('Die Bibliothek ist nicht verfügbar.');
+    $('#lib-gate-text').textContent = data.problem || t('„Dokumente“ ist nicht verfügbar.');
     $('#lib-reset').hidden = !data.unreadable;
     return;
   }
@@ -4391,7 +4409,7 @@ function renderLibList() {
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     empty.textContent = !data.total
-      ? t('Noch keine Dokumente. Zieh Dateien oder Ordner hierher, wähl „Dateien…“ oder schreib einen „Neuen Text“.')
+      ? t('Noch keine Dokumente. Zieh Dateien oder Ordner hierher, oder wähl „Dateien…“ oder „Neuer Text“.')
       : lib.query ? (lib.scope === 'all' ? t('Nichts gefunden für „{query}“.', { query: lib.query }) : t('Nichts gefunden für „{query}“ an diesem Ort – such unter „Alle Dokumente“.', { query: lib.query }))
         : folder ? t('Dieser Ordner ist leer. Zieh Dateien hierher oder leg mit „Neuer Text“ etwas an.') : t('Hier ist nichts.');
   }
@@ -4920,7 +4938,7 @@ function checkItemSoon(delay) {
   if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus({ phase: 'check' });
 }
 
-const MODEL_MISSING_NOTE = t('Die Namenserkennung ist gerade nicht verfügbar: Namen werden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.');
+const MODEL_MISSING_NOTE = NER_MISSING();
 
 /**
  * A text: findings and its pseudonymised form, live (nothing stored here;
@@ -5872,6 +5890,146 @@ $('#lib-reset').addEventListener('click', async () => {
 });
 
 $('#docs-btn').addEventListener('click', () => openDocs());
+
+// ------------------------------------------------------------ Lesemodus ---
+// The article of a browser tab, read on the user's click (main: reader.js),
+// shown here as text: no pictures, scripts or styles of the page.
+
+const READER_SIZES = [16, 18, 20, 22, 25]; // px; setting readerSize = index
+const noHash = (url) => String(url || '').split('#')[0];
+let readerSeq = 0;
+
+const readerSize = () => {
+  const i = Number(state.settings.readerSize);
+  return Number.isInteger(i) && i >= 0 && i < READER_SIZES.length ? i : 1;
+};
+
+/** Text with placeholders marked like everywhere in our UI. */
+function readerText(text) {
+  const parts = [];
+  let last = 0;
+  for (const m of String(text).matchAll(/\[\[[A-Z][A-Z0-9_]*\]\]/g)) {
+    if (m.index > last) parts.push(document.createTextNode(text.slice(last, m.index)));
+    parts.push(tokenSpan(m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(document.createTextNode(text.slice(last)));
+  return parts;
+}
+
+function readerRuns(node, runs) {
+  for (const run of runs) {
+    if (run.h && /^https?:\/\//i.test(run.h)) {
+      const a = el('a', 'reader-link');
+      a.href = run.h;
+      a.title = run.h;
+      a.append(...readerText(run.x));
+      node.append(a);
+    } else node.append(...readerText(run.x));
+  }
+  return node;
+}
+
+function renderReader(article) {
+  const doc = $('#reader-doc');
+  doc.lang = article.lang || '';
+  doc.style.setProperty('--reader-size', `${READER_SIZES[readerSize()]}px`);
+  $('#reader-title').replaceChildren(...readerText(article.title || ''));
+  let host = '';
+  try { host = new URL(article.url).hostname.replace(/^www\./, ''); } catch (_) { /* no address */ }
+  $('#reader-site').textContent = article.site || host;
+  const minutes = Math.max(1, Math.round((article.words || 0) / 200));
+  const meta = [article.byline, t('{n} Min. Lesezeit', { n: minutes })].filter(Boolean);
+  $('#reader-meta').replaceChildren(...readerText(meta.join(' · ')));
+  const body = $('#reader-body');
+  body.replaceChildren();
+  let list = null;
+  for (const b of article.blocks || []) {
+    if (b.k !== 'li') list = null;
+    if (b.k === 'h') body.append(readerRuns(el(`h${Math.min(4, Math.max(2, Number(b.l) || 2))}`), b.r || []));
+    else if (b.k === 'pre') body.append(el('pre', '', String(b.x || '')));
+    else if (b.k === 'q') body.append(readerRuns(el('blockquote'), b.r || []));
+    else if (b.k === 'li') {
+      const tag = b.o ? 'ol' : 'ul';
+      if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag); body.append(list); }
+      list.append(readerRuns(el('li'), b.r || []));
+    } else body.append(readerRuns(el('p'), b.r || []));
+  }
+}
+
+async function openReader() {
+  const tab = state.tabs.find((x) => x.id === state.activeId);
+  if (!tab || tab.kind !== 'web' || isModal() || isBlankTab(tab, statusOf(tab.id))) return;
+  const seq = ++readerSeq;
+  $('#reader-btn').setAttribute('aria-busy', 'true');
+  const article = await api.readArticle(tab.id).catch(() => null);
+  $('#reader-btn').removeAttribute('aria-busy');
+  if (seq !== readerSeq || state.activeId !== tab.id || isModal()) return;
+  if (!article) { showToast({ text: t('Auf dieser Seite hat Alias keinen Artikel gefunden.') }); return; }
+  if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
+  else if (openSheet) hideSheet({ keepSnapshot: false });
+  if (findOpenFor) closeFind({ refocus: false });
+  if (pageOpen) closePage({ stayHidden: true });
+  if (docsOpen) closeDocs({ stayHidden: true });
+  renderReader(article);
+  readerTab = tab.id;
+  readerUrl = (statusOf(tab.id) || {}).url || tab.url;
+  if (!readerOpen) {
+    readerOpen = true;
+    api.setPage(true);
+    document.body.classList.add('reader-open');
+    $('#reader').hidden = false;
+    cover('reader', [$('#viewport'), $('#composer')]);
+  }
+  $('#reader').scrollTop = 0;
+  syncComposer();
+  renderMain();
+  $('#reader-title').focus();
+}
+
+/** stayHidden: settings or Dokumente follow; the tab stays hidden. */
+function closeReader({ stayHidden = false } = {}) {
+  readerSeq += 1; // a reading still on its way is dropped
+  if (!readerOpen) return;
+  readerOpen = false;
+  readerTab = null;
+  readerUrl = null;
+  document.body.classList.remove('reader-open');
+  $('#reader').hidden = true;
+  $('#reader-body').replaceChildren();
+  uncover('reader');
+  syncComposer();
+  if (stayHidden) return;
+  api.setPage(false); // main shows the tab again and gives it the focus
+  renderMain();
+}
+
+const toggleReader = () => (readerOpen ? closeReader() : openReader());
+
+$('#reader-btn').addEventListener('click', () => toggleReader());
+$('#reader-close').addEventListener('click', () => closeReader());
+for (const [id, step] of [['#reader-smaller', -1], ['#reader-larger', 1]]) {
+  $(id).addEventListener('click', () => {
+    const size = Math.min(READER_SIZES.length - 1, Math.max(0, readerSize() + step));
+    state.settings = { ...state.settings, readerSize: size };
+    $('#reader-doc').style.setProperty('--reader-size', `${READER_SIZES[size]}px`);
+    api.setSidebar({ readerSize: size });
+  });
+}
+// Links: this tab goes there (never our own window, never a new one).
+const readerLink = (event) => {
+  const a = event.target.closest('a');
+  if (!a) return;
+  event.preventDefault();
+  if (event.type !== 'click' || event.button !== 0) return;
+  const id = readerTab;
+  const href = a.getAttribute('href');
+  closeReader();
+  if (id && /^https?:\/\//i.test(href || '')) api.navigate(id, href);
+};
+$('#reader-body').addEventListener('click', readerLink);
+$('#reader-body').addEventListener('auxclick', readerLink);
+$('#reader-body').addEventListener('dragstart', (event) => { if (event.target.closest && event.target.closest('a')) event.preventDefault(); });
 // Quick buttons on the card: open Dokumente and do what the button there does.
 const DOCS_QUICK = { text: '#lib-new-text', files: '#lib-import', back: '.lib-nav-item[data-lib-view="back"]' };
 document.querySelector('.docs-quick').addEventListener('click', (event) => {
@@ -5880,7 +6038,7 @@ document.querySelector('.docs-quick').addEventListener('click', (event) => {
   openDocs();
   if (docsOpen) $(DOCS_QUICK[button.dataset.docsQuick]).click();
 });
-// Links to the page ("Zu den Dokumenten").
+// Links to the page ([data-open-docs]).
 document.addEventListener('click', (event) => {
   const link = event.target.closest('[data-open-docs]');
   if (!link) return;
@@ -5986,7 +6144,7 @@ function closeApplockForm() {
 $('#applock-set').addEventListener('click', () => openApplockForm('set'));
 $('#applock-change').addEventListener('click', () => openApplockForm('change'));
 $('#applock-clear').addEventListener('click', () => openApplockForm('clear'));
-$('#applock-cancel').addEventListener('click', () => { const mode = applockMode; closeApplockForm(); $(mode === 'set' ? '#applock-set' : `#applock-${mode || 'set'}`).focus(); });
+$('#applock-cancel').addEventListener('click', () => { const mode = applockMode; closeApplockForm(); $(`#applock-${mode || 'set'}`).focus(); });
 $('#applock-now').addEventListener('click', () => api.lockNow());
 $('#applock-windows').addEventListener('change', (event) => api.setLockSetting('lockWithWindows', event.target.checked));
 $('#applock-idle').addEventListener('change', (event) => api.setLockSetting('lockIdle', Number(event.target.value)));
@@ -6077,7 +6235,7 @@ buildPresets();
 
 const TIER_INFO = {
   large: [tk('Beste Qualität'), tk('Braucht eine starke Grafikkarte und 16 GB Arbeitsspeicher.')],
-  small: [tk('Ausgewogen'), tk('Genau, auf dem Prozessor etwas langsamer.')],
+  small: [tk('Mittel'), tk('Genau, auf dem Prozessor etwas langsamer.')],
   base: [tk('Schnell und klein'), tk('Läuft auf jedem PC, schreibt Namen aber seltener richtig.')],
 };
 const SPEECH_ERRORS = {
@@ -6368,10 +6526,11 @@ const REGIONS = [
   },
   {
     id: 'content',
-    root: () => (pageOpen ? $('#page') : docsOpen ? $('#docs') : $('#viewport')),
+    root: () => (pageOpen ? $('#page') : docsOpen ? $('#docs') : readerOpen ? $('#reader') : $('#viewport')),
     focus: () => {
       if (pageOpen) { const n = $('.page-nav-item[aria-current="page"]') || visibleIn($('#page')); if (n) n.focus(); return Boolean(n); }
       if (docsOpen) { const n = visibleIn($('#docs')); if (n) n.focus(); return Boolean(n); }
+      if (readerOpen) { $('#reader-title').focus(); return true; }
       if (state.activeId) { api.focusTab(); return true; }
       const n = visibleIn($('#viewport'));
       if (n) n.focus();
@@ -6407,7 +6566,8 @@ api.onCommand((name, arg) => {
   if (name === 'add') openDialog('add');
   else if (name === 'edit') openDialog('edit', arg);
   else if (name === 'find' && docsOpen) { if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); }
-  else if (name === 'find') { closePage(); openFind(); }
+  else if (name === 'find') { closePage(); closeReader(); openFind(); }
+  else if (name === 'reader') toggleReader();
   else if (name === 'focus-address') { closePage(); closeDocs(); focusAddress(); }
   else if (name === 'review') startReview(arg);
   else if (name === 'files') startFiles(arg);

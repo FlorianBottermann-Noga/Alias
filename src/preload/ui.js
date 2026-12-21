@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('dock', {
   addTab: (data) => ipcRenderer.invoke('tab:add', data),
   updateTab: (id, data) => ipcRenderer.invoke('tab:update', id, data),
   navigate: (id, input) => ipcRenderer.invoke('tab:navigate', id, input),
+  readArticle: (id) => ipcRenderer.invoke('tab:reader', id),
   removeTab: (id) => ipcRenderer.send('tab:remove', id),
   activateTab: (id) => ipcRenderer.send('tab:activate', id),
   reorderTabs: (ids) => ipcRenderer.send('tab:reorder', ids),
@@ -44,8 +45,6 @@ contextBridge.exposeInMainWorld('dock', {
   renameTab: (id, name) => ipcRenderer.send('tab:rename', id, name),
   stopTab: (id) => ipcRenderer.send('tab:stop', id),
   setMuted: (id, muted) => ipcRenderer.send('tab:mute', id, muted),
-  printTab: (id) => ipcRenderer.send('tab:print', id),
-  savePdf: (id) => ipcRenderer.send('tab:pdf', id),
   loadInsecure: (id) => ipcRenderer.send('tab:load-insecure', id),
 
   // Downloads

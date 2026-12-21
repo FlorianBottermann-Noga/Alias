@@ -116,7 +116,7 @@ test('files: kept encrypted, pseudonymised next to it; old formats and twins are
   }
   const again = await lib.importPaths([letter]);
   assert.equal(again.added, 0);
-  assert.match(again.skipped[0].reason, /schon in der Bibliothek/);
+  assert.match(again.skipped[0].reason, /schon in „Dokumente“/);
 });
 
 test('choices per document: a finding left as written, something marked by hand', async () => {

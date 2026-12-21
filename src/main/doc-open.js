@@ -16,8 +16,10 @@ const crypto = require('crypto');
 const PREFIX = 'adk-open-';
 const SETTLE_MS = 1200;
 
+const { safeFileName } = require('./urls');
+
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-const safeName = (name) => String(name || 'Dokument').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || 'Dokument';
+const safeName = (name) => safeFileName(name, 'Dokument');
 
 class DocOpener {
   /**

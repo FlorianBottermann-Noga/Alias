@@ -28,6 +28,8 @@ const ZOOM_STEPS = [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3];
 // Isolated world for the one thing Alias does in a page on its own: leaving
 // fullscreen when the user goes to another tab.
 const UI_WORLD = 1001;
+// Status fields that decide whether a view is shown (applyVisibility).
+const VISIBILITY_KEYS = ['ready', 'error', 'loading', 'url', 'blank', 'crashed'];
 
 // Pages on Google always see Electron's original user agent, also in a
 // service tab that otherwise sends the plain Chrome one (useragent.js):
@@ -199,7 +201,10 @@ class TabManager {
       const e = this.views.get(id);
       if (!e || e.booting) return; // the empty page before the shield is ready
       Object.assign(e.status, patch);
-      this.applyVisibility();
+      // Only the tab on screen, and only a load, an error or a new address,
+      // changes what is visible: a title or a counter must not hide the
+      // placeholder tip the user is reading.
+      if (id === this.store.activeId && VISIBILITY_KEYS.some((key) => key in patch)) this.applyVisibility();
       this.onChange();
     };
     const history = () => ({
@@ -670,6 +675,14 @@ class TabManager {
 
   load(id, url) {
     const e = this.entry(id);
+    if (e && e.protect && (e.booting || !this.shield.isProtected(id))) {
+      // The shield is not (yet) in place for this view (starting, or it
+      // failed): loading now would go past it. A view built anew loads the
+      // address once it is protected (fail closed).
+      this.store.update(id, { url }, { unsettled: true });
+      this.recreate(id);
+      return;
+    }
     if (e) { e.view.webContents.loadURL(url).catch(() => {}); return; }
     // No view yet: the new view loads the stored address (in a protected
     // tab only its site is written to disk until it has loaded).

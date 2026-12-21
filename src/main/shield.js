@@ -138,19 +138,27 @@ class Shield {
     // undefined for it when sending commands.
     tab.onMessage = (_e, method, params, sessionId) => this.onMessage(tab, method, params, sessionId || undefined);
     tab.onDetach = (_e, reason) => this.onDetach(tab, reason);
-    dbg.attach('1.3');
-    dbg.on('message', tab.onMessage);
-    dbg.on('detach', tab.onDetach);
-    await this.enable(tab, undefined);
-    // For a page target, the id of its main frame is the target id.
-    const { targetInfo } = await wc.debugger.sendCommand('Target.getTargetInfo', {});
-    tab.mainFrameId = targetInfo && targetInfo.targetId;
-    // Shared workers are not children of the page: auto-attach never sees
-    // them. Target discovery announces each one before its script loads
-    // (watchSharedWorker); without it the tab is not protected.
-    tab.contextId = targetInfo && targetInfo.browserContextId;
-    if (!tab.contextId) throw new Error('no browser context id');
-    await wc.debugger.sendCommand('Target.setDiscoverTargets', { discover: true });
+    try {
+      dbg.attach('1.3');
+      dbg.on('message', tab.onMessage);
+      dbg.on('detach', tab.onDetach);
+      await this.enable(tab, undefined);
+      // For a page target, the id of its main frame is the target id.
+      const { targetInfo } = await wc.debugger.sendCommand('Target.getTargetInfo', {});
+      tab.mainFrameId = targetInfo && targetInfo.targetId;
+      // Shared workers are not children of the page: auto-attach never sees
+      // them. Target discovery announces each one before its script loads
+      // (watchSharedWorker); without it the tab is not protected.
+      tab.contextId = targetInfo && targetInfo.browserContextId;
+      if (!tab.contextId) throw new Error('no browser context id');
+      await wc.debugger.sendCommand('Target.setDiscoverTargets', { discover: true });
+    } catch (err) {
+      // Half attached is not attached: no entry stays behind, so the next
+      // load builds the view anew instead of loading past the shield
+      // (tabs.load), and a reload tries again.
+      if (this.tabs.get(tabId) === tab) this.detach(tabId, wc);
+      throw err;
+    }
     this.recognizer.warmUp();
     const early = this.early && this.early.get(tabId);
     if (early) {

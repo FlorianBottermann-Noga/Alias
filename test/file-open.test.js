@@ -45,6 +45,15 @@ test('an error from Windows reaches the user', async () => {
   assert.equal(thrown.notes.length, 2);
 });
 
+test('tryOpen: the reason instead of a notice', async () => {
+  const ok = make();
+  assert.equal(await ok.opener.tryOpen(FILE), '');
+  const failing = make({ openResult: 'Keine Anwendung zugeordnet' });
+  assert.equal(await failing.opener.tryOpen(FILE), 'Keine Anwendung zugeordnet');
+  assert.equal(failing.notes.length, 0);
+  assert.ok(await ok.opener.tryOpen('Bericht.pdf'));
+});
+
 test('relative paths and non-strings are refused', async () => {
   const { opener, calls } = make();
   assert.equal(await opener.open('Bericht.pdf'), false);

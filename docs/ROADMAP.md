@@ -1,6 +1,6 @@
 # Weiterentwicklung: Browser-Funktionen und Sicherheit
 
-Stand 0.6.0 (Dezember 2026). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
+Stand 0.27.0 (Dezember 2026; begonnen mit 0.6.0). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
 
 ## Leitlinie
 
@@ -24,7 +24,7 @@ Alias ist kein Ersatz für Chrome oder Firefox, sondern ein Arbeitsplatz für KI
 | Navigation, Tabs | Grundfunktion | ✅ Stopp, Tabs durchsuchen, Drucken, PDF, Ton aus |
 | DevTools | für Entwickler | ✅ `F12`, Tab-Menü |
 | Passwörter | **delegieren** | ✅ keine eigene Speicherung, kein Autofill; Passkeys/Windows Hello funktionieren; Hinweis in Einstellungen und README |
-| Sichere Updates | wichtig, braucht Signatur | ⏳ siehe unten |
+| Sichere Updates | wichtig, braucht Signatur | ✅ seit 0.24: doppelt signiert (Ed25519 ‖ ML-DSA-65), täglich, Installation beim Beenden; offen: Authenticode |
 | Fuses / Härtung der Programmdatei | Pflicht für Electron-Apps | ✅ im Installer-Build |
 | Videokonferenzen, Streaming | Grundfunktion | ✅ Kamera/Mikrofon, eigene Auswahl zum Bildschirm teilen (Tab mit Ton, Fenster, Bildschirm), Vollbild, Wake Lock, rotes Symbol in der Seitenleiste |
 | Kopiergeschützte Videos (DRM) | braucht Widevine | ❌ siehe unten |

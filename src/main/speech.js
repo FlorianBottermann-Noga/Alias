@@ -42,7 +42,8 @@
 //        and never put a name where none was said.
 //   speech.warmUp()               loads the model in the background (call
 //                                 when the microphone is switched on)
-//   speech.dispose()              closes the hidden window (memory)
+//   speech.suspend()              closes the hidden window (app lock; usable again)
+//   speech.dispose()              the same for good (quitting)
 //
 // Error codes (err.code on rejections, status().error.code): 'not-installed',
 // 'unknown-tier', 'busy' (an install runs), 'disk-space', 'network', 'http',
@@ -617,6 +618,16 @@ class Speech {
     return this.win && !this.win.isDestroyed() ? this.win.webContents.getOSProcessId() : null;
   }
 
+  /**
+   * App lock: downloads stop and the window closes (waiting jobs end);
+   * the listeners stay, so dictation works again after unlocking.
+   */
+  suspend() {
+    this.models.cancel();
+    this.unload();
+  }
+
+  /** Quitting: as suspend, and the listeners go too. */
   dispose() {
     this.models.cancel();
     this.stopHost();

@@ -96,6 +96,9 @@ test('resolveSearchEngine picks built-in, own or default engine', () => {
   const engines = { a: { name: 'A', search: 'https://a.test/?q=%s' }, b: { name: 'B', search: 'https://b.test/?q=%s' } };
   assert.deepEqual(urls.resolveSearchEngine(engines, 'b', null, 'a'), { id: 'b', name: 'B', search: 'https://b.test/?q=%s' });
   assert.equal(urls.resolveSearchEngine(engines, 'gone', null, 'a').id, 'a');
+  // Names from the object prototype are no engines.
+  assert.equal(urls.resolveSearchEngine(engines, 'constructor', null, 'a').id, 'a');
+  assert.equal(urls.resolveSearchEngine(engines, 'toString', null, 'a').id, 'a');
   const own = urls.resolveSearchEngine(engines, 'custom', { name: 'Meine', search: 'https://suche.example.org/?q=%s' }, 'a');
   assert.deepEqual(own, { id: 'custom', name: 'Meine', search: 'https://suche.example.org/?q=%s' });
   assert.equal(urls.resolveSearchEngine(engines, 'custom', { name: 'x', search: 'kaputt' }, 'a').id, 'a');
@@ -156,4 +159,15 @@ test('securityOf describes the connection for the address bar', () => {
   assert.equal(urls.securityOf('http://192.168.178.1/'), 'local');
   assert.equal(urls.securityOf('about:blank'), 'none');
   assert.equal(urls.securityOf(''), 'none');
+});
+
+test('safeFileName: names Windows accepts', () => {
+  assert.equal(urls.safeFileName('Bericht: Max Mustermann?.docx'), 'Bericht_ Max Mustermann_.docx');
+  assert.equal(urls.safeFileName('Notiz. . '), 'Notiz');
+  assert.equal(urls.safeFileName('con.txt'), '_con.txt');
+  assert.equal(urls.safeFileName('LPT1'), '_LPT1');
+  assert.equal(urls.safeFileName('', 'Dokument'), 'Dokument');
+  assert.equal(urls.safeFileName('...', 'Dokument'), 'Dokument');
+  assert.equal(urls.safeFileName('x'.repeat(300)).length, 180);
+  assert.equal(urls.safeFileName('Seite', 'x', 3), 'Sei');
 });

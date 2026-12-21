@@ -13,7 +13,7 @@ Bottermann-Noga@SlowAutomatics.com with "Alias security" in the subject.
 
 Please include:
 
-- the version (Settings › Help › Über Alias) and Windows version,
+- the version (Help › About Alias; German interface: Hilfe › Über Alias) and Windows version,
 - what you did, what you expected and what happened,
 - a page or a small test that shows it, if you have one.
 
@@ -26,8 +26,10 @@ in the changelog.
 
 ## Supported versions
 
-Only the latest release gets fixes. Alias does not update itself; install
-the new version over the old one (your tabs and settings stay).
+Only the latest release gets fixes. The installed app checks once a day for
+a new version and installs it on quit (Settings › General › Updates); every
+update is signed twice (Ed25519 + ML-DSA-65). You can also install a new
+version over the old one; your tabs and settings stay.
 
 ## Scope
 

@@ -131,6 +131,9 @@ class FieldOverlay {
       marks: w.mirror ? w.mirror.marks : [],
     };
     const maxH = Math.max(MIN_MIRROR_H, Math.round(vp.height * 0.45));
+    // Every broadcast asks again: draw only when something changed.
+    const key = JSON.stringify([w.id, state, fieldW, fieldH, maxH, vp, r, zoom]);
+    if (this.shown && this.drawnKey === key) return;
     const size = await this.view.webContents.executeJavaScript(
       `render(${JSON.stringify(state)}, ${fieldW}, ${Math.max(MIN_MIRROR_H, fieldH)}, ${maxH})`);
     // Changed while drawing: the next round draws again.
@@ -160,9 +163,11 @@ class FieldOverlay {
       this.view.setVisible(true);
     }
     this.shown = { id: w.id, mode: w.mode, text: state.text, bounds };
+    this.drawnKey = key;
   }
 
   hide() {
+    this.drawnKey = null;
     if (!this.shown || !this.view) { this.shown = null; return; }
     this.view.setVisible(false);
     this.shown = null;
