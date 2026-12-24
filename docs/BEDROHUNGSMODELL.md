@@ -1,0 +1,93 @@
+# Bedrohungsmodell
+
+*[English version](THREAT-MODEL.md)*
+
+Was Alias schützt, vor wem, und wo der Schutz endet. Bewusst kurz: Die
+Einzelheiten stehen in der [README](../README.de.md#ehrliche-grenzen-der-pseudonymisierung),
+in [CRYPTO.md](CRYPTO.md) und in [SECURITY.md](../SECURITY.md).
+
+## Was Alias schützt
+
+1. **Persönliche Angaben in dem, was du sendest:** Namen, Anschriften,
+   Telefonnummern, E-Mail-Adressen, Konto- und Ausweisnummern, Geburtsdaten
+   und ähnliche Angaben in Text, den du in einem *geschützten* Tab tippst,
+   einfügst oder hochlädst, und in den Dateien, die du dort übergibst.
+2. **Die Zuordnung** von Platzhaltern zu echten Angaben, deine Listen,
+   *Meine Angaben* und deine *Dokumente*: Sie enthalten die echten Daten und
+   bleiben auf deinem PC.
+
+In einem Tab ohne Pseudonymisierung schützt Alias nichts. Sie ist bei jedem
+neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
+
+## Vor wem Alias schützt
+
+| Wer | Was Alias tut | Was Alias nicht tut |
+| --- | --- | --- |
+| **Der KI- oder Webdienst** (und wer später seine Protokolle, Trainingsdaten oder ein Datenleck liest) | Ersetzt persönliche Angaben auf deinem PC durch Platzhalter wie `[[PERSON_K7QM2X]]`, bevor die Anfrage hinausgeht, und zwar in jeder ausgehenden Anfrage eines geschützten Tabs: getippter Text, Formular- und JSON-Daten, Suchparameter, die Adresse, der `Referer`, Textteile von Uploads, Dateinamen und die Dateien selbst als pseudonymisierte Kopien. Antworten zeigen die echten Angaben nur in Alias wieder. | Verbergen, wer du bist: Bist du angemeldet, kennt der Dienst dein Konto. Er sieht auch deine IP-Adresse, den Aufbau und das Thema deines Textes und innerhalb eines Dienstes für dieselbe Person denselben Platzhalter. |
+| **Tracker und andere Dritte, die eine Seite lädt** | Dieselbe Prüfung gilt für jede Art von Anfrage, also auch für Skripte, Bilder und Zählpixel, nicht nur für die Chat-Anfrage. | Sie sperren. Alias ist kein Werbe- oder Trackerblocker. Browser-Tabs entfernen nur Cookies von Drittanbietern. |
+| **Versehen beim Tippen** | In geschützten Tabs sieht die Seite deine Tastenanschläge nicht: Du schreibst in der rechten Leiste von Alias, siehst, was ersetzt wird, und fügst nur den geschützten Text ein. | Für dich entscheiden. Was du sendest, bestimmst du. |
+| **Andere Programme und Menschen am selben PC** | Verschlüsselt Zuordnungen, Listen und Dokumente mit Windows DPAPI, also gebunden an dein Windows-Konto, auf Wunsch ein zweites Mal unter einem App-Passwort (scrypt, AES-256-GCM). Hält sein Fenster aus Bildschirmfotos und Bildschirmteilen heraus. Echte Angaben unter *Zuordnungen* erst nach Windows Hello. | Vor Schadsoftware schützen, die unter deinem Konto läuft, während Alias entsperrt ist, oder vor jemandem, der dein Windows-Passwort kennt. |
+| **Manipulierte Updates** | Die installierte App installiert ein Update nur, wenn sein Manifest zwei gültige Signaturen trägt (Ed25519 und ML-DSA-65), mit Schlüsseln, die in der App festgelegt sind, und prüft die SHA-256-Summe des Installers. | Den Installer per Authenticode signieren, noch nicht. Prüfe vor der ersten Installation die SHA-256-Summe in `SHA256SUMS.txt`. |
+
+## Wo der Schutz endet
+
+- **Die Erkennung ist nie perfekt.** Auf Testtexten, auf die Alias nie
+  abgestimmt wurde, schützt es etwa 9 von 10 persönlichen Angaben.
+  Organisationen sind schwieriger. Siehe
+  [Wie gut erkennt Alias?](../README.de.md#wie-gut-erkennt-alias) Prüfe, was
+  du sendest.
+- **Pseudonymisierung ist keine Anonymisierung.** Inhalt, Zusammenhang und
+  Schreibstil können eine Person auch ohne Namen erkennbar machen („die
+  einzige Kinderärztin in einer kleinen Stadt“). Für pseudonymisierte Daten
+  gilt der Datenschutz weiter.
+- **Live-Verbindungen (WebSocket)** kann Alias nicht umschreiben. Es warnt,
+  wenn darüber geschützte Angaben laufen. Mit der rechten Leiste, die in der
+  Grundeinstellung an ist, hat die Seite den echten Text gar nicht.
+- **Daten, die eine Seite selbst verpackt** (gepackte oder binäre Messdaten),
+  kann Alias nicht lesen. Es blockiert sie, wenn in den lesbaren Teilen eine
+  bekannte Angabe steht, und lässt sie sonst durch. Eine Einstellung, die
+  vorher fragt, lässt sich einschalten.
+- **„Echte Angaben einsetzen“**, eine Ansicht, die du ausdrücklich wählst,
+  setzt echte Angaben in die Seite ein, wo ihre Skripte sie lesen können. Die
+  Standardansicht lässt die Platzhalter in der Seite.
+- **Bilder** liest Alias nicht: Was ein Foto zeigt, bleibt, wie es ist. Die
+  Metadaten entfernt Alias. Alte Office-Formate, HEIC, Archive und gescannte
+  PDFs kann es nicht pseudonymisieren. Sie gehen nur mit deinem ausdrücklichen
+  Häkchen hinaus.
+- **Anmeldungen** bleiben unverändert, sonst könntest du dich nicht anmelden.
+- **Dienste ändern ihre Seiten.** Die Prüfung gilt für alle ausgehenden
+  Anfragen, nicht für eine feste Liste von Adressen. Eine Änderung kann
+  trotzdem eine Funktion stören. Melde es dann bitte.
+
+## Entscheidungen, die daraus folgen
+
+- **Im Zweifel blockieren:** Eine Anfrage, die Alias nicht prüfen oder
+  umschreiben kann, wird blockiert und nicht ungeprüft gesendet. Die einzige
+  Ausnahme steht oben: Daten, die eine Seite selbst verpackt.
+- **Alles lokal:** keine Telemetrie, kein Server, kein Konto. Das Namensmodell
+  und das Diktat laufen in versteckten Fenstern ohne Netzwerk. Ihre Dateien
+  werden gegen SHA-256-Summen aus dem Repository geprüft. Die einzige Anfrage,
+  die Alias von sich aus stellt, ist die tägliche Update-Prüfung der
+  installierten App.
+- **Seiten bleiben unverändert**, solange du die Pseudonymisierung nicht
+  einschaltest: kein veränderter Inhalt, keine Automatisierung, kein
+  heimliches Auslesen.
+- **Härtung:** Jeder Renderer läuft in der Sandbox, `<webview>` ist gesperrt,
+  die eigenen Seiten haben eine strenge CSP, jede IPC-Nachricht wird auf
+  Absender und Inhalt geprüft, die installierte App startet nicht mit
+  Fernsteuerungs-Schaltern, der Installer setzt die Electron-Fuses. Alias hat
+  keine npm-Abhängigkeiten zur Laufzeit.
+- **Keine eigene Kryptografie:** nur die Verfahren von Node und Windows. Die
+  Übersicht steht in [CRYPTO.md](CRYPTO.md) und `cbom.cdx.json`.
+
+## Nicht abgedeckt
+
+- Ein kompromittiertes Windows-Konto oder ein kompromittierter PC, etwa durch
+  Schadsoftware, Keylogger oder einen Debugger.
+- Die Sicherheit der Dienste selbst und was sie mit dem pseudonymisierten
+  Text tun.
+- Beobachter im Netzwerk über das hinaus, was TLS verbirgt. Alias erzwingt
+  HTTPS in Browser-Tabs, ist aber kein VPN.
+
+Einen Weg gefunden, das zu umgehen? Bitte melde ihn vertraulich, siehe
+[SECURITY.md](../SECURITY.md).

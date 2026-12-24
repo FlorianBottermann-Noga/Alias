@@ -30,8 +30,9 @@
 })(typeof self !== 'undefined' ? self : this, () => {
   const LANGUAGES = Object.freeze(['de', 'en', 'fr', 'es']);
   const ATTRIBUTES = Object.freeze(['title', 'aria-label', 'placeholder', 'alt']);
-  // Never translated: code, styles and pictures.
-  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'SVG', 'CODE', 'TEMPLATE', 'TEXTAREA', 'SELECT', 'DATALIST']);
+  // Never translated: code, styles and pictures. The options of a select
+  // are (each a text of its own); options a script adds later are not.
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'SVG', 'CODE', 'TEMPLATE', 'TEXTAREA', 'DATALIST']);
   const LETTERS = /\p{L}{2}/u;
 
   function normalize(text) {

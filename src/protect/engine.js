@@ -75,6 +75,8 @@ const TITLE_WORD = /^(?:Dr|Dipl|Prof|Ing|Mag|Med|Habil)\.?$/i;
 // An article or preposition right before a word: used as a common noun.
 const COMMON_BEFORE = /(?<![\p{L}])(?:am|im|vom|zum|zur|ans|ins|beim|aufs|den|dem|des|der|die|das|ein|eine|einen|einem|einer|eines)[ \t]+$/iu;
 const COMPOUND_KINDS = new Set(['PERSON', 'ORG', 'LOCATION']);
+const INST_INNER_KINDS = new Set(['PERSON', 'ORG', 'LOCATION']);
+const INST_INNER_SOURCES = new Set(['model', 'pattern', 'list']);
 
 /**
  * The whole hyphenated word around a finding: "Hohenstein-Bergner" when only
@@ -502,10 +504,22 @@ function analyze(text, o) {
     .filter((x) => x.source === 'dictionary' || x.source === 'manual' || x.source === 'profile'
       || !exceptions.has(normalize(x.value).toLowerCase()))
     .filter((x) => /[\p{L}\p{N}]/u.test(x.value))
-    .map(({ canonical, alias, ...x }) => x);
+    .map(({ canonical, alias, inst, ...x }) => x);
   const resolve = (list) => finish(completeNames(text, dropEndings(text, resolveSpans(text, list.filter(untouched)))))
     // a listed first name with the surname after it: "Angela Merkel" is public
     .filter((x) => x.source !== 'list' || x.kind !== 'PERSON' || !notPersonal(text, x));
+  // An institution's whole name is one organisation: a place, surname or
+  // part the model or a rule found inside it gives way ("Gymnasium Haren",
+  // "Hausarztpraxis Dr. Ulmenhorst" are one placeholder each). Known values,
+  // the user's lists and "Meine Angaben" keep their place.
+  const institutions = candidates.filter((x) => x.inst);
+  if (institutions.length) {
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const c = candidates[i];
+      if (c.inst || !INST_INNER_KINDS.has(c.kind) || !INST_INNER_SOURCES.has(c.source)) continue;
+      if (institutions.some((x) => x.start <= c.start && x.end >= c.end && (x.start < c.start || x.end > c.end))) candidates.splice(i, 1);
+    }
+  }
   let found = resolve(candidates);
   // A name found once is replaced wherever it occurs in this text, also with
   // a German ending ("Hannes" found in one sentence, then „Hannes’“, "van der

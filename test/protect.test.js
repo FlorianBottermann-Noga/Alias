@@ -483,3 +483,10 @@ test('hyphenated first names and initials: the surname and every spelling are re
   assert.doesNotMatch(r.text, /Wehlen|H\.-|Hans/);
   assert.ok(r.spans.some((x) => x.value === 'H.-P. van der Wehlen'), r.spans.map((x) => x.value).join(' | '));
 });
+
+test('a preposition in running text is no part of the street before a postcode', () => {
+  const streets = (text) => detectPatterns(text).filter((x) => x.kind === 'ADDRESS').map((x) => text.slice(x.start, x.end));
+  assert.deepEqual(streets('Ich bestätige die Wohnungsbesichtigung in der Lindenstraße 12, 79098 Freiburg am Freitag.'), ['Lindenstraße 12', '79098 Freiburg']);
+  assert.deepEqual(streets('Der Termin am Platz an der Kirche 2, 04109 Leipzig steht.'), ['Platz an der Kirche 2', '04109 Leipzig']);
+  assert.deepEqual(streets('Weg zum Sportplatz 3, 12345 Musterstadt'), ['Weg zum Sportplatz 3', '12345 Musterstadt']);
+});

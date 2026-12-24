@@ -69,22 +69,24 @@ test('floors on de.txt (rules only, strict level)', () => {
 test('floors on the main corpus (rules only, default level)', () => {
   const r = run(CORPORA.haupt, 'standard');
   const all = metrics(r.total);
-  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
-  assert.ok(all.overlap.precision >= 0.93, `precision ${all.overlap.precision}`);
+  assert.ok(all.covered >= 0.85, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.96, `precision ${all.overlap.precision}`);
   const covered = (kind) => metrics(r.kinds[kind]).covered;
   assert.ok(covered('PERSON') >= 0.75, `persons ${covered('PERSON')}`);
+  // 0.30: institutions by their head word (orgs-de.js), 0.36 before
+  assert.ok(covered('ORG') >= 0.75, `organisations ${covered('ORG')}`);
   assert.ok(covered('LOCATION') >= 0.9, `places ${covered('LOCATION')}`);
   assert.ok(covered('ID') >= 0.98, `ids ${covered('ID')}`);
   assert.ok(covered('OTHER') >= 0.9, `special categories ${covered('OTHER')}`);
   assert.ok(covered('SECRET') >= 0.93, `secrets ${covered('SECRET')}`);
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD']) assert.equal(covered(kind), 1, kind);
-  assert.ok(r.unneeded.length <= 13, r.unneeded.map((u) => u.value).join(', '));
+  assert.ok(r.unneeded.length <= 12, r.unneeded.map((u) => u.value).join(', '));
 });
 
 test('floors on the main corpus (rules only, strict level)', () => {
   const all = metrics(run(CORPORA.haupt, 'streng').total);
-  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
-  assert.ok(all.overlap.precision >= 0.92, `precision ${all.overlap.precision}`);
+  assert.ok(all.covered >= 0.84, `covered ${all.covered}`);
+  assert.ok(all.overlap.precision >= 0.95, `precision ${all.overlap.precision}`);
 });
 
 // The control corpora are never tuned on; these floors only catch a change
@@ -99,7 +101,7 @@ test('floors on the control corpus (rules only, default level)', () => {
 test('floors on the blind control corpus 2 (rules only, default level)', () => {
   const r = run(CORPORA.kontrolle2, 'standard');
   const all = metrics(r.total);
-  assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
+  assert.ok(all.covered >= 0.84, `covered ${all.covered}`);
   assert.ok(all.overlap.precision >= 0.95, `precision ${all.overlap.precision}`);
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID']) assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
   // 9 since 0.18.0: the first-name lists now also find two public figures

@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.30.0 – 2026-12-24
+
+Bereit für die Öffentlichkeit: Organisationen werden viel besser erkannt, die README ist auf Englisch die Hauptseite, mit Bildern, Trefferquoten und einem Bedrohungsmodell.
+
+- **Schulen, Praxen, Ämter und Vereine erkannt:** Alias erkennt deutsche Einrichtungen jetzt an ihrem Kernwort, auch ohne Rechtsform: „Grundschule am Lindenberg“, „Zahnarztpraxis Dr. Quellmann“, „Finanzamt Graz-Stadt“, „Schützenverein Moosbach 1897 e.V.“, „Rheintaler Versicherung“, „Rechtsanwälte Brunnhuber & Partner“. Der ganze Name wird ein einziger Platzhalter, nicht mehr in Stücke zerlegt. In der Grundeinstellung *Ausgewogen* schlägt Alias solche Namen vor; in einem persönlichen Text oder mit *Streng* ersetzt es sie gleich. Allgemeine Sätze bleiben stehen („Die Stadt baut eine neue Schule.“). Gemessen mit dem Namensmodell stieg der geschützte Anteil bei Organisationen im blinden deutschen Testkorpus von 65,6 % auf 75,0 %, im Hauptkorpus von 64,3 % auf 91,9 %. Englisch, Französisch und Spanisch sind unverändert.
+- **Adresse ohne das Wort davor:** In „die Besichtigung in der Lindenstraße 12, 79098 Freiburg“ zählte „Besichtigung in der“ zur Adresse. Jetzt wird nur „Lindenstraße 12“ ersetzt. Straßennamen mit „an der“ oder „zum“ bleiben ganz („Platz an der Kirche 2“).
+- **Sortierung in Dokumente übersetzt:** Die Auswahl „Neueste zuerst“, „Älteste zuerst“ und so weiter, dazu die festen Auswahlen in den Einstellungen, blieben in Englisch, Französisch und Spanisch deutsch. Sie werden jetzt übersetzt.
+- **README auf Englisch als Hauptseite:** Die vollständige README gibt es jetzt auf Englisch (`README.md`, die Startseite auf GitHub) und auf Deutsch (`README.de.md`). Beide beginnen mit einer kurzen Animation von Alias, einer Zusammenfassung in drei Punkten und einer Download-Anleitung mit Prüfsumme und dem Hinweis zu SmartScreen. Neu ist der Abschnitt „Wie gut erkennt Alias?“ mit den Trefferquoten der blinden Testsätze in allen vier Sprachen und wie man sie selbst nachmisst. Die deutsche Fassung ist sprachlich überarbeitet: kurze Sätze, keine Gedankenstriche als Einschübe, und zwei zitierte Beschriftungen stimmen wieder mit der App überein.
+- **Bedrohungsmodell:** `docs/THREAT-MODEL.md` und `docs/BEDROHUNGSMODELL.md` sagen in einfachen Worten, vor wem Alias schützt, vor wem nicht und was du selbst tun musst.
+- **Bilder für die README:** `npm run screenshots` erzeugt die Bilder und die Animation mit Beispielseiten und erfundenen Angaben, auf Deutsch und Englisch, dazu das Vorschaubild für Links.
+
 ## 0.29.1 – 2026-12-24
 
 - **Electron 45.8.2** (Chromium 156.0.8078.159, Node 24.24.0): Sicherheitskorrekturen aus Chromium.

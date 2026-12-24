@@ -8,6 +8,7 @@ const { isKind, priorityOf } = require('./kinds');
 const english = require('./patterns-en');
 const french = require('./patterns-fr');
 const spanish = require('./patterns-es');
+const { detectGermanOrgs } = require('./orgs-de');
 
 const MAX_FINDINGS = 4000;
 
@@ -365,6 +366,12 @@ function detectPatterns(text) {
   // French (France, Belgium, Luxembourg, Switzerland, Quebec) and Spanish (Spain): always on too.
   french.detectFrench(text, scan, hits, { NAME, PARTICLES });
   spanish.detectSpanish(text, scan, hits, { NAME, PARTICLES });
+  // German institutions by their head word ("Grundschule am Mühlbach",
+  // "Hausarztpraxis Dr. Ulmenhorst"): weak, and kept out of the merge below,
+  // so a surname or place inside does not cut the name apart (the engine
+  // lets the whole name win where it replaces it).
+  const institutions = [];
+  detectGermanOrgs(text, (start, end, kind, extra) => institutions.push({ start, end, kind, source: 'pattern', ...extra }));
 
   // A label or article before a street is not part of it: "unter der
   // Anschrift Kastanienstr. 17 b", "Die Hauptstraße 5 ist …".
@@ -377,10 +384,18 @@ function detectPatterns(text) {
     if (h.kind !== 'ADDRESS') continue;
     const lead = ADDRESS_LEAD.exec(text.slice(h.start, h.end));
     if (lead && h.start + lead[0].length < h.end) h.start += lead[0].length;
+    // A preposition in running text ends what came before the street:
+    // "die Besichtigung in der Lindenstraße 12, 79098 Freiburg". Not inside
+    // a street's own name ("Platz an der Kirche 2", "Weg zum Sportplatz 3").
+    const inner = STREET_INNER_PREP.exec(text.slice(h.start, h.end));
+    if (inner && !STREET_NAME_START.test(text.slice(h.start, h.start + inner.index))) h.start += inner.index + inner[0].length;
   }
-  return resolveSpans(text, hits);
+  return [...resolveSpans(text, hits), ...institutions].sort((a, b) => a.start - b.start);
 }
 
+const STREET_INNER_PREP = /[ \t](?:in|im|am|an|auf|bei|beim|zur|zum|nach|aus|von|vom|vor|hinter|neben|gegenüber)(?:[ \t]+(?:der|dem|den|die|das))?[ \t]+(?=\p{Lu})/u;
+// Words that start a street's name before a lower-case preposition.
+const STREET_NAME_START = new RegExp(String.raw`(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Gg]asse|[Rr]ing|[Uu]fer|[Dd]amm|[Cc]haussee|${STREET_WORD})$`, 'u');
 const ADDRESS_LEAD = /^(?:(?:Anschrift|Adresse|Wohnanschrift|Postanschrift|Lieferanschrift|Lieferadresse|Rechnungsadresse|Wohnadresse|Meldeadresse|Wohnort|Firmensitz|Sitz|Standort|Die|Der|Das|Meine|Unsere|Ihre|Seine|Deine|Laut|Unter|Nach|Bei|Von)[ \t]*:?[ \t]+)+(?=\p{Lu})/u;
 
 module.exports = { detectPatterns, resolveSpans, validSpan, luhn, ibanValid, MAX_FINDINGS, NAME_HEAD, PARTICLES };

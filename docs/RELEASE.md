@@ -24,6 +24,11 @@
 4. Git-Identität des Repositorys prüfen: `git config user.name` ist
    „SlowAutomatics (Florian Bottermann-Noga)“, `git config user.email` die
    Projektadresse – nie eine private E-Mail-Adresse.
+5. Hat sich die Oberfläche sichtbar geändert: `npm run screenshots` und
+   `SHOT_LANG=de npm run screenshots` erzeugen die Bilder der README neu
+   (`docs/images`, mit Beispielseiten und erfundenen Angaben). Hat sich die
+   Erkennung geändert: `npm run eval:model` und die Tabelle „How well does it
+   detect?“ / „Wie gut erkennt Alias?“ in beiden READMEs anpassen.
 
 ## Installer bauen
 

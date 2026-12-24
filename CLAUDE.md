@@ -264,6 +264,7 @@ npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-G
 npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID); Start menu shortcuts of this electron.exe get the logo too (else the taskbar shows Electron's)
 npm run dist                  # verifies the model, pdf.js and the dictionaries, writes the installer's terms (RTF), builds the NSIS installer, writes dist/SHA256SUMS.txt
 npm run icons                 # assets/icon-dark.*, icon-light.*, icon.* (PNG, ICO) from the SVGs (strokeFor)
+npm run screenshots           # docs/images: hero, answer and animated demo (APNG) of the README, social preview; mock pages, made-up data (SHOT_LANG=de|en; needs vendor/model)
 npm run checksums             # dist/SHA256SUMS.txt for the installers of this version (last step of dist)
 ```
 
@@ -314,7 +315,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-sign.js` | Keeping Electron current in one command; the release keys and the signed manifest (`release-tools.js` shared) |
 | `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
-| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
+| `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, German institutions `orgs-de.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
 | `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
@@ -322,6 +323,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
+| `docs/THREAT-MODEL.md`, `docs/BEDROHUNGSMODELL.md` | Whom Alias protects against and whom not (English and German, keep both in step with the READMEs' limits) |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
 | `SECURITY.md`, `CONTRIBUTING.md`, `.github/`, `docs/RELEASE.md` | Private vulnerability reports, contribution rules and grant, CI (unit tests + eval on Windows, no Electron binary), Dependabot, issue/PR templates, release and signing checklist; `scripts/checksums.js` writes `dist/SHA256SUMS.txt` |
 
@@ -470,6 +472,14 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    person along (particle chains too: "von und zu Hohenstein-Bergner",
    pieces inside are absorbed), initials before it ("L. v. d. Wehlen") and
    joins organisation pieces ("-", "&", "… für A und B").
+   German institutions by their head word (`src/protect/orgs-de.js`, 0.30:
+   "Grundschule am Mühlbach", "Hausarztpraxis Dr. Ulmenhorst", "Jobcenter
+   Kreis Lindau", "Rheintaler Versicherung", "Turnverein Eichenau 1912 e.V.")
+   are weak ORG findings with `inst`: kept out of `resolveSpans` in
+   patterns.js, and in the engine a model, rule or list PERSON/ORG/LOCATION
+   strictly inside one gives way, so the name is one placeholder. Only in a
+   German sentence or a header line (`germanHere`), never for a span that is
+   a place itself ("Spital am Pyhrn").
    `wholeCompound` widens PERSON/ORG/LOCATION hits to the whole hyphenated
    word ("Rosental" → "Rosental-Auen-Klinik"), so no fragment is replaced or
    remembered. In prose a PERSON/ORG found once is replaced at every
@@ -818,7 +828,7 @@ The owner wants it wherever the user decides what to send, to limit
 liability: the add/edit dialog, the right panel under "So kommt es an",
 the review sheet, the files sheet, "Dokumente" (list and each document),
 Einstellungen › Pseudonymisierung, the help, the terms page (`data-page="terms"`, same text as
-`docs/NUTZUNGSBEDINGUNGEN.md`) and the README. `test/disclaimer.test.js`
+`docs/NUTZUNGSBEDINGUNGEN.md`) and both READMEs (`README.md` English, the main page on GitHub; `README.de.md` German). `test/disclaimer.test.js`
 checks every place; keep both terms texts in step. Never remove or soften
 it, and new places where the user sends pseudonymised data get it too.
 

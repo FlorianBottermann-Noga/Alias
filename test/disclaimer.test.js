@@ -85,10 +85,13 @@ test('terms reachable: navigation, gear menu, links', () => {
   assert.match(read('src/renderer/renderer.js'), /terms: \{ title: (tk?\()?'Nutzungsbedingungen'/);
 });
 
-test('README carries the notice and links the terms', () => {
-  const readme = read('README.md');
-  assert.ok(readme.includes(NOTICE));
-  assert.ok(readme.includes('(docs/NUTZUNGSBEDINGUNGEN.md)'));
+test('both READMEs carry the notice and link the terms', () => {
+  const german = read('README.de.md');
+  assert.ok(german.includes(NOTICE));
+  assert.ok(german.includes('(docs/NUTZUNGSBEDINGUNGEN.md)'));
+  const english = read('README.md');
+  assert.ok(english.includes('Alias can make mistakes when pseudonymising.'));
+  assert.ok(english.includes('(docs/NUTZUNGSBEDINGUNGEN.md)'));
 });
 
 test('Dokumente: the notice under the drop zone, and between the versions and the buttons', () => {

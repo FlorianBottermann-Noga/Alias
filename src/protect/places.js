@@ -780,4 +780,4 @@ function commonPlaceWord(name) {
   return COMMON.has(key) || AMBIGUOUS.has(key) || STOP.has(key) || COMMON_EN.has(key) || STOP_EN.has(key);
 }
 
-module.exports = { findPlaces, placeClass, placeCount, placeEntries, buildGazetteer, fold, personalSentences, commonPlaceWord, germanAt };
+module.exports = { findPlaces, placeClass, placeCount, placeEntries, buildGazetteer, fold, personalSentences, commonPlaceWord, germanAt, plausibleName };
