@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.29.1 – 2026-12-24
+
+- **Electron 45.8.2** (Chromium 156.0.8078.159, Node 24.24.0): Sicherheitskorrekturen aus Chromium.
+
 ## 0.29.0 – 2026-12-24
 
 Schöner und ruhiger: ein neues Symbol-Set, Rückfragen im Design von Alias und eine aufgeräumte Fußzeile.
