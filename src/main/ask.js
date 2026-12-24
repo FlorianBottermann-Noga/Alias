@@ -13,7 +13,8 @@
 // Our UI shows one question at a time and answers over IPC (`ask:answer`).
 // Until it is loaded, after the terms are declined or without a visible
 // window, the Windows message box stands in. A question still open when our
-// UI reloads, crashes or the window closes is answered with its cancelId.
+// UI reloads, crashes, the app locks or the window closes is answered with
+// its cancelId, and our UI is told to take it off the screen (`ask:cancel`).
 
 const { dialog } = require('electron');
 
@@ -35,9 +36,11 @@ const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : 
 
 /** What our UI gets: plain, checked values only. */
 function payloadOf(id, options) {
+  // Indexes stay those of the caller: an empty label is kept (our UI shows
+  // no button for it), never dropped, or every later answer would shift.
   const buttons = (Array.isArray(options.buttons) ? options.buttons : [])
-    .map((b) => text(b, 80)).filter(Boolean).slice(0, MAX_BUTTONS);
-  if (!buttons.length) buttons.push('OK');
+    .map((b) => text(b, 80)).slice(0, MAX_BUTTONS);
+  if (!buttons.some(Boolean)) buttons.splice(0, buttons.length, 'OK');
   const index = (n, fallback) => (Number.isInteger(n) && n >= 0 && n < buttons.length ? n : fallback);
   const cancelId = index(options.cancelId, buttons.length - 1);
   return {
@@ -61,7 +64,9 @@ function ask(options = {}) {
   if (answerForTests) return Promise.resolve(answerForTests(options));
   const win = ui ? ui.getWindow() : null;
   if (!win || win.isDestroyed() || !win.isVisible() || !ui.ready()) {
-    return win && !win.isDestroyed() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
+    // Our additions mean nothing to Windows (icon would be read as a path).
+    const { tone, icon, ...native } = options;
+    return win && !win.isDestroyed() ? dialog.showMessageBox(win, native) : dialog.showMessageBox(native);
   }
   const id = ++seq;
   const payload = payloadOf(id, options);
@@ -83,11 +88,19 @@ function answer(id, response, checked) {
   return true;
 }
 
-/** Every open question ends as "cancel" (our UI reloaded, crashed or closed). */
+/**
+ * Every open question ends as "cancel" (our UI reloaded or crashed, the app
+ * locked, the window closed); our UI takes them off the screen, so nothing
+ * of them stays visible above the lock screen.
+ */
 function cancelAll() {
+  const ids = [...pending.keys()];
   const open = [...pending.values()];
   pending.clear();
   for (const q of open) q.resolve({ response: q.cancelId, checkboxChecked: false });
+  if (ids.length && ui) {
+    try { ui.send('ask:cancel', ids); } catch (_) { /* the window is gone */ }
+  }
 }
 
 /** Tests: answer every question with fn(options) instead of showing it (null: show again). */

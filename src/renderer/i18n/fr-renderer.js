@@ -677,4 +677,6 @@
   'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'Aucun téléchargement pour l’instant. Ce que vous téléchargez dans un onglet apparaît ici.',
   'Downloads: 1 Datei fertig ({key})': 'Téléchargements : 1 fichier terminé ({key})',
   'Downloads: {n} Dateien fertig ({key})': 'Téléchargements : {n} fichiers terminés ({key})',
+  'Ohne Internet-Markierung': 'Sans marque Internet',
+  'Windows konnte diese Datei nicht als „aus dem Internet“ markieren, zum Beispiel weil der Ordner „Downloads“ auf einem USB-Stick liegt. Office und SmartScreen prüfen sie deshalb nicht zusätzlich. Öffne sie nur, wenn du der Quelle vertraust.': 'Windows n’a pas pu marquer ce fichier comme « provenant d’Internet », par exemple parce que le dossier Téléchargements se trouve sur une clé USB. Office et SmartScreen ne lui appliquent donc pas leur contrôle supplémentaire. Ne l’ouvrez que si vous faites confiance à la source.',
 });

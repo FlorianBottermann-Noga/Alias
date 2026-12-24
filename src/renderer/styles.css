@@ -518,6 +518,13 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   padding: 8px 12px 8px 8px;
   border-top: 1px solid var(--border);
   flex: none;
+  container-type: inline-size;
+}
+/* A narrow sidebar: the card drops its tile before its name gets cut
+   ("Dokumente", "Documentos" stay whole down to SIDEBAR_MIN). */
+@container (max-width: 229px) {
+  body:not(.sidebar-collapsed) .docs-icon { display: none; }
+  body:not(.sidebar-collapsed) .docs-entry { padding-left: 10px; }
 }
 .footer-btn { width: 34px; height: 34px; border-radius: var(--radius); }
 .footer-btn svg { width: 20px; height: 20px; }
@@ -560,7 +567,9 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
 .docs-entry-label { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
 .docs-entry-title { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .docs-entry-sub { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
-body.sidebar-collapsed .sidebar-footer { flex-direction: column-reverse; justify-content: center; gap: 4px; padding: 6px 0 8px; }
+/* In the rail the DOM order is Dokumente, downloads, gear (orderFooter in
+   renderer.js), so Tab goes the way the eye does. */
+body.sidebar-collapsed .sidebar-footer { flex-direction: column; justify-content: center; gap: 4px; padding: 6px 0 8px; }
 body.sidebar-collapsed .docs-entry { flex: none; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border-color: transparent; background: none; }
 body.sidebar-collapsed .docs-entry:hover { background: var(--hover); }
 body.sidebar-collapsed .docs-entry[aria-current="page"] { background: var(--active-bg); }
@@ -2033,6 +2042,10 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 }
 .split-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke-small); stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms; }
 .split-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Above the general icon-button rules (.btn.small:has(> svg)): the chevron
+   stays centred and small. */
+.split-btn > .split-toggle:has(> svg) { padding: 0; }
+.split-btn > .split-toggle > svg { width: 14px; height: 14px; }
 .split-menu {
   position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: 260px; padding: 4px;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover-bg); box-shadow: var(--shadow);
@@ -2479,6 +2492,7 @@ body.docs-open #toast.floating { top: auto; bottom: 16px; left: auto; right: 24p
   .kind-chip[aria-pressed="true"], .rt-btn[aria-pressed="true"], #composer-wide[aria-pressed="true"],
   .segmented button.selected, .segmented button[aria-checked="true"],
   .page-nav-item[aria-current="page"], #menu-btn[aria-current="page"], .docs-entry[aria-current="page"],
+  body.sidebar-collapsed .docs-entry[aria-current="page"],
   .cat-item[aria-selected="true"], .lib-nav-item.selected, .search-row.selected, .engine.selected,
   .tab.active, .chip.selected {
     forced-color-adjust: none;
@@ -2523,6 +2537,7 @@ body.docs-open #toast.floating { top: auto; bottom: 16px; left: auto; right: 24p
 }
 #ask[hidden] { display: none; }
 .ask-backdrop { position: absolute; inset: 0; background: var(--backdrop); animation: fade-in 120ms ease-out; }
+.ask-card:focus { outline: none; }
 .ask-card {
   -webkit-app-region: no-drag;
   position: relative;

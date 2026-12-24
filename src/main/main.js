@@ -1442,12 +1442,12 @@ function createWindow() {
   let lastCrash = 0;
   asker.attach({ getWindow, send: (channel, payload) => send(channel, payload), ready: () => uiLoaded && termsAccepted() });
   wc.on('did-finish-load', () => { uiLoaded = true; applyUiZoom(); });
-  // Only our page itself loading again counts, not a frame inside it (the
-  // PDF reader in Dokumente is an iframe; its loading is no reload).
-  wc.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
-    const main = details && typeof details.isMainFrame === 'boolean' ? details.isMainFrame : isMainFrame;
-    const same = details && typeof details.isSameDocument === 'boolean' ? details.isSameDocument : isInPlace;
-    if (!main || same) return;
+  // Only our page itself loading again counts: did-navigate fires for the
+  // main frame once a new document is committed. A frame inside it (the PDF
+  // reader in Dokumente) does not fire it, nor does a navigation that
+  // will-navigate refused (a file dropped on our UI): did-start-loading and
+  // did-start-navigation fire for both, so they must not end anything.
+  wc.on('did-navigate', () => {
     if (uiLoaded) cancelWaiting();
     uiLoaded = false;
   });

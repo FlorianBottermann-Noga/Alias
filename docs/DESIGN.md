@@ -219,7 +219,9 @@ stehen rechts: zuerst der zum Abbrechen, ganz rechts der Hauptknopf. Er
 ist blau, beim Löschen rot und ohne Farbe, wenn keiner hervorgehoben
 werden soll. Der Fokus liegt auf dem Knopf, den Alias vorschlägt, bei
 allem, was löscht, auf „Abbrechen“. Esc bricht ab, ein Klick neben den
-Dialog tut nichts. Der Dialog liegt über allem, auch über der Sperre und
+Dialog tut nichts, und der Fokus bleibt im Dialog. Solange er offen ist,
+wirken keine Tastenkürzel des Fensters dahinter. Sperrt sich Alias, schließt
+er sich ohne Antwort. Der Dialog liegt über allem, auch über der Sperre und
 den Nutzungsbedingungen.
 
 ## Logo

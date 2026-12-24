@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('dock', {
   // Questions in Alias's own dialog (src/main/ask.js).
   onAsk: (fn) => ipcRenderer.on('ask', (_e, q) => fn(q)),
   answerAsk: (id, response, checked) => ipcRenderer.send('ask:answer', id, response, Boolean(checked)),
+  onAskCancel: (fn) => ipcRenderer.on('ask:cancel', (_e, ids) => fn(Array.isArray(ids) ? ids.filter((x) => Number.isInteger(x)) : [])),
   setProtect: (id, on) => ipcRenderer.send('tab:set-protect', id, on),
   setPinned: (id, on) => ipcRenderer.send('tab:set-pinned', id, on),
   renameTab: (id, name) => ipcRenderer.send('tab:rename', id, name),
@@ -56,6 +57,7 @@ contextBridge.exposeInMainWorld('dock', {
   downloadAction: (id, action) => ipcRenderer.send('downloads:act', id, action),
   clearDownloads: () => ipcRenderer.send('downloads:clear'),
   openDownloadsFolder: () => ipcRenderer.send('downloads:open-folder'),
+  markDownloadsSeen: () => ipcRenderer.send('downloads:seen'),
 
   // Find in page
   find: (id, text, opts) => ipcRenderer.send('find:start', id, text, opts),

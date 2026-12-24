@@ -69,10 +69,12 @@ the address. A click on a tab, Esc or the back crumb closes the page.
 "Dokumente" (the card `#docs-btn.docs-card` in `footer.sidebar-footer`, one
 row since 0.29: the gear `#menu-btn` left, `#downloads-btn` always (ring
 while files come in, `.fresh` dot for finished ones not yet seen in the
-list, `seenDownloads`), the compact card filling the rest, "Schützen"
-below its name; no quick
+list: `seen` kept in downloads.js, `downloads:seen` → `markSeen`, so a
+reload keeps it), the compact card filling the rest, "Schützen" below its
+name, its tile dropped below 230 px (container query); no quick
 buttons since 0.28, the owner found unlabelled icons unclear; in the rail
-the card's icon above the gear; not a tab, not a section) is a page of its own, `section#docs`
+Dokumente, downloads and gear from top to bottom, in that DOM order
+(`orderFooter`, so Tab follows the eye); not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
 hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
 `openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
@@ -127,12 +129,21 @@ takes `showMessageBox` options plus `tone` ('primary' | 'danger' |
 'plain') and `icon`, sends `ask` to our UI and resolves
 `{ response, checkboxChecked }` from `ask:answer` (a `WHILE_LOCKED`
 channel: "Passwort vergessen?" asks on the lock screen); `cancelWaiting`
-ends open ones as cancel; before the UI is loaded or the terms are
-accepted it falls back to the native box. The renderer's `#ask`
+(our page committed a new document: `did-navigate`, never
+did-start-loading/-navigation, which a PDF iframe or a refused drop fire
+too) and locking end open ones as cancel and send `ask:cancel` so our UI
+drops them; before the UI is loaded or the terms are accepted it falls
+back to the native box (without `tone`/`icon`). Button indexes are the
+caller's: an empty label keeps its place, no button. The renderer's `#ask`
 (`showNextAsk`, `askUser(options)` for its own questions, never
-`window.confirm`) shows one at a time above everything (z-index 200,
-`cover('ask', …)`, `gateInert()` afterwards), hides the views like a
-sheet when they are visible, Esc = cancelId. Tests answer with
+`window.confirm`; `dropAsks` on lock) shows one at a time above
+everything (z-index 200, `cover('ask', …)`, `gateInert()` afterwards)
+and always enters the overlay (except on the terms or lock screen), so
+main's shortcuts stay quiet also over settings, Dokumente or the reader;
+the snapshot only where a tab was visible. The focus stays inside (the card
+has tabindex -1, the backdrop prevents mousedown, a capture keydown on
+`window` catches keys from elsewhere); Esc = cancelId; a double click or
+held Enter answers one question, not the next. Tests answer with
 `ask.setAnswerForTests(fn)`; smoke-shield shows two for real. The logo is a line drawing (a folding screen) on no
 background, only in greys: `assets/icon-dark.*` / `icon-light.*` from
 `npm run icons` (line width per size: `strokeFor`); the window icon follows

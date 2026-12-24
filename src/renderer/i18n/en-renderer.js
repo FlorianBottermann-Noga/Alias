@@ -729,4 +729,6 @@
   'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'No downloads yet. Whatever you download in a tab appears here.',
   'Downloads: 1 Datei fertig ({key})': 'Downloads: 1 file finished ({key})',
   'Downloads: {n} Dateien fertig ({key})': 'Downloads: {n} files finished ({key})',
+  'Ohne Internet-Markierung': 'No internet mark',
+  'Windows konnte diese Datei nicht als „aus dem Internet“ markieren, zum Beispiel weil der Ordner „Downloads“ auf einem USB-Stick liegt. Office und SmartScreen prüfen sie deshalb nicht zusätzlich. Öffne sie nur, wenn du der Quelle vertraust.': 'Windows could not mark this file as “from the internet”, for example because the Downloads folder is on a USB stick. So Office and SmartScreen do not give it their extra check. Only open it if you trust the source.',
 });

@@ -700,6 +700,19 @@ async function run() {
   check('a question in Alias\'s own dialog: "Abbrechen" left, the red button right, the focus on "Abbrechen", the rest out of reach', Boolean(askShown) && /Haustiere/.test(askShown.message)
     && askShown.buttons.join('|') === 'Abbrechen|Kategorie löschen' && askShown.red.join() === 'false,true' && askShown.focus === 'Abbrechen' && askShown.icon && askShown.covered, askShown);
   await capture('shield-05c-ask');
+  check('over the settings page too, main holds its shortcuts back while a question is open', Boolean(await waitFor(() => dockApp.getTabs().overlayOpen === true, 2000)));
+  check('a click beside the question or on its text keeps the focus in it', await ui(`(() => {
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    document.querySelector('#ask .ask-backdrop').dispatchEvent(down);
+    return down.defaultPrevented && document.querySelector('#ask .ask-card').tabIndex === -1;
+  })()`));
+  // The focus somewhere else anyway: Esc answers the question and leaves the page open.
+  await ui(`(() => { document.activeElement.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); })()`);
+  check('Esc with the focus outside the question: "Abbrechen", the settings stay open', Boolean(await waitFor(() => ui(`document.querySelector('#ask').hidden && document.body.classList.contains('page-open')`), 2000))
+    && store.settings.customKinds.some((k) => k.id === 'HAUSTIERE'));
+  check('… and main\'s shortcuts work again', Boolean(await waitFor(() => dockApp.getTabs().overlayOpen === false, 2000)));
+  await ui(`document.querySelector('#cat-remove').click()`);
+  await waitFor(() => ui(`!document.querySelector('#ask').hidden`), 2000);
   await ui(`document.querySelector('#ask-buttons .btn').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   check('Esc answers "Abbrechen": the category stays, the page is usable again', Boolean(await waitFor(() => ui(`document.querySelector('#ask').hidden && !document.querySelector('#main').inert`), 2000))
     && store.settings.customKinds.some((k) => k.id === 'HAUSTIERE'));
@@ -863,6 +876,12 @@ async function run() {
     return /Heruntergeladen/.test(t) ? t : null;
   }, 3000);
   check('download toast with action', toast && /Im Ordner zeigen/.test(toast), toast);
+  dockApp.getWindow().webContents.send('command', 'downloads');
+  check('opening the list clears the dot', Boolean(await waitFor(() => ui(`!document.querySelector('#downloads').hidden && !document.querySelector('#downloads-btn').classList.contains('fresh')`), 3000)));
+  await ui(`document.querySelector('#downloads-done').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 2000);
+  check('… and main keeps it seen (a reload of our page keeps no dot)', Boolean(await waitFor(async () => (await state()).downloads.every((d) => d.seen !== false), 2000))
+    && await ui(`!document.querySelector('#downloads-btn').classList.contains('fresh')`));
 
   dockApp.getWindow().webContents.send('command', 'find');
   check('find bar opens', await waitFor(() => isOpen('#findbar'), 2000));
@@ -1000,9 +1019,19 @@ async function run() {
   }, 3000));
   check('rail shows the icons only', await ui(`getComputedStyle(document.querySelector('#tab-list .tab .name')).display === 'none' && getComputedStyle(document.querySelector('#tab-list .tab .badge')).display !== 'none'`));
   check('rail: the global switch stays in the header, the expand button below', await ui(`!!document.querySelector('#pseudo-all').offsetParent && getComputedStyle(document.querySelector('.sidebar-header .header-actions')).display === 'none' && !!document.querySelector('#expand-btn').offsetParent`));
+  check('rail: Dokumente, downloads, gear from top to bottom, and Tab goes the same way', await ui(`(() => {
+    const ids = [...document.querySelector('.sidebar-footer').children].map((x) => x.id);
+    const tops = ids.map((id) => document.getElementById(id).getBoundingClientRect().top);
+    return ids.join() === 'docs-btn,downloads-btn,menu-btn' && tops[0] < tops[1] && tops[1] < tops[2];
+  })()`));
   await capture('shield-10-collapsed');
   await ui(`document.querySelector('#expand-btn').click()`);
   check('sidebar expands again', await waitFor(() => ui(`!document.body.classList.contains('sidebar-collapsed') && document.querySelector('#sidebar').getBoundingClientRect().width > 200`), 2000));
+  check('row: gear, downloads, Dokumente from left to right, in that DOM order', await ui(`(() => {
+    const ids = [...document.querySelector('.sidebar-footer').children].map((x) => x.id);
+    const lefts = ids.map((id) => document.getElementById(id).getBoundingClientRect().left);
+    return ids.join() === 'menu-btn,downloads-btn,docs-btn' && lefts[0] < lefts[1] && lefts[1] < lefts[2];
+  })()`));
 
   // 13. Browser security and basics.
   const port = server.address().port;
@@ -2811,6 +2840,11 @@ async function docsStep() {
   })()`), 5000);
   check('main asks in Alias\'s own dialog too, never in a Windows message box', Boolean(mainAsk) && /löschen\?$/.test(mainAsk.message) && mainAsk.tone === 'danger'
     && mainAsk.buttons.join('|') === 'Abbrechen|Löschen' && dialogs.length === asked, mainAsk);
+  asker.cancelAll();
+  check('a question main ends (the app locks) leaves the screen, nothing is deleted', Boolean(await waitFor(() => ui(`document.querySelector('#ask').hidden && !document.querySelector('#main').inert`), 2000))
+    && Boolean(library.item(docxItem.id)) && Boolean(await waitFor(() => dockApp.getTabs().overlayOpen === false, 2000)));
+  await ui(`document.querySelector('#lib-delete').click()`);
+  await waitFor(() => ui(`!document.querySelector('#ask').hidden`), 5000);
   await ui(`document.querySelector('#ask-buttons .btn').click()`);
   await waitFor(() => ui(`document.querySelector('#ask').hidden`), 2000);
   await wait(300);

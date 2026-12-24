@@ -30,7 +30,7 @@ test('payload: plain, checked values; cancelId defaults to the last button', () 
   assert.equal(p.tone, 'danger');
   assert.equal(p.icon, 'trash');
   assert.equal(p.message.length, 600);
-  assert.deepEqual(p.buttons, ['Löschen', 'Abbrechen', 'Drei', 'Vier']);
+  assert.deepEqual(p.buttons, ['Löschen', 'Abbrechen', '', 'Drei'], 'an empty label keeps its place: answers keep the caller\'s indexes');
   assert.equal(p.defaultId, 0, 'a wrong defaultId falls back to the first button');
   assert.equal(p.cancelId, 3);
   assert.equal(p.checkboxChecked, true);
@@ -56,14 +56,18 @@ test('a question goes to our UI and ends with its answer; a wrong answer counts 
   assert.equal(asker.openCount(), 0);
 });
 
-test('cancelAll (our UI reloaded or crashed) ends every open question with its cancel button', async () => {
-  fakeUi();
+test('cancelAll (UI reloaded or crashed, app locked) ends every open question and takes it off the screen', async () => {
+  const { sent } = fakeUi();
   const a = asker.ask({ message: 'A?', buttons: ['Löschen', 'Abbrechen'], cancelId: 1 });
   const b = asker.ask({ message: 'B?', buttons: ['Verwerfen', 'Behalten'], cancelId: 0 });
+  const ids = sent.filter((m) => m.channel === 'ask').map((m) => m.payload.id);
   asker.cancelAll();
   assert.deepEqual(await a, { response: 1, checkboxChecked: false });
   assert.deepEqual(await b, { response: 0, checkboxChecked: false });
   assert.equal(asker.openCount(), 0);
+  assert.deepEqual(sent.at(-1), { channel: 'ask:cancel', payload: ids }, 'our UI is told which ones to close');
+  asker.cancelAll();
+  assert.equal(sent.filter((m) => m.channel === 'ask:cancel').length, 1, 'nothing open: nothing sent');
 });
 
 test('the taskbar button blinks when Alias is not in front', async () => {
@@ -92,8 +96,12 @@ test('no Windows message box is left in the app (only ask.js falls back to one)'
   assert.match(ipc, /on\('ask:answer', \[/);
   assert.match(ipc, /WHILE_LOCKED = new Set\(\[[^\]]*'ask:answer'/);
   assert.match(read('src/main/main.js'), /function cancelWaiting\(\) \{\n {2}asker\.cancelAll\(\);/);
-  // Only our page itself reloading ends them: the PDF reader's iframe loading in Dokumente is no reload.
+  // Only our page itself reloading ends them: neither the PDF reader's iframe
+  // loading in Dokumente nor a navigation will-navigate refused (both fire
+  // did-start-loading and did-start-navigation, never did-navigate).
   const main = read('src/main/main.js');
-  assert.doesNotMatch(main, /did-start-loading/);
-  assert.match(main, /wc\.on\('did-start-navigation', [^\n]*\n[^\n]*isMainFrame[^\n]*\n[^\n]*isSameDocument[^\n]*\n {4}if \(!main \|\| same\) return;/);
+  assert.doesNotMatch(main, /wc\.on\('did-start-(loading|navigation)'/);
+  assert.match(main, /wc\.on\('did-navigate', \(\) => \{\n {4}if \(uiLoaded\) cancelWaiting\(\);\n {4}uiLoaded = false;/);
+  // The Windows fallback never gets our own options (icon would be read as a path).
+  assert.match(read('src/main/ask.js'), /const \{ tone, icon, \.\.\.native \} = options;/);
 });

@@ -439,10 +439,26 @@ function renderTabs() {
   }
 }
 
+/**
+ * The footer's order in the DOM is the order on screen, so Tab follows what
+ * is shown: in the row gear, downloads, Dokumente from left to right; in the
+ * rail Dokumente, downloads, gear from top to bottom (the gear lowest).
+ */
+function orderFooter(collapsed) {
+  const footer = $('.sidebar-footer');
+  const want = collapsed ? ['#docs-btn', '#downloads-btn', '#menu-btn'] : ['#menu-btn', '#downloads-btn', '#docs-btn'];
+  const nodes = want.map((sel) => $(sel));
+  if (nodes.every((node, i) => footer.children[i] === node)) return;
+  const had = document.activeElement;
+  footer.append(...nodes);
+  if (had && nodes.includes(had) && document.activeElement !== had) had.focus({ preventScroll: true });
+}
+
 /** Collapsed rail and the global switch: cheap, so always up to date. */
 function renderSidebarFrame() {
   const collapsed = Boolean(state.settings.sidebarCollapsed);
   document.body.classList.toggle('sidebar-collapsed', collapsed);
+  orderFooter(collapsed);
   if (!sidebarDrag) applySidebarWidth(state.settings.sidebarWidth);
   $('#collapse-btn').setAttribute('aria-expanded', String(!collapsed));
   els.pseudoAll.checked = pseudoAll();
@@ -907,15 +923,16 @@ function hideSheet({ keepSnapshot = true } = {}) {
 // last; Esc answers cancelId, a click beside the dialog does nothing.
 const askLayer = $('#ask');
 const askQueue = [];
-let askOpen = null; // { q, done, returnTo }
-let askHidViews = false; // this dialog hid the page views (enterOverlay)
+let askOpen = null; // { q, done, own, returnTo }
+let askReadyAt = 0; // clicks before this (performance.now) are ignored
 
 const ASK_TYPE_ICONS = { warning: 'warning', error: 'warning', question: 'help', info: 'info' };
 
 /** A question of this page: resolves { response, checkboxChecked } like showMessageBox. */
 function askUser(options) {
-  const buttons = (options.buttons || []).filter(Boolean).slice(0, 4);
-  if (!buttons.length) buttons.push(t('Schließen'));
+  // Indexes stay the caller's: an empty label gets no button, but keeps its place.
+  const buttons = (options.buttons || []).slice(0, 4).map((b) => (typeof b === 'string' ? b : ''));
+  if (!buttons.some(Boolean)) buttons.splice(0, buttons.length, t('Schließen'));
   const index = (n, fallback) => (Number.isInteger(n) && n >= 0 && n < buttons.length ? n : fallback);
   const q = {
     type: options.type || 'none',
@@ -930,16 +947,36 @@ function askUser(options) {
     checkboxChecked: Boolean(options.checkboxChecked),
   };
   return new Promise((resolve) => {
-    askQueue.push({ q, done: (response, checked) => resolve({ response, checkboxChecked: checked }) });
+    askQueue.push({ q, own: true, done: (response, checked) => resolve({ response, checkboxChecked: checked }) });
     if (!askOpen) showNextAsk();
   });
 }
 
 api.onAsk((q) => {
   if (!q || !Array.isArray(q.buttons)) return;
-  askQueue.push({ q, done: (response, checked) => api.answerAsk(q.id, response, checked) });
+  askQueue.push({ q, own: false, done: (response, checked) => api.answerAsk(q.id, response, checked) });
   if (!askOpen) showNextAsk();
 });
+
+// Main ended these (the app locked, …): off the screen, nothing answered.
+api.onAskCancel((ids) => dropAsks((entry) => !entry.own && ids.includes(entry.q.id)));
+
+/**
+ * Ends questions without the user: those `match` picks leave the queue and
+ * the screen; this page's own ones resolve as cancel, main's were answered
+ * there already.
+ */
+function dropAsks(match) {
+  for (let i = askQueue.length - 1; i >= 0; i--) {
+    if (!match(askQueue[i])) continue;
+    const [entry] = askQueue.splice(i, 1);
+    if (entry.own) entry.done(entry.q.cancelId, false);
+  }
+  if (askOpen && match(askOpen)) {
+    if (askOpen.own) askOpen.done(askOpen.q.cancelId, false);
+    nextOrCloseAsk();
+  }
+}
 
 /** Are the page views out of sight already (a sheet, a page of ours, a gate)? */
 const viewsHidden = () => Boolean(openSheet) || termsLocked || appLocked
@@ -967,8 +1004,12 @@ function showNextAsk() {
   check.checked = q.checkboxChecked;
 
   // The cancel button first, then the others from the last to the first.
-  const order = [q.cancelId, ...q.buttons.map((_, i) => i).filter((i) => i !== q.cancelId).reverse()];
+  const order = [q.cancelId, ...q.buttons.map((_, i) => i).filter((i) => i !== q.cancelId).reverse()]
+    .filter((i) => q.buttons[i]);
   const box = $('#ask-buttons');
+  // A question right after another: the second click of a double click (or
+  // a held key) must not answer this one too.
+  askReadyAt = wasOpen ? performance.now() + 350 : 0;
   box.replaceChildren(...order.map((i) => {
     const b = el('button', 'btn');
     b.type = 'button';
@@ -978,20 +1019,27 @@ function showNextAsk() {
       if (q.tone === 'danger') b.classList.add('danger-solid');
       else if (q.tone === 'primary') b.classList.add('primary');
     }
-    b.addEventListener('click', () => finishAsk(i));
+    b.addEventListener('click', (event) => {
+      if (event.detail > 1 || performance.now() < askReadyAt) return;
+      finishAsk(i);
+    });
     return b;
   }));
 
   if (!wasOpen) {
     cover('ask', [...document.body.children].filter((node) => node !== askLayer && node.tagName !== 'SCRIPT' && node.id !== 'sr-announce'));
     askLayer.hidden = false;
-    if (!viewsHidden()) {
-      askHidViews = true;
+    // Main holds the views back and ignores its shortcuts while the overlay
+    // is open (tabs.overlayOpen), also over settings, Dokumente or the
+    // reader: Ctrl+Tab, Ctrl+L or F9 there would close the page and show a
+    // tab over the question. A snapshot only where a tab was on screen.
+    if (!termsLocked && !appLocked) {
+      const showsTab = !viewsHidden();
       queueOverlay(async () => {
-        if (overlayEntered) return;
+        if (overlayEntered || !askOpen) return;
         overlayEntered = true;
         const snapshot = await api.enterOverlay().catch(() => null);
-        if (snapshot && askOpen && !openSheet) { els.snapshot.src = snapshot; els.snapshot.hidden = false; }
+        if (snapshot && showsTab && askOpen && !openSheet) { els.snapshot.src = snapshot; els.snapshot.hidden = false; }
       });
     }
   }
@@ -1001,29 +1049,52 @@ function showNextAsk() {
 
 function finishAsk(response) {
   if (!askOpen) return;
-  const { done, returnTo } = askOpen;
-  const checked = $('#ask-check').checked;
-  done(response, checked);
+  askOpen.done(response, $('#ask-check').checked);
+  nextOrCloseAsk();
+}
+
+/** The next question, or the dialog closes. */
+function nextOrCloseAsk() {
   if (askQueue.length) { showNextAsk(); return; }
+  const { returnTo } = askOpen;
   askOpen = null;
   askLayer.hidden = true;
   $('#ask-buttons').replaceChildren();
   uncover('ask');
   gateInert(); // the lock or terms screen keeps everything else out of reach
-  if (askHidViews) {
-    askHidViews = false;
-    queueOverlay(() => {
-      if (!overlayEntered || openSheet || sidebarDrag || askOpen) return;
-      overlayEntered = false;
-      api.exitOverlay();
-    });
-    setTimeout(() => { if (!openSheet && !sidebarDrag && !askOpen) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
-  }
+  // Whoever entered the overlay (this dialog, or a sheet closed meanwhile,
+  // e.g. by Esc behind the question): out of it unless something still
+  // needs it.
+  queueOverlay(() => {
+    if (!overlayEntered || openSheet || sidebarDrag || askOpen) return;
+    overlayEntered = false;
+    api.exitOverlay();
+  });
+  setTimeout(() => { if (!openSheet && !sidebarDrag && !askOpen) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
   if (returnTo && returnTo.isConnected && !returnTo.closest('[inert]')) returnTo.focus({ preventScroll: true });
 }
 
+// The focus stays in the dialog: a click on its text lands on the card
+// (tabindex -1), a click beside it changes nothing.
+askLayer.querySelector('.ask-backdrop').addEventListener('mousedown', (event) => event.preventDefault());
+// Keys while the focus is somewhere else anyway (it was on the page body
+// when the question came): Esc answers, Tab goes into the dialog, nothing
+// reaches the shortcuts of the window behind.
+window.addEventListener('keydown', (event) => {
+  if (!askOpen || askLayer.contains(event.target)) return;
+  event.stopPropagation();
+  if (event.key === 'Escape') { event.preventDefault(); finishAsk(askOpen.q.cancelId); return; }
+  event.preventDefault();
+  if (event.key === 'Tab') {
+    const focus = $('#ask-buttons').querySelector(`[data-response="${askOpen.q.defaultId}"]`) || $('#ask-buttons').lastElementChild;
+    if (focus) focus.focus({ preventScroll: true });
+  }
+}, true);
+
 askLayer.addEventListener('keydown', (event) => {
   if (!askOpen) return;
+  // A held Enter or space answers once, not this one and the next.
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); event.stopPropagation(); return; }
   if (event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
@@ -3262,15 +3333,12 @@ const DOWNLOAD_STATE = {
 };
 const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state);
 
-// Finished downloads the user has seen in the list (renderer memory, like
-// the list itself). The button shows a dot for the others.
-const seenDownloads = new Set();
-
 function renderDownloadsButton() {
   const list = state.downloads || [];
   const button = $('#downloads-btn');
   const running = list.filter((d) => d.state === 'progressing' || d.state === 'held');
-  const fresh = list.filter((d) => d.state === 'completed' && !seenDownloads.has(d.id)).length;
+  // Finished, not yet seen in the list (main keeps that, so a reload keeps it).
+  const fresh = openSheet === 'downloads' ? 0 : list.filter((d) => d.state === 'completed' && d.seen === false).length;
   button.classList.toggle('fresh', fresh > 0 && !running.length);
   const received = running.reduce((n, d) => n + (d.received || 0), 0);
   const total = running.reduce((n, d) => n + (d.total || 0), 0);
@@ -3295,12 +3363,9 @@ function downloadButton(label, action, id, extra = '') {
 function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
   const list = state.downloads || [];
   const box = $('#downloads-list');
-  if (shown) {
-    let changed = false;
-    for (const d of list) {
-      if (d.state === 'completed' && !seenDownloads.has(d.id)) { seenDownloads.add(d.id); changed = true; }
-    }
-    if (changed) renderDownloadsButton();
+  if (shown && list.some((d) => d.state === 'completed' && d.seen === false)) {
+    api.markDownloadsSeen();
+    renderDownloadsButton();
   }
   if (!list.length) {
     box.replaceChildren(el('p', 'fine', t('Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.')));
@@ -3311,6 +3376,11 @@ function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
     const head = el('div', 'download-head');
     head.append(el('span', 'download-name', d.name));
     if (d.risky) head.append(el('span', 'download-risky', t('Programmdatei')));
+    if (d.unmarked) {
+      const tag = el('span', 'download-risky', t('Ohne Internet-Markierung'));
+      tag.title = t('Windows konnte diese Datei nicht als „aus dem Internet“ markieren, zum Beispiel weil der Ordner „Downloads“ auf einem USB-Stick liegt. Office und SmartScreen prüfen sie deshalb nicht zusätzlich. Öffne sie nur, wenn du der Quelle vertraust.');
+      head.append(tag);
+    }
     if (d.restored) {
       const tag = el('span', 'download-restored', t('echte Angaben eingesetzt'));
       tag.title = t('{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.', { n: d.restored });
@@ -5690,7 +5760,8 @@ async function libBusy(button, label, work) {
   if (button.dataset.busy) return null;
   button.dataset.busy = '1';
   const node = labelNode(button);
-  const old = node.textContent;
+  // During "Kopiert" (libButtonDone) the real label is the one it keeps.
+  const old = button.doneLabel !== undefined ? button.doneLabel : node.textContent;
   const wasDisabled = button.disabled;
   const timer = setTimeout(() => { node.textContent = label; }, 300);
   button.disabled = true;
@@ -6625,6 +6696,9 @@ function renderTerms() {
   lockGate.hidden = !lockedApp;
   gateInert();
   if (lockedApp && !wasAppLocked) {
+    // Nothing of an open question stays above the lock screen (main ends
+    // its own with ask:cancel; these are this page's).
+    dropAsks((entry) => entry.own);
     $('#lock-error').textContent = '';
     $('#lock-password').value = '';
     $('#lock-password').focus();

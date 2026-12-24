@@ -93,6 +93,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         rec.state = 'completed';
         rec.received = rec.total || rec.received;
         rec.marked = markOfTheWeb(rec.file);
+        rec.seen = false;
         const text = !rec.restored ? t('Heruntergeladen: {name}', { name: rec.name })
           : rec.restored === 1 ? t('Heruntergeladen: {name}. Alias hat darin eine echte Angabe wieder eingesetzt.', { name: rec.name })
             : t('Heruntergeladen: {name}. Alias hat darin {n} echte Angaben wieder eingesetzt.', { name: rec.name, n: rec.restored });
@@ -179,7 +180,21 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
     return [...records.values()].reverse().map((r) => ({
       id: r.id, name: r.name, host: r.host, state: r.state, received: r.received, total: r.total,
       risky: r.risky, canResume: r.canResume, restored: r.restored || 0, exists: r.state === 'completed' && fs.existsSync(r.file),
+      // Finished but not yet seen in the list: the dot on the button. Kept
+      // here, not in our page, so a reload (language switch) keeps it.
+      seen: r.state !== 'completed' || r.seen === true,
+      // Windows could not mark it as from the internet (FAT32/exFAT drive).
+      unmarked: r.state === 'completed' && process.platform === 'win32' && r.marked === false,
     }));
+  }
+
+  /** The list was shown: its finished files count as seen. */
+  function markSeen() {
+    let changed = false;
+    for (const r of records.values()) {
+      if (r.state === 'completed' && r.seen !== true) { r.seen = true; changed = true; }
+    }
+    if (changed) onChange();
   }
 
   function act(id, action) {
@@ -213,7 +228,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
     if (m) act(m[1], 'show');
   }
 
-  return { configure, list, act, clearFinished, runAction };
+  return { configure, list, act, clearFinished, runAction, markSeen };
 }
 
 module.exports = { createDownloads, markOfTheWeb };

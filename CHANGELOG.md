@@ -8,6 +8,19 @@ Schöner und ruhiger: ein neues Symbol-Set, Rückfragen im Design von Alias und 
 - **Rückfragen im Design von Alias:** Fragen, ob ein Dokument gelöscht werden soll, ob eine heruntergeladene Datei bleiben darf oder ob eine Seite die Kamera nutzen darf, erscheinen nicht mehr als Windows-Fenster, sondern als Dialog von Alias. Er zeigt ein passendes Symbol, die Frage und darunter, was passiert. Wenn etwas gelöscht wird, ist der Knopf rot und der Fokus liegt auf „Abbrechen“. Esc bricht ab. Ist Alias gerade nicht im Vordergrund, blinkt sein Knopf in der Taskleiste. Auch die Frage beim Löschen einer eigenen Kategorie in den Listen kommt jetzt in diesem Dialog und sagt, was mit den Einträgen passiert.
 - **Zahnrad, Downloads und Dokumente in einer Zeile:** Unten in der Seitenleiste steht links das Zahnrad, daneben das Symbol für Downloads und rechts die Karte „Dokumente“. Die Karte ist kompakter und sagt nur noch „Dokumente“ und darunter „Schützen“. In der eingeklappten Seitenleiste stehen die drei übereinander, das Zahnrad unten.
 - **Downloads immer erreichbar:** Das Symbol für Downloads ist jetzt immer da, nicht erst nach dem ersten Download. Ein Ring zeigt, wie weit Dateien sind. Ein Punkt sagt, dass eine Datei fertig ist, bis du die Liste öffnest. Die Liste hat den Knopf „Ordner „Downloads“ öffnen“ und erklärt in einem Satz, wie Alias schützt. Die Hilfe hat dazu einen eigenen Eintrag „Downloads“.
+- **Fehler behoben:**
+  - Eine Rückfrage über den Einstellungen, Dokumente oder dem Lesemodus ließ Tastenkürzel wie Strg+Tab durch. Die Seite schloss sich dann, und ein Tab lag über der Frage. Jetzt wirken keine Kürzel, solange eine Frage offen ist.
+  - Ein Klick auf den Text einer Rückfrage oder daneben nahm ihr den Fokus. Esc schloss dann die Seite dahinter statt der Frage. Der Fokus bleibt jetzt in der Frage.
+  - Sperrt sich Alias, verschwinden offene Rückfragen. Vorher blieben sie über dem Sperrbildschirm stehen.
+  - Eine auf Alias gezogene Datei ließ offene Auswahlen wie „Hochladen“ abbrechen und Rückfragen danach als Windows-Fenster erscheinen.
+  - Ein Doppelklick beantwortet nur noch eine Rückfrage, nicht auch die nächste.
+  - Der Punkt am Symbol für Downloads kam nach einem Sprachwechsel wieder, obwohl du die Liste schon gesehen hattest.
+  - Liegt der Ordner „Downloads“ auf einem USB-Stick, kann Windows Dateien nicht als „aus dem Internet“ markieren. Die Liste sagt das jetzt bei der Datei („Ohne Internet-Markierung“).
+  - In einer schmalen Seitenleiste wurde „Dokumente“ abgeschnitten. Jetzt fällt dort die Kachel weg, und das Wort bleibt ganz.
+  - In der eingeklappten Seitenleiste springt die Tab-Taste jetzt von oben nach unten durch Dokumente, Downloads und Zahnrad.
+  - Im Kontrastmodus von Windows war das Symbol von „Dokumente“ in der eingeklappten Seitenleiste unsichtbar.
+  - Der Pfeil neben „In diesem Tab schützen“ in der rechten Leiste sitzt wieder mittig.
+  - „Kopiert“ blieb manchmal als Beschriftung eines Knopfs in Dokumente stehen.
 - **Taskleiste mit dem Logo von Alias:** In der Taskleiste stand noch das Symbol von Electron. Windows nahm es aus einer Verknüpfung „Electron“ im Startmenü, die auf diese Entwicklungskopie zeigt. `npm run shortcut` gibt solchen Verknüpfungen jetzt das Logo von Alias.
 
 ## 0.28.0 – 2026-12-24

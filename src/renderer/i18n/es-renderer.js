@@ -677,4 +677,6 @@
   'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'Todavía no hay descargas. Lo que descargues en una pestaña aparece aquí.',
   'Downloads: 1 Datei fertig ({key})': 'Descargas: 1 archivo terminado ({key})',
   'Downloads: {n} Dateien fertig ({key})': 'Descargas: {n} archivos terminados ({key})',
+  'Ohne Internet-Markierung': 'Sin marca de Internet',
+  'Windows konnte diese Datei nicht als „aus dem Internet“ markieren, zum Beispiel weil der Ordner „Downloads“ auf einem USB-Stick liegt. Office und SmartScreen prüfen sie deshalb nicht zusätzlich. Öffne sie nur, wenn du der Quelle vertraust.': 'Windows no pudo marcar este archivo como «procedente de Internet», por ejemplo porque la carpeta Descargas está en una memoria USB. Por eso Office y SmartScreen no le aplican su comprobación adicional. Ábrelo solo si confías en el origen.',
 });
