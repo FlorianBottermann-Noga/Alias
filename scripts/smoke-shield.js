@@ -408,6 +408,7 @@ async function run() {
   // 1. Model and protected tab.
   const recognizer = dockApp.getRecognizer();
   check('local name model available', recognizer.available, recognizer.state);
+  check('the downloads button is always there, also before any download', await ui(`(() => { const b = document.querySelector('#downloads-btn'); return !b.hidden && b.offsetWidth > 0 && !b.classList.contains('fresh'); })()`));
   const added = await ui(`window.dock.addTab({ kind: 'web', url: ${JSON.stringify(`${base}/`)}, protect: true })`);
   check('protected tab added', added.ok, added);
   const id = added.id;
@@ -856,6 +857,7 @@ async function run() {
   await webWc.executeJavaScript(`document.querySelector('#dl').click()`, true);
   const downloaded = await waitFor(() => fs.existsSync(path.join(DATA, 'downloads', 'smoke-download.txt')), 5000);
   check('download saved to the downloads folder', downloaded);
+  check('a finished download not yet seen: a dot on the button', Boolean(await waitFor(() => ui(`document.querySelector('#downloads-btn').classList.contains('fresh')`), 3000)));
   const toast = await waitFor(async () => {
     const t = await ui(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText`);
     return /Heruntergeladen/.test(t) ? t : null;
@@ -1134,6 +1136,16 @@ async function run() {
   await ui(`(document.querySelector('#downloads-list button[data-action="resume"]') || {}).click?.()`);
   check('download can be resumed and completes', Boolean(await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin').state === 'completed', 15000)), (await state()).downloads.find((x) => x.name === 'gross.bin'));
   check('completed download can be opened or shown', await waitFor(() => ui(`Boolean(document.querySelector('#downloads-list button[data-action="show"]'))`), 2000));
+  check('seen in the list: no dot', await ui(`!document.querySelector('#downloads-btn').classList.contains('fresh')`));
+  {
+    const folderOpened = [];
+    const realFilesOpen = dockApp.files.open;
+    dockApp.files.open = async (file) => { folderOpened.push(file); return true; };
+    await ui(`document.querySelector('#downloads-folder').click()`);
+    await waitFor(() => folderOpened.length > 0, 2000);
+    dockApp.files.open = realFilesOpen;
+    check('"Ordner „Downloads“ öffnen" opens the Downloads folder', folderOpened.length === 1 && path.resolve(folderOpened[0]) === path.resolve(app.getPath('downloads')), folderOpened);
+  }
   await ui(`document.querySelector('#downloads-done').click()`);
   await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 2000);
 

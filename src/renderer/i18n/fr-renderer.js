@@ -306,7 +306,6 @@
   'Unterbrochen': 'Interrompu',
   'Fehlgeschlagen': 'Échec',
   'Downloads ({key})': 'Téléchargements ({key})',
-  'Seit dem Start von Alias noch keine Downloads.': 'Aucun téléchargement depuis le démarrage d’Alias.',
   'Programmdatei': 'Fichier exécutable',
   'echte Angaben eingesetzt': 'données réelles insérées',
   '{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.': '{n} marqueurs ont été remplacés par les données réelles sur votre PC.',
@@ -675,4 +674,7 @@
   'Entf': 'Suppr',
   'Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen': 'Fermer l’onglet sélectionné, ou supprimer le document ou le dossier sélectionné',
   'Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick': 'Ouvrir le menu de la ligne sélectionnée, comme avec un clic droit',
+  'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'Aucun téléchargement pour l’instant. Ce que vous téléchargez dans un onglet apparaît ici.',
+  'Downloads: 1 Datei fertig ({key})': 'Téléchargements : 1 fichier terminé ({key})',
+  'Downloads: {n} Dateien fertig ({key})': 'Téléchargements : {n} fichiers terminés ({key})',
 });

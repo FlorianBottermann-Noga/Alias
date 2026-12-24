@@ -341,7 +341,6 @@
   'Unterbrochen': 'Interrupted',
   'Fehlgeschlagen': 'Failed',
   'Downloads ({key})': 'Downloads ({key})',
-  'Seit dem Start von Alias noch keine Downloads.': 'No downloads since Alias started.',
   'Programmdatei': 'Program file',
   'echte Angaben eingesetzt': 'real details inserted',
   '{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.': '{n} placeholders were replaced with the real details on your PC.',
@@ -727,4 +726,7 @@
   'Entf': 'Delete',
   'Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen': 'Close the selected tab, or delete the selected document or folder',
   'Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick': 'Open the menu of the selected row, as with a right-click',
+  'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'No downloads yet. Whatever you download in a tab appears here.',
+  'Downloads: 1 Datei fertig ({key})': 'Downloads: 1 file finished ({key})',
+  'Downloads: {n} Dateien fertig ({key})': 'Downloads: {n} files finished ({key})',
 });

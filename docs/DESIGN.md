@@ -88,15 +88,16 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   Namen die Anzahl seiner Tabs und rechts für ungelesene Nachrichten den
   roten Zähler eines Tabs. Oben unter „Pseudonymisierung“ steht klein
   „Alle Dienste und Tabs“. Unten eine Zeile: links das Zahnrad
-  (Einstellungen und Hilfe als Menü, 34 px), daneben die Downloads, wenn
-  welche da sind, rechts mit 6 px Abstand die Karte **Dokumente** (Fläche
-  `--surface`, dünner Rahmen, Radius 12 px, füllt den Rest der Zeile):
-  graue Kachel mit Symbol, fetter Titel, darunter ein Satz in `--muted`
-  („Texte und Dateien schützen“), der bei schmaler Leiste mit „…“ endet.
-  Keine Schnellknöpfe: Symbole ohne Wort waren unklar, die Aufgaben stehen
-  beschriftet in Dokumente. Keine Farbe, kein Leuchten. In der
-  eingeklappten Leiste stehen das Symbol von Dokumente und das Zahnrad
-  übereinander, das Zahnrad unten.
+  (Einstellungen und Hilfe als Menü, 34 px), daneben immer die Downloads
+  (34 px; Ring in `--accent`, solange Dateien kommen, ein Punkt in
+  `--accent` für eine fertige, die du in der Liste noch nicht gesehen
+  hast), rechts mit 6 px Abstand die Karte **Dokumente** (Fläche
+  `--surface`, dünner Rahmen, Radius 12 px, 40 px hoch, füllt den Rest
+  der Zeile): graue Kachel mit Symbol (28 px), fetter Titel, darunter ein
+  Wort in `--muted` („Schützen“). Keine Schnellknöpfe: Symbole ohne Wort
+  waren unklar, die Aufgaben stehen beschriftet in Dokumente. Keine Farbe,
+  kein Leuchten. In der eingeklappten Leiste stehen die drei übereinander,
+  das Zahnrad unten.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
   380 px, Hintergrund wie die Seitenleiste; oben Titel mit Schild und
   Einklapp-Symbol, darunter ein großes Eingabefeld, Chips für Gefundenes,

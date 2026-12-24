@@ -3262,18 +3262,25 @@ const DOWNLOAD_STATE = {
 };
 const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state);
 
+// Finished downloads the user has seen in the list (renderer memory, like
+// the list itself). The button shows a dot for the others.
+const seenDownloads = new Set();
+
 function renderDownloadsButton() {
   const list = state.downloads || [];
   const button = $('#downloads-btn');
-  button.hidden = !list.length;
   const running = list.filter((d) => d.state === 'progressing' || d.state === 'held');
+  const fresh = list.filter((d) => d.state === 'completed' && !seenDownloads.has(d.id)).length;
+  button.classList.toggle('fresh', fresh > 0 && !running.length);
   const received = running.reduce((n, d) => n + (d.received || 0), 0);
   const total = running.reduce((n, d) => n + (d.total || 0), 0);
   button.classList.toggle('active', running.length > 0);
   button.style.setProperty('--p', total ? String(Math.round((received / total) * 100)) : '0');
   button.title = running.length
     ? tn(running.length, tk('Downloads: 1 läuft{progress} ({key})'), tk('Downloads: {n} laufen{progress} ({key})'), { progress: total ? ` (${Math.round((received / total) * 100)} %)` : '', key: `${MOD}${SHIFT}J` })
-    : t('Downloads ({key})', { key: `${MOD}${SHIFT}J` });
+    : fresh
+      ? tn(fresh, tk('Downloads: 1 Datei fertig ({key})'), tk('Downloads: {n} Dateien fertig ({key})'), { key: `${MOD}${SHIFT}J` })
+      : t('Downloads ({key})', { key: `${MOD}${SHIFT}J` });
 }
 
 function downloadButton(label, action, id, extra = '') {
@@ -3284,11 +3291,19 @@ function downloadButton(label, action, id, extra = '') {
   return b;
 }
 
-function renderDownloads() {
+/** The list in the sheet; while it is shown, finished files count as seen. */
+function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
   const list = state.downloads || [];
   const box = $('#downloads-list');
+  if (shown) {
+    let changed = false;
+    for (const d of list) {
+      if (d.state === 'completed' && !seenDownloads.has(d.id)) { seenDownloads.add(d.id); changed = true; }
+    }
+    if (changed) renderDownloadsButton();
+  }
   if (!list.length) {
-    box.replaceChildren(el('p', 'fine', t('Seit dem Start von Alias noch keine Downloads.')));
+    box.replaceChildren(el('p', 'fine', t('Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.')));
     return;
   }
   box.replaceChildren(...list.map((d) => {
@@ -3340,7 +3355,7 @@ async function openDownloads() {
   if (openSheet === 'downloads') return;
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
   else if (openSheet) hideSheet({ keepSnapshot: false });
-  renderDownloads();
+  renderDownloads({ shown: true });
   await showSheet('downloads');
   if (openSheet === 'downloads') $('#downloads-done').focus();
 }
@@ -3350,6 +3365,7 @@ $('#downloads-list').addEventListener('click', (event) => {
   if (b) api.downloadAction(b.dataset.id, b.dataset.action);
 });
 $('#downloads-clear').addEventListener('click', () => api.clearDownloads());
+$('#downloads-folder').addEventListener('click', () => api.openDownloadsFolder());
 $('#downloads-done').addEventListener('click', () => hideSheet());
 $('#downloads-btn').addEventListener('click', openDownloads);
 

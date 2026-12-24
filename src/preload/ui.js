@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('dock', {
   // Downloads
   downloadAction: (id, action) => ipcRenderer.send('downloads:act', id, action),
   clearDownloads: () => ipcRenderer.send('downloads:clear'),
+  openDownloadsFolder: () => ipcRenderer.send('downloads:open-folder'),
 
   // Find in page
   find: (id, text, opts) => ipcRenderer.send('find:start', id, text, opts),

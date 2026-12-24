@@ -306,7 +306,6 @@
   'Unterbrochen': 'Interrumpido',
   'Fehlgeschlagen': 'Error',
   'Downloads ({key})': 'Descargas ({key})',
-  'Seit dem Start von Alias noch keine Downloads.': 'No hay descargas desde que se inició Alias.',
   'Programmdatei': 'Archivo de programa',
   'echte Angaben eingesetzt': 'datos reales insertados',
   '{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.': 'Se han reemplazado {n} marcadores por los datos reales en tu PC.',
@@ -675,4 +674,7 @@
   'Entf': 'Supr',
   'Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen': 'Cerrar la pestaña seleccionada, o eliminar el documento o la carpeta seleccionados',
   'Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick': 'Abrir el menú de la fila seleccionada, como con un clic derecho',
+  'Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.': 'Todavía no hay descargas. Lo que descargues en una pestaña aparece aquí.',
+  'Downloads: 1 Datei fertig ({key})': 'Descargas: 1 archivo terminado ({key})',
+  'Downloads: {n} Dateien fertig ({key})': 'Descargas: {n} archivos terminados ({key})',
 });

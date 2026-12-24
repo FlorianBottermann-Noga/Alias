@@ -78,19 +78,22 @@
       <button id="menu-btn" class="icon-btn footer-btn" aria-label="Einstellungen und Hilfe" aria-haspopup="menu">
         <svg data-icon="gear" viewBox="0 0 24 24" aria-hidden="true"></svg>
       </button>
-      <button id="downloads-btn" class="icon-btn footer-btn" aria-label="Downloads" hidden>
+      <!-- Always there (owner's wish 0.29): a ring while files come in, a
+           dot when one finished since the list was last opened. -->
+      <button id="downloads-btn" class="icon-btn footer-btn" aria-label="Downloads">
         <svg data-icon="download" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <span class="dl-ring" aria-hidden="true"></span>
+        <span class="dl-new" aria-hidden="true"></span>
       </button>
       <!-- "Dokumente": the library of documents and texts, pseudonymised
            ahead of time. Not a tab and not a section: a place of its own.
-           A card: what is behind it in one line. In the rail only the icon
-           stays. The actions themselves are labelled inside Dokumente. -->
+           A compact card: the name and one word on what it is for. In the
+           rail only the icon stays. The actions are labelled inside. -->
       <button type="button" id="docs-btn" class="docs-entry docs-card" aria-label="Dokumente" aria-describedby="docs-entry-sub" title="Dokumente: Texte und Dateien vorab pseudonymisieren und in Antworten die echten Angaben zurückholen">
         <span class="docs-icon"><svg data-icon="docs" viewBox="0 0 24 24" aria-hidden="true"></svg></span>
         <span class="docs-entry-label">
           <span class="docs-entry-title">Dokumente</span>
-          <span class="docs-entry-sub" id="docs-entry-sub">Texte und Dateien schützen</span>
+          <span class="docs-entry-sub" id="docs-entry-sub">Schützen</span>
         </span>
       </button>
     </footer>
@@ -1102,6 +1105,7 @@
             <dt>Lesemodus</dt><dd>In Browser-Tabs zeigt das Symbol mit dem Buch oben (F9) den Text eines Artikels ohne Werbung, Menüs und Bilder. Die Seite selbst bleibt, wie sie ist. Klickst du im Lesemodus auf einen Link, öffnet er sich im selben Tab.</dd>
             <dt>Claude-Artefakt</dt><dd>Ein veröffentlichtes Claude-Artefakt in einem eigenen Tab. Alle Artefakte teilen sich eine Anmeldung bei Claude.</dd>
             <dt>Lokale KI</dt><dd>Eine KI, die auf deinem PC oder in deinem Netz läuft, zum Beispiel Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet. Das gilt, solange die lokale KI selbst keine Online-Dienste nutzt. Du fügst sie mit „Tab hinzufügen“ und „Lokale KI“ hinzu und gibst ihre Adresse ein, etwa http://localhost:8080.</dd>
+            <dt>Downloads</dt><dd>Was du in einem Tab herunterlädst, speichert Alias in deinem Ordner „Downloads“. Das Symbol mit dem Pfeil unten in der Seitenleiste zeigt, wie weit ein Download ist, und öffnet die Liste (Strg+Umschalt+J). Ein Punkt daran heißt: Eine Datei ist fertig. Programmdateien wie .exe hält Alias an, bis du sie behältst. Jede Datei ist als „aus dem Internet“ markiert. Darum öffnet Office sie in der geschützten Ansicht, und Windows prüft Programme mit SmartScreen. Ist die Windows-Sandbox eingeschaltet, kannst du eine Datei auch dort öffnen, abgeschottet vom Rest deines PCs.</dd>
           </dl>
 
           <h2>Pseudonymisierung</h2>
@@ -1120,7 +1124,7 @@
           <p class="disclaimer"><strong>Wichtig:</strong> Alias kann bei der Pseudonymisierung Fehler machen. Es kann Angaben übersehen, falsch zuordnen oder unnötig ersetzen. Prüfe das Ergebnis deshalb jedes Mal in der rechten Leiste unter „So kommt es an“, bevor du etwas absendest. Pseudonymisierung ist keine Anonymisierung: Aus dem Zusammenhang kann man trotzdem erkennen, um wen es geht. Mehr dazu steht in den <button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button>.</p>
 
           <h2>Dokumente</h2>
-          <p>„Dokumente“ findest du unten in der Seitenleiste, rechts neben dem Zahnrad. Dort bereitest du Dokumente, Briefe und Texte vor, bevor du sie einem Dienst gibst. Auch seine Antworten holst du dort mit den echten Angaben zurück.</p>
+          <p>„Dokumente“ findest du unten rechts in der Seitenleiste. Dort bereitest du Dokumente, Briefe und Texte vor, bevor du sie einem Dienst gibst. Auch seine Antworten holst du dort mit den echten Angaben zurück.</p>
           <ul class="plain-list">
             <li><strong>Aufnehmen:</strong> Ziehe Dateien oder ganze Ordner in „Dokumente“. Oder klicke auf „Dateien hinzufügen…“ oder „Ordner hinzufügen…“. Mit „Neuer Text“ schreibst du selbst einen Text. Alias bewahrt das Original verschlüsselt auf und legt die pseudonymisierte Fassung daneben. Deine Dateien auf dem PC bleiben, wo sie sind. Willst du sie nur noch in „Dokumente“ haben, lösche sie selbst auf dem PC.</li>
             <li><strong>Prüfen:</strong> Ein Dokument zeigt links das Original und rechts die pseudonymisierte Fassung. Unter „Wird ersetzt“ schaltest du einzelne Angaben für dieses Dokument aus. Fehlt etwas, markiere es links und klicke auf „Schützen“. Einen eigenen Text schreibst du links. Rechts siehst du ihn sofort mit Platzhaltern.</li>
@@ -1374,8 +1378,10 @@
       </header>
       <div class="sheet-body">
         <div id="downloads-list" class="downloads-list"></div>
+        <p class="fine downloads-safety">Programmdateien wie .exe hält Alias an, bis du sie behältst. Jede Datei ist als „aus dem Internet“ markiert. Darum öffnet Office sie in der geschützten Ansicht, und Windows prüft Programme mit SmartScreen.</p>
       </div>
       <footer class="sheet-foot">
+        <button type="button" id="downloads-folder" class="btn small subtle"><svg data-icon="folder" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Ordner „Downloads“ öffnen</span></button>
         <button type="button" id="downloads-clear" class="btn small subtle">Liste leeren</button>
         <span class="spacer"></span>
         <button type="button" id="downloads-done" class="btn primary">Fertig</button>

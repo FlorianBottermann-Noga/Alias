@@ -194,6 +194,7 @@ function registerIpc(ctx) {
   on('downloads:act', [isId, (a) => ['pause', 'resume', 'cancel', 'open', 'show', 'remove', 'sandbox'].includes(a)],
     (id, action) => ctx.downloads.act(id, action));
   on('downloads:clear', [], () => ctx.downloads.clearFinished());
+  on('downloads:open-folder', [], () => ctx.files.open(app.getPath('downloads')));
   on('tab:set-protect', [isId, isBool], (id, protect) => ctx.actions.setProtect(id, protect));
   on('tab:set-pinned', [isId, isBool], (id, pinned) => ctx.actions.setPinned(id, pinned));
   on('tab:rename', [isId, isText(500)], (id, name) => ctx.actions.renameTab(id, name));

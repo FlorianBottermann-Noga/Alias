@@ -67,8 +67,10 @@ rarely needed options folded in `details.page-more` "Erweitert",
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
 "Dokumente" (the card `#docs-btn.docs-card` in `footer.sidebar-footer`, one
-row since 0.29: the gear `#menu-btn` left, `#downloads-btn` when there are
-downloads, the card filling the rest, with a line on what it is; no quick
+row since 0.29: the gear `#menu-btn` left, `#downloads-btn` always (ring
+while files come in, `.fresh` dot for finished ones not yet seen in the
+list, `seenDownloads`), the compact card filling the rest, "Schützen"
+below its name; no quick
 buttons since 0.28, the owner found unlabelled icons unclear; in the rail
 the card's icon above the gear; not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
