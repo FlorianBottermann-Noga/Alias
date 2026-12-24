@@ -11,8 +11,8 @@ test('normalizeUrl adds https and validates', () => {
   assert.throws(() => urls.normalizeUrl(''), /Bitte gib einen Link ein/);
   assert.throws(() => urls.normalizeUrl('kein link'), /gültigen Link/);
   assert.throws(() => urls.normalizeUrl('nohost'), /gültigen Link/);
-  assert.throws(() => urls.normalizeUrl('ftp://example.com'), /http- und https/);
-  assert.throws(() => urls.normalizeUrl('javascript://alert(1)'), /http- und https/);
+  assert.throws(() => urls.normalizeUrl('ftp://example.com'), /http:\/\/ oder https:\/\//);
+  assert.throws(() => urls.normalizeUrl('javascript://alert(1)'), /http:\/\/ oder https:\/\//);
 });
 
 test('kindForUrl tells artifacts from other web apps', () => {

@@ -205,7 +205,7 @@ class PdfService {
       return await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           this.pending.delete(id);
-          const err = new Error(tk('Die PDF-Datei braucht zu lange zum Lesen.'));
+          const err = new Error(tk('Das Lesen der PDF-Datei dauert zu lange.'));
           err.code = 'pdf-timeout';
           reject(err);
           this.stop(); // a stuck page is not reused

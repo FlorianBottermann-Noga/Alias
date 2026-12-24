@@ -274,7 +274,7 @@ async function rewriteOoxml(buf, o, depth = 0) {
         for (const n of r.notes) notes.add(n);
       } catch (_) { notes.add('eine eingebettete Datei konnte nicht geprüft werden'); }
     } else if (/(^|\/)embeddings\/|\.bin$/i.test(e.name) && !/(^|\/)(vbaProject|printerSettings\d*)\.bin$/i.test(e.name)) {
-      notes.add('eingebettete Objekte (z. B. OLE) nicht geprüft');
+      notes.add('eingebettete OLE-Objekte nicht geprüft');
     }
   }
   return { data: writeZip(entries), replaced, notes: [...notes] };

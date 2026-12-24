@@ -168,7 +168,7 @@ class Recognizer {
   rejectAsset(rel, problem) {
     const why = problem === 'unknown' ? t('unbekannte Datei') : t('Datei verändert');
     this.tampered = { file: rel, problem };
-    this.stop('error', t('Namenserkennung abgeschaltet: {why} ({file}). Muster und Listen arbeiten weiter. Neu installieren oder „npm run model -- --download“ behebt es.', { why, file: rel }));
+    this.stop('error', t('Die Namenserkennung ist zur Sicherheit abgeschaltet. Grund: {why} ({file}). Muster und Listen arbeiten weiter. Installiere Alias neu, um den Fehler zu beheben. In einer Entwicklerkopie hilft auch „npm run model -- --download“.', { why, file: rel }));
   }
 
   start() {
@@ -190,14 +190,14 @@ class Recognizer {
         backgroundThrottling: false,
       },
     });
-    this.win.webContents.on('render-process-gone', () => this.stop('error', tk('Prozess beendet')));
+    this.win.webContents.on('render-process-gone', () => this.stop('error', tk('Die Namenserkennung wurde unerwartet beendet.')));
     this.win.on('closed', () => { this.win = null; });
     this.win.loadURL(HOST_URL).catch((err) => this.stop('error', String(err.message || err)));
   }
 
   stop(state = 'idle', detail = '') {
     clearTimeout(this.idleTimer);
-    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(tk('Erkennung beendet'))); }
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(tk('Die Namenserkennung wurde beendet.'))); }
     this.pending.clear();
     this.keyed.clear();
     for (const w of this.readyWaiters.splice(0)) w(false);
@@ -242,7 +242,7 @@ class Recognizer {
     p.timer = setTimeout(() => {
       this.forget(id);
       this.cancelInHost(id);
-      p.reject(new Error(tk('Zeitüberschreitung der Namenserkennung')));
+      p.reject(new Error(tk('Die Namenserkennung hat zu lange gebraucht.')));
     }, STALL_MS);
   }
 

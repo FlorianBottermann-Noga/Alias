@@ -127,7 +127,7 @@ test('PDFs: paragraphs pseudonymised and set anew; scans and missing reader say 
   assert.ok(r.replaced >= 2);
   const scan = await pseudonymiseFile({ name: 'Scan.pdf', data: Buffer.from('%PDF') }, { ...callbacks(vault), pdf: { extract: async () => ({ pages: [{ paras: [] }] }), write: pdf.write } });
   assert.equal(scan.kind, null);
-  assert.match(scan.reason, /Scan/);
+  assert.match(scan.reason, /eingescannt/);
   const locked = await pseudonymiseFile({ name: 'Zu.pdf', data: Buffer.from('%PDF') }, { ...callbacks(vault), pdf: { extract: async () => { throw new Error('Diese PDF ist mit einem Passwort geschützt. Alias kann sie nicht öffnen.'); }, write: pdf.write } });
   assert.match(locked.reason, /Passwort/);
   assert.equal(await restoreFile({ name: 'x.pdf', data: Buffer.from('%PDF') }, (t) => t), null);

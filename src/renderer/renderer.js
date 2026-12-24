@@ -32,6 +32,8 @@ for (const type of ['keydown', 'keyup', 'drop', 'dragover', 'paste']) {
 }
 const DEFAULT_TITLE_PLACEHOLDER = t('Wird automatisch von der Seite übernommen');
 const SHIELD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>';
+// "…": the menu of a tab row, a document or a folder.
+const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>';
 const PRIVATE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>';
 const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5H8l4.5 4v-13L8 9.5Z"/><path class="wave" d="M16 9a4.2 4.2 0 0 1 0 6"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
 // In use by a tab: camera, microphone, screen sharing (sidebar mark).
@@ -75,9 +77,9 @@ const PRESET_GROUPS = [
     presets: [
       // No fixed link: the chip says what to paste (placeholder, hint).
       { key: 'artifact', name: 'Claude-Artefakt', url: '', placeholder: 'https://claude.ai/public/artifacts/…',
-        hint: tk('Füg den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
+        hint: tk('Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
       { key: 'local-ai', name: 'Lokale KI', url: '', translated: true, ai: true, placeholder: tk('z. B. http://localhost:8080'),
-        hint: tk('Eine KI, die auf deinem PC oder in deinem Netz läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet – sofern die lokale KI selbst keine Online-Dienste nutzt.') },
+        hint: tk('Eine KI, die auf deinem PC oder in deinem eigenen Netzwerk läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet. Das gilt, solange die lokale KI selbst keine Online-Dienste nutzt.') },
     ],
   },
 ];
@@ -90,20 +92,20 @@ const ERROR_MESSAGES = {
   '-105': t('Die Adresse wurde nicht gefunden. Stimmt der Link?'),
   '-106': t('Keine Internetverbindung.'),
   '-102': t('Die Verbindung wurde abgelehnt.'),
-  '-118': t('Zeitüberschreitung beim Laden.'),
+  '-118': t('Die Seite hat zu lange nicht geantwortet.'),
   '-109': t('Die Adresse ist nicht erreichbar.'),
   '-137': t('Die Adresse wurde nicht gefunden.'),
-  '-20': t('Die Anfrage wurde blockiert.'),
+  '-20': t('Alias hat das Laden dieser Seite blockiert.'),
   crashed: t('Die Seite ist abgestürzt.'),
-  shield: t('Die Pseudonymisierung konnte nicht starten. Zur Sicherheit wird die Seite nicht ohne sie geladen.'),
+  shield: t('Die Pseudonymisierung konnte nicht starten. Zu deiner Sicherheit lädt Alias die Seite deshalb nicht.'),
 };
 
 const MODEL_TEXT = {
-  ready: t('Namenserkennung bereit (lokal)'),
-  idle: t('Namenserkennung bereit (lokal)'),
+  ready: t('Namenserkennung bereit. Sie läuft nur auf deinem PC.'),
+  idle: t('Namenserkennung bereit. Sie läuft nur auf deinem PC.'),
   loading: t('Namenserkennung startet …'),
-  missing: t('Namenserkennung nicht installiert – nur Muster und Listen'),
-  error: t('Namenserkennung gestört – nur Muster und Listen'),
+  missing: t('Namenserkennung nicht installiert. Alias erkennt nur Angaben mit festem Aufbau wie E-Mail-Adressen und Einträge aus den Listen.'),
+  error: t('Namenserkennung gestört. Alias erkennt nur Angaben mit festem Aufbau wie E-Mail-Adressen und Einträge aus den Listen.'),
 };
 
 const els = {
@@ -154,20 +156,20 @@ document.body.classList.add(`platform-${api.platform}`);
 $('#add-btn').title = t('Tab hinzufügen ({key})', { key: `${MOD}N` });
 $('#web-btn').title = t('Neuer Browser-Tab ({key})', { key: `${MOD}T` });
 $('#reload-btn').title = t('Neu laden ({key})', { key: `${MOD}R` });
-$('#private-btn').title = t('Neuer privater Tab ({key}) – nichts wird gespeichert', { key: `${MOD}${SHIFT}N` });
+$('#private-btn').title = t('Neuer privater Tab ({key}). Beim Schließen sind Verlauf und Anmeldungen weg.', { key: `${MOD}${SHIFT}N` });
 $('#tabsearch-btn').title = t('Tabs durchsuchen ({key})', { key: `${MOD}${SHIFT}A` });
 for (const node of document.querySelectorAll('.mod-key')) node.textContent = MOD;
 $('#collapse-btn').title = t('Seitenleiste einklappen ({key})', { key: `${MOD}${SHIFT}B` });
 $('#expand-btn').title = t('Seitenleiste ausklappen ({key})', { key: `${MOD}${SHIFT}B` });
 $('#menu-btn').title = t('Einstellungen und Hilfe');
-$('#composer-close').title = t('Einklappen');
+$('#composer-close').title = t('Pseudonymisierung einklappen');
 $('#composer-expand').title = t('Pseudonymisierung ausklappen');
 $('#pseudo-global').title = [
   t('Pseudonymisierung für alle Tabs'),
-  t('An: Alle Tabs werden pseudonymisiert, die Schalter der einzelnen Tabs sind gesperrt.'),
+  t('An: Alle Tabs werden pseudonymisiert. Die Schalter der einzelnen Tabs sind dann gesperrt.'),
   t('Aus: Jeder Tab folgt seinem eigenen Schalter.'),
 ].join('\n');
-$('#shortcut-hint').textContent = t('{mod}N hinzufügen · {mod}T Browser · {mod}1–9 wechseln · {mod}F suchen', { mod: MOD });
+$('#shortcut-hint').textContent = t('{mod}N Tab hinzufügen · {mod}T neuer Browser-Tab · {mod}1–9 Tab wechseln · {mod}F auf der Seite suchen', { mod: MOD });
 
 // ---------------------------------------------------------------- helpers ---
 
@@ -220,10 +222,10 @@ function initialOf(text) {
 function errorText(error) {
   const code = Number(error.code);
   if (code <= -200 && code >= -299) {
-    return t('Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig ({detail}). Jemand könnte die Verbindung abhören oder sich als die Seite ausgeben. Zu deinem Schutz wird sie nicht geladen.', { detail: error.description || code });
+    return t('Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig. Jemand könnte die Verbindung abhören oder sich als diese Seite ausgeben. Zu deinem Schutz lädt Alias sie nicht. Fehlercode: {detail}.', { detail: error.description || code });
   }
   if (error.code === 'https-only') {
-    return t('„{host}“ bietet keine verschlüsselte Verbindung an. Unverschlüsselt können andere im Netzwerk mitlesen, was du siehst und eingibst, und Inhalte verändern. Gib dort keine Passwörter oder persönlichen Daten ein.', { host: hostOfInput(error.url) });
+    return t('„{host}“ bietet keine verschlüsselte Verbindung an. Ohne Verschlüsselung können andere im selben Netzwerk mitlesen, was du siehst und eingibst. Sie können auch Inhalte verändern. Lädst du die Seite trotzdem, gib dort keine Passwörter oder persönlichen Daten ein.', { host: hostOfInput(error.url) });
   }
   return ERROR_MESSAGES[String(error.code)] || t('Fehler: {detail}', { detail: error.description || error.code });
 }
@@ -252,7 +254,7 @@ function tn(n, one, many, vars) {
 }
 
 /** Said wherever findings show while the local name model is missing. */
-const NER_MISSING = () => t('Die lokale Namenserkennung ist gerade nicht verfügbar. Alias findet nur, was Muster, deine Listen und bekannte Angaben erkennen – markier fehlende Namen selbst.');
+const NER_MISSING = () => t('Die Namenserkennung auf deinem PC ist gerade nicht verfügbar. Alias erkennt deshalb nur feste Formate wie IBAN oder E-Mail-Adresse, Einträge aus deinen Listen und bekannte Angaben. Markiere fehlende Namen selbst.');
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -335,7 +337,7 @@ function showToast(input) {
     const read = el('button', 'toast-read');
     read.type = 'button';
     read.title = t('Gelesen');
-    read.setAttribute('aria-label', t('Gelesen – Hinweis schließen'));
+    read.setAttribute('aria-label', t('Hinweis als gelesen schließen'));
     read.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
     read.addEventListener('click', () => hideToast(node));
     node.append(read);
@@ -464,9 +466,9 @@ function createTabElement(tab) {
   node.title = [
     title,
     status.url || tab.url,
-    on ? (pseudoAll() && !tab.protect ? t('Pseudonymisierung an (global)') : t('Pseudonymisierung an')) : t('Pseudonymisierung aus'),
+    on ? (pseudoAll() && !tab.protect ? t('Pseudonymisierung für alle Tabs an') : t('Pseudonymisierung an')) : t('Pseudonymisierung aus'),
     tab.pinned ? t('Angeheftet') : '',
-    tab.private ? t('Privater Tab – wird nicht gespeichert') : '',
+    tab.private ? t('Privater Tab. Beim Schließen sind Verlauf und Anmeldungen weg.') : '',
   ].filter(Boolean).join('\n');
 
   const badge = el('span', 'badge');
@@ -523,7 +525,7 @@ function createTabElement(tab) {
     audio.type = 'button';
     audio.tabIndex = -1;
     audio.innerHTML = SPEAKER_SVG;
-    audio.title = status.muted ? t('Stumm – klicken für Ton') : t('Spielt Ton ab – klicken zum Stummschalten');
+    audio.title = status.muted ? t('Stummgeschaltet. Klicke, um den Ton einzuschalten.') : t('Spielt Ton ab. Klicke, um den Tab stummzuschalten.');
     audio.setAttribute('aria-label', status.muted ? t('Ton für {title} einschalten', { title }) : t('{title} stummschalten', { title }));
   }
 
@@ -538,14 +540,14 @@ function createTabElement(tab) {
   toggle.classList.toggle('locked', pseudoAll());
   toggle.setAttribute('aria-disabled', String(pseudoAll()));
   toggle.title = pseudoAll()
-    ? t('Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.')
-    : on ? t('Pseudonymisierung an – klicken oder Taste P zum Ausschalten (Tab lädt neu)') : t('Pseudonymisierung aus – klicken oder Taste P zum Einschalten (Tab lädt neu)');
+    ? t('Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.')
+    : on ? t('Pseudonymisierung an. Klicke oder drücke P, um sie auszuschalten. Der Tab lädt dann neu.') : t('Pseudonymisierung aus. Klicke oder drücke P, um sie einzuschalten. Der Tab lädt dann neu.');
 
   const more = el('button', 'icon-btn more');
   more.tabIndex = -1;
   more.title = t('Optionen');
   more.setAttribute('aria-label', t('Optionen für {title}', { title }));
-  more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>';
+  more.innerHTML = MORE_SVG;
 
   node.append(badge, name, indicator, ...(live ? [live] : []), ...(audio ? [audio] : []), toggle, more);
   return node;
@@ -620,7 +622,7 @@ function renderMain() {
  */
 function connectionText(conn) {
   if (!conn) return { token: '', short: t('Verschlüsselt') };
-  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: t('Verschlüsselt (quantensicher)') };
+  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: t('Quantensicher verschlüsselt') };
   if (conn.level === 'draft') return { token: 'draft', short: t('Verschlüsselt') };
   if (conn.level === 'classic') return { token: 'classic', short: t('Verschlüsselt') };
   return { token: '', short: t('Verschlüsselt') };
@@ -646,7 +648,7 @@ function renderSecurity(tab, status) {
   box.title = [
     tab.private ? t('Privater Tab') : '',
     conn ? t('Verschlüsselt') : '',
-    security === 'insecure' ? t('Nicht sicher – unverschlüsselt') : '',
+    security === 'insecure' ? t('Unverschlüsselt und nicht sicher') : '',
     security === 'local' ? t('Gerät im eigenen Netz') : '',
   ].filter(Boolean).join('\n');
   const placeholder = tab.private ? t('Privat suchen oder Adresse eingeben') : null;
@@ -667,7 +669,7 @@ function renderShieldPill(tab, status) {
 
   if (!on) {
     label.textContent = t('Tab ungeschützt');
-    pill.title = t('Pseudonymisierung ist für diesen Tab aus. Klicken für die Einstellungen.');
+    pill.title = t('Die Pseudonymisierung ist für diesen Tab aus. Klicke, um die Einstellungen zu öffnen.');
     return;
   }
   const live = shield && shield.live;
@@ -676,10 +678,10 @@ function renderShieldPill(tab, status) {
   else if (replaced) label.textContent = t('{n} ersetzt', { n: replaced });
   else label.textContent = t('Geschützt');
   pill.title = [
-    pseudoAll() && !tab.protect ? t('Pseudonymisierung in diesem Tab an (global)') : t('Pseudonymisierung in diesem Tab an'),
-    live && live.count ? (live.count === 1 ? t('Im Eingabefeld: 1 Angabe, die beim Senden ersetzt werden') : t('Im Eingabefeld: {n} Angaben, die beim Senden ersetzt werden', { n: live.count })) : '',
-    replaced ? t('In dieser Sitzung ersetzt: {n}', { n: replaced }) : '',
-    shield && shield.blocked ? t('Blockiert: {n}', { n: shield.blocked }) : '',
+    pseudoAll() && !tab.protect ? t('Pseudonymisierung in diesem Tab an, weil sie für alle Tabs eingeschaltet ist') : t('Pseudonymisierung in diesem Tab an'),
+    live && live.count ? (live.count === 1 ? t('Im Eingabefeld: 1 Angabe, die beim Senden ersetzt wird') : t('Im Eingabefeld: {n} Angaben, die beim Senden ersetzt werden', { n: live.count })) : '',
+    replaced ? t('Seit dem Öffnen des Tabs ersetzt: {n}', { n: replaced }) : '',
+    shield && shield.blocked ? t('Blockierte Anfragen: {n}', { n: shield.blocked }) : '',
     MODEL_TEXT[model] || '',
   ].filter(Boolean).join('\n');
 }
@@ -1087,7 +1089,7 @@ async function save({ allowDuplicate = false } = {}) {
   }
   // Editing keeps the active view; adding shows a new one that is still loading.
   closeDialog({ keepSnapshot: mode === 'edit' });
-  if (result.switched) showToast(t('Dieses Artefakt ist schon in der Liste.'));
+  if (result.switched) showToast(t('Dieses Artefakt ist schon in der Seitenleiste. Alias zeigt dir den vorhandenen Tab.'));
 }
 
 els.dialog.addEventListener('submit', (event) => {
@@ -1174,9 +1176,9 @@ function renderReview() {
   $('#review-title').textContent = on ? t('Vor dem Senden geschützt') : t('Vor dem Senden prüfen');
   $('#review-sub').textContent = on
     ? (on === 1
-      ? t('„{title}“: 1 Angabe wird durch Platzhalter ersetzt. Klick eine Markierung an, um sie auszuschalten, oder markier weiteren Text.', { title: review.title })
-      : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klick eine Markierung an, um sie auszuschalten, oder markier weiteren Text.', { title: review.title, n: on }))
-    : t('„{title}“: Keine persönlichen Angaben erkannt. Markier Text, den du schützen möchtest.', { title: review.title });
+      ? t('„{title}“: 1 Angabe wird durch einen Platzhalter ersetzt. Klicke auf eine Markierung, wenn die Angabe so bleiben soll. Markiere weiteren Text, um ihn auch zu schützen.', { title: review.title })
+      : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klicke auf eine Markierung, wenn die Angabe so bleiben soll. Markiere weiteren Text, um ihn auch zu schützen.', { title: review.title, n: on }))
+    : t('„{title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.', { title: review.title });
   $('#review-send').textContent = on ? t('Geschützt senden') : t('Senden');
 
   $('#review-items').replaceChildren(...review.items.map((item) => {
@@ -1193,8 +1195,8 @@ function renderReview() {
       mark.dataset.item = String(item.id);
       mark.dataset.index = String(span.index);
       mark.title = span.off
-        ? t('{kind} – wird NICHT ersetzt. Klicken zum Einschalten.', { kind: kindName(span.kind) })
-        : t('{kind} – wird ersetzt. Klicken zum Ausschalten.', { kind: kindName(span.kind) });
+        ? t('{kind}: Diese Angabe wird nicht ersetzt. Klicke, um sie zu ersetzen.', { kind: kindName(span.kind) })
+        : t('{kind}: Diese Angabe wird ersetzt. Klicke, wenn sie so bleiben soll.', { kind: kindName(span.kind) });
       mark.tabIndex = 0;
       mark.setAttribute('role', 'button');
       mark.setAttribute('aria-pressed', String(!span.off));
@@ -1401,7 +1403,7 @@ function filePartRow(part) {
     for (const n of part.notes || []) row.append(el('p', 'fine warn-text', tm(n)));
   } else {
     row.append(el('p', 'warning', tm(part.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
-    if (part.canRaw) row.append(el('p', 'fine', t('Angehakt geht dieser Anhang unverändert mit – mit allen persönlichen Angaben.')));
+    if (part.canRaw) row.append(el('p', 'fine', t('Setzt du den Haken, geht dieser Anhang unverändert mit, also mit allen persönlichen Angaben.')));
   }
   return row;
 }
@@ -1458,7 +1460,7 @@ function fileRow(item, index) {
       if (box.checked) filesReq.include.add(index); else filesReq.include.delete(index);
       renderFilesFoot();
     });
-    label.append(box, ' ' + t('Trotzdem unverändert hochladen – mit allen persönlichen Angaben'));
+    label.append(box, ' ' + t('Trotzdem unverändert hochladen, mit allen persönlichen Angaben'));
     row.append(label);
   }
   return row;
@@ -1486,7 +1488,7 @@ function renderFilesFoot() {
   button.disabled = !filesReq.done || n === 0;
   button.textContent = filesReq.done ? (n > 1 ? t('{n} Dateien hochladen', { n }) : t('Hochladen')) : t('Wird vorbereitet …');
   const notes = [];
-  if (filesReq.dropped) notes.push(t('{n} weitere Dateien wurden weggelassen (höchstens 20 auf einmal).', { n: filesReq.dropped }));
+  if (filesReq.dropped) notes.push(t('Alias hat {n} weitere Dateien weggelassen. Du kannst höchstens 20 Dateien auf einmal hochladen.', { n: filesReq.dropped }));
   $('#files-note').textContent = notes.join(' ');
 }
 
@@ -1567,7 +1569,7 @@ function startShare(payload) {
   group(t('Tabs'), payload.tabs || [], 'tab');
   group(t('Fenster'), payload.windows || [], 'window');
   group(t('Bildschirme'), payload.screens || [], 'screen');
-  if (!list.children.length) list.append(el('p', 'fine', t('Gerade gibt es nichts, das sich teilen lässt.')));
+  if (!list.children.length) list.append(el('p', 'fine', t('Gerade gibt es nichts, was sich teilen lässt.')));
   pickShare(null, null);
   showSheet('share').then(() => {
     if (openSheet !== 'share') return;
@@ -1851,19 +1853,19 @@ function renderPanel({ fill }) {
     $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
     tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
     $('#shield-tab-hint').textContent = panel.pseudoAll
-      ? t('Gerade für alle Tabs eingeschaltet (Schalter oben links).')
-      : t('Der Tab, aus dem du die Einstellungen geöffnet hast. Jeder Tab hat seinen Schalter in der Seitenleiste; der oben links gilt für alle. Beim Umschalten lädt der Tab neu.');
+      ? t('Die Pseudonymisierung ist gerade für alle Tabs an. Das regelt der Schalter oben links in der Seitenleiste.')
+      : t('Das ist der Tab, aus dem du die Einstellungen geöffnet hast. Jeder Tab hat in der Seitenleiste einen eigenen Schalter. Der Schalter oben links gilt für alle Tabs. Beim Umschalten lädt der Tab neu.');
   }
 
   const rows = [
     [t('Namenserkennung'), model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
-    [t('Zuordnungen'), panel.persistent ? t('verschlüsselt gespeichert (Windows-Konto)') : t('nur bis zum Beenden (keine Verschlüsselung verfügbar)')],
+    [t('Zuordnungen'), panel.persistent ? t('verschlüsselt gespeichert, geschützt durch dein Windows-Konto') : t('nur bis zum Beenden gespeichert, weil keine Verschlüsselung verfügbar ist')],
   ];
   const live = tab ? statusOf(tab.id) : null;
   if (live && live.security === 'secure') rows.push([t('Verbindung'), connectionText(live.connection).short]);
   if (tab && tab.protect && tab.status) {
     const replaced = tn(tab.status.replaced, tk('1 Angabe ersetzt'), tk('{n} Angaben ersetzt'));
-    rows.push([t('Dieser Tab'), tab.status.blocked ? replaced + ' · ' + t('{n} blockiert', { n: tab.status.blocked }) : replaced]);
+    rows.push([t('Dieser Tab'), tab.status.blocked ? replaced + ' · ' + t('blockierte Anfragen: {n}', { n: tab.status.blocked }) : replaced]);
   }
   $('#shield-status').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
 
@@ -1880,8 +1882,8 @@ function renderPanel({ fill }) {
     button.tabIndex = on ? 0 : -1;
   }
   $('#shield-view-note').replaceChildren(...(panel.showTokens
-    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', tokenSpan('[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen – die Seite selbst erfährt sie nie.')]
-    : [t('Echte Angaben werden in die Seite eingesetzt und') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Gesendet werden weiter nur Platzhalter, aber die Seite kann die eingesetzten Angaben lesen.')]));
+    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', tokenSpan('[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen. Die Seite selbst erfährt sie nie.')]
+    : [t('Echte Angaben werden in die Seite eingesetzt und') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Gesendet werden weiterhin nur Platzhalter. Die Seite kann die eingesetzten Angaben aber lesen.')]));
 
   // Rebuilt on every change: the keyboard focus stays on its chip.
   const focusedKind = document.activeElement && document.activeElement.closest('#shield-kinds [data-kind]');
@@ -1891,7 +1893,7 @@ function renderPanel({ fill }) {
     const chip = el('button', 'kind-chip own', k.label);
     chip.type = 'button';
     chip.dataset.listKind = k.id;
-    chip.title = t('Eigene Kategorie – in den Listen bearbeiten');
+    chip.title = t('Eigene Kategorie. Bearbeiten kannst du sie unter „Listen“.');
     return chip;
   });
   const addKind = el('button', 'kind-chip add', t('+ Eigene Kategorie…'));
@@ -1916,10 +1918,10 @@ function renderPanel({ fill }) {
   // "Eigene" is a state, not a choice: it only shows once single kinds differ.
   $('#shield-level [data-level="custom"]').hidden = level !== 'custom';
   $('#shield-level-note').textContent = level === 'strict'
-    ? t('Streng: Auch alle Orte, Datumsangaben und Webadressen werden ersetzt. Sicherer, aber „Wetter in Berlin“ kommt dann nur mit Platzhalter beim Dienst an.')
+    ? t('Streng: Alias ersetzt zusätzlich alle Orte, Datumsangaben und Webadressen. Das ist sicherer. Aber „Wetter in Berlin“ kommt dann nur mit einem Platzhalter beim Dienst an.')
     : level === 'balanced'
-      ? t('Ausgewogen: Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten werden ersetzt; Orte, wenn sie zu jemandem gehören („ich wohne in …“). Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor – ein Klick ersetzt sie.')
-      : t('Eigene Auswahl: Du hast unten einzelne Arten selbst ein- oder ausgeschaltet. „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.');
+      ? t('Ausgewogen: Alias ersetzt Namen von Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten. Orte ersetzt Alias, wenn sie zu jemandem gehören, etwa bei „ich wohne in …“. Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor. Ein Klick ersetzt sie.')
+      : t('Eigene: Du hast unter „Was ersetzt wird“ einzelne Arten selbst ein- oder ausgeschaltet. Ein Klick auf „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.');
   $('#composer-toggle').checked = settings.composer !== false;
   $('#preview-section').hidden = settings.composer !== false;
   $('#restore-downloads').checked = settings.restoreDownloads !== false;
@@ -1960,7 +1962,7 @@ function renderEntries(tab) {
   $('#entries-reveal-all').hidden = !shown.some((e) => !revealedValues.has(e.token));
   const list = $('#shield-entries');
   if (!all.length) {
-    list.replaceChildren(el('p', 'fine', tab && tab.protect ? t('Noch keine. Sobald du etwas Geschütztes sendest, steht hier, welcher Platzhalter wofür steht.') : ''));
+    list.replaceChildren(el('p', 'fine', tab && tab.protect ? t('Noch keine Zuordnungen. Sobald du in diesem Tab etwas Geschütztes sendest, zeigt diese Liste, welcher Platzhalter wofür steht.') : ''));
   } else if (!entries.length) {
     list.replaceChildren(el('p', 'fine', t('Keine Zuordnung enthält „{term}“.', { term: $('#entries-search').value.trim() })));
   } else {
@@ -2036,9 +2038,9 @@ function entryEditor(e, all) {
   return form;
 }
 
-const refusedText = (answer) => (answer === 'canceled' ? t('Nicht angezeigt: abgebrochen.')
+const refusedText = (answer) => (answer === 'canceled' ? t('Nicht angezeigt: Du hast die Bestätigung abgebrochen.')
   : answer === 'wait' ? t('Zu viele falsche Versuche. Bitte warte etwas.')
-    : t('Nicht angezeigt: Windows hat dich nicht bestätigt.'));
+    : t('Nicht angezeigt: Die Bestätigung mit Windows Hello hat nicht geklappt.'));
 
 // Real values need a confirmation (main: Windows Hello, else the app
 // password). call(password) asks main; an answer { password: true } means
@@ -2105,7 +2107,14 @@ $('#shield-entries').addEventListener('submit', async (event) => {
   if (!value) return;
   const res = entryEdit.mode === 'relabel' ? await api.relabelEntry(token, value) : await api.mergeEntries([token], value);
   if (!res || !res.ok) {
-    showToast({ text: res && res.error === 'refused' ? t('Bitte zeig die Angaben noch einmal an – die Bestätigung gilt fünf Minuten.') : t('Das hat nicht geklappt.'), level: 'error' });
+    const expired = Boolean(res && res.error === 'refused');
+    showToast({ text: expired ? t('Deine Bestätigung gilt nur fünf Minuten und ist abgelaufen. Klicke noch einmal auf „Anzeigen“.') : t('Das hat nicht geklappt.'), level: 'error' });
+    if (expired) {
+      // Hide the values again, so "Anzeigen" is there to confirm anew.
+      revealedValues.clear();
+      entryEdit = null;
+      if (panel) keepFocus($('#page'), () => renderEntries(panel.tab));
+    }
     return;
   }
   if (entryEdit.mode === 'relabel') {
@@ -2147,7 +2156,7 @@ function renderPerson(rep) {
     for (const d of rep.documents) ul.append(el('li', '', d.title));
     parts.push(el('p', 'fine', tn(rep.documents.length, tk('1 Dokument enthält die Angabe:'), tk('{n} Dokumente enthalten die Angabe:'))), ul);
   }
-  if (rep.lists) parts.push(el('p', 'fine', t('Steht in der Liste „Immer schützen“.')));
+  if (rep.lists) parts.push(el('p', 'fine', t('Die Angabe steht in der Liste „Immer schützen“.')));
   $('#person-rows').replaceChildren(...parts);
   $('#person-docs-row').hidden = !rep.documents.length;
   $('#person-docs').checked = false;
@@ -2171,13 +2180,13 @@ $('#person-save').addEventListener('click', async () => {
   if (!personShown) return;
   const res = await api.saveReport(personShown);
   if (res && res.ok) showToast(t('Auskunft gespeichert.'));
-  else if (!res || !res.canceled) showToast({ text: t('Die Auskunft konnte nicht gespeichert werden. Bitte such noch einmal – die Bestätigung gilt fünf Minuten.'), level: 'error' });
+  else if (!res || !res.canceled) showToast({ text: t('Die Auskunft konnte nicht gespeichert werden. Vielleicht ist deine Bestätigung abgelaufen, denn sie gilt nur fünf Minuten. Klicke in diesem Fall noch einmal auf „Suchen“.'), level: 'error' });
 });
 $('#person-forget').addEventListener('click', async () => {
   if (!personShown) return;
   const res = await api.forgetPerson(personShown, $('#person-docs').checked);
   if (!res || res.canceled) return;
-  if (!res.ok) { showToast({ text: t('Nicht gelöscht. Bitte such noch einmal – die Bestätigung gilt fünf Minuten.'), level: 'error' }); return; }
+  if (!res.ok) { showToast({ text: t('Nichts gelöscht. Deine Bestätigung gilt nur fünf Minuten und ist abgelaufen. Klicke noch einmal auf „Suchen“.'), level: 'error' }); return; }
   showToast(t('Alles zu „{value}“ ist gelöscht.', { value: personShown }));
   revealedValues.clear();
   renderPerson(null);
@@ -2232,7 +2241,7 @@ $('#shield-toggle').addEventListener('change', (event) => {
 function renderFolders(folders) {
   const list = $('#folder-list');
   if (!folders.length) {
-    list.replaceChildren(el('p', 'fine', t('Noch kein Ordner. Füg den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
+    list.replaceChildren(el('p', 'fine', t('Noch kein geschützter Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
     return;
   }
   list.replaceChildren(...folders.map((f) => {
@@ -2247,13 +2256,13 @@ function renderFolders(folders) {
     } else if (f.pending) line = t('In der Warteschlange: {n}', { n: f.pending });
     else line = tn(f.ready, tk('1 Datei bereit'), tk('{n} Dateien bereit'));
     const extra = [];
-    if (f.unsupported) extra.push(t('{n} nicht unterstützt (z. B. PDF)', { n: f.unsupported }));
+    if (f.unsupported) extra.push(t('{n} nicht unterstützt, etwa .doc oder .zip', { n: f.unsupported }));
     if (f.failed) extra.push(t('{n} mit Fehler', { n: f.failed }));
     info.append(el('small', f.error ? 'warn-text' : '', [line, ...extra].join(' · ')));
     info.append(el('small', 'fine', t('Kopien: {path}', { path: f.out })));
     if (f.problems && f.problems.length) {
       const d = el('details', 'folder-problems');
-      d.append(el('summary', '', t('Ohne Kopie')));
+      d.append(el('summary', '', t('Dateien ohne Kopie')));
       const ul = el('ul');
       for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${tm(p.reason)}`));
       d.append(ul);
@@ -2264,7 +2273,7 @@ function renderFolders(folders) {
     open.addEventListener('click', () => api.openFolder(f.out));
     const remove = el('button', 'btn small subtle danger', t('Entfernen'));
     remove.type = 'button';
-    remove.title = t('Nicht mehr im Hintergrund vorbereiten. Die Kopien bleiben liegen.');
+    remove.title = t('Nimmt den Ordner aus der Liste. Alias legt dann keine neuen Kopien mehr an. Die vorhandenen Kopien bleiben erhalten.');
     remove.addEventListener('click', () => api.removeFolder(f.path));
     row.append(info, open, remove);
     return row;
@@ -2274,7 +2283,7 @@ function renderFolders(folders) {
 $('#folder-add').addEventListener('click', async () => {
   const r = await api.addFolder();
   if (r && r.error) showToast({ text: r.error, level: 'error' });
-  else if (r && r.ok) showToast({ text: t('Wird im Hintergrund vorbereitet. Die Kopien landen in „{path}“.', { path: r.out }) });
+  else if (r && r.ok) showToast({ text: t('Alias legt die pseudonymisierten Kopien im Hintergrund an. Sie landen in „{path}“.', { path: r.out }) });
   refreshPanelSoon();
 });
 // "Datei zurückholen" (settings and "Dokumente"): copies with the real values.
@@ -2284,7 +2293,7 @@ async function restoreFilesPicked() {
   const done = results.filter((r) => r.file);
   const sum = done.reduce((n, r) => n + r.restored, 0);
   if (done.length) {
-    showToast({ text: t('{files} mit {values} gespeichert („… (mit echten Angaben)“).', {
+    showToast({ text: t('{files} mit {values} gespeichert. Du findest sie neben dem Original, mit dem Zusatz „(mit echten Angaben)“ im Namen.', {
       files: tn(done.length, tk('Eine Datei'), tk('{n} Dateien')),
       values: tn(sum, tk('einer echten Angabe'), tk('{n} echten Angaben')),
     }) });
@@ -2486,7 +2495,7 @@ function renderListsNow() {
     li.append(el('span', 'v', e.value), el('span', 'd', formatDate(e.added)), x);
     return li;
   }) : [el('li', 'empty', lists.cat === 'NEVER'
-    ? t('Noch nichts. Was hier steht, lässt Alias immer stehen – z. B. den Namen deiner Firma, wenn er nicht ersetzt werden soll.')
+    ? t('Noch keine Einträge. Was in „Nie ersetzen“ steht, ersetzt Alias nie. Trage zum Beispiel den Namen deiner Firma ein, wenn er im Text bleiben soll.')
     : t('Noch keine eigenen Einträge.'))]));
 
   const presets = d.presets.filter((p) => p.kind === lists.cat);
@@ -2533,8 +2542,8 @@ function renderListsNow() {
         names.append(chip);
       }
       info.textContent = r.total > r.names.length
-        ? t('{shown} von {total} – such, um mehr zu sehen. × nimmt einen Eintrag aus („Nie ersetzen“).', { shown: r.names.length, total: r.total.toLocaleString(I18N.locale) })
-        : tn(r.total, tk('1 Eintrag. × nimmt einen Eintrag aus („Nie ersetzen“).'), tk('{n} Einträge. × nimmt einen Eintrag aus („Nie ersetzen“).'));
+        ? t('Zu sehen sind {shown} von {total} Einträgen. Suche, um weitere zu finden. Klicke bei einem Eintrag auf ×, damit Alias ihn nie ersetzt.', { shown: r.names.length, total: r.total.toLocaleString(I18N.locale) })
+        : tn(r.total, tk('1 Eintrag. Klicke auf ×, damit Alias ihn nie ersetzt.'), tk('{n} Einträge. Klicke bei einem Eintrag auf ×, damit Alias ihn nie ersetzt.'));
     }
     box.append(search, names, info);
     return [row, box];
@@ -2597,7 +2606,7 @@ $('#cat-remove').addEventListener('click', () => {
   const n = lists.data ? lists.data.dictionary.filter((x) => x.kind === lists.cat).length : 0;
   const name = catLabel(lists.cat);
   const question = n
-    ? tn(n, tk('Die Kategorie „{name}“ und ihre 1 Eintrag löschen?'), tk('Die Kategorie „{name}“ und ihre {n} Einträge löschen?'), { name })
+    ? tn(n, tk('Die Kategorie „{name}“ und ihren einen Eintrag löschen?'), tk('Die Kategorie „{name}“ und ihre {n} Einträge löschen?'), { name })
     : t('Die Kategorie „{name}“ löschen?', { name });
   if (!window.confirm(question)) return;
   api.removeCategory(lists.cat);
@@ -2617,7 +2626,7 @@ $('#preset-list').addEventListener('click', async (event) => {
   const never = event.target.closest('button[data-never]');
   if (never) {
     const ok = await api.addListEntry('NEVER', never.dataset.never);
-    if (ok) showToast(t('„{value}“ wird ab jetzt nie ersetzt. Rückgängig unter „Nie ersetzen“.', { value: never.dataset.never }));
+    if (ok) showToast(t('„{value}“ wird ab jetzt nie ersetzt. Rückgängig machen kannst du das in der Liste „Nie ersetzen“.', { value: never.dataset.never }));
     refreshLists();
   }
 });
@@ -2632,16 +2641,16 @@ const TAB_MENU_HELP = [
   [t('Neu laden'), t('Lädt die Seite neu.')],
   [t('Stummschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
   [t('Drucken, Als PDF speichern'), t('Druckt die Seite oder speichert sie als PDF-Datei.')],
-  [t('Im Standardbrowser öffnen'), t('Öffnet die Seite in deinem normalen Browser – etwa für Netflix, Disney+, Prime Video oder Spotify, die in Alias wegen des Kopierschutzes nicht laufen.')],
+  [t('Im Standardbrowser öffnen'), t('Öffnet die Seite in deinem normalen Browser. Das hilft etwa bei Netflix, Disney+, Prime Video oder Spotify. Diese Dienste laufen in Alias wegen ihres Kopierschutzes nicht.')],
   [t('Link kopieren'), t('Kopiert die Adresse der Seite.')],
-  [t('Pseudonymisierung'), t('Schaltet den Schutz für diesen Tab ein oder aus. Ist er oben links für alle Tabs an, ist dieser Schalter gesperrt.')],
-  [t('Anheften, Lösen'), t('Hält den Tab oben unter „Angeheftet“.')],
-  [t('Umbenennen'), t('Gibt dem Tab einen eigenen Namen – auch per Doppelklick oder F2.')],
+  [t('Pseudonymisierung'), t('Schaltet die Pseudonymisierung für diesen Tab ein oder aus. Ist sie oben links für alle Tabs an, ist dieser Schalter gesperrt.')],
+  [t('Anheften, Lösen'), t('Hält den Tab oben unter „Angeheftet“. „Nicht mehr anheften“ nimmt ihn dort wieder heraus.')],
+  [t('Umbenennen'), t('Gibt dem Tab einen eigenen Namen. Das geht auch per Doppelklick auf den Tab oder mit F2.')],
   [t('Bearbeiten'), t('Ändert Adresse, Name und Pseudonymisierung des Tabs.')],
   [t('Freigaben zurücksetzen'), t('Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.')],
   [t('Abmelden'), t('Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.')],
-  [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.')],
-  [t('Tab schließen'), t('Schließt den Tab und nimmt ihn aus der Liste. Bei Diensten und Artefakten fragt Alias vorher.')],
+  [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Der Menüpunkt erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.')],
+  [t('Tab schließen'), t('Schließt den Tab und nimmt ihn aus der Seitenleiste. Bei Diensten und Artefakten fragt Alias vorher.')],
 ];
 const SHORTCUTS = [
   [`${MOD}N`, t('Tab hinzufügen')],
@@ -2660,10 +2669,13 @@ const SHORTCUTS = [
   [`${MOD}+, ${MOD}−, ${MOD}0`, t('Zoom')],
   [`${MOD},`, t('Einstellungen')],
   ['F6, ' + SHIFT + 'F6', t('Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste')],
-  [`${MOD}${SHIFT}L`, t('Alias sperren (mit App-Sperre)')],
-  ['F9', t('Lesemodus ein- oder ausschalten (Browser-Tabs)')],
+  [`${MOD}${SHIFT}L`, t('Alias sperren, wenn die App-Sperre eingerichtet ist')],
+  ['F9', t('Lesemodus ein- oder ausschalten, nur in Browser-Tabs')],
+  ['F2', t('Umbenennen, was gewählt ist: einen Tab, ein Dokument oder einen Ordner')],
+  [t('Entf'), t('Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen')],
+  [`${SHIFT}F10`, t('Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick')],
   ['F1', t('Hilfe')],
-  ['Esc', t('Aus Einstellungen, Hilfe, Dokumente und Lesemodus zurück zum Tab')],
+  ['Esc', t('Aus den Einstellungen, der Hilfe, „Dokumente“ oder dem Lesemodus zurück zum Tab')],
 ];
 
 function fillHelpList(node, rows) {
@@ -2769,9 +2781,9 @@ function renderSettings() {
 // Einstellungen › Allgemein › Updates (main.js, src/main/updater.js). Main
 // checks once a day and installs on quit; here: the switch, the status, "Jetzt
 // prüfen" and "Jetzt neu starten".
-const UPDATE_OFFLINE = tk('Keine Verbindung zur Ablage der Releases. Alias versucht es später wieder.');
-const UPDATE_UNSIGNED = tk('Das angebotene Update war nicht richtig signiert und wurde verworfen.');
-const UPDATE_DAMAGED = tk('Das Update kam beschädigt an und wurde verworfen.');
+const UPDATE_OFFLINE = tk('Alias erreicht den Update-Server gerade nicht und versucht es später wieder.');
+const UPDATE_UNSIGNED = tk('Alias hat das angebotene Update verworfen, weil seine digitale Unterschrift nicht stimmte.');
+const UPDATE_DAMAGED = tk('Das Update kam beschädigt an. Alias hat es verworfen.');
 const UPDATE_ERRORS = {
   network: UPDATE_OFFLINE,
   http: UPDATE_OFFLINE,
@@ -2787,13 +2799,13 @@ const UPDATE_ERRORS = {
 function updateStatusText(st) {
   const when = st.checkedAt ? t('Zuletzt geprüft: {date}.', { date: new Date(st.checkedAt).toLocaleString(I18N.locale, { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
   if (st.reason === 'dev') return t('Updates gibt es nur in der installierten App. Dies ist Version {current}.', { current: st.current });
-  if (!st.available) return t('In dieser Ausgabe sind keine Updates eingerichtet. Dies ist Version {current}.', { current: st.current });
+  if (!st.available) return t('Diese Ausgabe von Alias sucht nicht nach Updates. Dies ist Version {current}.', { current: st.current });
   if (st.status === 'checking') return t('Suche nach Updates …');
   if (st.status === 'downloading') return t('Version {version} wird geladen …', { version: st.version });
   if (st.status === 'ready') {
     return st.auto
       ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: st.version })
-      : t('Version {version} ist bereit.', { version: st.version });
+      : t('Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.', { version: st.version });
   }
   if (st.status === 'current') return [t('Version {current} ist aktuell.', { current: st.current }), when].filter(Boolean).join(' ');
   if (st.status === 'error') return [t(UPDATE_ERRORS[st.error] || UPDATE_OFFLINE), when].filter(Boolean).join(' ');
@@ -2905,7 +2917,7 @@ async function renderSpelling() {
   const chips = $('#spell-languages');
   chips.hidden = !spellInfo.enabled;
   keepFocus(chips, () => chips.replaceChildren(...spellInfo.all.map((tag) => {
-    const b = el('button', 'kind-chip', t(SPELL_LANGUAGES[tag] || tag));
+    const b = el('button', 'kind-chip lang', t(SPELL_LANGUAGES[tag] || tag));
     b.type = 'button';
     b.dataset.lang = tag;
     b.setAttribute('aria-pressed', String(spellInfo.languages.includes(tag)));
@@ -3120,7 +3132,7 @@ function renderDownloads() {
   const list = state.downloads || [];
   const box = $('#downloads-list');
   if (!list.length) {
-    box.replaceChildren(el('p', 'fine', t('Noch keine Downloads in dieser Sitzung.')));
+    box.replaceChildren(el('p', 'fine', t('Seit dem Start von Alias noch keine Downloads.')));
     return;
   }
   box.replaceChildren(...list.map((d) => {
@@ -3153,7 +3165,7 @@ function renderDownloads() {
       if (d.exists && state.settings.sandboxAvailable) {
         // Programs: the throwaway VM first; plain files: normal opening first.
         const sandboxBtn = downloadButton(t('In Sandbox öffnen'), 'sandbox', d.id, d.risky ? 'primary' : '');
-        sandboxBtn.title = t('In der Windows-Sandbox öffnen: abgeschottete Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles weg.');
+        sandboxBtn.title = t('Öffnet die Datei in der Windows-Sandbox. Das ist ein abgeschotteter Computer im Computer, eine Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles darin weg.');
         const openBtn = downloadButton(t('Öffnen'), 'open', d.id, d.risky ? 'subtle' : '');
         actions.append(...(d.risky ? [sandboxBtn, openBtn] : [openBtn, sandboxBtn]), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
       } else if (d.exists) actions.append(downloadButton(t('Öffnen'), 'open', d.id), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
@@ -3380,7 +3392,7 @@ function startRename(id) {
   input.value = displayTitle(tab);
   input.placeholder = statusOf(id).pageTitle || fallbackTitle(tab);
   input.setAttribute('aria-label', t('Neuer Name'));
-  input.title = t('Enter übernimmt, Esc bricht ab. Leer lassen = Titel der Seite.');
+  input.title = t('Enter übernimmt den Namen, Esc bricht ab. Lässt du das Feld leer, zeigt der Tab den Titel der Seite.');
   node.querySelector('.name').replaceWith(input);
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
@@ -3559,7 +3571,7 @@ const KIND_ONE = {
 // text marked by hand (select it, "Schützen"), and how the text arrives.
 // What it shows is what the page gets. Folds into a rail like the left
 // sidebar and unfolds by itself when the user starts typing into the page.
-// manual: marked by hand with "Schützen (in diesem Tab)"; kept per tab
+// manual: marked by hand with "In diesem Tab schützen"; kept per tab
 // (marks) until the app closes, also after sending.
 // on: suggestions the user took (ipc choices.on).
 const composer = { id: null, drafts: new Map(), fields: new Map(), field: null, found: [], timer: null, seq: 0, busy: false, off: new Set(), on: new Set(), manual: [], marks: new Map(), mark: null, kindsKey: '',
@@ -3649,13 +3661,13 @@ function renderComposerMode() {
   $('#composer-pause').hidden = !paused && !(f && f.kind === 'login' && f.guarded);
   $('#composer-editor').inert = paused;
   if (f && f.kind === 'secret') {
-    $('#composer-pause-title').textContent = t('Passwortfeld – du tippst direkt in die Seite.') + ' ';
-    $('#composer-pause-text').textContent = t('Passwörter prüft Alias nie; dein Passwort-Manager kann sie ausfüllen. Sobald du wieder in einem anderen Feld schreibst, schützt die Leiste wieder.');
+    $('#composer-pause-title').textContent = t('Passwortfeld: Du tippst direkt in die Seite.') + ' ';
+    $('#composer-pause-text').textContent = t('Passwörter prüft Alias nie. Dein Passwort-Manager kann sie ausfüllen. Sobald du in einem anderen Feld schreibst, schützt die rechte Leiste wieder.');
   } else if (f && f.kind === 'login') {
-    $('#composer-pause-title').textContent = (f.guarded ? t('Anmeldefeld – geschützt.') : t('Anmeldefeld – du tippst direkt in die Seite.')) + ' ';
+    $('#composer-pause-title').textContent = (f.guarded ? t('Anmeldefeld: geschützt.') : t('Anmeldefeld: Du tippst direkt in die Seite.')) + ' ';
     $('#composer-pause-text').textContent = f.guarded
-      ? t('Die Seite bekommt Platzhalter statt deiner Angaben – für eine Anmeldung reicht das meist nicht.')
-      : t('Für die Anmeldung braucht der Dienst deine echten Angaben. Nur dieses Feld; im nächsten Feld schützt die Leiste wieder.');
+      ? t('Die Seite bekommt Platzhalter statt deiner Angaben. Für eine Anmeldung reicht das meist nicht.')
+      : t('Für die Anmeldung braucht der Dienst deine echten Angaben. Das gilt nur für dieses Feld. Im nächsten Feld schützt die rechte Leiste wieder.');
   }
   $('#composer-guard-row').hidden = !(f && f.kind === 'login');
   $('#composer-pause').classList.toggle('ok', Boolean(f && f.kind === 'login' && f.guarded));
@@ -3701,7 +3713,7 @@ function syncComposer() {
   const wide = state.settings.composerWide === true;
   box.classList.toggle('wide', available && visible && wide);
   $('#composer-wide').setAttribute('aria-pressed', String(wide));
-  $('#composer-wide').title = wide ? t('Leiste wieder schmal') : t('Leiste verbreitern');
+  $('#composer-wide').title = wide ? t('Leiste wieder schmaler machen') : t('Leiste verbreitern');
   if (!visible) {
     if (composer.id !== null) { stashComposer(); composer.id = null; }
     clearTimeout(composer.timer);
@@ -3789,12 +3801,12 @@ function composerChip(x, { grouped = false } = {}) {
   chip.setAttribute('aria-pressed', String(!x.off));
   const vars = { kind: name, value: x.value };
   chip.title = x.source === 'manual'
-    ? t('{kind}: {value} – von dir geschützt. Klicken, um die Markierung zu entfernen.', vars)
+    ? t('{kind}: {value}. Du hast diese Angabe selbst markiert. Klicke, um die Markierung zu entfernen.', vars)
     : offered
-      ? t('{kind}: {value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.', vars)
+      ? t('{kind}: {value}. Alias schlägt vor, diese Angabe zu ersetzen. Klicke, um den Vorschlag anzunehmen.', vars)
       : x.off
-        ? t('{kind}: {value} – bleibt, wie es ist. Klicken, um es wieder zu ersetzen.', vars)
-        : t('{kind}: {value} – wird ersetzt. Klicken, wenn es so bleiben soll.', vars);
+        ? t('{kind}: {value}. Diese Angabe bleibt, wie sie ist. Klicke, um sie wieder zu ersetzen.', vars)
+        : t('{kind}: {value}. Diese Angabe wird ersetzt. Klicke, wenn sie so bleiben soll.', vars);
   chip.addEventListener('click', () => {
     const key = choiceKey(x.value);
     if (x.source === 'manual') setManual(composer.manual.filter((m) => m.value !== x.value));
@@ -3925,16 +3937,16 @@ async function restoreBack() {
   // An answer to a document of the library: it can be filed there.
   composer.backMatch = res.match || null;
   $('#composer-back-match').hidden = !composer.backMatch;
-  if (composer.backMatch) $('#composer-back-match-text').textContent = t('Gehört zu „{title}“ in Dokumente.', { title: composer.backMatch.title });
+  if (composer.backMatch) $('#composer-back-match-text').textContent = t('Dieser Text gehört zum Dokument „{title}“ in Dokumente.', { title: composer.backMatch.title });
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     if (p.value === null) {
       const span = tokenSpan(p.token);
-      span.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).');
+      span.title = t('Unbekannter Platzhalter. Alias kennt ihn nicht oder nicht mehr.');
       return span;
     }
     const span = el('span', 'real-mark', p.value);
-    span.title = t('Statt {token}', { token: p.token });
+    span.title = t('Echte Angabe statt {token}', { token: p.token });
     return span;
   }));
   const bits = [];
@@ -3950,7 +3962,7 @@ $('#composer-back-file').addEventListener('click', async () => {
   const text = $('#composer-back-text').value;
   if (!m || !text.trim()) return;
   const id = await api.libraryAnswerText(m.id, text).catch(() => null);
-  showToast(id ? t('Bei „{title}“ in Dokumente abgelegt.', { title: m.title }) : { text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' });
+  showToast(id ? t('Die Antwort liegt jetzt in Dokumente beim Dokument „{title}“.', { title: m.title }) : { text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' });
 });
 
 // Copy icons in the heads of "Dein Text" and "So kommt es an": the
@@ -3966,7 +3978,7 @@ function renderCopyButtons(hasPreview) {
 async function copyFromPanel(button, text) {
   if (!text) return;
   const ok = await api.writeClipboard(text).catch(() => false);
-  if (!ok) { showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' }); return; }
+  if (!ok) { showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
   showCopied(button);
 }
 
@@ -3991,7 +4003,7 @@ $('#composer-copy-preview').addEventListener('click', (event) => {
 $('#composer-back-copy').addEventListener('click', async () => {
   if (composer.id === null) return;
   const res = await api.composerRestore(composer.id, $('#composer-back-text').value, true).catch(() => null);
-  showToast(res ? t('Kopiert – mit den echten Angaben.') : { text: t('Das konnte nicht kopiert werden.'), level: 'error' });
+  showToast(res ? t('Mit den echten Angaben kopiert.') : { text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
 });
 $('#composer-back-clear').addEventListener('click', () => {
   $('#composer-back-text').value = '';
@@ -4038,8 +4050,8 @@ function setManual(list) {
 }
 
 /**
- * "Schützen (in diesem Tab)": this tab only, until the app closes.
- * learn: "Immer schützen (lernen)" – into "always protect", every tab, also
+ * "In diesem Tab schützen": this tab only, until the app closes.
+ * learn: "Immer schützen" – into "always protect", every tab, also
  * next time (Einstellungen → Listen und Zuordnungen).
  */
 async function markComposer(learn = false) {
@@ -4081,7 +4093,7 @@ async function submitComposer(mode) {
     const res = await api.composerSubmit(id, text, send, composerChoices(raw));
     if (res && res.ok) {
       if (composer.id === id) { composer.drafts.delete(id); loadComposer(id); }
-      if (raw && text.trim()) showToast(t('Ohne Schutz eingefügt – nur dieses Mal. Danach schützt die rechte Leiste wieder.'));
+      if (raw && text.trim()) showToast(t('Ohne Schutz eingefügt. Das galt nur für diesen Text. Ab jetzt schützt die rechte Leiste wieder.'));
     } else if (res && res.cancelled) {
       if (composer.id === id) composerText.focus();
     } else {
@@ -4111,7 +4123,7 @@ composerText.addEventListener('keydown', (event) => {
 $('#composer-mark-btn').addEventListener('click', () => markComposer(false));
 
 // The arrows next to "Schützen" and "Geschützt einfügen und senden": a
-// small menu each ("Immer schützen (lernen)", "Nur geschützt einfügen").
+// small menu each ("Immer schützen", "Nur geschützt einfügen").
 const SPLIT_MENUS = [['#composer-mark-more', '#composer-mark-menu'], ['#composer-send-more', '#composer-send-menu']];
 function closeMenus() {
   for (const [button, menu] of SPLIT_MENUS) {
@@ -4151,7 +4163,7 @@ $('#composer-raw').addEventListener('click', () => {
   const b = $('#composer-raw');
   if (!composerText.value.trim() || b.dataset.sure) { disarmRaw(); submitComposer('raw'); return; }
   b.dataset.sure = '1';
-  b.textContent = t('Wirklich ohne Schutz? Noch einmal klicken');
+  b.textContent = t('Wirklich ohne Schutz? Klicke noch einmal');
   b.disarm = setTimeout(disarmRaw, 4000);
 });
 $('#composer-raw').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#composer-raw')) disarmRaw(); }, 0));
@@ -4400,18 +4412,20 @@ function renderLibList() {
     const full = libFolder(f.id);
     info.append(el('small', 'fine', full && full.count ? tn(full.count, tk('1 Dokument'), tk('{n} Dokumente')) : t('Leer')));
     b.append(docIcon('folder'), info);
-    row.append(b);
+    const more = moreButton(t('Aktionen für den Ordner „{name}“', { name: f.name }));
+    more.dataset.folderMenu = f.id;
+    row.append(b, more);
     rows.push(row);
   }
   for (const it of data.items) rows.push(libRow(it));
-  $('#lib-items').replaceChildren(...rows);
+  keepFocus($('#lib-items'), () => $('#lib-items').replaceChildren(...rows));
   const empty = $('#lib-empty');
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     empty.textContent = !data.total
-      ? t('Noch keine Dokumente. Zieh Dateien oder Ordner hierher, oder wähl „Dateien…“ oder „Neuer Text“.')
-      : lib.query ? (lib.scope === 'all' ? t('Nichts gefunden für „{query}“.', { query: lib.query }) : t('Nichts gefunden für „{query}“ an diesem Ort – such unter „Alle Dokumente“.', { query: lib.query }))
-        : folder ? t('Dieser Ordner ist leer. Zieh Dateien hierher oder leg mit „Neuer Text“ etwas an.') : t('Hier ist nichts.');
+      ? t('Noch keine Dokumente. Ziehe Dateien oder Ordner hierher. Du kannst auch oben auf „Dateien hinzufügen…“, „Ordner hinzufügen…“ oder „Neuer Text“ klicken.')
+      : lib.query ? (lib.scope === 'all' ? t('Nichts gefunden für „{query}“.', { query: lib.query }) : t('Nichts gefunden für „{query}“ im gewählten Bereich. Klicke links auf „Alle Dokumente“, um überall zu suchen.', { query: lib.query }))
+        : folder ? t('Dieser Ordner ist leer. Ziehe Dateien hierher oder klicke oben auf „Neuer Text“.') : t('Keine Dokumente in dieser Auswahl.');
   }
 }
 
@@ -4448,8 +4462,21 @@ function libRow(it) {
     info.append(tags);
   }
   b.append(docIcon(it.type), info);
-  row.append(b);
+  const more = moreButton(t('Aktionen für „{title}“', { title: it.title }));
+  more.dataset.menu = it.id;
+  row.append(b, more);
   return row;
+}
+
+/** The "…" at the right end of a row in Dokumente: opens its menu. */
+function moreButton(label) {
+  const more = el('button', 'icon-btn lib-row-more');
+  more.type = 'button';
+  more.title = t('Aktionen');
+  more.setAttribute('aria-label', label);
+  more.setAttribute('aria-haspopup', 'menu');
+  more.innerHTML = MORE_SVG;
+  return more;
 }
 
 function showLibView(view) {
@@ -4479,6 +4506,12 @@ $('#lib').addEventListener('click', (event) => {
     const id = fold.dataset.fold;
     if (lib.collapsed.has(id)) lib.collapsed.delete(id); else lib.collapsed.add(id);
     renderLibNav();
+    return;
+  }
+  const more = event.target.closest('.lib-row-more');
+  if (more) {
+    if (more.dataset.menu) docMenu(more.dataset.menu, more);
+    else folderMenu(more.dataset.folderMenu, more);
     return;
   }
   const scope = event.target.closest('[data-scope]');
@@ -4532,82 +4565,308 @@ $('#lib').addEventListener('drop', async (event) => {
   if (!target) return;
   event.preventDefault();
   event.stopPropagation();
-  const id = event.dataTransfer.getData(DOC_DRAG);
-  await api.libraryUpdate(id, { folder: target.folder });
-  const f = libFolder(target.folder);
-  showToast(f ? t('Verschoben nach „{name}“.', { name: f.name }) : t('Liegt jetzt in keinem Ordner mehr.'));
+  await moveDoc(event.dataTransfer.getData(DOC_DRAG), target.folder);
 });
 $('#lib').addEventListener('dragend', () => { for (const n of $$('#lib .drop-target')) n.classList.remove('drop-target'); });
 
 // ---------------------------------------------------------- folders ---
 
-function openLibAsk(kind) {
-  const folder = currentFolder();
+/**
+ * The small form above the list: a folder's name, a document's new name,
+ * where to move something. target: { folder } (default: the folder shown)
+ * or { doc } (a document of the list: { id, title, folder }).
+ */
+function openLibAsk(kind, target = {}) {
+  const folder = target.folder !== undefined ? target.folder : currentFolder();
   const f = libFolder(folder);
+  const doc = target.doc || null;
   const ask = $('#lib-ask');
   const input = $('#lib-ask-input');
   const select = $('#lib-ask-select');
-  lib.ask = { kind, id: folder };
-  input.hidden = kind === 'move';
-  select.hidden = kind !== 'move';
+  if (lib.view !== 'list') showLibView('list');
+  lib.ask = { kind, id: folder, doc: doc && doc.id, back: target.back || null };
+  const moving = kind === 'move' || kind === 'move-doc';
+  input.hidden = moving;
+  select.hidden = !moving;
+  input.maxLength = doc ? 200 : 120;
   if (kind === 'new') { $('#lib-ask-label').textContent = t('Neuer Ordner'); input.value = ''; lib.ask.id = null; }
   else if (kind === 'sub') { $('#lib-ask-label').textContent = t('Neuer Ordner in „{name}“', { name: f.name }); input.value = ''; }
-  else if (kind === 'rename') { $('#lib-ask-label').textContent = t('Neuer Name'); input.value = f.name; }
-  else {
+  else if (kind === 'rename') { $('#lib-ask-label').textContent = t('Neuer Name für den Ordner „{name}“', { name: f.name }); input.value = f.name; }
+  else if (kind === 'rename-doc') { $('#lib-ask-label').textContent = t('Neuer Name für „{title}“', { title: doc.title }); input.value = doc.title; }
+  else if (kind === 'new-for-doc') {
+    $('#lib-ask-label').textContent = f ? t('Neuer Ordner in „{name}“ für „{title}“', { name: f.name, title: doc.title }) : t('Neuer Ordner für „{title}“', { title: doc.title });
+    input.value = '';
+  } else if (kind === 'move-doc') {
+    $('#lib-ask-label').textContent = t('„{title}“ verschieben nach', { title: doc.title });
+    const none = el('option', '', t('Kein Ordner'));
+    none.value = '';
+    select.replaceChildren(none, ...folderTree(lib.data.folders).map(({ f: x, depth }) => {
+      const o = el('option', '', `${'   '.repeat(depth)}${x.name}`);
+      o.value = x.id;
+      return o;
+    }));
+    select.value = doc.folder || '';
+  } else {
     $('#lib-ask-label').textContent = t('„{name}“ verschieben nach', { name: f.name });
-    const inside = new Set([folder]);
-    for (const { f: x } of folderTree(lib.data.folders)) if (x.parent && inside.has(x.parent)) inside.add(x.id);
+    const inside = folderAndBelow(folder);
     const top = el('option', '', t('Oberste Ebene'));
     top.value = '';
     select.replaceChildren(top, ...folderTree(lib.data.folders).filter(({ f: x }) => !inside.has(x.id)).map(({ f: x, depth }) => {
-      const o = el('option', '', `${'   '.repeat(depth)}${x.name}`);
+      const o = el('option', '', `${'   '.repeat(depth)}${x.name}`);
       o.value = x.id;
       return o;
     }));
     select.value = f.parent || '';
   }
-  $('#lib-ask-ok').textContent = kind === 'move' ? t('Verschieben') : kind === 'rename' ? t('Umbenennen') : t('Anlegen');
+  $('#lib-ask-ok').textContent = moving ? t('Verschieben') : kind === 'rename' || kind === 'rename-doc' ? t('Umbenennen') : t('Anlegen');
   ask.hidden = false;
-  if (kind === 'move') select.focus(); else { input.focus(); input.select(); }
+  if (moving) select.focus(); else { input.focus(); input.select(); }
 }
 
-function closeLibAsk() {
+/** A folder and every folder below it (where it cannot be moved). */
+function folderAndBelow(id) {
+  const inside = new Set([id]);
+  for (const { f: x } of folderTree(lib.data.folders)) if (x.parent && inside.has(x.parent)) inside.add(x.id);
+  return inside;
+}
+
+function closeLibAsk({ refocus = false } = {}) {
+  const back = lib.ask && lib.ask.back;
   lib.ask = null;
   $('#lib-ask').hidden = true;
+  if (refocus) focusLibRow(back);
 }
 
-$('#lib-folder-new').addEventListener('click', () => { if (lib.view !== 'list') showLibView('list'); openLibAsk('new'); });
+/** After the menu or the form: the focus back to the row it came from. */
+function focusLibRow(back) {
+  if (!back) return;
+  const node = back.doc ? $(`#lib-items .lib-row-main[data-id="${CSS.escape(back.doc)}"]`)
+    : back.folder ? $(`#lib-items .lib-row-main[data-folder="${CSS.escape(back.folder)}"]`) : null;
+  if (node) node.focus();
+}
+
+/** A document moved (menu, drag and drop, the form): the list follows, a notice says where it is. */
+async function moveDoc(id, folder) {
+  const r = await api.libraryUpdate(id, { folder: folder || null }).catch(() => null);
+  if (!r || r.error) { showToast({ text: (r && r.error) || t('Das hat nicht geklappt.'), level: 'error' }); return; }
+  const f = libFolder(folder);
+  showToast(f ? t('Das Dokument liegt jetzt im Ordner „{name}“.', { name: f.name }) : t('Das Dokument liegt jetzt in keinem Ordner mehr.'));
+  refreshLib(0);
+}
+
+async function deleteDoc(id) {
+  const ok = await api.libraryDelete(id).catch(() => false);
+  if (!ok) return false;
+  showToast(t('Gelöscht.'));
+  if (lib.item && lib.item.id === id) showLibView('list');
+  refreshLib(0);
+  return true;
+}
+
+async function deleteFolder(id) {
+  const f = libFolder(id);
+  if (!f) return;
+  const r = await api.libraryFolderDelete(id).catch(() => null);
+  if (r && r.error) showToast({ text: r.error, level: 'error' });
+  else if (r && currentFolder() && folderAndBelow(id).has(currentFolder())) setScope(f.parent ? `folder:${f.parent}` : 'all');
+  else if (r) refreshLib(0);
+}
+
+$('#lib-folder-new').addEventListener('click', () => openLibAsk('new'));
 $('#lib-folder-sub').addEventListener('click', () => openLibAsk('sub'));
 $('#lib-folder-rename').addEventListener('click', () => openLibAsk('rename'));
 $('#lib-folder-move').addEventListener('click', () => openLibAsk('move'));
-$('#lib-ask-cancel').addEventListener('click', () => closeLibAsk());
+$('#lib-ask-cancel').addEventListener('click', () => closeLibAsk({ refocus: true }));
 $('#lib-ask').addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLibAsk(); }
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLibAsk({ refocus: true }); }
 });
 $('#lib-ask').addEventListener('submit', async (event) => {
   event.preventDefault();
   const ask = lib.ask;
   if (!ask) return;
   const name = $('#lib-ask-input').value.trim();
+  if (ask.kind === 'move-doc') { closeLibAsk({ refocus: true }); await moveDoc(ask.doc, $('#lib-ask-select').value || null); return; }
   let r = null;
   if (ask.kind === 'move') r = await api.libraryFolderMove(ask.id, $('#lib-ask-select').value || null);
   else if (!name) { $('#lib-ask-input').focus(); return; }
+  else if (ask.kind === 'rename-doc') r = await api.libraryUpdate(ask.doc, { title: name });
   else if (ask.kind === 'rename') r = await api.libraryFolderRename(ask.id, name);
-  else r = await api.libraryFolderAdd(name, ask.kind === 'sub' ? ask.id : null);
+  else r = await api.libraryFolderAdd(name, ask.kind === 'sub' || ask.kind === 'new-for-doc' ? ask.id : null);
   if (r && r.error) { showToast({ text: r.error, level: 'error' }); return; }
-  closeLibAsk();
-  if (r && r.id && (ask.kind === 'new' || ask.kind === 'sub')) {
-    if (r.existed) showToast(t('„{name}“ gibt es dort schon – hier ist er.', { name }));
+  if (ask.kind === 'new-for-doc') {
+    closeLibAsk({ refocus: true });
+    if (r && r.id) { await refreshLibNow(); await moveDoc(ask.doc, r.id); }
+    return;
+  }
+  closeLibAsk({ refocus: ask.kind === 'rename-doc' || Boolean(ask.back) });
+  if (r && r.id && (ask.kind === 'new' || ask.kind === 'sub') && !ask.back) {
+    if (r.existed) showToast(t('Einen Ordner „{name}“ gibt es an dieser Stelle schon. Alias hat ihn geöffnet.', { name }));
     setScope(`folder:${r.id}`);
   } else refreshLib(0);
 });
-$('#lib-folder-delete').addEventListener('click', async () => {
-  const folder = currentFolder();
-  if (!folder) return;
-  const parent = libFolder(folder).parent;
-  const r = await api.libraryFolderDelete(folder);
-  if (r && r.error) showToast({ text: r.error, level: 'error' });
-  else if (r) setScope(parent ? `folder:${parent}` : 'all');
+$('#lib-folder-delete').addEventListener('click', () => { if (currentFolder()) deleteFolder(currentFolder()); });
+
+// ------------------------------------------------- the "…" menu of a row ---
+// Native menus (menus.js chooseFromMenu): drawn above everything, keyboard
+// and screen readers as Windows has them. The same menu on a right click,
+// Shift+F10 or the menu key; F2 renames, Entf deletes.
+
+/** The list fetched now (a new folder must be known before it is used). */
+async function refreshLibNow() {
+  const data = await api.libraryList({ scope: lib.scope, query: lib.query, sort: lib.sort }).catch(() => null);
+  if (data) lib.data = data;
+}
+
+/** Where a menu opens: below its "…" button, or at the mouse. */
+function menuAt(anchor) {
+  if (!anchor) return null;
+  const r = anchor.getBoundingClientRect();
+  return { x: r.left, y: r.bottom };
+}
+
+const MOVE_MENU_MAX = 40; // folders listed in "Verschieben nach"; more go through the form
+
+/** The move submenu: no folder (or the top), every folder by its path, a new folder. */
+function moveMenu(current, { skip = null, top, newFolder = false } = {}) {
+  const tree = folderTree(lib.data.folders).filter(({ f }) => !skip || !skip.has(f.id));
+  if (tree.length > MOVE_MENU_MAX) return null;
+  return [
+    { id: 'move:', label: top, checked: !current, enabled: Boolean(current) },
+    ...(tree.length ? [{ type: 'separator' }] : []),
+    ...tree.map(({ f }) => ({ id: `move:${f.id}`, label: folderPathText(f.id).join(' › '), checked: f.id === current, enabled: f.id !== current })),
+    ...(newFolder ? [{ type: 'separator' }, { id: 'move:new', label: t('Neuer Ordner…') }] : []),
+  ];
+}
+
+async function docMenu(id, anchor) {
+  const it = lib.data && lib.data.items.find((x) => x.id === id);
+  if (!it) return;
+  const can = it.can || {};
+  const text = it.kind === 'text';
+  const ready = text ? it.size > 0 : it.status === 'ok';
+  const photo = it.type === 'photo';
+  const attachment = Boolean(it.parent);
+  const move = moveMenu(it.folder, { top: t('Kein Ordner'), newFolder: true });
+  const choice = await api.chooseFromMenu([
+    { id: 'open', label: t('Öffnen'), accel: 'Enter' },
+    { id: 'rename', label: t('Umbenennen…'), accel: 'F2' },
+    move && !attachment ? { label: t('Verschieben nach'), submenu: move } : { id: 'move:pick', label: t('Verschieben nach…'), enabled: !attachment },
+    { type: 'separator' },
+    { id: 'send', label: t('An KI senden…'), enabled: ready && !photo },
+    { id: 'copy', label: t('Pseudonymisiert kopieren'), enabled: ready && !photo },
+    { id: 'export', label: t('Pseudonymisiert exportieren…'), enabled: ready },
+    { id: 'export-original', label: t('Original exportieren…') },
+    { id: 'open-app', label: openLabel(it), enabled: can.open !== false },
+    { type: 'separator' },
+    { id: 'duplicate', label: t('Kopie erstellen'), enabled: !attachment },
+    { type: 'separator' },
+    { id: 'delete', label: t('Löschen…'), accel: 'Delete' },
+  ], menuAt(anchor)).catch(() => null);
+  if (!choice) return;
+  const back = { doc: id };
+  if (choice === 'open') openLibItem(id);
+  else if (choice === 'rename') openLibAsk('rename-doc', { doc: it, back });
+  else if (choice === 'move:pick') openLibAsk('move-doc', { doc: it, back });
+  else if (choice === 'move:new') openLibAsk('new-for-doc', { doc: it, back });
+  else if (choice.startsWith('move:')) moveDoc(id, choice.slice(5) || null);
+  else if (choice === 'send') { await openLibItem(id); if (lib.item && lib.item.id === id && !$('#lib-send').disabled) openSendForm(); }
+  else if (choice === 'copy') copyDoc(id);
+  else if (choice === 'export') exportDoc(id, 'pseudo');
+  else if (choice === 'export-original') exportDoc(id, 'original');
+  else if (choice === 'open-app') openDocWithApp(id, 'original');
+  else if (choice === 'duplicate') duplicateDoc(id);
+  else if (choice === 'delete') { if (!(await deleteDoc(id))) focusLibRow(back); }
+}
+
+async function folderMenu(id, anchor) {
+  const f = libFolder(id);
+  if (!f) return;
+  const move = moveMenu(f.parent || null, { skip: folderAndBelow(id), top: t('Oberste Ebene') });
+  const choice = await api.chooseFromMenu([
+    { id: 'open', label: t('Öffnen'), accel: 'Enter' },
+    { id: 'sub', label: t('Neuer Ordner darin…') },
+    { id: 'rename', label: t('Umbenennen…'), accel: 'F2' },
+    move ? { label: t('Verschieben nach'), submenu: move } : { id: 'move:pick', label: t('Verschieben nach…') },
+    { type: 'separator' },
+    { id: 'delete', label: t('Löschen…'), accel: 'Delete' },
+  ], menuAt(anchor)).catch(() => null);
+  if (!choice) return;
+  const back = { folder: id };
+  if (choice === 'open') setScope(`folder:${id}`);
+  else if (choice === 'sub') openLibAsk('sub', { folder: id, back });
+  else if (choice === 'rename') openLibAsk('rename', { folder: id, back });
+  else if (choice === 'move:pick') openLibAsk('move', { folder: id, back });
+  else if (choice.startsWith('move:')) {
+    const r = await api.libraryFolderMove(id, choice.slice(5) || null).catch(() => null);
+    if (r && r.error) showToast({ text: r.error, level: 'error' }); else refreshLib(0);
+  } else if (choice === 'delete') deleteFolder(id);
+}
+
+async function copyDoc(id) {
+  const r = await api.libraryCopy(id).catch(() => null);
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
+  showToast(t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort des Dienstes fügst du danach unten bei „Antworten“ ein.'));
+}
+
+async function exportDoc(id, which) {
+  const r = await api.libraryExport(id, which).catch(() => null);
+  if (!r || r.cancelled) return;
+  if (!r.ok) { showToast({ text: r.error || t('Das hat nicht geklappt.'), level: 'error' }); return; }
+  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
+}
+
+async function openDocWithApp(id, which) {
+  const r = await api.libraryOpenExternal(id, which).catch(() => null);
+  if (!r || r.cancelled) return;
+  if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
+  showToast(which === 'pseudo'
+    ? t('In der anderen App geöffnet. Wenn du dort speicherst, prüft Alias die pseudonymisierte Fassung noch einmal und übernimmt sie.')
+    : t('In der anderen App geöffnet. Wenn du dort speicherst, übernimmt Alias deine Änderungen als neue Fassung des Originals.'));
+}
+
+async function duplicateDoc(id) {
+  const r = await api.libraryDuplicate(id).catch(() => null);
+  if (!r || r.error) { showToast({ text: (r && r.error) || t('Die Kopie konnte nicht erstellt werden.'), level: 'error' }); return; }
+  showToast(t('Kopie erstellt: „{title}“.', { title: r.title }));
+  await refreshLibNow();
+  renderLib();
+  focusLibRow({ doc: r.id });
+}
+
+/** A row of the list from the keyboard: F2, Entf, Shift+F10 or the menu key. */
+function rowOf(node) {
+  const row = node && node.closest('#lib-items .lib-row');
+  if (!row) return null;
+  const main = row.querySelector('.lib-row-main');
+  return { row, more: row.querySelector('.lib-row-more'), doc: main.dataset.id || null, folder: main.dataset.folder || null };
+}
+$('#lib-items').addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const r = rowOf(event.target);
+  if (!r) return;
+  const menu = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+  if (!menu && event.shiftKey) return;
+  if (!menu && event.key !== 'F2' && event.key !== 'Delete') return;
+  event.preventDefault();
+  event.stopPropagation();
+  const doc = r.doc && lib.data.items.find((x) => x.id === r.doc);
+  if (menu) { if (r.doc) docMenu(r.doc, r.more); else folderMenu(r.folder, r.more); }
+  else if (event.key === 'F2') { if (doc) openLibAsk('rename-doc', { doc, back: { doc: r.doc } }); else if (r.folder) openLibAsk('rename', { folder: r.folder, back: { folder: r.folder } }); }
+  else if (r.doc) deleteDoc(r.doc).then((ok) => { if (!ok) focusLibRow({ doc: r.doc }); });
+  else if (r.folder) deleteFolder(r.folder);
+});
+$('#lib-items').addEventListener('contextmenu', (event) => {
+  const r = rowOf(event.target);
+  if (!r) return;
+  event.preventDefault();
+  if (r.doc) docMenu(r.doc, null); else folderMenu(r.folder, null);
+});
+// The folders of the navigation have the same menu on a right click.
+$('#lib-folders').addEventListener('contextmenu', (event) => {
+  const node = event.target.closest('.lib-nav-item[data-folder]');
+  if (!node) return;
+  event.preventDefault();
+  folderMenu(node.dataset.folder, null);
 });
 
 // ------------------------------------------------------------ import ---
@@ -4617,12 +4876,20 @@ function libImported(r) {
   if (!r) return;
   const bits = [];
   if (r.added) bits.push(r.added === 1 ? t('Ein Dokument aufgenommen') : t('{n} Dokumente aufgenommen', { n: r.added }));
-  if (r.answers.length === 1) bits.push(t('„{name}“ ist eine Antwort zu „{title}“ und liegt jetzt dort', { name: r.answers[0].name, title: r.answers[0].title }));
+  if (r.answers.length === 1) bits.push(t('„{name}“ ist eine Antwort auf „{title}“ und liegt jetzt bei diesem Dokument', { name: r.answers[0].name, title: r.answers[0].title }));
   else if (r.answers.length) bits.push(t('{n} Antworten bei ihren Dokumenten abgelegt', { n: r.answers.length }));
-  if (r.skipped.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: r.skipped[0].name, reason: tm(r.skipped[0].reason).replace(/\.$/, '') }));
-  else if (r.skipped.length) {
-    const names = r.skipped.slice(0, 3).map((x) => t('„{name}“', { name: x.name })).join(', ');
-    bits.push(t('{n} nicht aufgenommen ({names}{more}): {reason}', { n: r.skipped.length, names, more: r.skipped.length > 3 ? ' …' : '', reason: tm(r.skipped[0].reason).replace(/\.$/, '') }));
+  // Skipped files grouped by their reason, so each file is told its own.
+  const skipped = new Map();
+  for (const x of r.skipped) {
+    const reason = tm(x.reason).replace(/\.$/, '');
+    if (!skipped.has(reason)) skipped.set(reason, []);
+    skipped.get(reason).push(x.name);
+  }
+  for (const [reason, list] of skipped) {
+    const names = list.slice(0, 3).map((name) => t('„{name}“', { name })).join(', ');
+    if (list.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: list[0], reason }));
+    else if (list.length <= 3) bits.push(t('{names} nicht aufgenommen: {reason}', { names, reason }));
+    else bits.push(t('{n} Dateien nicht aufgenommen, zum Beispiel {names}: {reason}', { n: list.length, names, reason }));
   }
   if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning' });
   if (r.added === 1 && !r.answers.length && r.ids && r.ids[0]) openLibItem(r.ids[0]);
@@ -4669,7 +4936,7 @@ $('#docs').addEventListener('drop', (event) => {
   const files = [...(event.dataTransfer ? event.dataTransfer.files : [])];
   const paths = files.map((f) => api.pathOf(f)).filter(Boolean);
   if (!paths.length) {
-    if (files.length) showToast({ text: t('Diese Dateien haben keinen Ort auf deinem PC. Speichere sie zuerst und zieh sie dann aus dem Explorer hierher.'), level: 'error' });
+    if (files.length) showToast({ text: t('Alias kann diese Dateien nicht aufnehmen, weil sie nicht auf deinem PC gespeichert sind. Speichere sie zuerst auf dem PC. Ziehe sie dann aus dem Datei-Explorer hierher.'), level: 'error' });
     return;
   }
   // Dropped onto an open document: the files are taken in as usual; one
@@ -4774,7 +5041,7 @@ function renderItem({ fill }) {
       const pct = it.status === 'working' && it.busy && it.busy.total ? Math.round((it.busy.done / it.busy.total) * 100) : null;
       showPseudoStatus(it.status === 'queued'
         ? { title: t('Wartet auf die Pseudonymisierung …'), detail: t('Andere Dokumente sind zuerst dran.') }
-        : { title: pct !== null ? t('Wird pseudonymisiert … {pct} %', { pct }) : t('Wird pseudonymisiert …'), detail: t('Alias liest das Dokument und ersetzt die Angaben.'), pct });
+        : { title: pct !== null ? t('Wird pseudonymisiert … {pct} %', { pct }) : t('Wird pseudonymisiert …'), detail: t('Alias liest das Dokument und ersetzt persönliche Angaben durch Platzhalter.'), pct });
     } else {
       hidePseudoStatus();
     }
@@ -4784,9 +5051,9 @@ function renderItem({ fill }) {
   const notes = text ? [...lib.textNotes] : (it.notes || []).map(tm);
   if (it.removed && it.removed.length) {
     const list = it.removed.map(tm).join(', ');
-    notes.push(it.fileKind === 'office' ? t('Ersetzt oder entfernt: {list}.', { list }) : t('Entfernt: {list}.', { list }));
+    notes.push(it.fileKind === 'office' ? t('In der pseudonymisierten Fassung ersetzt oder entfernt: {list}.', { list }) : t('In der pseudonymisierten Fassung entfernt: {list}.', { list }));
   }
-  if (photo) notes.push(t('Ein Foto: Alias entfernt Standort-, Kamera- und andere Metadaten. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));
+  if (photo) notes.push(t('Bei Fotos entfernt Alias die Metadaten. Das sind versteckte Angaben wie Aufnahmeort und Kameramodell. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));
   $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
   // The two columns.
   $('#lib-rt').hidden = !text;
@@ -4806,7 +5073,7 @@ function renderItem({ fill }) {
   $('#lib-export').disabled = !ready;
   $('#lib-export-original').disabled = !it.id;
   $('#lib-delete').disabled = !it.id;
-  $('#lib-copy').title = photo ? t('Ein Foto hat keinen Text – exportier es.') : '';
+  $('#lib-copy').title = photo ? t('Ein Foto hat keinen Text zum Kopieren. Nutze „Pseudonymisiert exportieren…“.') : '';
   $('#lib-send').disabled = !ready || photo;
   if (!$('#lib-send-form').hidden && (!ready || photo)) closeSendForm();
   renderSent();
@@ -4990,7 +5257,7 @@ async function checkItem() {
     showPseudoStatus({
       error: true,
       title: t('Die pseudonymisierte Fassung konnte nicht erstellt werden.'),
-      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')} – ` : ''}${t('Dein Text bleibt gespeichert. Versuch es noch einmal.')}`,
+      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/[.\s]+$/, '')}. ` : ''}${t('Dein Text bleibt gespeichert. Versuche es noch einmal.')}`,
       retry: true,
     });
     return;
@@ -5021,10 +5288,10 @@ function setTextButtons(ready) {
 /** The card for the check of a text, from what the name recognition reports. */
 function showCheckStatus(p = lib.checkPhase || { phase: 'check' }) {
   const provisional = $('#lib-pseudo').classList.contains('pending') && $('#lib-pseudo-sum').textContent === t('vorläufig');
-  const after = provisional ? t('Darunter schon eine vorläufige Fassung; Namen folgen.') : '';
+  const after = provisional ? t('Darunter siehst du schon eine vorläufige Fassung. Die Namen ersetzt Alias gleich noch.') : '';
   const join = (...parts) => parts.filter(Boolean).join(' ');
   if (p.phase === 'loading') {
-    showPseudoStatus({ title: t('Die Namenserkennung startet …'), detail: join(t('Beim ersten Mal dauert das einige Sekunden.'), after) });
+    showPseudoStatus({ title: t('Die Namenserkennung startet …'), detail: join(t('Der erste Start dauert einige Sekunden.'), after) });
   } else if (p.phase === 'queued') {
     showPseudoStatus({ title: t('Wartet auf die Namenserkennung …'), detail: join(t('Ein anderer Text ist gerade dran.'), after) });
   } else if (p.phase === 'recognizing' && p.total) {
@@ -5183,10 +5450,10 @@ function libChip(x) {
   chip.append(el('b', '', name), x.value);
   chip.setAttribute('aria-pressed', String(!x.off));
   const vars = { kind: name, value: x.value };
-  chip.title = x.source === 'manual' ? t('{kind}: {value} – von dir geschützt. Klicken, um die Markierung zu entfernen.', vars)
-    : offered ? t('{kind}: {value} – Vorschlag, bleibt stehen. Klicken, um es zu ersetzen.', vars)
-      : x.off ? t('{kind}: {value} – bleibt in diesem Dokument, wie es ist. Klicken, um es wieder zu ersetzen.', vars)
-        : t('{kind}: {value} – wird ersetzt. Klicken, wenn es in diesem Dokument so bleiben soll.', vars);
+  chip.title = x.source === 'manual' ? t('{kind}: {value}. Du hast diese Angabe selbst markiert. Klicke, um die Markierung zu entfernen.', vars)
+    : offered ? t('{kind}: {value}. Alias schlägt vor, diese Angabe zu ersetzen. Klicke, um den Vorschlag anzunehmen.', vars)
+      : x.off ? t('{kind}: {value}. Alias lässt die Angabe in diesem Dokument stehen. Klicke, damit Alias sie wieder ersetzt.', vars)
+        : t('{kind}: {value}. Alias ersetzt die Angabe. Klicke, wenn sie in diesem Dokument stehen bleiben soll.', vars);
   chip.addEventListener('click', () => {
     const c = lib.choices;
     const key = choiceKey(x.value);
@@ -5271,9 +5538,9 @@ $('#lib-copy').addEventListener('click', async (event) => {
   await lib.saving;
   if (!lib.item || !lib.item.id) return;
   const r = await libBusy(button, t('Wird pseudonymisiert …'), () => api.libraryCopy(lib.item.id).catch(() => null));
-  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Das konnte nicht kopiert werden.'), level: 'error' }); return; }
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
   libButtonDone(button, t('Kopiert'));
-  showToast(t('Pseudonymisiert kopiert. Die Antwort des Dienstes kannst du unten bei „Antworten“ einfügen.'));
+  showToast(t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort des Dienstes fügst du danach unten bei „Antworten“ ein.'));
 });
 async function libExport(which) {
   saveItemNow();
@@ -5283,7 +5550,7 @@ async function libExport(which) {
   const r = await libBusy(button, which === 'pseudo' ? t('Wird pseudonymisiert …') : t('Einen Moment …'), () => api.libraryExport(lib.item.id, which).catch(() => null));
   if (!r || r.cancelled) return;
   if (!r.ok) { showToast({ text: r.error || t('Das hat nicht geklappt.'), level: 'error' }); return; }
-  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“ – mit allen echten Angaben.', { name: r.name }));
+  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
 }
 $('#lib-export').addEventListener('click', () => libExport('pseudo'));
 $('#lib-export-original').addEventListener('click', () => libExport('original'));
@@ -5297,9 +5564,9 @@ $('#lib-export-original').addEventListener('click', () => libExport('original'))
 
 const PDF_STRINGS = [
   tk('Automatisch'), tk('Drehen'), tk('Drucken'), tk('Ganze Seite'), tk('Im Dokument suchen'), tk('Inhalt'), tk('Nächste Seite'),
-  tk('Nächster Treffer'), tk('Seite'), tk('Seiten'), tk('Seitenbreite'), tk('Seitenleiste'), tk('Suchen'), tk('Vergrößern'),
-  tk('Verkleinern'), tk('Vorherige Seite'), tk('Vorheriger Treffer'), tk('Zoom'), tk('Das Passwort stimmt nicht. Versuch es noch einmal.'),
-  tk('Die PDF-Datei ist beschädigt oder keine PDF.'), tk('Diese PDF hat kein Inhaltsverzeichnis.'), tk('Diese PDF ist mit einem Passwort geschützt.'),
+  tk('Nächster Treffer'), tk('Seite'), tk('Seiten'), tk('Seitenbreite'), tk('Seitenübersicht'), tk('Suchen'), tk('Vergrößern'),
+  tk('Verkleinern'), tk('Vorherige Seite'), tk('Vorheriger Treffer'), tk('Zoom'), tk('Das Passwort stimmt nicht. Versuche es noch einmal.'),
+  tk('Die PDF-Datei ist beschädigt oder gar kein PDF.'), tk('Dieses PDF hat kein Inhaltsverzeichnis.'), tk('Dieses PDF ist mit einem Passwort geschützt.'),
   tk('Druck wird vorbereitet …'), tk('PDF wird geöffnet …'), tk('Seite {n}'), tk('keine'), tk('von {n}'), tk('{n} von {m}'), tk('Öffnen'),
 ];
 const PDF_TOKENS = ['--accent', '--active-bg', '--border', '--font', '--hover', '--icon-stroke', '--input-bg', '--main-bg', '--muted',
@@ -5392,13 +5659,13 @@ function renderItemVersions() {
     back.addEventListener('click', async () => {
       const r = await api.libraryVersionRestore(lib.item.id, v.index).catch(() => null);
       if (r && r.error) showToast({ text: r.error, level: 'error' });
-      else if (r && r.ok) showToast(t('Die frühere Fassung ist wieder das Original. Die pseudonymisierte Fassung wird neu gemacht.'));
+      else if (r && r.ok) showToast(t('Die frühere Fassung ist wieder das Original. Alias erstellt die pseudonymisierte Fassung neu.'));
     });
     const save = el('button', 'btn small subtle', t('Exportieren…'));
     save.type = 'button';
     save.addEventListener('click', async () => {
       const r = await api.libraryVersionExport(lib.item.id, v.index).catch(() => null);
-      if (r && r.ok) showToast(t('Original gespeichert: „{name}“ – mit allen echten Angaben.', { name: r.name }));
+      if (r && r.ok) showToast(t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
       else if (r && r.error) showToast({ text: r.error, level: 'error' });
     });
     li.append(el('span', 'lib-part-name', libDate(v.at)), el('span', 'fine', formatBytes(v.size)), back, save);
@@ -5424,13 +5691,13 @@ async function openWithApp(which) {
   if (!r || r.cancelled) return;
   if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
   showToast(which === 'pseudo'
-    ? t('Geöffnet. Speicherst du dort, prüft Alias die Fassung noch einmal und übernimmt sie.')
-    : t('Geöffnet. Speicherst du dort, übernimmt Alias die Änderung als neue Fassung.'));
+    ? t('In der anderen App geöffnet. Wenn du dort speicherst, prüft Alias die pseudonymisierte Fassung noch einmal und übernimmt sie.')
+    : t('In der anderen App geöffnet. Wenn du dort speicherst, übernimmt Alias deine Änderungen als neue Fassung des Originals.'));
 }
 
 api.onLibraryOpened((ev) => {
   if (!ev) return;
-  if (ev.type === 'saved') showToast(t('Die Änderung aus der anderen App ist übernommen.'));
+  if (ev.type === 'saved') showToast(t('Alias hat die Änderung aus der anderen App übernommen.'));
   else showToast({ text: t('Die Änderung aus der anderen App konnte nicht übernommen werden: {reason}', { reason: tm(ev.error) || t('unbekannter Fehler') }), level: 'error' });
 });
 
@@ -5445,7 +5712,7 @@ async function openDocView(which, mode) {
   Object.assign(docView, { id: it.id, which, mode, leave: 0 });
   showLibView('doc');
   $('#lib-doc-title').textContent = it.title;
-  $('#lib-doc-which').textContent = which === 'pseudo' ? t('Pseudonymisierte Fassung') : t('Original – mit allen echten Angaben');
+  $('#lib-doc-which').textContent = which === 'pseudo' ? t('Pseudonymisierte Fassung') : t('Original mit allen echten Angaben');
   $('#lib-doc-state').textContent = t('Wird geöffnet …');
   const can = it.can || {};
   $('#lib-doc-external').textContent = openLabel(it);
@@ -5482,7 +5749,7 @@ async function openDocView(which, mode) {
     box.hidden = false;
     $('#lib-doc-state').textContent = '';
     $('#lib-doc-note').hidden = false;
-    $('#lib-doc-note').textContent = t('Hier steht der Text, so wie Alias ihn gelesen hat. Die Datei selbst öffnest du mit der passenden App.');
+    $('#lib-doc-note').textContent = t('Du siehst nur den Text, so wie Alias ihn aus der Datei gelesen hat. Die Datei selbst öffnest du mit der passenden App.');
     return;
   }
   // Word and text files: the document model, read or edited.
@@ -5498,7 +5765,7 @@ async function openDocView(which, mode) {
     box.hidden = false;
     if (lost.length) {
       $('#lib-doc-lost').hidden = false;
-      $('#lib-doc-lost').textContent = t('Nicht angezeigt: {list}. Die Datei selbst enthält sie weiter.', { list: lost.join(', ') });
+      $('#lib-doc-lost').textContent = t('Nicht angezeigt: {list}. Die Datei selbst enthält sie weiterhin.', { list: lost.join(', ') });
     }
     return;
   }
@@ -5513,7 +5780,7 @@ async function openDocView(which, mode) {
   if (lost.length) notes.push(t('Beim Speichern gehen verloren: {list}.', { list: lost.join(', ') }));
   notes.push(which === 'pseudo'
     ? t('Alias prüft deine Änderungen beim Speichern noch einmal und ersetzt neue Angaben.')
-    : t('Die bisherige Fassung bleibt unter „Frühere Fassungen“ erhalten; die pseudonymisierte Fassung wird neu gemacht.'));
+    : t('Die bisherige Fassung bleibt unter „Frühere Fassungen des Originals“ erhalten. Alias erstellt danach die pseudonymisierte Fassung neu.'));
   $('#lib-doc-lost').hidden = !lost.length;
   $('#lib-doc-lost').textContent = notes[0];
   $('#lib-doc-note').hidden = false;
@@ -5549,7 +5816,7 @@ function resetDocBody() {
 function closeDocView({ force = false } = {}) {
   if (!force && lib.docEdit && lib.docEdit.dirty && Date.now() - docView.leave > 4000) {
     docView.leave = Date.now();
-    $('#lib-doc-state').textContent = t('Nicht gespeichert – noch einmal klicken, um die Änderungen zu verwerfen.');
+    $('#lib-doc-state').textContent = t('Nicht gespeichert. Klicke noch einmal, um deine Änderungen zu verwerfen. Zum Behalten klicke auf „Speichern“.');
     return false;
   }
   const id = docView.id;
@@ -5578,8 +5845,8 @@ async function saveDocEdit() {
   if (r.error) { showToast({ text: tm(r.error), level: 'error' }); return; }
   ed.dirty = false;
   showToast(ed.which === 'pseudo'
-    ? t('Gespeichert. Alias hat die Fassung noch einmal geprüft.')
-    : t('Gespeichert. Die pseudonymisierte Fassung wird neu gemacht.'));
+    ? t('Gespeichert. Alias hat die pseudonymisierte Fassung noch einmal geprüft.')
+    : t('Gespeichert. Alias erstellt die pseudonymisierte Fassung jetzt neu.'));
   closeDocView({ force: true });
 }
 
@@ -5617,12 +5884,7 @@ window.addEventListener('message', (event) => {
 $('#lib-delete').addEventListener('click', async () => {
   saveItemNow();
   await lib.saving;
-  if (!lib.item || !lib.item.id) return;
-  const ok = await api.libraryDelete(lib.item.id).catch(() => false);
-  if (!ok) return;
-  showToast(t('Gelöscht.'));
-  showLibView('list');
-  refreshLib(0);
+  if (lib.item && lib.item.id) deleteDoc(lib.item.id);
 });
 
 // ------------------------------------------------------------ answers ---
@@ -5634,15 +5896,15 @@ $('#lib-delete').addEventListener('click', async () => {
 
 const SEND_HINTS = [
   tk('Fasse den Text kurz zusammen.'),
-  tk('Prüfe den Text auf Fehler und schlag Verbesserungen vor.'),
+  tk('Prüfe den Text auf Fehler und schlage Verbesserungen vor.'),
   tk('Entwirf eine freundliche Antwort.'),
   tk('Übersetze den Text ins Englische.'),
 ];
 const SEND_ERRORS = {
   tab: tk('Dieser Tab ist nicht pseudonymisiert.'),
   'not-ready': tk('Die pseudonymisierte Fassung ist noch nicht fertig.'),
-  'no-text': tk('Diese Datei hat keinen Text zum Kopieren – exportier sie.'),
-  clipboard: tk('Das konnte nicht kopiert werden.'),
+  'no-text': tk('Diese Datei hat keinen Text zum Kopieren. Speichere sie stattdessen mit „Exportieren…“.'),
+  clipboard: tk('Der Text konnte nicht in die Zwischenablage kopiert werden.'),
 };
 
 function sendTargets() {
@@ -5692,7 +5954,7 @@ $('#lib-send-form').addEventListener('submit', async (event) => {
   $('#lib-send-instruction').value = '';
   closeSendForm();
   closeDocs();
-  showToast(t('Kopiert. Klick im Tab in das Eingabefeld und füg es mit Strg+V ein – rechts siehst du, was gesendet wird.'));
+  showToast(t('Kopiert. Klicke im Tab in das Eingabefeld und füge den Text mit Strg+V ein. Die rechte Leiste zeigt dir, was gesendet wird.'));
 });
 
 function renderSent() {
@@ -5734,9 +5996,9 @@ function renderAnswers() {
       const body = el('div', 'lib-answer-text');
       body.append(...a.parts.map((p) => {
         if (typeof p === 'string') return document.createTextNode(p);
-        if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
+        if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter. Alias kennt ihn nicht oder nicht mehr.'); return s; }
         const s = el('span', 'real-mark', p.value);
-        s.title = t('Statt {token}', { token: p.token });
+        s.title = t('Echte Angabe statt {token}', { token: p.token });
         return s;
       }));
       li.append(body);
@@ -5747,7 +6009,7 @@ function renderAnswers() {
       copy.type = 'button';
       copy.addEventListener('click', async () => {
         const r = await api.libraryAnswerCopy(it.id, a.id).catch(() => null);
-        if (r && r.ok) libButtonDone(copy, t('Kopiert')); else showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' });
+        if (r && r.ok) libButtonDone(copy, t('Kopiert')); else showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
       });
       actions.append(copy);
     }
@@ -5756,7 +6018,7 @@ function renderAnswers() {
     exp.addEventListener('click', async () => {
       const r = await api.libraryAnswerExport(it.id, a.id).catch(() => null);
       if (!r || r.cancelled) return;
-      showToast(r.ok ? t('Gespeichert: „{name}“ – mit den echten Angaben.', { name: r.name }) : { text: r.error || t('Das hat nicht geklappt.'), level: 'error' });
+      showToast(r.ok ? t('Gespeichert: „{name}“. Die Datei enthält die echten Angaben.', { name: r.name }) : { text: r.error || t('Das hat nicht geklappt.'), level: 'error' });
     });
     const del = el('button', 'btn small subtle danger', t('Entfernen'));
     del.type = 'button';
@@ -5777,12 +6039,12 @@ $('#lib-answer-add').addEventListener('click', async () => {
   if (!text.trim()) return;
   saveItemNow();
   await lib.saving;
-  if (!lib.item || !lib.item.id) { showToast({ text: t('Schreib zuerst den Text, zu dem die Antwort gehört.'), level: 'error' }); return; }
+  if (!lib.item || !lib.item.id) { showToast({ text: t('Schreibe zuerst den Text, zu dem die Antwort gehört.'), level: 'error' }); return; }
   const id = await api.libraryAnswerText(lib.item.id, text).catch(() => null);
   if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
   $('#lib-answer-text').value = '';
   $('#lib-answer-add').disabled = true;
-  showToast(t('Antwort abgelegt – unten mit den echten Angaben.'));
+  showToast(t('Antwort abgelegt. Unten siehst du sie mit den echten Angaben.'));
 });
 $('#lib-answer-pick').addEventListener('click', async () => {
   if (!lib.item || !lib.item.id) return;
@@ -5816,9 +6078,9 @@ async function restoreLibBack() {
   if (seq !== lib.backSeq || !res) return;
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
-    if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter: Alias kennt ihn nicht (mehr).'); return s; }
+    if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter. Alias kennt ihn nicht oder nicht mehr.'); return s; }
     const s = el('span', 'real-mark', p.value);
-    s.title = t('Statt {token}', { token: p.token });
+    s.title = t('Echte Angabe statt {token}', { token: p.token });
     return s;
   }));
   const bits = [];
@@ -5828,13 +6090,13 @@ async function restoreLibBack() {
   $('#lib-back-copy').disabled = false;
   lib.backMatch = res.match || null;
   match.hidden = !lib.backMatch;
-  if (lib.backMatch) $('#lib-back-match-text').textContent = tn(lib.backMatch.overlap, tk('Gehört zu „{title}“ (1 gemeinsamer Platzhalter).'), tk('Gehört zu „{title}“ ({n} gemeinsame Platzhalter).'), { title: lib.backMatch.title });
+  if (lib.backMatch) $('#lib-back-match-text').textContent = tn(lib.backMatch.overlap, tk('Der Text passt zu „{title}“. Beide haben 1 Platzhalter gemeinsam.'), tk('Der Text passt zu „{title}“. Beide haben {n} Platzhalter gemeinsam.'), { title: lib.backMatch.title });
 }
 
 $('#lib-back-text').addEventListener('input', () => restoreLibBackSoon());
 $('#lib-back-copy').addEventListener('click', async (event) => {
   const r = await api.composerRestore(DOCS_ID, $('#lib-back-text').value, true).catch(() => null);
-  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Das konnte nicht kopiert werden.'), level: 'error' });
+  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
 });
 $('#lib-back-file').addEventListener('click', async () => {
   const m = lib.backMatch;
@@ -5844,7 +6106,7 @@ $('#lib-back-file').addEventListener('click', async () => {
   if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
   $('#lib-back-text').value = '';
   restoreLibBackSoon(0);
-  showToast(t('Bei „{title}“ abgelegt.', { title: m.title }));
+  showToast(t('Als Antwort bei „{title}“ abgelegt.', { title: m.title }));
   openLibItem(m.id);
 });
 $('#lib-back-open').addEventListener('click', () => { if (lib.backMatch) openLibItem(lib.backMatch.id); });
@@ -5878,9 +6140,9 @@ $('#lib-restore-form').addEventListener('submit', async (event) => {
   if (!r || r.cancelled) return;
   if (!r.ok) { showToast({ text: r.error || t('Die Sicherung ließ sich nicht laden.'), level: 'error' }); return; }
   $('#lib-restore-pw').value = '';
-  const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen')) : t('Nichts Neues – alles war schon da')];
+  const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen')) : t('Nichts Neues, alle Dokumente waren schon vorhanden')];
   if (r.skipped) bits.push(t('{n} schon vorhanden', { n: r.skipped }));
-  if (r.conflicts) bits.push(tn(r.conflicts, tk('1 Platzhalter passte nicht und wurde übersprungen'), tk('{n} Platzhalter passten nicht und wurden übersprungen')));
+  if (r.conflicts) bits.push(tn(r.conflicts, tk('1 Platzhalter stand auf diesem PC schon für eine andere Angabe und wurde übersprungen'), tk('{n} Platzhalter standen auf diesem PC schon für andere Angaben und wurden übersprungen')));
   showToast(`${bits.join(' · ')}.`);
   refreshLib(0);
 });
@@ -6030,21 +6292,14 @@ const readerLink = (event) => {
 $('#reader-body').addEventListener('click', readerLink);
 $('#reader-body').addEventListener('auxclick', readerLink);
 $('#reader-body').addEventListener('dragstart', (event) => { if (event.target.closest && event.target.closest('a')) event.preventDefault(); });
-// Quick buttons on the card: open Dokumente and do what the button there does.
-const DOCS_QUICK = { text: '#lib-new-text', files: '#lib-import', back: '.lib-nav-item[data-lib-view="back"]' };
-document.querySelector('.docs-quick').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-docs-quick]');
-  if (!button || !DOCS_QUICK[button.dataset.docsQuick]) return;
-  openDocs();
-  if (docsOpen) $(DOCS_QUICK[button.dataset.docsQuick]).click();
-});
+const DOCS_BACK = '.lib-nav-item[data-lib-view="back"]';
 // Links to the page ([data-open-docs]).
 document.addEventListener('click', (event) => {
   const link = event.target.closest('[data-open-docs]');
   if (!link) return;
   openDocs();
   // data-open-docs="back": straight to "Zurückholen" there.
-  if (docsOpen && link.dataset.openDocs === 'back') $(DOCS_QUICK.back).click();
+  if (docsOpen && link.dataset.openDocs === 'back') $(DOCS_BACK).click();
 });
 api.onLibraryChanged(() => { if (docsOpen) refreshLib(); });
 
@@ -6064,10 +6319,10 @@ function lockErrorText(res) {
   if (error === 'wrong-password') return [t('Das Passwort stimmt nicht.'), later].filter(Boolean).join(' ');
   if (error === 'wait') return [t('Zu viele falsche Versuche.'), later].filter(Boolean).join(' ');
   if (error === 'weak') return t('Das Passwort braucht mindestens 8 Zeichen.');
-  if (error === 'damaged') return t('Die Datei mit dem Passwort ist beschädigt. Mit „Passwort vergessen?“ beginnst du neu.');
-  if (error === 'write') return t('Das konnte nicht gespeichert werden (Datei gesperrt oder Datenträger voll).');
+  if (error === 'damaged') return t('Die Datei mit deinem Passwort ist beschädigt. Klicke auf „Passwort vergessen?“, um neu zu beginnen.');
+  if (error === 'write') return t('Die Änderung an der App-Sperre konnte nicht gespeichert werden. Vielleicht ist eine Datei gesperrt oder die Festplatte voll.');
   if (error === 'unavailable') return t('Auf diesem PC nicht verfügbar: Die Verschlüsselung von Windows fehlt.');
-  if (error === 'busy') return t('Einen Moment – Alias ist noch beschäftigt.');
+  if (error === 'busy') return t('Einen Moment bitte. Alias ist noch beschäftigt.');
   return t('Das hat nicht geklappt.');
 }
 
@@ -6160,7 +6415,7 @@ $('#applock-form').addEventListener('submit', async (event) => {
     if (next !== $('#applock-repeat').value) { error.textContent = t('Die beiden neuen Passwörter sind verschieden.'); $('#applock-repeat').focus(); return; }
   }
   if (mode !== 'set' && !old) { $('#applock-old').focus(); return; }
-  if (mode === 'set' && !$('#applock-ack').checked) { error.textContent = t('Bitte bestätige, dass es keine Wiederherstellung gibt.'); $('#applock-ack').focus(); return; }
+  if (mode === 'set' && !$('#applock-ack').checked) { error.textContent = t('Setze bitte den Haken bei „Ich weiß: Es gibt keine Wiederherstellung.“'); $('#applock-ack').focus(); return; }
   $('#applock-submit').disabled = true;
   error.textContent = t('Wird geprüft …');
   const res = await (mode === 'set' ? api.setPassword(next) : mode === 'change' ? api.changePassword(old, next) : api.clearPassword(old)).catch(() => null);
@@ -6235,20 +6490,20 @@ buildPresets();
 
 const TIER_INFO = {
   large: [tk('Beste Qualität'), tk('Braucht eine starke Grafikkarte und 16 GB Arbeitsspeicher.')],
-  small: [tk('Mittel'), tk('Genau, auf dem Prozessor etwas langsamer.')],
+  small: [tk('Mittel'), tk('Genau, aber etwas langsamer. Läuft ohne Grafikkarte.')],
   base: [tk('Schnell und klein'), tk('Läuft auf jedem PC, schreibt Namen aber seltener richtig.')],
 };
 const SPEECH_ERRORS = {
   'disk-space': tk('Nicht genug Speicherplatz für das Sprachmodell.'),
-  network: tk('Download fehlgeschlagen – bitte die Internetverbindung prüfen.'),
-  http: tk('Download fehlgeschlagen – bitte die Internetverbindung prüfen.'),
-  size: tk('Eine heruntergeladene Datei war fehlerhaft und wurde verworfen.'),
-  hash: tk('Eine heruntergeladene Datei war fehlerhaft und wurde verworfen.'),
-  tampered: tk('Eine Datei des Sprachmodells wurde verändert. Bitte lösch das Sprachmodell und richte das Diktat neu ein.'),
-  'load-failed': tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
-  'host-gone': tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
-  timeout: tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
-  failed: tk('Die Spracherkennung ist abgestürzt. Bitte versuch es noch einmal.'),
+  network: tk('Der Download hat nicht geklappt. Prüfe bitte die Internetverbindung.'),
+  http: tk('Der Download hat nicht geklappt. Prüfe bitte die Internetverbindung.'),
+  size: tk('Eine heruntergeladene Datei war fehlerhaft. Alias hat sie verworfen. Versuche es noch einmal.'),
+  hash: tk('Eine heruntergeladene Datei war fehlerhaft. Alias hat sie verworfen. Versuche es noch einmal.'),
+  tampered: tk('Eine Datei des Sprachmodells wurde verändert. Klicke auf „Sprachmodell löschen“ und richte das Diktat danach neu ein.'),
+  'load-failed': tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
+  'host-gone': tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
+  timeout: tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
+  failed: tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
   'not-installed': tk('Das Diktat ist nicht eingerichtet.'),
   busy: tk('Das Sprachmodell wird gerade heruntergeladen.'),
   write: tk('Das Sprachmodell konnte nicht gespeichert werden.'),
@@ -6289,7 +6544,7 @@ function renderDictation() {
     progress.value = st.installing.done || 0;
     status.textContent = t('Wird heruntergeladen: {done} von {total} …', { done: formatBytes(st.installing.done || 0), total: formatBytes(st.installing.total || 0) });
   } else if (st.state === 'error' && st.error) status.textContent = speechError(st.error.code);
-  else if (installed.length) status.textContent = st.state === 'loading' ? t('Eingerichtet. Das Sprachmodell wird geladen …') : t('Eingerichtet. Klick in der rechten Leiste oder im Editor auf das Mikrofon.');
+  else if (installed.length) status.textContent = st.state === 'loading' ? t('Eingerichtet. Das Sprachmodell wird geladen …') : t('Eingerichtet. Klicke in der rechten Leiste oder im Editor unter „Dokumente“ auf das Mikrofon.');
   else status.textContent = t('Noch nicht eingerichtet.');
   const install = $('#dictation-install');
   install.hidden = st.state === 'downloading' || installed.includes(dictation.chosen);
@@ -6321,7 +6576,7 @@ $('#dictation-install').addEventListener('click', async () => {
   const tier = dictation.chosen;
   if (!tier) return;
   const res = await api.speechInstall(tier).catch(() => null);
-  if (res && res.ok) showToast(t('Das Diktat ist eingerichtet. Klick in der rechten Leiste oder im Editor auf das Mikrofon.'));
+  if (res && res.ok) showToast(t('Das Diktat ist eingerichtet. Klicke in der rechten Leiste oder im Editor unter „Dokumente“ auf das Mikrofon.'));
   else if (res && res.error && res.error !== 'aborted') showToast({ text: speechError(res.error), level: 'error' });
   refreshDictation();
 });
@@ -6406,7 +6661,7 @@ async function startDictation(target, button) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (_) {
-    showToast({ text: t('Kein Mikrofon: Erlaube Apps den Zugriff auf das Mikrofon in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“.'), level: 'error' });
+    showToast({ text: t('Alias kann kein Mikrofon nutzen. Prüfe, ob eines angeschlossen ist. Erlaube Apps den Zugriff in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“.'), level: 'error' });
     return;
   } finally {
     dictation.starting = false;
@@ -6437,7 +6692,7 @@ async function startDictation(target, button) {
   button.classList.add('recording');
   button.setAttribute('aria-label', t('Diktat beenden'));
   button.title = t('Diktat beenden (Esc)');
-  announce(t('Diktat läuft. Sprich jetzt; noch einmal klicken oder Esc beendet es.'));
+  announce(t('Diktat läuft. Sprich jetzt. Zum Beenden klicke noch einmal auf das Mikrofon oder drücke Esc.'));
 }
 
 function stopDictation() {
@@ -6452,7 +6707,7 @@ function stopDictation() {
   button.setAttribute('aria-pressed', 'false');
   button.classList.remove('recording');
   button.setAttribute('aria-label', t('Diktieren'));
-  button.title = t('Diktieren – Alias schreibt mit, auf deinem PC');
+  button.title = t('Diktieren: Alias schreibt mit, was du sagst. Alles bleibt auf deinem PC.');
   announce(t('Diktat beendet.'));
 }
 

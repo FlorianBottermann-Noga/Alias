@@ -239,8 +239,8 @@ const shownTitle = (tab) => {
 };
 
 /** Every time a browser tab becomes protected: it gets a session of its own. */
-const PROTECTED_TAB_NOTE = tk('Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.');
-const PROTECTED_SESSION_NOTE = tk('Cookies und Anmeldungen deiner ungeschützten Tabs sind in geschützten Browser-Tabs nicht gültig.');
+const PROTECTED_TAB_NOTE = tk('Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich hier nicht mehr erkennt, melde dich neu an.');
+const PROTECTED_SESSION_NOTE = tk('Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in einem Browser-Tab nicht mehr erkennt, melde dich neu an.');
 
 /**
  * Once per installation: the user's name and Microsoft account e-mail from
@@ -259,7 +259,7 @@ async function suggestProfileFromAccount() {
   if (!added) return;
   shieldStore.setProfile({ ...profile, emails: [...emails] });
   broadcast();
-  toast(t('Dein Name und deine E-Mail-Adresse aus dem Windows-Konto werden ab jetzt immer pseudonymisiert. Prüfen und ergänzen kannst du das unter „Meine Angaben“.'), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
+  toast(t('Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.'), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
 }
 
 /** The search engine of the address bar: { id, name, search }. */
@@ -319,7 +319,7 @@ const actions = {
     spelling.addWord(word);
     if (shieldStore.addDictionary(word, 'PERSON')) {
       broadcast();
-      toast(t('„{word}“ steht jetzt im Wörterbuch und wird immer als Name ersetzt (Einstellungen › Pseudonymisierung › Listen).', { word }), 'info');
+      toast(t('„{word}“ steht jetzt im eigenen Wörterbuch und in der Liste „Immer schützen“. Alias ersetzt das Wort ab jetzt immer als Name. Du findest es unter Einstellungen › Pseudonymisierung › Listen.', { word }), 'info');
     }
   },
 
@@ -416,7 +416,7 @@ const actions = {
         noticeAction(t('Im Ordner zeigen'), () => files.show(filePath)),
       ]);
     } catch (err) {
-      toast(t('Das PDF konnte nicht gespeichert werden ({error}).', { error: err.message }), 'error');
+      toast(t('Das PDF konnte nicht gespeichert werden. Grund: {error}', { error: err.message }), 'error');
     }
   },
 
@@ -474,7 +474,7 @@ const actions = {
         title: t('Tab schließen'),
         message: t('„{name}“ schließen und aus der Liste löschen?', { name: shownTitle(tab) || hostOf(tab.url) }),
         detail: tab.kind === 'service'
-          ? t('Die Anmeldung und alle gespeicherten Daten dieses Tabs werden von diesem PC gelöscht, auch die Zuordnungen der Pseudonymisierung (alte Chats zeigen danach Platzhalter). Dein Konto beim Anbieter bleibt unverändert.')
+          ? t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Auch die Zuordnungen der Pseudonymisierung werden gelöscht. Alte Chats zeigen danach nur noch Platzhalter. Dein Konto beim Anbieter bleibt unverändert.')
           : t('Das Artefakt selbst bleibt unverändert. Nur der Eintrag in Alias wird gelöscht.'),
       });
       if (response !== 0) return;
@@ -509,7 +509,7 @@ const actions = {
       noLink: true,
       title: t('Abmelden'),
       message: t('Von „{name}“ abmelden?', { name: shownTitle(tab) || hostOf(tab.url) }),
-      detail: t('Anmeldung, Cookies und gespeicherte Daten dieses Tabs werden von diesem PC gelöscht. Der Tab und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
+      detail: t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Der Tab und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
     });
     if (response !== 0) return;
     await TabManager.clearPartition(TabManager.partitionOf(tab)).catch(() => {});
@@ -524,8 +524,8 @@ const actions = {
       cancelId: 1,
       noLink: true,
       title: t('Anmeldedaten löschen'),
-      message: t('Anmeldedaten und Cache aller Tabs löschen?'),
-      detail: t('Du wirst bei claude.ai, im Browser und bei allen Diensten in Alias abgemeldet. Deine Tab-Liste und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
+      message: t('Anmeldedaten und zwischengespeicherte Seiten aller Tabs löschen?'),
+      detail: t('Du wirst überall in Alias abgemeldet: bei claude.ai, in den Browser-Tabs und bei allen Diensten. Deine Tabs und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
     });
     if (response !== 0) return;
     const partitions = new Set([ARTIFACT_PARTITION, config.BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, ...store.tabs.map(TabManager.partitionOf)]);
@@ -538,7 +538,7 @@ const actions = {
     const tab = store.find(id);
     if (!tab || Boolean(tab.protect) === protect) return;
     if (pseudoAll()) {
-      toast(t('Die Pseudonymisierung ist global eingeschaltet. Schalte sie oben aus, um Tabs einzeln einzustellen.'), 'warning');
+      toast(t('Die Pseudonymisierung ist gerade für alle Tabs eingeschaltet. Um Tabs einzeln einzustellen, schalte oben in der Seitenleiste den Schalter „Pseudonymisierung“ aus.'), 'warning');
       broadcast();
       return;
     }
@@ -561,8 +561,8 @@ const actions = {
     const sessionNote = on && store.tabs.some((tab) => tab.kind === 'web' && !tab.private && !tab.protect) ? ` ${t(PROTECTED_SESSION_NOTE)}` : '';
     const reloadNote = reloaded === 1 ? t('Ein Tab lädt dafür neu.') : t('{n} Tabs laden dafür neu.', { n: reloaded });
     const note = reloaded ? ` ${reloadNote}` : '';
-    if (on) toast(t('Pseudonymisierung global an: Alle Tabs werden pseudonymisiert.') + note + sessionNote, 'info', null, Boolean(sessionNote));
-    else toast(t('Pseudonymisierung global aus: Jeder Tab folgt wieder seinem eigenen Schalter.') + note);
+    if (on) toast(t('Die Pseudonymisierung ist jetzt für alle Tabs eingeschaltet.') + note + sessionNote, 'info', null, Boolean(sessionNote));
+    else toast(t('Die Pseudonymisierung für alle Tabs ist ausgeschaltet. Jetzt gilt wieder der eigene Schalter jedes Tabs.') + note);
     broadcast();
   },
 
@@ -599,7 +599,7 @@ const actions = {
       noLink: true,
       title: t('Zuordnungen löschen'),
       message: t('Alle Zuordnungen dieses Kontos löschen?'),
-      detail: t('Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Namen.'),
+      detail: t('Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Angaben. Das Löschen lässt sich nicht rückgängig machen.'),
     });
     if (response !== 0) return;
     const partition = TabManager.partitionOf(tab);
@@ -700,7 +700,7 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
         updateAnnounced = snap.version;
         toast(autoUpdate()
           ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: snap.version })
-          : t('Version {version} ist bereit.', { version: snap.version }), 'info', { id: 'update-restart', label: t('Jetzt neu starten') });
+          : t('Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.', { version: snap.version }), 'info', { id: 'update-restart', label: t('Jetzt neu starten') });
       }
       if (snap.status !== lastStatus) { lastStatus = snap.status; broadcastSoon(); }
     },
@@ -838,7 +838,7 @@ async function forgetPassword() {
     noLink: true,
     title: t('Passwort vergessen'),
     message: t('Ohne das Passwort kann niemand die geschützten Daten öffnen, auch Alias nicht.'),
-    detail: t('Neu beginnen heißt: Die Zuordnungen der Platzhalter, „Meine Angaben“, die eigenen Listen, „Dokumente“ und die geschützten Ordner beginnen leer. Die alten Dateien werden nicht gelöscht, sondern als unlesbar zur Seite gelegt. Deine Tabs und Anmeldungen bleiben.'),
+    detail: t('Wenn du neu beginnst, sind diese Daten danach leer: die Zuordnungen der Platzhalter, „Meine Angaben“, deine eigenen Listen, „Dokumente“ und die geschützten Ordner. Die alten Dateien werden nicht gelöscht. Alias legt sie unlesbar zur Seite. Deine Tabs und Anmeldungen bleiben erhalten.'),
   });
   if (response !== 0) return { ok: false, error: 'canceled' };
   return appLock.forgetPassword();
@@ -968,7 +968,14 @@ async function confirmIdentity(password) {
     return res.error === 'wait' ? 'wait' : 'failed';
   }
   const answer = await reauth.verify(t('Alias möchte die echten Angaben hinter Platzhaltern anzeigen.'));
-  if (answer === 'unavailable') return appLock && appLock.enabled ? 'password' : 'verified';
+  if (answer === 'unavailable') {
+    if (appLock && appLock.enabled) return 'password';
+    // Neither Windows Hello nor an app password: the Windows sign-in is the
+    // only protection. Record it like a confirmation, or every step that
+    // asks for a fresh one (correct, merge, report, forget) is refused.
+    reauth.markVerified();
+    return 'verified';
+  }
   return answer;
 }
 
@@ -1025,9 +1032,9 @@ async function saveReport(value) {
     t('Dokumente, die die Angabe enthalten:'),
     ...(rep.documents.length ? rep.documents.map((d) => `  ${d.title}`) : [none]),
     '',
-    rep.lists ? t('Steht in der Liste „Immer schützen“.') : t('Steht in keiner eigenen Liste.'),
+    rep.lists ? t('Die Angabe steht in der Liste „Immer schützen“.') : t('Die Angabe steht in keiner deiner eigenen Listen.'),
     '',
-    t('Alias speichert diese Angaben nur verschlüsselt auf diesem PC. An KI-Dienste gingen nur die Platzhalter.'),
+    t('Alias speichert diese Angaben nur verschlüsselt auf diesem PC. Wo Alias sie ersetzt hat, bekamen die Dienste nur die Platzhalter.'),
   ];
   const w = getWindow();
   const opts = { title: t('Auskunft speichern'), defaultPath: `${t('Auskunft')}.txt`, filters: [{ name: t('Text'), extensions: ['txt'] }] };
@@ -1063,7 +1070,7 @@ async function forgetPerson(value, { documents = false } = {}) {
       t('Zuordnungen: {n}', { n: rep.rows.length }),
       t('Dokumente: {n}', { n: docs.length }),
       '',
-      t('Platzhalter, die schon gesendet wurden, bleiben Platzhalter: Alte Chats und Antworten zeigen an diesen Stellen danach keine echte Angabe mehr. Das lässt sich nicht rückgängig machen.'),
+      t('Platzhalter, die schon gesendet wurden, bleiben Platzhalter. Alte Chats und Antworten zeigen an diesen Stellen danach keine echten Angaben mehr. Das Löschen lässt sich nicht rückgängig machen.'),
     ].join('\n'),
   });
   if (response !== 0) return { ok: false, canceled: true };
@@ -1292,8 +1299,8 @@ function askUpload(tabId, info) {
     noLink: true,
     title: t('Datei hochladen?'),
     message: t('„{name}“ möchte eine Datei hochladen.', { name: (tab && (shownTitle(tab) || hostOf(tab.url))) || t('Dieser Tab') }),
-    detail: t('Die Pseudonymisierung prüft keine Dateiinhalte (z. B. PDF, Bilder, Word). Persönliche Angaben darin werden unverändert gesendet.') + '\n\n' + hostOf(info.url),
-    checkboxLabel: t('Für diesen Tab bis zum Neustart nicht mehr fragen'),
+    detail: t('Die Pseudonymisierung kann den Inhalt dieser Datei nicht prüfen. Persönliche Angaben darin werden unverändert gesendet.') + '\n\n' + hostOf(info.url),
+    checkboxLabel: t('Für diesen Tab nicht mehr fragen, bis Alias neu startet'),
   }).then(({ response, checkboxChecked }) => {
     const ok = response === 0;
     if (ok && checkboxChecked) uploadsAllowed.add(tabId);
@@ -1553,7 +1560,7 @@ if (!app.requestSingleInstanceLock()) {
     appLock = new AppLock(dataDir, { crypt: safeStorage });
     shieldStore = new ShieldStore(dataDir, { lock: appLock });
     shieldStore.onSaveError = (err) => toast(err
-      ? t('Die Zuordnungen der Pseudonymisierung konnten gerade nicht gespeichert werden (Datei gesperrt oder Datenträger voll). Alias versucht es weiter.')
+      ? t('Alias konnte die Zuordnungen der Pseudonymisierung gerade nicht speichern. Vielleicht ist die Datei gesperrt oder die Festplatte voll. Alias versucht es weiter.')
       : t('Die Zuordnungen der Pseudonymisierung sind wieder gespeichert.'), err ? 'error' : 'info');
     // Mappings made in browser tabs before they got a protected session of
     // their own (0.9): keep the placeholders the services already know.
@@ -1563,7 +1570,7 @@ if (!app.requestSingleInstanceLock()) {
       entries: allVaultEntries,
       getSetting: (key, fallback) => store.getSetting(key, fallback),
       setSetting: (key, value) => store.setSetting(key, value),
-      onImported: (n) => toast(t('{n} eigene Wörter aus dem Wörterbuch des Browsers sind jetzt verschlüsselt in Alias gespeichert und dort gelöscht.', { n }), 'info'),
+      onImported: (n) => toast(t('{n} eigene Wörter lagen bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat sie in das eigene Wörterbuch verschoben und speichert sie jetzt verschlüsselt.', { n }), 'info'),
     });
     spelling.onChange(() => send('spell-changed'));
     for (const ses of earlySessions.splice(0)) spelling.configureSession(ses);
@@ -1721,7 +1728,7 @@ if (!app.requestSingleInstanceLock()) {
       openExternal,
       onOpenTab: (url, opts) => actions.openWebTab(url, opts),
       onServiceLink: (url, fromId) => actions.openServiceLink(url, fromId),
-      onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte nicht gestartet werden ({reason}). Der Tab bleibt geschlossen.', { reason }), 'error'),
+      onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte für einen Tab nicht starten. Zur Sicherheit lädt Alias die Seite dort nicht. Grund: {reason}', { reason }), 'error'),
       onNotice: (text, level) => toast(text, level),
       protectOf,
       unlocked: () => termsAccepted() && !isLocked(),

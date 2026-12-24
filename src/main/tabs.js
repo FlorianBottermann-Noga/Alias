@@ -380,7 +380,7 @@ class TabManager {
         if (leaving) return;
         leaving = true;
         setImmediate(() => { if (!child.isDestroyed()) child.destroy(); });
-        if (this.onNotice) this.onNotice(t('Das Anmeldefenster wurde geschlossen: Es wollte eine Seite außerhalb der Anmeldung öffnen, und dort gäbe es keine Pseudonymisierung. Ist die Anmeldung fertig, lade den Tab neu.'), 'warning');
+        if (this.onNotice) this.onNotice(t('Alias hat das Anmeldefenster geschlossen. Es wollte eine Seite außerhalb der Anmeldung öffnen, und dort gäbe es keine Pseudonymisierung. Wenn deine Anmeldung fertig ist, lade den Tab neu (F5).'), 'warning');
       };
       const check = (e) => {
         if (!e.isMainFrame || authKind(e.url)) return;

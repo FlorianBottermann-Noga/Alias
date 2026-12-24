@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('dock', {
   openInBrowser: (id) => ipcRenderer.send('tab:open-external', id),
   showTabMenu: (id) => ipcRenderer.send('tab:menu', id),
   showAppMenu: () => ipcRenderer.send('app:menu'),
+  // A native menu our UI describes; resolves with the id of the entry clicked or null.
+  chooseFromMenu: (items, at) => ipcRenderer.invoke('menu:choose', items, at || null),
   setProtect: (id, on) => ipcRenderer.send('tab:set-protect', id, on),
   setPinned: (id, on) => ipcRenderer.send('tab:set-pinned', id, on),
   renameTab: (id, name) => ipcRenderer.send('tab:rename', id, name),
@@ -134,6 +136,7 @@ contextBridge.exposeInMainWorld('dock', {
   libraryNewText: (folder) => ipcRenderer.invoke('library:new-text', folder || null),
   libraryUpdate: (id, patch) => ipcRenderer.invoke('library:update', id, patch),
   libraryDelete: (id) => ipcRenderer.invoke('library:delete', id),
+  libraryDuplicate: (id) => ipcRenderer.invoke('library:duplicate', id),
   libraryFolderAdd: (name, parent) => ipcRenderer.invoke('library:folder-add', name, parent || null),
   libraryFolderRename: (id, name) => ipcRenderer.invoke('library:folder-rename', id, name),
   libraryFolderMove: (id, parent) => ipcRenderer.invoke('library:folder-move', id, parent || null),

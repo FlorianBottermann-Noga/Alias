@@ -36,13 +36,13 @@ const MESSAGES = {
   FORMAT: 'Die Datei ist kein lesbares ZIP-Archiv.',
   TRUNCATED: 'Das ZIP-Archiv ist unvollständig oder beschädigt.',
   ENCRYPTED: 'Das ZIP-Archiv ist verschlüsselt und kann nicht verarbeitet werden.',
-  ZIP64: 'ZIP64-Archive (sehr große Dateien) werden nicht unterstützt.',
+  ZIP64: 'Sehr große ZIP-Archive im Format ZIP64 werden nicht unterstützt.',
   METHOD: 'Das ZIP-Archiv verwendet ein nicht unterstütztes Kompressionsverfahren.',
-  CRC: 'Das ZIP-Archiv ist beschädigt (Prüfsumme stimmt nicht).',
+  CRC: 'Das ZIP-Archiv ist beschädigt. Die Prüfsumme stimmt nicht.',
   TOO_MANY: 'Das ZIP-Archiv enthält zu viele Einträge.',
-  TOO_LARGE: 'Das ZIP-Archiv ist entpackt zu groß.',
+  TOO_LARGE: 'Entpackt wäre das ZIP-Archiv zu groß.',
   NAME: 'Das ZIP-Archiv enthält einen unzulässigen Dateinamen.',
-  WRITE_LIMIT: 'Das ZIP-Archiv wäre zu groß (mehr als 4 GB oder 65535 Einträge).',
+  WRITE_LIMIT: 'Das ZIP-Archiv wäre zu groß. Möglich sind höchstens 4 GB und 65535 Einträge.',
 };
 
 function zipError(code) {

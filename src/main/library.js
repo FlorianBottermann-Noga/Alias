@@ -141,7 +141,7 @@ function unsealBackup(password, buf) {
     d.setAuthTag(buf.subarray(m + 28, m + 44));
     return Buffer.concat([d.update(buf.subarray(m + 44)), d.final()]);
   } catch (_) {
-    throw new Error(t('Das Passwort stimmt nicht (oder die Sicherung ist beschädigt).'));
+    throw new Error(t('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
   }
 }
 
@@ -214,7 +214,7 @@ class Library {
     this.locked = false;
     this.hay.clear();
     if (!this.crypt.isEncryptionAvailable()) {
-      this.problem = tk('„Dokumente“ braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar – deshalb legt Alias hier nichts ab.');
+      this.problem = tk('„Dokumente“ braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar. Deshalb speichert Alias in „Dokumente“ nichts.');
       return;
     }
     if (this.lock && this.lock.locked) { this.locked = true; return; }
@@ -240,7 +240,7 @@ class Library {
       // Never overwritten: perhaps another Windows account can open it, or a
       // backup helps. The user can start a new library (resetUnreadable).
       this.unreadable = true;
-      this.problem = tk('„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst es neu anlegen und eine Sicherung hineinladen; das alte bleibt dabei unangetastet liegen.');
+      this.problem = tk('„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst „Dokumente“ neu anlegen und eine Sicherung hineinladen. Die alten Inhalte bleiben dabei unangetastet liegen.');
       return;
     }
     // Interrupted when Alias closed: again.
@@ -451,7 +451,7 @@ class Library {
     const n = oneLine(name, 80);
     if (!n) return { error: t('Gib dem Ordner einen Namen.') };
     if (parent && !this.folder(parent)) return { error: t('Den übergeordneten Ordner gibt es nicht mehr.') };
-    if (parent && this.depthOf(parent) >= MAX_DEPTH) return { error: t('Mehr als {n} Ebenen gehen nicht.', { n: MAX_DEPTH }) };
+    if (parent && this.depthOf(parent) >= MAX_DEPTH) return { error: t('Mehr als {n} Ordnerebenen sind nicht möglich.', { n: MAX_DEPTH }) };
     const same = this.data.folders.find((f) => f.parent === (parent || null) && f.name.toLowerCase() === n.toLowerCase());
     if (same) return { id: same.id, existed: true };
     const f = { id: newId(), name: n, parent: parent || null, created: Date.now() };
@@ -641,7 +641,7 @@ class Library {
     const files = [];
     const walk = (p, into, depth) => {
       let st;
-      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Nicht mehr da.') }); return; }
+      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Nicht mehr vorhanden.') }); return; }
       if (st.isDirectory()) {
         if (depth >= MAX_DEPTH || SKIP_DIR.test(path.basename(p))) return;
         const r = this.addFolder(path.basename(p) || 'Ordner', into); // i18n-ignore: as above (drive root)
@@ -651,7 +651,7 @@ class Library {
         for (const n of names.sort((a, b) => a.localeCompare(b, 'de'))) walk(path.join(p, n), r.id, depth + 1);
       } else if (st.isFile()) {
         if (SKIP_FILE.test(path.basename(p))) return;
-        if (files.length >= MAX_IMPORT) { if (files.length === MAX_IMPORT) report.skipped.push({ name: '…', reason: t('Höchstens {n} Dateien auf einmal.', { n: MAX_IMPORT }) }); files.push(null); return; }
+        if (files.length >= MAX_IMPORT) { if (files.length === MAX_IMPORT) report.skipped.push({ name: '…', reason: t('Alias übernimmt höchstens {n} Dateien auf einmal. Füge die übrigen danach hinzu.', { n: MAX_IMPORT }) }); files.push(null); return; }
         files.push({ path: p, folder: into, size: st.size });
       }
     };
@@ -665,7 +665,7 @@ class Library {
         const data = fs.readFileSync(f.path);
         const hash = crypto.createHash('sha256').update(data).digest('hex');
         const twin = this.data.items.find((it) => it.hash === hash);
-        if (twin) { report.skipped.push({ name, reason: t('Ist schon in „Dokumente“ („{title}“).', { title: twin.title }) }); continue; }
+        if (twin) { report.skipped.push({ name, reason: t('Diese Datei ist schon in „Dokumente“, unter dem Namen „{title}“.', { title: twin.title }) }); continue; }
         const tokens = fileKind === 'image' ? [] : await this.tokensOfFile(name, data);
         const owner = this.match(tokens);
         if (owner) {
@@ -761,6 +761,61 @@ class Library {
     this.queue = this.queue.filter((q) => q !== id);
     this.hay.delete(id);
     this.changed();
+  }
+
+  /**
+   * "Kopie erstellen": a new document with the same content, folder, tags
+   * and choices, without answers, earlier versions or sends. A mail is
+   * pseudonymised again (its attachments come with it); an attachment on
+   * its own is not copied. Returns { id, title } or { error }.
+   */
+  duplicate(id) {
+    const it = this.item(id);
+    if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    if (!this.available) return { error: this.problem ? t(this.problem) : t('Das hat nicht geklappt.') };
+    if (it.parent) return { error: t('Ein Anhang lässt sich nicht einzeln kopieren. Kopiere die ganze E-Mail.') };
+    const now = Date.now();
+    const copy = JSON.parse(JSON.stringify({
+      kind: it.kind, fileKind: it.fileKind, name: it.name || '', folder: it.folder && this.folder(it.folder) ? it.folder : null,
+      tags: it.tags, size: it.size || 0, choices: it.choices,
+    }));
+    Object.assign(copy, {
+      id: newId(), title: oneLine(t('{title} (Kopie)', { title: it.title }), 200), created: now, updated: now, answers: [],
+      found: [], tokens: [], replaced: 0, notes: [], removed: [], status: 'ok', reason: '',
+    });
+    copy.choices = cleanChoices(copy.choices || {});
+    if (it.kind === 'text') {
+      const doc = it.doc ? richdoc.cleanDoc(JSON.parse(JSON.stringify(it.doc))) : linesDoc(it.text || '');
+      Object.assign(copy, { doc, text: clean(plainText(doc), MAX_TEXT), pseudo: '', pseudoStale: true });
+      copy.size = Buffer.byteLength(copy.text);
+      this.data.items.push(copy);
+      this.changed();
+      return { id: copy.id, title: copy.title };
+    }
+    let blob = null;
+    let out = null;
+    try {
+      if (!it.blob) return { error: t('Von diesem Dokument ist keine Datei gespeichert, die Alias kopieren könnte.') };
+      blob = this.writeBlob(this.readBlob(it.blob));
+      // A finished version is taken over as it is (also one the user edited); a mail is made again with its attachments.
+      const keep = it.fileKind !== 'mail' && it.status === 'ok' && it.out;
+      if (keep) out = this.writeBlob(this.readBlob(it.out));
+      Object.assign(copy, { hash: it.hash || '', blob, out, outName: keep ? it.outName || '' : '', fp: keep ? it.fp || '' : '' });
+      if (keep) {
+        Object.assign(copy, JSON.parse(JSON.stringify({
+          text: it.text || '', pseudo: it.pseudo || '', found: it.found || [], tokens: it.tokens || [], replaced: it.replaced || 0,
+          notes: it.notes || [], removed: it.removed || [], outEdited: it.outEdited || 0,
+        })));
+      } else Object.assign(copy, { text: '', pseudo: '', status: 'queued' });
+    } catch (_) {
+      this.removeBlob(blob);
+      this.removeBlob(out);
+      return { error: t('Die Kopie konnte nicht erstellt werden.') };
+    }
+    this.data.items.push(copy);
+    if (copy.status === 'queued') this.enqueue(copy.id);
+    this.changed();
+    return { id: copy.id, title: copy.title };
   }
 
   // ------------------------------------------------------ pseudonymising ---
@@ -950,7 +1005,7 @@ class Library {
       const { text } = decodeText(data);
       return { doc: linesDoc(text.replace(/\r\n?/g, '\n')), lost: [], format: 'text' };
     }
-    return { error: t('Diesen Dateityp kann Alias nicht bearbeiten. Öffne ihn mit der passenden App.') };
+    return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit der passenden App.') };
   }
 
   /** The editor's doc saved back into a document (Word or text file). */
@@ -963,7 +1018,7 @@ class Library {
     let data;
     if (EDIT_WORD.test(ext)) data = richdoc.docToDocx(clean2, { title: it.title });
     else if (EDIT_TEXT.test(ext)) data = Buffer.from(richdoc.docToText(clean2), 'utf8');
-    else return { error: t('Diesen Dateityp kann Alias nicht bearbeiten. Öffne ihn mit der passenden App.') };
+    else return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit der passenden App.') };
     return this.replaceFile(id, which, data);
   }
 
@@ -977,7 +1032,7 @@ class Library {
     const it = this.item(id);
     if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
     if (it.kind === 'text') {
-      if (which !== 'original') return { error: t('Bearbeite bei einem Text das Original.') };
+      if (which !== 'original') return { error: t('Bei einem Text kannst du nur das Original bearbeiten. Die pseudonymisierte Fassung entsteht daraus von selbst.') };
       try {
         const r = richdoc.docxToDoc(data);
         return this.update(id, { doc: r.doc });
@@ -1121,7 +1176,7 @@ class Library {
   async addAnswerFile(id, file) {
     const name = path.basename(file);
     const kind = kindOf(name);
-    if (kind !== 'text' && kind !== 'office') return { error: kind ? t('Fotos können keine Antwort mit Platzhaltern sein.') : unsupportedReason(name) };
+    if (kind !== 'text' && kind !== 'office') return { error: kind ? t('Als Antwort mit Platzhaltern eignen sich nur Text- und Office-Dateien, keine Fotos.') : unsupportedReason(name) };
     const st = fs.statSync(file);
     if (st.size > MAX_READ) return { error: t('Die Datei ist zu groß.') };
     const data = fs.readFileSync(file);
@@ -1254,7 +1309,7 @@ class Library {
       if (!id || blobs[id]) return;
       const data = this.readBlob(id);
       size += data.length;
-      if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß (höchstens 300 MB).'));
+      if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß. Möglich sind höchstens 300 MB.'));
       blobs[id] = data.toString('base64');
     };
     const tokens = new Set();

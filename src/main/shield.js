@@ -251,7 +251,7 @@ class Shield {
     try {
       await send('DOM.setFileInputFiles', { files, backendNodeId: p.backendNodeId });
     } catch (_) {
-      this.notify(tab.id, t('Die Datei konnte nicht an die Seite übergeben werden. Versuch es noch einmal.'), 'error');
+      this.notify(tab.id, t('Die Datei konnte nicht an die Seite übergeben werden. Versuche es noch einmal.'), 'error');
     }
   }
 
@@ -325,7 +325,7 @@ class Shield {
         if (intercepted) return resume();
         if (tab.closing || tab.wc.isDestroyed()) return;
         tab.blocked += 1;
-        this.warn(tab, 'frame', t('Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
+        this.warn(tab, 'frame', t('Alias hat einen Teil der Seite angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
         this.onActivity(tab.id);
       };
       Promise.race([ready, new Promise((resolve) => setTimeout(resolve, CHILD_ENABLE_TIMEOUT))])
@@ -370,7 +370,7 @@ class Shield {
       tab.sharedPending.delete(watched);
       if (ok || tab.closing || tab.wc.isDestroyed()) return;
       tab.blocked += 1;
-      this.warn(tab, 'frame', t('Ein Teil der Seite wurde angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
+      this.warn(tab, 'frame', t('Alias hat einen Teil der Seite angehalten, weil die Pseudonymisierung ihn nicht prüfen konnte.'), 'error');
       this.onActivity(tab.id);
     });
   }
@@ -565,7 +565,7 @@ class Shield {
       if (tab.closing || tab.wc.isDestroyed()) return;
       try { await send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); } catch (_) { /* gone */ }
       tab.blocked += 1;
-      this.warn(tab, 'unchecked', t('Eine Anfrage wurde blockiert, weil die Pseudonymisierung sie nicht prüfen konnte.'), 'error');
+      this.warn(tab, 'unchecked', t('Alias hat eine Anfrage der Seite blockiert, weil die Pseudonymisierung sie nicht prüfen konnte.'), 'error');
       this.onActivity(tab.id);
     }
   }
@@ -756,7 +756,7 @@ class Shield {
   /** Blocks a request that still holds a guarded value, and says so. */
   blockPlain(tab, leaked) {
     const what = [...new Set(leaked)].slice(0, 3).join(', ');
-    this.warn(tab, 'plain', t('Eine Anfrage wurde blockiert: Die Seite wollte {what} im Klartext an einer Stelle senden, die die Pseudonymisierung nicht ersetzen kann (z. B. im Pfad der Adresse oder in einer Kopfzeile).', { what }));
+    this.warn(tab, 'plain', t('Alias hat eine Anfrage der Seite blockiert. Die Seite wollte {what} unverändert senden. An dieser Stelle kann die Pseudonymisierung nichts ersetzen. Das ist zum Beispiel ein Teil der Webadresse oder eine technische Kopfzeile.', { what }));
     return { block: true };
   }
 
@@ -815,7 +815,7 @@ class Shield {
     const hasBody = method !== 'GET' && method !== 'HEAD' && (request.hasPostData || request.postData || request.postDataEntries);
     const signIn = prompt ? null : this.signInOf(tab, p, sessionId);
     if (signIn) {
-      if (tab.signInHint) this.warn(tab, 'sign-in', t('Du meldest dich in einem geschützten Tab an. Der Anbieter weiß dann, wer du bist – die Pseudonymisierung schützt weiter deine Texte, aber nicht deine Identität.'));
+      if (tab.signInHint) this.warn(tab, 'sign-in', t('Du meldest dich in einem geschützten Tab an. Der Anbieter weiß dann, wer du bist. Die Pseudonymisierung schützt weiter deine Texte, aber nicht deine Identität.'));
       if (signIn === 'provider') return {};
       // Not rewritten, but no protected value of someone else leaves here:
       // only what the user signs in with (e-mail, phone, "Meine Angaben").
@@ -886,7 +886,7 @@ class Shield {
     // Name recognition failed or is still loading: say so, the request
     // was only checked with patterns and lists (the preview says it too).
     if ([...plans.values()].some((x) => x && x.modelMissing && !x.needsReview)) {
-      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar: Was du gesendet hast, wurde nur mit Mustern und Listen geprüft. Namen können dabei durchrutschen.'));
+      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar. Was du gesendet hast, hat Alias nur mit Mustern und Listen geprüft. Dabei können Namen übersehen werden.'));
     }
 
     // Files the user checked in Alias and let go pass as they are.
@@ -902,7 +902,7 @@ class Shield {
     if (!own && (format === 'binary' || files)) {
       const leaked = this.leaks(tab, bodyText(body));
       if (leaked.length) {
-        this.warn(tab, 'unreadable', t('Eine Anfrage mit geschützten Angaben in unlesbarer Form wurde blockiert.'), 'error');
+        this.warn(tab, 'unreadable', t('Alias hat eine Anfrage der Seite blockiert. Sie enthielt geschützte Angaben in Daten, die Alias nicht verändern kann.'), 'error');
         return { block: true };
       }
       if (this.store.settings.askUnreadable === true && (files || body.length > LARGE_UPLOAD)) {
@@ -991,7 +991,7 @@ class Shield {
       const outgoing = [result.url || request.url, sentReferer, body && format !== 'binary' ? bodyText(result.body || body) : ''].join('\n');
       const hidden = this.hiddenLeaks(tab, outgoing, analysed.join('\n'));
       if (hidden.length) {
-        this.warn(tab, 'encoded', t('Eine Anfrage wurde blockiert: Sie enthielt geschützte Angaben in kodierter Form.'));
+        this.warn(tab, 'encoded', t('Alias hat eine Anfrage der Seite blockiert. Sie enthielt geschützte Angaben in kodierter Form.'));
         return { block: true };
       }
     }
@@ -1080,7 +1080,7 @@ class Shield {
     if (typeof payload !== 'string' || !payload) return;
     if (!this.leaks(tab, payload).length) return;
     // WebSocket frames cannot be changed through the protocol; warn instead.
-    this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung (WebSocket) gesendet, die die Pseudonymisierung nicht verändern kann.'));
+    this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung gesendet. Solche WebSocket-Verbindungen kann die Pseudonymisierung nicht verändern.'));
   }
 
   /**

@@ -52,7 +52,7 @@ function applyStrings() {
   }
   for (const n of document.querySelectorAll('[data-text]')) n.textContent = s(n.dataset.text);
   for (const n of document.querySelectorAll('[data-placeholder]')) n.placeholder = s(n.dataset.placeholder);
-  $('#password-label').textContent = s('Diese PDF ist mit einem Passwort geschützt.');
+  $('#password-label').textContent = s('Dieses PDF ist mit einem Passwort geschützt.');
   $('#password-ok').textContent = s('Öffnen');
 }
 
@@ -79,7 +79,7 @@ async function open(data) {
     doc = await task.promise;
   } catch (err) {
     setState('');
-    const message = s('Die PDF-Datei ist beschädigt oder keine PDF.');
+    const message = s('Die PDF-Datei ist beschädigt oder gar kein PDF.');
     setState(message);
     post({ type: 'error', message });
     return;
@@ -99,7 +99,7 @@ function askPassword(update, wrong) {
   setState('');
   const form = $('#password');
   form.hidden = false;
-  $('#password-label').textContent = wrong ? s('Das Passwort stimmt nicht. Versuch es noch einmal.') : s('Diese PDF ist mit einem Passwort geschützt.');
+  $('#password-label').textContent = wrong ? s('Das Passwort stimmt nicht. Versuche es noch einmal.') : s('Dieses PDF ist mit einem Passwort geschützt.');
   const input = $('#password-input');
   input.value = '';
   input.focus();
@@ -232,7 +232,7 @@ function fillSide() {
     else {
       const p = document.createElement('p');
       p.className = 'empty';
-      p.textContent = s('Diese PDF hat kein Inhaltsverzeichnis.');
+      p.textContent = s('Dieses PDF hat kein Inhaltsverzeichnis.');
       $('#outline').replaceChildren(p);
     }
   }).catch(() => {});

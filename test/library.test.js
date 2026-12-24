@@ -219,7 +219,7 @@ test('folders: a tree; deleting moves the contents up, no folder goes below itse
   let deep = c;
   let error = null;
   for (let i = 0; i < 12 && !error; i++) { const r = lib.addFolder(`E${i}`, deep); error = r.error; deep = r.id || deep; }
-  assert.match(error, /Ebenen/);
+  assert.match(error, /Ordnerebenen/);
 });
 
 test('the list: places, search in the content, sorting', async () => {
@@ -364,8 +364,51 @@ test('mails: text and attachments pseudonymised, attachments listed under their 
   assert.deepEqual(lib.list().items.map((x) => x.id), [mail.id]);
   assert.equal(lib.list({ query: 'Kontakt' }).items.length, 1);
   assert.equal(lib.detail(mail.id).partItems.length, 1);
+  // A copy of the mail is made again, with its attachment; an attachment alone is not copied.
+  assert.match(lib.duplicate(parts[0].id).error, /Anhang/);
+  const copy = lib.duplicate(mail.id);
+  assert.ok(copy.id && !copy.error);
+  await idle(lib);
+  assert.equal(lib.item(copy.id).status, 'ok');
+  assert.equal(lib.data.items.filter((x) => x.parent === copy.id).length, 1);
   lib.remove(mail.id);
+  lib.remove(copy.id);
   assert.equal(lib.data.items.length, 0);
+});
+
+test('"Kopie erstellen": same content, folder, tags and choices; no answers; blobs of its own', async () => {
+  const { lib, dir } = setup();
+  const f = lib.addFolder('Verträge').id;
+  const [letter] = files(path.join(dir, 'in'), { 'Brief.txt': 'Bitte schreiben Sie an hiltrud@example.org.\n' });
+  const r = await lib.importPaths([letter], f);
+  await idle(lib);
+  const it = lib.item(r.ids[0]);
+  lib.update(it.id, { tags: ['wichtig'] });
+  lib.addAnswerText(it.id, 'Danke.');
+  const before = fs.readdirSync(path.join(dir, 'library', 'blobs')).length;
+  const copy = lib.duplicate(it.id);
+  assert.equal(copy.title, 'Brief (Kopie)');
+  const c = lib.item(copy.id);
+  assert.equal(c.status, 'ok');
+  assert.equal(c.folder, f);
+  assert.deepEqual(c.tags, ['wichtig']);
+  assert.equal(c.answers.length, 0);
+  assert.equal(c.pseudo, it.pseudo);
+  assert.notEqual(c.blob, it.blob);
+  assert.notEqual(c.out, it.out);
+  assert.equal(fs.readdirSync(path.join(dir, 'library', 'blobs')).length, before + 2);
+  // Changing the copy leaves the original alone, and deleting the original leaves the copy whole.
+  c.tags.push('Kopie');
+  assert.deepEqual(it.tags, ['wichtig']);
+  lib.remove(it.id);
+  assert.equal(lib.original(copy.id).data.toString(), 'Bitte schreiben Sie an hiltrud@example.org.\n');
+  assert.ok((await lib.pseudonymised(copy.id)).data.toString().includes('[[EMAIL_'));
+  // A text written here.
+  const text = lib.addText({ title: 'Notiz', text: 'Gruß an Hiltrud Pfannenstiel' });
+  const tc = lib.duplicate(text);
+  assert.equal(lib.item(tc.id).text, 'Gruß an Hiltrud Pfannenstiel');
+  assert.equal(lib.item(tc.id).title, 'Notiz (Kopie)');
+  assert.match(lib.duplicate('nope').error, /gibt es nicht mehr/);
 });
 
 test('uploads: kept in "Hochgeladen", values adopted, twins not twice', async () => {

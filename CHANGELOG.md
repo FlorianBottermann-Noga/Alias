@@ -1,5 +1,28 @@
 # Änderungen
 
+## 0.28.0 – 2026-12-24
+
+Einfach für alle: Jeder Text sagt in kurzen Sätzen, was passiert und was du tun kannst.
+
+- **Alle Texte überarbeitet** (rund 420, auf Deutsch, Englisch, Französisch und Spanisch): kurze, vollständige Sätze ohne Gedankenstriche und Klammereinschübe, die Du-Form mit „Klicke“, „Füge … ein“ und „Wähle“. Jeder Hinweis nennt das, worauf er sich bezieht, statt „hier“ oder „dort“, und Fachwörter wie „global“, „Cache“ oder „Sitzung“ sind ersetzt oder erklärt. Der Hinweis „Alias kann bei der Pseudonymisierung Fehler machen“ steht unverändert überall, wo er stand.
+- **Falsche Angaben in Texten berichtigt:**
+  - Dokumente und Einstellungen nennen jetzt auch PDF und E-Mails als Dateiarten.
+  - Bei geschützten Ordnern hieß es „nicht unterstützt (z. B. PDF)“, obwohl PDFs verarbeitet werden.
+  - Die Hilfe sagte, Alias lege Antworten unter Dokumente › Zurückholen von selbst ab. Das tust du mit „Dort als Antwort ablegen“.
+  - Die App-Sperre verschlüsselt die Liste der geschützten Ordner, nicht die Kopien darin.
+  - Hochgeladene Dateien löscht Alias, wenn sich so lange nichts an ihnen geändert hat, nicht nach dem letzten Öffnen.
+  - Browser-Tabs mit Pseudonymisierung haben eigene Anmeldungen. Antworten zeigen die echte Angabe, wenn du mit der Maus auf den Platzhalter zeigst.
+  - Der Hinweis „Datei hochladen?“ betrifft nur Daten, die eine Seite selbst verpackt, nicht deine Dateien.
+- **Das Menü „…“ in Dokumente:** Rechts in jeder Zeile steht ein Knopf mit drei Punkten. Er öffnet alles, was du mit dem Dokument tun kannst: öffnen, umbenennen, verschieben, an eine KI senden, pseudonymisiert kopieren oder exportieren, das Original exportieren, mit Word oder einer anderen App öffnen, eine Kopie erstellen und löschen. „Verschieben nach“ listet alle Ordner mit ihrem Pfad und legt auf Wunsch einen neuen an. Ordner haben ein eigenes Menü: öffnen, neuer Ordner darin, umbenennen, verschieben und löschen. Dasselbe Menü öffnet ein Rechtsklick, Umschalt+F10 oder die Menütaste. F2 benennt die gewählte Zeile um, Entf löscht sie nach einer Rückfrage. Das Menü ist ein Windows-Menü wie das der Tabs, Bildschirmleser lesen es also vor.
+- **Kopie erstellen:** Die Kopie eines Dokuments hat denselben Inhalt, denselben Ordner, dieselben Schlagwörter und dieselben Entscheidungen zu einzelnen Angaben. Antworten, frühere Fassungen und Sendungen bleiben beim Original. Die Kopie einer E-Mail pseudonymisiert Alias neu, mit allen Anhängen.
+- **Dokumente in der Seitenleiste:** Die drei Symbol-Knöpfe unter der Karte sind weg. Ohne Beschriftung war unklar, was sie tun, besonders „Zurückholen“. Die Karte heißt jetzt „Dokumente: Texte und Dateien schützen“, ein Klick öffnet sie, und dort stehen alle Aufgaben beschriftet.
+- **Klarere Beschriftungen:** „Dateien hinzufügen…“ und „Ordner hinzufügen…“ statt „Dateien…“ und „Ordner…“, „Nicht mehr anheften“ statt „Lösen“, „In diesem Tab schützen“ und „Immer schützen“ ohne Klammern, „Wenn Alias etwas findet“ statt „Bei Funden“. Unter „Zurückholen“ in der rechten Leiste steht „nach der Antwort“ statt „echte Angaben, nur lokal“. Im PDF-Leser heißt die Leiste mit den Seiten „Seitenübersicht“.
+- **Schalter-Chips ohne Durchstreichen:** Bei „Was ersetzt wird“ zeigt ein Häkchen, was an ist. Was aus ist, steht grau da und ist nicht mehr durchgestrichen. Angaben, die bleiben sollen, sind gestrichelt umrandet wie Vorschläge. Die Sprachen der Rechtschreibung sind blau statt grün, denn Grün steht nur für Schutz.
+- **Fehler behoben:**
+  - Ohne Windows Hello und ohne App-Sperre schlugen „Korrigieren“, „Zusammenführen“, „Auskunft speichern“ und „Überall löschen“ immer fehl. Die Meldung sprach von einer abgelaufenen Bestätigung, obwohl nie eine verlangt wurde.
+  - Ist die Bestätigung nach fünf Minuten abgelaufen, erscheint „Anzeigen“ sofort wieder. Vorher musste man dafür die Einstellungen schließen.
+  - Werden beim Aufnehmen mehrere Dateien abgelehnt, nennt Alias für jede ihren eigenen Grund. Vorher stand bei allen der Grund der ersten.
+
 ## 0.27.0 – 2026-12-21
 
 - **Lesemodus für Browser-Tabs:** Das Buch-Symbol oben (oder F9) zeigt den Text eines Artikels ohne Werbung, Menüs, Seitenleisten, Cookie-Hinweise und Bilder, in ruhiger Schrift mit Titel, Autor und Lesezeit. Die Schrift lässt sich in fünf Stufen vergrößern (wird gemerkt). Esc, „Zur Seite“ oder ein Tabwechsel schließen ihn; ein Link darin öffnet sich im Tab. Alias liest dafür nur eine Kopie des sichtbaren Textes, auf deinem PC und erst auf deinen Klick. Die Seite selbst, ihre Anfragen und ihre Werbung bleiben unverändert. Findet Alias keinen Artikel, sagt es das.

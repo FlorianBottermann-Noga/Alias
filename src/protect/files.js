@@ -46,8 +46,8 @@ function unsupportedReason(name) {
   const ext = extOf(name);
   if (ext === 'pdf') return 'Der PDF-Leser fehlt in dieser Installation.';
   if (['doc', 'xls', 'ppt', 'rtf', 'odt', 'ods', 'odp'].includes(ext)) return `.${ext}-Dateien kann Alias nicht pseudonymisieren. Speichere sie als .docx, .xlsx oder .pptx.`;
-  if (['heic', 'heif', 'tif', 'tiff', 'gif', 'bmp'].includes(ext)) return 'Dieses Bildformat wird nicht unterstützt. JPEG, PNG und WebP gehen.';
-  if (['zip', '7z', 'rar', 'gz', 'tar'].includes(ext)) return 'Archive werden nicht geöffnet. Pack die Dateien aus und wähl sie einzeln.';
+  if (['heic', 'heif', 'tif', 'tiff', 'gif', 'bmp'].includes(ext)) return 'Dieses Bildformat wird nicht unterstützt. Alias kann JPEG, PNG und WebP verarbeiten.';
+  if (['zip', '7z', 'rar', 'gz', 'tar'].includes(ext)) return 'Alias öffnet keine Archive wie ZIP-Dateien. Packe die Dateien aus und wähle sie einzeln aus.';
   return 'Dieser Dateityp wird nicht unterstützt.';
 }
 
@@ -139,7 +139,7 @@ async function pseudonymiseFile(file, o) {
   const kind = kindOf(file.name);
   if (!kind) return { kind: null, name: file.name, reason: unsupportedReason(file.name) };
   if (file.data.length > LIMITS[kind]) {
-    return { kind: null, name: file.name, reason: `Die Datei ist zu groß (höchstens ${Math.round(LIMITS[kind] / 1024 / 1024)} MB).` };
+    return { kind: null, name: file.name, reason: `Die Datei ist zu groß. Möglich sind höchstens ${Math.round(LIMITS[kind] / 1024 / 1024)} MB.` };
   }
   const name = await pseudonymiseName(file.name, o.analyzeAll);
   if (kind === 'text') {
@@ -155,7 +155,7 @@ async function pseudonymiseFile(file, o) {
   if (kind === 'pdf') return pseudonymisePdf(file, name, o);
   if (kind === 'mail') return { kind: null, name: file.name, reason: 'Die Datei ist keine lesbare E-Mail.' };
   const r = stripImageMeta(file.data);
-  return { kind, name, data: r.data, replaced: 0, removed: r.removed, notes: ['Was auf dem Bild zu sehen ist, wird nicht geprüft.'], excerpt: '' };
+  return { kind, name, data: r.data, replaced: 0, removed: r.removed, notes: ['Alias prüft nicht, was auf dem Bild zu sehen ist.'], excerpt: '' };
 }
 
 /**
@@ -173,7 +173,7 @@ async function pseudonymisePdf(file, name, o) {
   }
   const paras = doc.pages.flatMap((p) => p.paras);
   if (!paras.some((x) => /\p{L}{2}/u.test(x.text))) {
-    return { kind: null, name: file.name, reason: 'Diese PDF enthält keinen lesbaren Text (vermutlich ein Scan). Alias kann sie nicht prüfen.' };
+    return { kind: null, name: file.name, reason: 'Dieses PDF enthält keinen lesbaren Text. Vermutlich ist es eingescannt. Alias kann es deshalb nicht prüfen.' };
   }
   const reps = await o.analyzeAll(paras.map((x) => x.text));
   let at = 0;
@@ -191,7 +191,7 @@ async function pseudonymisePdf(file, name, o) {
   return {
     kind: 'pdf', name, data, replaced,
     removed: ['Autor, Titel und andere Angaben der Datei', 'Bilder und Grafiken'],
-    notes: ['Die PDF ist neu gesetzt: Text und Absätze bleiben, Layout, Bilder und Grafiken fallen weg.'],
+    notes: ['Das PDF wurde neu erstellt. Text und Absätze bleiben erhalten. Layout, Bilder und Grafiken fallen weg.'],
     excerpt,
   };
 }

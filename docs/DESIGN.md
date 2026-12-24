@@ -1,6 +1,6 @@
 # SlowAutomatics Alias – Gestaltung
 
-Stand 0.27.0. Diese Datei hält fest, wie Alias aussieht und warum. Die
+Stand 0.28.0. Diese Datei hält fest, wie Alias aussieht und warum. Die
 Werte stehen als CSS-Variablen in `src/renderer/styles.css` (`:root`, dunkel
 in `@media (prefers-color-scheme: dark)`); neue Oberflächen benutzen nur
 diese Variablen, keine eigenen Farben.
@@ -89,15 +89,17 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   roten Zähler eines Tabs. Oben unter „Pseudonymisierung“ steht klein
   „Alle Dienste und Tabs“. Unten die Karte **Dokumente** (Fläche
   `--surface`, dünner Rahmen, Radius 12 px): graue Kachel mit Symbol,
-  fetter Titel, darunter ein Satz in `--muted`, rechts ein Winkel; nach
-  einer Haarlinie drei Schnellknöpfe (Neuer Text, Dateien hinzufügen,
-  Zurückholen). Keine Farbe, kein Leuchten. In der eingeklappten
+  fetter Titel, darunter ein Satz in `--muted` („Texte und Dateien
+  schützen“), rechts ein Winkel. Keine Schnellknöpfe: Symbole ohne Wort
+  waren unklar, die Aufgaben stehen beschriftet in Dokumente. Keine Farbe,
+  kein Leuchten. In der eingeklappten
   Leiste bleibt nur das Symbol. Darunter das Zahnrad (Einstellungen und
   Hilfe als Menü) und die Downloads.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
   380 px, Hintergrund wie die Seitenleiste; oben Titel mit Schild und
   Einklapp-Symbol, darunter ein großes Eingabefeld, Chips für Gefundenes,
-  gestrichelte Chips für Vorschläge („Klick ersetzt“), „So kommt es an“ in
+  gestrichelte Chips für Vorschläge („Klick ersetzt“) und für Angaben, die
+  bleiben sollen (nie durchgestrichen: das liest sich wie „gelöscht“), „So kommt es an“ in
   Mono, unten der blaue Hauptknopf „Geschützt einfügen und senden“ mit
   Pfeil (Menü: „Nur geschützt einfügen“) und darunter „Ohne Schutz
   einfügen“ – rote Schrift auf neutraler Fläche, dünner Rahmen. Eingeklappt
@@ -142,7 +144,7 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   werden nie verdrängt und gehen nur über das Häkchen weg.
   Ohne Leiste rechts (eingeklappt, ungeschützter Tab): der neueste
   schwebt links oben über der Kopfzeile; ein Klick schließt ihn.
-- **Geteilter Knopf** (`.split-btn`) – Hauptaktion links, rechts ein schmaler Pfeil (26 px, Haarlinie dazwischen) für eine weitere Möglichkeit; das Menü (`.split-menu`) klappt darunter auf, Fläche `--popover-bg`, je Eintrag fetter Titel und ein Satz Erklärung. Beispiel: „Schützen (in diesem Tab)“ / „Immer schützen (lernen)“.
+- **Geteilter Knopf** (`.split-btn`) – Hauptaktion links, rechts ein schmaler Pfeil (26 px, Haarlinie dazwischen) für eine weitere Möglichkeit; das Menü (`.split-menu`) klappt darunter auf, Fläche `--popover-bg`, je Eintrag fetter Titel und ein Satz Erklärung. Beispiel: „In diesem Tab schützen“ / „Immer schützen“.
 - **Erste Schritte** (ohne Tabs) – drei Karten untereinander (`.steps`,
   Fläche `--surface`, dünner Rahmen, Radius 10 px), vorn eine runde Ziffer
   (`--button-bg`), fetter Titel und ein Satz Erklärung, rechts der Knopf
@@ -159,6 +161,10 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   ohne Fläche; `.danger` rote Schrift. Höchstens ein blauer Knopf pro Bereich.
 - **Schalter** – blau für Einstellungen; grün nur, wenn der Schalter die
   Pseudonymisierung eines Tabs ein- und ausschaltet (Seitenleiste, Einstellungen).
+
+- **Schalter-Chips** (Was ersetzt wird, Sprachen der Rechtschreibung):
+  an = Häkchen vor dem Wort, getönte Fläche (grün nur bei „wird ersetzt“,
+  sonst Akzent), aus = grauer Text auf leerer Fläche. Nie durchgestrichen.
 
 ## Symbole
 

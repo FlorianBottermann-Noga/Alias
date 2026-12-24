@@ -5,9 +5,9 @@
 
 const { t } = window.aliasI18n;
 const TAGS = {
-  ready: t('Pseudonymisiert – tipp einfach los'),
-  login: t('Anmeldefeld – du tippst direkt in die Seite'),
-  secret: t('Passwortfeld – du tippst direkt in die Seite'),
+  ready: t('Pseudonymisiert: Tippe einfach los'),
+  login: t('Anmeldefeld: Was du tippst, geht direkt an die Seite'),
+  secret: t('Passwortfeld: Was du tippst, geht direkt an die Seite'),
 };
 
 /** The text split at marks, selection and caret. */

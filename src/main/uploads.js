@@ -237,7 +237,7 @@ function createUploads(deps) {
     const w = getWindow();
     if (!w) return null;
     const res = await dialog.showOpenDialog(w, {
-      title: t('Datei wählen – sie wird vor dem Hochladen pseudonymisiert'),
+      title: t('Datei wählen: Sie wird vor dem Hochladen pseudonymisiert'),
       defaultPath: folders.defaultPath(),
       properties: ['openFile', ...(multiple ? ['multiSelections'] : [])],
       filters: filtersFor(accept),

@@ -32,11 +32,11 @@ async function extract(data, maxPages) {
   } catch (err) {
     const password = err && (err.name === 'PasswordException' || /password/i.test(err.message || ''));
     return password
-      ? { code: 'pdf-password', message: 'Diese PDF ist mit einem Passwort geschützt. Alias kann sie nicht öffnen.' }
-      : { code: 'pdf-unreadable', message: 'Die PDF-Datei ist beschädigt oder keine PDF.' };
+      ? { code: 'pdf-password', message: 'Dieses PDF ist mit einem Passwort geschützt. Alias kann es nicht öffnen.' }
+      : { code: 'pdf-unreadable', message: 'Die PDF-Datei ist beschädigt oder gar kein PDF.' };
   }
   try {
-    if (doc.numPages > maxPages) return { code: 'pdf-too-long', message: 'Die PDF hat zu viele Seiten.' };
+    if (doc.numPages > maxPages) return { code: 'pdf-too-long', message: 'Das PDF hat zu viele Seiten.' };
     const pageLines = [];
     const extra = [];
     for (let n = 1; n <= doc.numPages; n++) {

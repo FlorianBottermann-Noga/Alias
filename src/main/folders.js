@@ -163,15 +163,15 @@ class Folders {
   problemWith(folder) {
     const p = path.resolve(folder);
     if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return t('Diesen Ordner gibt es nicht.');
-    if (path.dirname(p) === p) return t('Wähl einen bestimmten Ordner, nicht ein ganzes Laufwerk.');
+    if (path.dirname(p) === p) return t('Wähle einen bestimmten Ordner aus, nicht ein ganzes Laufwerk.');
     const home = os.homedir();
     if (key(p) === key(home) || key(p) === key(path.join(home, 'Desktop')) || key(p) === key(path.join(home, 'Documents'))
-      || key(p) === key(path.join(home, 'Downloads'))) return t('Wähl einen Unterordner mit den Dateien, um die es geht – nicht den ganzen Benutzer-, Desktop-, Dokumente- oder Download-Ordner.');
+      || key(p) === key(path.join(home, 'Downloads'))) return t('Wähle einen Unterordner mit genau den Dateien, um die es geht. Ganze Ordner wie Desktop, Downloads, den Windows-Ordner „Dokumente“ oder deinen Benutzerordner kann Alias nicht schützen.');
     if (/\\windows(\\|$)|\\program files/i.test(p)) return t('Systemordner können nicht geschützt werden.');
     for (const f of this.folders) {
       if (key(f.path) === key(p)) return t('Dieser Ordner ist schon geschützt.');
-      if (inside(p, f.path) || inside(f.path, p)) return t('Dieser Ordner liegt in einem geschützten Ordner (oder umgekehrt).');
-      if (inside(p, f.out)) return t('Das ist ein Ordner mit pseudonymisierten Kopien.');
+      if (inside(p, f.path) || inside(f.path, p)) return t('Dieser Ordner liegt in einem geschützten Ordner, oder ein geschützter Ordner liegt in ihm.');
+      if (inside(p, f.out)) return t('Dieser Ordner gehört zu den pseudonymisierten Kopien von Alias. Wähle den Ordner mit den Originalen.');
     }
     return null;
   }

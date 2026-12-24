@@ -94,8 +94,8 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         rec.received = rec.total || rec.received;
         rec.marked = markOfTheWeb(rec.file);
         const text = !rec.restored ? t('Heruntergeladen: {name}', { name: rec.name })
-          : rec.restored === 1 ? t('Heruntergeladen: {name} – eine echte Angabe wieder eingesetzt', { name: rec.name })
-            : t('Heruntergeladen: {name} – {n} echte Angaben wieder eingesetzt', { name: rec.name, n: rec.restored });
+          : rec.restored === 1 ? t('Heruntergeladen: {name}. Alias hat darin eine echte Angabe wieder eingesetzt.', { name: rec.name })
+            : t('Heruntergeladen: {name}. Alias hat darin {n} echte Angaben wieder eingesetzt.', { name: rec.name, n: rec.restored });
         notify({ text, action: { id: `download-show:${rec.id}`, label: t('Im Ordner zeigen') } });
       } else if (rec.state === 'discarded' || rec.state === 'cancelled') {
         // The user's own decision: nothing to report.
@@ -126,8 +126,8 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         message: t('„{name}“ kann Programme auf deinem PC ausführen.', { name: rec.name }),
         detail: [
           t('Von: {host}', { host: rec.host || t('unbekannt') }),
-          t('Behalte die Datei nur, wenn du der Quelle vertraust und sie erwartet hast. Windows prüft sie beim Öffnen zusätzlich (SmartScreen).'),
-          ...(sandbox && sandbox.available() ? [t('Tipp: In der Download-Liste kannst du sie danach in der Windows-Sandbox öffnen – abgeschottet vom Rest deines PCs.')] : []),
+          t('Behalte die Datei nur, wenn du der Quelle vertraust und die Datei erwartet hast. Beim Öffnen prüft Windows sie zusätzlich mit SmartScreen.'),
+          ...(sandbox && sandbox.available() ? [t('Tipp: Im Fenster „Downloads“ gibt es danach den Knopf „In Sandbox öffnen“. Die Windows-Sandbox ist vom Rest deines PCs abgeschottet.')] : []),
         ].join('\n\n'),
       });
     } catch (_) { keep = false; }
@@ -192,7 +192,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
     else if (action === 'sandbox' && rec.state === 'completed' && sandbox) {
       const result = sandbox.open(rec.file);
       notify(result.ok
-        ? { text: t('Windows-Sandbox startet mit „{name}“. Öffne die Datei dort; beim Schließen der Sandbox ist alles weg.', { name: rec.name }) }
+        ? { text: t('Die Windows-Sandbox startet mit „{name}“. Öffne die Datei dort. Wenn du die Sandbox schließt, ist alles darin weg.', { name: rec.name }) }
         : { text: result.error, level: 'error' });
     }
     else if (action === 'remove' && !item) records.delete(id);

@@ -70,7 +70,7 @@ function createSandbox({
    */
   function open(file) {
     if (!available()) {
-      return { ok: false, error: t('Die Windows-Sandbox ist nicht eingeschaltet. Einschalten: Start → „Windows-Features aktivieren oder deaktivieren“ → „Windows-Sandbox“ (Windows Pro, Enterprise oder Education), danach neu starten.') };
+      return { ok: false, error: t('Die Windows-Sandbox ist nicht eingeschaltet. Es gibt sie nur in Windows Pro, Enterprise und Education. So schaltest du sie ein: Öffne das Startmenü und suche nach „Windows-Features aktivieren oder deaktivieren“. Setze dort den Haken bei „Windows-Sandbox“ und starte den PC neu.') };
     }
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, error: t('Die Datei gibt es nicht mehr.') };
     try {
@@ -83,7 +83,7 @@ function createSandbox({
       api.launch(exe, [config]);
       return { ok: true, folder: base, config };
     } catch (err) {
-      return { ok: false, error: t('Die Sandbox konnte nicht gestartet werden ({error}).', { error: err.message }) };
+      return { ok: false, error: t('Die Windows-Sandbox konnte nicht gestartet werden. Grund: {error}', { error: err.message }) };
     }
   }
 

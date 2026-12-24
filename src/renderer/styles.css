@@ -534,8 +534,8 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
 .docs-entry:hover { background: var(--hover); color: var(--text); }
 .docs-entry[aria-current="page"] { background: var(--active-bg); color: var(--text); font-weight: 600; }
 .docs-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* The card: icon tile, title and one line on what it is, a chevron; below a
-   hairline its three quick buttons. Greys only (docs/DESIGN.md). */
+/* The card: icon tile, title and one line on what it is, a chevron.
+   Greys only (docs/DESIGN.md). */
 .docs-card {
   margin: 2px 0 6px;
   padding: 4px;
@@ -560,11 +560,8 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
 .docs-entry-title { font-weight: 600; }
 .docs-entry-sub { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
 .docs-entry .docs-chevron { width: 16px; height: 16px; color: var(--faint); stroke-width: var(--icon-stroke-small); }
-.docs-quick { position: relative; display: flex; gap: 4px; margin-top: 4px; padding-top: 5px; }
-.docs-quick::before { content: ""; position: absolute; top: 0; left: 6px; right: 6px; height: 1px; background: var(--border); }
-.docs-quick .docs-quick-btn { flex: 1; width: auto; height: 30px; }
 body.sidebar-collapsed .docs-card { margin: 0 0 4px; padding: 0; border: 0; background: none; }
-body.sidebar-collapsed .docs-quick, body.sidebar-collapsed .docs-chevron { display: none; }
+body.sidebar-collapsed .docs-chevron { display: none; }
 body.sidebar-collapsed .docs-icon { width: auto; height: auto; background: none; box-shadow: none; color: inherit; }
 body.sidebar-collapsed .docs-entry { justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0 auto; padding: 0; }
 body.sidebar-collapsed .docs-entry-label { display: none; }
@@ -1257,9 +1254,9 @@ mark.pii.manual { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mark-te
 mark.pii.off {
   background: transparent;
   color: inherit;
-  text-decoration: line-through;
-  text-decoration-color: var(--faint);
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: none;
+  outline: 1px dashed var(--border-strong);
+  outline-offset: -1px;
 }
 mark.pii.off::after { background: var(--hover); color: var(--faint); }
 mark.pii:hover { filter: brightness(0.96); }
@@ -1464,27 +1461,43 @@ input[role="switch"]:disabled { opacity: 0.55; cursor: not-allowed; }
 .segmented button.selected { background: var(--popover-bg); color: var(--text); box-shadow: var(--active-shadow); font-weight: 600; }
 
 .kind-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A switch as a chip: on shows a tick, off is plain grey (never struck
+   through: that reads as "deleted"). Green only where it means protection. */
 .kind-chip {
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 13px;
   background: transparent;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
   cursor: pointer;
-  text-decoration: line-through;
 }
+.kind-chip:hover { color: var(--text); background: var(--hover); }
 .kind-chip[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--safe) 45%, transparent);
   background: color-mix(in srgb, var(--safe) 10%, transparent);
   color: var(--text);
-  text-decoration: none;
+}
+.kind-chip[aria-pressed="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 8px;
+  margin: 0 7px 3px 1px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+.kind-chip.lang[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .kind-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Own categories (always replaced, a link to their list) and the way to add one. */
-.kind-chip.own { color: var(--text); text-decoration: none; border-color: color-mix(in srgb, var(--safe) 45%, transparent); background: color-mix(in srgb, var(--safe) 10%, transparent); }
-.kind-chip.add { color: var(--muted); text-decoration: none; border-style: dashed; }
+.kind-chip.own { color: var(--text); border-color: color-mix(in srgb, var(--safe) 45%, transparent); background: color-mix(in srgb, var(--safe) 10%, transparent); }
+.kind-chip.add { color: var(--muted); border-style: dashed; }
 .kind-chip.own:hover, .kind-chip.add:hover { color: var(--text); background: var(--hover); }
 
 .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1741,13 +1754,19 @@ body.reader-open #viewport { display: none; }
 /* The list of documents. */
 .lib-items { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lib-items:empty { display: none; }
+/* A row: the document (opens it) and, at the right end, "…" (its menu); the whole row lights up. */
+.lib-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-radius: var(--radius-m); }
+.lib-row:hover, .lib-row:focus-within { background: var(--hover); }
 .lib-row-main {
-  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px;
+  display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; padding: 10px 12px;
   border: 0; border-radius: var(--radius-m); background: transparent; color: var(--text);
   font: inherit; text-align: left; cursor: pointer;
 }
-.lib-row-main:hover { background: var(--hover); }
 .lib-row-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lib-row-more { width: 32px; height: 32px; }
+.lib-row-more svg circle { fill: currentColor; stroke: none; }
+.lib-row:hover .lib-row-more, .lib-row-more:focus-visible { color: var(--text); }
+.lib-row-more:hover:not(:disabled) { background: var(--border); }
 .lib-row-main .lib-icon { margin-top: 1px; }
 .lib-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .lib-row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
@@ -1992,7 +2011,7 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .composer-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .composer-mark[hidden] { display: none; }
 #composer-mark-text { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1 1 100%; }
-/* "Schützen (in diesem Tab)" with an arrow for "Immer schützen (lernen)". */
+/* "In diesem Tab schützen" with an arrow for "Immer schützen". */
 .split-btn { position: relative; display: inline-flex; flex: none; }
 .split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .split-btn > .split-toggle {
@@ -2028,7 +2047,7 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .composer-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .composer-chip b { font-weight: 600; margin-right: 5px; }
 .composer-chip.manual { background: color-mix(in srgb, var(--safe) 16%, transparent); }
-.composer-chip.off { background: transparent; border-color: var(--border); color: var(--muted); text-decoration: line-through; }
+.composer-chip.off { background: transparent; border: 1px dashed var(--border-strong); color: var(--muted); }
 .composer-preview {
   max-height: 22vh; overflow-y: auto; padding: 8px 10px; border-radius: var(--radius);
   background: var(--input-bg); border: 1px solid var(--border);

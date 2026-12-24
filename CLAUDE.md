@@ -67,9 +67,8 @@ rarely needed options folded in `details.page-more` "Erweitert",
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
 "Dokumente" (a card `.docs-card` above the gear in `footer.sidebar-footer`:
-`#docs-btn` with a line on what it is, and three quick buttons
-`[data-docs-quick]` that open Dokumente and click "Neuer Text", "Dateien…"
-or "Zurückholen" there; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
+`#docs-btn` with a line on what it is; no quick buttons since 0.28, the owner
+found unlabelled icons unclear; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
 hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
 `openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
@@ -98,6 +97,14 @@ redoes file versions. "Geschützte Ordner" stay in Einstellungen › Pseudonymis
 (`data-open-docs="back"`: restoring texts and files has that one place). A document's
 column heads show one button each (Ansehen, else Bearbeiten, else Mit …
 öffnen); the reader offers the rest.
+Every row of the list (documents and folders) ends in "…" (`.lib-row-more`,
+`docMenu`/`folderMenu` in renderer.js; owner's wish 0.28): a native menu our
+UI describes, `api.chooseFromMenu(items, at)` → IPC `menu:choose` →
+`menus.chooseFromMenu` resolves with the clicked id (labels translated in
+the renderer, no roles; tests answer via `menus.setChooserForTests`). Right
+click, Shift+F10 and the menu key open it too; F2 renames, Entf deletes.
+"Verschieben nach" lists every folder by its path (`MOVE_MENU_MAX`, more
+go through the `#lib-ask` form), "Kopie erstellen" is `library.duplicate`.
 Tokens, colours, logo rules:
 `docs/DESIGN.md` – use the CSS variables, no own colours; green only for
 "protected". Icons: 24 grid, one fine stroke (`--icon-stroke`), no colour

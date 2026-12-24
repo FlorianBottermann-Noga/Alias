@@ -86,7 +86,7 @@ module.exports = {
   // Permissions a page may ask for; the user decides once per site.
   ASKABLE_PERMISSIONS: {
     notifications: tk('Benachrichtigungen anzeigen'),
-    media: tk('dein Mikrofon bzw. deine Kamera verwenden'),
+    media: tk('dein Mikrofon oder deine Kamera verwenden'),
     'clipboard-read': tk('die Zwischenablage lesen'),
   },
   // Harmless permissions granted without asking (as in every browser):

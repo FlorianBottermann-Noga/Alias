@@ -116,13 +116,13 @@ function showTabMenu(ctx, id) {
     { label: t('Link kopieren'), click: () => clipboard.writeText(ctx.tabs.currentUrl(id)) },
     { type: 'separator' },
     {
-      label: ctx.store.getSetting('pseudoAll', false) ? t('Pseudonymisierung (global an)') : t('Pseudonymisierung'),
+      label: ctx.store.getSetting('pseudoAll', false) ? t('Pseudonymisierung: für alle Tabs an') : t('Pseudonymisierung'),
       type: 'checkbox',
       checked: ctx.protectOf(tab),
       enabled: !ctx.store.getSetting('pseudoAll', false),
       click: () => ctx.actions.setProtect(id, !tab.protect),
     },
-    { label: tab.pinned ? t('Lösen') : t('Anheften'), click: () => ctx.actions.setPinned(id, !tab.pinned) },
+    { label: tab.pinned ? t('Nicht mehr anheften') : t('Anheften'), click: () => ctx.actions.setPinned(id, !tab.pinned) },
     { label: t('Umbenennen'), accelerator: 'F2', click: () => ctx.command('rename', id) },
     { label: t('Bearbeiten…'), click: () => ctx.command('edit', id) },
     {
@@ -146,6 +146,48 @@ function showTabMenu(ctx, id) {
   ]);
 }
 
+// Keys a menu entry from our UI may show (shown only: the UI handles the key).
+const ACCELERATORS = new Set(['F2', 'Delete', 'Enter', 'CmdOrCtrl+C', 'CmdOrCtrl+D']);
+// Tests answer menus without showing them (smoke-shield): fn(items) → id | null.
+let chooserForTests = null;
+function setChooserForTests(fn) { chooserForTests = typeof fn === 'function' ? fn : null; }
+
+/**
+ * A menu described by our UI (labels already translated): resolves with
+ * the id of the entry clicked, or null when the menu closed without one.
+ * items: [{ id, label, enabled?, checked?, accel?, submenu? } | { type: 'separator' }]
+ * at: { x, y } in window coordinates (DIP), or null for the mouse position.
+ */
+function chooseFromMenu(ctx, items, at) {
+  if (chooserForTests) return Promise.resolve(chooserForTests(items, at)).then((id) => (typeof id === 'string' ? id : null));
+  const win = ctx.getWindow();
+  if (!win) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (id) => { if (!done) { done = true; resolve(id); } };
+    const build = (list) => compact(list.map((item) => {
+      if (item.type === 'separator') return { type: 'separator' };
+      const entry = { label: item.label, enabled: item.enabled !== false };
+      if (item.submenu) entry.submenu = build(item.submenu);
+      else {
+        if (item.checked !== undefined) { entry.type = 'checkbox'; entry.checked = item.checked === true; }
+        if (item.accel && ACCELERATORS.has(item.accel)) { entry.accelerator = item.accel; entry.registerAccelerator = false; }
+        entry.click = () => finish(item.id);
+      }
+      return entry;
+    }));
+    const menu = build(items);
+    if (!menu.length) { finish(null); return; }
+    const options = {
+      window: win,
+      // The click may come just after the menu closes: wait a moment for it.
+      callback: () => setTimeout(() => finish(null), 150),
+    };
+    if (at) { options.x = Math.round(at.x); options.y = Math.round(at.y); }
+    Menu.buildFromTemplate(menu).popup(options);
+  });
+}
+
 /** The gear at the bottom of the sidebar: the topics of the settings and the help. */
 function showAppMenu(ctx) {
   const page = (name) => () => ctx.command('settings', name);
@@ -160,4 +202,4 @@ function showAppMenu(ctx) {
   ]);
 }
 
-module.exports = { showPageMenu, showTabMenu, showAppMenu };
+module.exports = { showPageMenu, showTabMenu, showAppMenu, chooseFromMenu, setChooserForTests };

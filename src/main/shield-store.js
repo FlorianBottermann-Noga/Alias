@@ -498,7 +498,7 @@ class ShieldStore {
     if (!id) return { error: t('Der Name braucht mindestens zwei Buchstaben.') };
     const taken = isBuiltinKind(id) || Object.values(KINDS).some((k) => customKindId(k.label) === id || customKindId(k.one) === id);
     if (taken || this.data.settings.customKinds.some((k) => k.id === id)) return { error: t('„{name}“ gibt es schon.', { name }) };
-    if (this.data.settings.customKinds.length >= MAX_CUSTOM_KINDS) return { error: t('Mehr eigene Kategorien gehen nicht.') };
+    if (this.data.settings.customKinds.length >= MAX_CUSTOM_KINDS) return { error: t('Du kannst keine weiteren eigenen Kategorien anlegen. Lösche zuerst eine Kategorie, die du nicht mehr brauchst.') };
     this.data.settings.customKinds = [...this.data.settings.customKinds, { id, label: name, added: Date.now() }];
     this.saveSoon();
     return { id };

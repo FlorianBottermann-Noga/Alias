@@ -63,7 +63,7 @@ function normalizeUrl(input) {
   const url = parse(text);
   if (!url) throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error(t('Es werden nur http- und https-Links unterstützt.'));
+    throw new Error(t('Möglich sind nur Links, die mit http:// oder https:// beginnen.'));
   }
   if (!url.hostname.includes('.') && url.hostname !== 'localhost') {
     throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
@@ -100,7 +100,7 @@ function normalizeSearchTemplate(input) {
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
   const u = parse(text.replace(/%s/g, 'test'));
   if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.')) {
-    throw new Error(t('Das sieht nicht nach einer gültigen Web-Adresse aus.'));
+    throw new Error(t('Das sieht nicht nach einer gültigen Webadresse aus.'));
   }
   return text.slice(0, 500);
 }

@@ -16,8 +16,8 @@ const ALWAYS_ALLOWED = new Set(ALWAYS_ALLOWED_PERMISSIONS);
 // as they are, the clipboard may hold real values (copied answers). They are
 // asked for every time and never remembered.
 const BYPASSING = {
-  media: tk('Ton und Bild (z. B. Spracheingabe, Kamera, Bildsuche) werden nicht pseudonymisiert: Was du sagst oder zeigst, kommt so beim Anbieter an – auch dein Name.'),
-  'clipboard-read': tk('Die Zwischenablage kann echte Angaben enthalten (z. B. eine kopierte Antwort mit Namen). Die Seite würde sie lesen.'),
+  media: tk('Ton und Bild werden nicht pseudonymisiert, zum Beispiel bei Spracheingabe, Kamera oder Bildsuche. Was du sagst oder zeigst, kommt unverändert beim Anbieter an. Das gilt auch für deinen Namen.'),
+  'clipboard-read': tk('In der Zwischenablage können echte Angaben stehen, zum Beispiel eine kopierte Antwort mit Namen. Wenn du es erlaubst, kann die Seite sie lesen.'),
 };
 
 /**
@@ -71,7 +71,7 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
       noLink: true,
       title: t('Berechtigung'),
       message: t('„{name}“ möchte {what}.', { name, what: t(ASKABLE_PERMISSIONS[permission]) }),
-      detail: origin + '\n\n' + t('Du kannst das später per Rechtsklick auf den Tab → „Freigaben zurücksetzen“ ändern.'),
+      detail: origin + '\n\n' + t('Du kannst diese Entscheidung später ändern. Klicke dazu mit der rechten Maustaste auf den Tab in der Seitenleiste und wähle „Freigaben zurücksetzen“.'),
     };
     let allowed = false;
     try {
@@ -106,7 +106,7 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
       message: t('„{name}“ möchte {what}.', { name: hostOf(origin), what }),
       detail: [
         t(BYPASSING[permission]),
-        local ? t('„Lokal in Alias diktieren“: Alias erkennt deine Sprache auf diesem PC und schreibt den Text in die rechte Leiste, wo er pseudonymisiert wird. Die Seite bekommt kein Mikrofon.') : '',
+        local ? t('„Lokal in Alias diktieren“: Alias schreibt auf diesem PC mit, was du sagst. Der Text erscheint in der rechten Leiste und wird dort pseudonymisiert. Die Seite bekommt keinen Zugriff auf dein Mikrofon.') : '',
         t('Diese Entscheidung gilt nur für diese eine Anfrage.'),
       ].filter(Boolean).join('\n\n'),
     };

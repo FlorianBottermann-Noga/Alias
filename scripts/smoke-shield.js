@@ -1452,9 +1452,9 @@ async function run() {
   const cookieThere = await viewOf(guardedId).view.webContents.executeJavaScript('document.cookie', true);
   check('cookies of unprotected browsing do not reach it', !/adk_sitzung/.test(cookieThere), cookieThere);
   const toastText = () => ui(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText`);
-  check('switching a browser tab on explains its own session (every time)', /Pseudonymisierung für diesen geschützten Tab eingeschaltet\. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig\./.test(await toastText()), await toastText());
+  check('switching a browser tab on explains its own session (every time)', /Pseudonymisierung für diesen Browser-Tab eingeschaltet\. Geschützte Browser-Tabs haben eigene Anmeldungen\./.test(await toastText()), await toastText());
   // That notice stays until it is ticked off as read; newer ones never push it out.
-  const sessionNotice = `[...document.querySelectorAll('#toast .toast')].find((n) => /in diesem Tab nicht gültig/.test(n.textContent))`;
+  const sessionNotice = `[...document.querySelectorAll('#toast .toast')].find((n) => /Pseudonymisierung für diesen Browser-Tab eingeschaltet/.test(n.textContent))`;
   check('it stays until ticked off as read', await ui(`(() => { const n = ${sessionNotice}; return Boolean(n && n.dataset.sticky && n.querySelector('.toast-read') && !n.timer); })()`));
   await capture('shield-24a-sticky-notice');
   for (let i = 0; i < 4; i++) dockApp.getWindow().webContents.send('toast', { text: `Füllhinweis ${i}`, level: 'warning' });
@@ -1725,7 +1725,7 @@ async function run() {
   dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis im Panel.', level: 'info' });
   check('notices sit in the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#toast').parentElement.id === 'composer-notices' && !document.querySelector('#toast').classList.contains('floating') && /Testhinweis im Panel/.test(document.querySelector('#toast').innerText)`), 2000)),
     await ui(`[document.querySelector('#toast').parentElement.id, document.querySelector('#toast').className]`));
-  dockApp.getWindow().webContents.send('toast', { text: 'Pseudonymisierung für diesen geschützten Tab eingeschaltet. Cookies und Anmeldungen deiner ungeschützten Tabs sind in diesem Tab nicht gültig.', level: 'info', sticky: true });
+  dockApp.getWindow().webContents.send('toast', { text: 'Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich hier nicht mehr erkennt, melde dich neu an.', level: 'info', sticky: true });
   await wait(200);
   await capture('shield-24d-notices-panel');
   await ui(`[...document.querySelectorAll('#toast .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
@@ -1795,7 +1795,7 @@ async function run() {
   // takes the question back, and nothing reached the page.
   await cWc.executeJavaScript(`window.__values = []; true`, true);
   await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Gruß an Kunigunde Ochsenknecht'; t.dispatchEvent(new Event('input')); document.querySelector('#composer-raw').focus(); document.querySelector('#composer-raw').click(); })()`);
-  check('"Ohne Schutz einfügen" asks first', await ui(`document.querySelector('#composer-raw').dataset.sure === '1' && document.querySelector('#composer-raw').textContent.includes('Noch einmal klicken') && document.querySelector('#composer-text').value.includes('Ochsenknecht')`));
+  check('"Ohne Schutz einfügen" asks first', await ui(`document.querySelector('#composer-raw').dataset.sure === '1' && document.querySelector('#composer-raw').textContent.includes('Klicke noch einmal') && document.querySelector('#composer-text').value.includes('Ochsenknecht')`));
   // (blur needs a focused window, which a test cannot count on: the timer)
   check('the question goes away by itself', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-raw').dataset.sure && document.querySelector('#composer-raw').textContent === 'Ohne Schutz einfügen'`), 6000)));
   check('nothing reached the page', !/Ochsenknecht/.test(await cWc.executeJavaScript('document.querySelector("#prompt").value + JSON.stringify(window.__values)', true)));
@@ -1835,12 +1835,12 @@ async function run() {
   await ui(`document.querySelector('#composer-mode-send').click()`);
   check('back to Senden', await ui(`!document.querySelector('#composer-send-view').hidden && document.querySelector('#composer-back').hidden && document.activeElement === document.querySelector('#composer-text')`));
 
-  // "Schützen (in diesem Tab)" keeps the mark in this tab, also after sending.
+  // "In diesem Tab schützen" keeps the mark in this tab, also after sending.
   const setComposerText = (text) => ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); })()`);
   await setComposerText('Neues zu Projekt Adler');
-  check('a mark made in this tab still holds after sending', Boolean(await waitFor(() => ui(`Boolean(${chipOf('Projekt Adler')}) && ${chipOf('Projekt Adler')}.title.includes('von dir geschützt')`), 3000)),
+  check('a mark made in this tab still holds after sending', Boolean(await waitFor(() => ui(`Boolean(${chipOf('Projekt Adler')}) && ${chipOf('Projekt Adler')}.title.includes('selbst markiert')`), 3000)),
     await ui(`document.querySelector('#composer-found').innerHTML`));
-  check('the button says it is for this tab', await ui(`document.querySelector('#composer-mark-btn').textContent === 'Schützen (in diesem Tab)'`));
+  check('the button says it is for this tab', await ui(`document.querySelector('#composer-mark-btn').textContent === 'In diesem Tab schützen'`));
   // Places by context: where someone lives is protected with "Orte" off,
   // a place in a general question is not.
   check('"Orte" is off (level "Ausgewogen")', !dockApp.getShieldStore().settings.kinds.LOCATION);
@@ -1857,12 +1857,12 @@ async function run() {
   await capture('shield-25f-suggestion');
   await ui(`${chipOf('Regensburg')}.click()`);
   check('and a second click leaves it again', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Neues aus Regensburg')`), 3000)));
-  // The arrow next to it: "Immer schützen (lernen)" – every tab, from now on.
+  // The arrow next to it: "Immer schützen" – every tab, from now on.
   // (text from the check above: no phrase, so only learning protects it)
   await ui(`(() => { const t = document.querySelector('#composer-text'); const i = t.value.indexOf('Regensburg'); t.focus(); t.setSelectionRange(i, i + 10); t.dispatchEvent(new Event('select')); })()`);
   await ui(`(() => { document.querySelector('#composer-kind').value = 'LOCATION'; document.querySelector('#composer-mark-more').click(); })()`);
-  check('the arrow opens "Immer schützen (lernen)"', await ui(`!document.querySelector('#composer-mark-menu').hidden && document.querySelector('#composer-mark-more').getAttribute('aria-expanded') === 'true'
-    && document.querySelector('#composer-mark-learn').textContent.includes('Immer schützen (lernen)')`));
+  check('the arrow opens "Immer schützen"', await ui(`!document.querySelector('#composer-mark-menu').hidden && document.querySelector('#composer-mark-more').getAttribute('aria-expanded') === 'true'
+    && document.querySelector('#composer-mark-learn').textContent.includes('Immer schützen')`));
   await capture('shield-25-learn-menu');
   await ui(`document.querySelector('#composer-mark-learn').click()`);
   const learned = await waitFor(() => dockApp.getShieldStore().settings.dictionary.find((d) => d.value === 'Regensburg'), 3000);
@@ -2480,6 +2480,67 @@ async function docsStep() {
   check('sorted by name, both ways', Boolean(az && za), { az, za });
   await setValue('#lib-sort', 'new');
 
+  // The "…" at the right end of a row: one menu for everything (menus.js
+  // answers here without showing the native menu).
+  const menus = require('../src/main/menus.js');
+  const menuCalls = [];
+  let menuAnswer = null;
+  menus.setChooserForTests((items, at) => { menuCalls.push({ items, at }); return typeof menuAnswer === 'function' ? menuAnswer(items) : menuAnswer; });
+  const rowMore = (id) => `document.querySelector('#lib-items .lib-row-more[data-menu="${id}"]')`;
+  const rowKey = (sel, key) => ui(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); })()`);
+  const menuLabels = (list) => list.flatMap((x) => (x.type === 'separator' ? [] : [x.label, ...(x.submenu ? menuLabels(x.submenu) : [])]));
+  await waitFor(() => ui(`!!${rowMore(docxItem.id)}`), 5000);
+  check('every row of the list has its "…" button, named for screen readers', await ui(`(() => { const rows = document.querySelectorAll('#lib-items .lib-row'); const more = [...document.querySelectorAll('#lib-items .lib-row-more[aria-haspopup="menu"]')]; return rows.length >= 4 && more.length === rows.length && more.every((b) => b.getAttribute('aria-label').startsWith('Aktionen für')); })()`));
+  menuAnswer = 'rename';
+  await ui(`${rowMore(docxItem.id)}.click()`);
+  const askShown = (value) => waitFor(() => ui(`!document.querySelector('#lib-ask').hidden && document.querySelector('#lib-ask-input').value === ${JSON.stringify(value)}`), 3000);
+  check('… "Umbenennen…" asks for the new name', Boolean(await askShown('Vertrag')));
+  const docMenuItems = menuCalls.length ? menuCalls[0].items : [];
+  const moveSub = (docMenuItems.find((x) => x.submenu) || {}).submenu || [];
+  check('… the menu: open, rename, move to every folder, send, copy, export, make a copy, delete',
+    ['Öffnen', 'Umbenennen…', 'Verschieben nach', 'Verträge', 'Verträge › 2026', 'Neuer Ordner…', 'An KI senden…', 'Pseudonymisiert kopieren', 'Pseudonymisiert exportieren…', 'Original exportieren…', 'Kopie erstellen', 'Löschen…'].every((l) => menuLabels(docMenuItems).includes(l))
+      && moveSub.some((x) => x.label === 'Verträge' && x.checked === true && x.enabled === false)
+      && menuCalls[0].at && Number.isFinite(menuCalls[0].at.x), menuLabels(docMenuItems));
+  await setValue('#lib-ask-input', 'Mietvertrag');
+  await ui(`document.querySelector('#lib-ask').requestSubmit()`);
+  check('… renamed, and the focus is back on its row', Boolean(await waitFor(() => (library.item(docxItem.id).title === 'Mietvertrag' ? true : null), 3000))
+    && Boolean(await waitFor(() => ui(`(document.querySelector('#lib-items').innerText.includes('Mietvertrag') && document.activeElement.dataset.id === ${JSON.stringify(docxItem.id)})`), 3000)));
+  await rowKey(`#lib-items .lib-row-main[data-id="${docxItem.id}"]`, 'F2');
+  check('F2 on a row renames too', Boolean(await askShown('Mietvertrag')));
+  await setValue('#lib-ask-input', 'Vertrag');
+  await ui(`document.querySelector('#lib-ask').requestSubmit()`);
+  await waitFor(() => (library.item(docxItem.id).title === 'Vertrag' ? true : null), 3000);
+  menuAnswer = `move:${sub.id}`;
+  await ui(`${rowMore(docxItem.id)}.click()`);
+  check('"Verschieben nach ▸ 2026" moves it there and says so', Boolean(await waitFor(() => (library.item(docxItem.id).folder === sub.id ? true : null), 3000)) && Boolean(await toast('im Ordner „2026“')));
+  menuAnswer = `move:${vertraege.id}`;
+  await ui(`${rowMore(docxItem.id)}.click()`);
+  await waitFor(() => (library.item(docxItem.id).folder === vertraege.id ? true : null), 3000);
+  menuAnswer = 'duplicate';
+  await ui(`${rowMore(docxItem.id)}.click()`);
+  const dup = await waitFor(() => byTitle('Vertrag (Kopie)') || null, 5000);
+  check('"Kopie erstellen": a second document, same folder and tags, no answers', Boolean(dup) && dup.folder === vertraege.id && dup.tags.includes('wichtig') && dup.answers.length === 0 && dup.blob !== docxItem.blob
+    && Boolean(await toast('Kopie erstellt')), dup && { folder: dup.folder, tags: dup.tags });
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${dup.id}"]')`), 3000);
+  const dialogsBefore = dialogs.length;
+  await rowKey(`#lib-items .lib-row-main[data-id="${dup.id}"]`, 'Delete');
+  check('Entf on a row deletes after asking', Boolean(await waitFor(() => (!library.item(dup.id) ? true : null), 3000))
+    && dialogs.slice(dialogsBefore).some((d) => d.message.includes('„Vertrag (Kopie)“ löschen?')) && Boolean(library.item(docxItem.id)));
+  // A folder row has its own menu.
+  await ui(`document.querySelector('#lib .lib-nav-item[data-folder="${vertraege.id}"]').click()`);
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-more[data-folder-menu="${sub.id}"]')`), 3000);
+  menuCalls.length = 0;
+  menuAnswer = 'rename';
+  await ui(`document.querySelector('#lib-items .lib-row-more[data-folder-menu="${sub.id}"]').click()`);
+  check('a folder row: its own menu, "Umbenennen…" names the folder', Boolean(await askShown('2026'))
+    && await ui(`document.querySelector('#lib-ask-label').textContent.includes('„2026“')`)
+    && ['Öffnen', 'Neuer Ordner darin…', 'Umbenennen…', 'Löschen…'].every((l) => menuLabels(menuCalls[0].items).includes(l))
+    && !menuLabels(menuCalls[0].items).includes('Verträge › 2026'), menuCalls[0] && menuLabels(menuCalls[0].items));
+  await ui(`document.querySelector('#lib-ask-cancel').click()`);
+  menus.setChooserForTests(null);
+  await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  await capture('shield-40c-library-menu');
+
   // One document: original | pseudonymised.
   await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${letterItem.id}"]').click()`);
   const opened = await waitFor(() => ui(`(() => { const o = document.querySelector('#lib-original-view').innerText; const p = document.querySelector('#lib-pseudo').innerText; return !document.querySelector('#lib-item-view').hidden && o.includes('Pfannenstiel') && p.includes('[[PERSON_') && !/Pfannenstiel|Wunderlich|hiltrud@/.test(p); })()`), 5000);
@@ -2710,7 +2771,7 @@ async function docsStep() {
   check('deleting asks first, then the document is gone', Boolean(await waitFor(() => (!library.item(docxItem.id) ? true : null), 5000)) && dialogs.length === asked + 1
     && fs.existsSync(docx) && Boolean(await waitFor(() => ui(`!document.querySelector('#lib-list-view').hidden`), 3000)));
   await ui(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); document.querySelector('#docs').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
-  check('a dropped file without a place on the PC is explained', Boolean(await toast('keinen Ort')));
+  check('a dropped file without a place on the PC is explained', Boolean(await toast('nicht auf deinem PC gespeichert')));
   await clipboard.writeText(savedClipboard || '');
 
   // Settings › Dateien und Ordner: protected folders and restoring, and the way here.
@@ -2829,7 +2890,7 @@ async function privacyStep(tabId) {
     return Boolean(chosen) && document.querySelector('#dictation-tiers input[value="small"]').closest('label').textContent.includes('Empfohlen für diesen PC')
       && !document.querySelector('#dictation-install').hidden && document.querySelector('#dictation-remove').hidden;
   })()`));
-  check('dictation settings: the source and the license are named', await ui(`document.querySelector('.page-sec[data-page="general"]').textContent.includes('Hugging Face (OpenAI Whisper, MIT-Lizenz)')`));
+  check('dictation settings: the source and the license are named', await ui(`document.querySelector('.page-sec[data-page="general"]').textContent.includes('Hugging Face') && document.querySelector('.page-sec[data-page="general"]').textContent.includes('OpenAI Whisper unter der MIT-Lizenz')`));
   await capture('shield-30-dictation-setup');
   installed = ['small'];
   await leavePage();
@@ -2851,7 +2912,7 @@ async function privacyStep(tabId) {
   perms.setPromptForTests(async (o) => { micPrompts.push(o); return { response: 2 }; });
   const pageMic = await perms.requestForTests(viewOf(tabId).partition, viewOf(tabId).view.webContents, 'media', { requestingUrl: 'https://suche.example/', mediaTypes: ['audio'] });
   check('page microphone: "Lokal in Alias diktieren" is offered, the page gets none', pageMic === false && micPrompts.length === 1
-    && micPrompts[0].buttons.includes('Lokal in Alias diktieren') && /kein Mikrofon/.test(micPrompts[0].detail), micPrompts[0]);
+    && micPrompts[0].buttons.includes('Lokal in Alias diktieren') && /keinen Zugriff auf dein Mikrofon/.test(micPrompts[0].detail), micPrompts[0]);
   check('page microphone: the right panel dictates instead', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000);
@@ -3132,7 +3193,7 @@ async function updateStep() {
   requests.length = 0;
   const tampered = await checkNow(['error', 'ready']);
   check('updates: a tampered manifest is refused, nothing downloaded', tampered && tampered.error === 'signature' && requests.every((r) => r.url === '/alias-update.json')
-    && /nicht richtig signiert/.test(await statusText()), { tampered, requests });
+    && /digitale Unterschrift nicht stimmte/.test(await statusText()), { tampered, requests });
 
   // Signed with a key the app does not pin.
   files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), [{ alg: 'ed25519', key: foreign.privateKey }, signWith[1]]);
@@ -3160,7 +3221,7 @@ async function updateStep() {
   // Switched off: no install on quit, the text says so; on again.
   await ui(`(() => { const s = document.querySelector('#setting-auto-update'); s.click(); })()`);
   check('updates: switched off, the setting is kept and the text changes', Boolean(await waitFor(async () => (await state()).settings.autoUpdate === false, 3000))
-    && /Version 999\.0\.0 ist bereit\.$/.test((await statusText()).trim()), await statusText());
+    && /Version 999\.0\.0 ist bereit\. Klicke auf „Jetzt neu starten“/.test((await statusText()).trim()), await statusText());
   await ui(`document.querySelector('#setting-auto-update').click()`);
   await waitFor(async () => (await state()).settings.autoUpdate === true, 3000);
 

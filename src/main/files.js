@@ -182,7 +182,7 @@ class FileGuard {
     const r = await pseudonymiseFile(file, { ...a, pdf, lang: i18n.lang() });
     if (!r.kind) return r;
     const notes = [...r.notes];
-    if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar: Namen wurden nur über „Meine Angaben“, „Immer schützen“ und bekannte Angaben erkannt.'));
+    if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar. Alias hat Namen deshalb nur über die Listen, „Immer schützen“, „Meine Angaben“ und schon gemerkte Angaben erkannt. Andere Namen können übersehen worden sein.'));
     // The texts before and after (the first call is the file name's).
     const ext = path.extname(file.name);
     const readable = file.name.slice(0, file.name.length - ext.length).replace(/[_.+-]/g, ' ');
@@ -224,7 +224,7 @@ class FileGuard {
       parts.push({ name: att.name, data: att.data, mail: Boolean(att.mail), result });
     }
     const notes = [...r.notes];
-    if (inline) notes.push(inline === 1 ? tk('Ein Bild im Text der E-Mail (z. B. ein Logo) wurde weggelassen.') : tk('Bilder im Text der E-Mail (z. B. Logos) wurden weggelassen.'));
+    if (inline) notes.push(inline === 1 ? tk('Alias hat ein Bild aus dem Text der E-Mail weggelassen, etwa ein Logo.') : tk('Alias hat Bilder aus dem Text der E-Mail weggelassen, etwa Logos.'));
     const head = {
       subject: mail.subject || '', from: mail.from || null, to: mail.to || [], cc: mail.cc || [], date: mail.date || '', format: mail.format,
     };
