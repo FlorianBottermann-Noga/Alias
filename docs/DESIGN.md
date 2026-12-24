@@ -87,14 +87,16 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   klappt sie auf 56 px ein. Ein zugeklappter Bereich zeigt hinter dem
   Namen die Anzahl seiner Tabs und rechts für ungelesene Nachrichten den
   roten Zähler eines Tabs. Oben unter „Pseudonymisierung“ steht klein
-  „Alle Dienste und Tabs“. Unten die Karte **Dokumente** (Fläche
-  `--surface`, dünner Rahmen, Radius 12 px): graue Kachel mit Symbol,
-  fetter Titel, darunter ein Satz in `--muted` („Texte und Dateien
-  schützen“), rechts ein Winkel. Keine Schnellknöpfe: Symbole ohne Wort
-  waren unklar, die Aufgaben stehen beschriftet in Dokumente. Keine Farbe,
-  kein Leuchten. In der eingeklappten
-  Leiste bleibt nur das Symbol. Darunter das Zahnrad (Einstellungen und
-  Hilfe als Menü) und die Downloads.
+  „Alle Dienste und Tabs“. Unten eine Zeile: links das Zahnrad
+  (Einstellungen und Hilfe als Menü, 34 px), daneben die Downloads, wenn
+  welche da sind, rechts mit 6 px Abstand die Karte **Dokumente** (Fläche
+  `--surface`, dünner Rahmen, Radius 12 px, füllt den Rest der Zeile):
+  graue Kachel mit Symbol, fetter Titel, darunter ein Satz in `--muted`
+  („Texte und Dateien schützen“), der bei schmaler Leiste mit „…“ endet.
+  Keine Schnellknöpfe: Symbole ohne Wort waren unklar, die Aufgaben stehen
+  beschriftet in Dokumente. Keine Farbe, kein Leuchten. In der
+  eingeklappten Leiste stehen das Symbol von Dokumente und das Zahnrad
+  übereinander, das Zahnrad unten.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
   380 px, Hintergrund wie die Seitenleiste; oben Titel mit Schild und
   Einklapp-Symbol, darunter ein großes Eingabefeld, Chips für Gefundenes,
@@ -168,20 +170,56 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
 
 ## Symbole
 
-Alle Symbole sind Linienzeichnungen auf einem **24er-Raster**: Inhalt
-zwischen 3 und 21, eine einzige Strichstärke (`--icon-stroke` 1,5; unter
-15 px `--icon-stroke-small` 1,75), runde Enden und Ecken, keine Flächen
-(Ausnahme: die drei Punkte von „Mehr“). Sie übernehmen die Textfarbe
-(`currentColor`), haben also keine eigene Farbe. Vorbild ist die ruhige,
-gleichmäßige Linie der Symbole im Artefakt „Digitaler Zwilling“. Neue
-Symbole folgen denselben Regeln; Radien 2–3 Einheiten, keine Schraffur,
-keine Doppellinien.
+Alle Symbole kommen aus **einem Satz**, `src/renderer/icons.js` (seit 0.29,
+rund 75 Symbole, hier gezeichnet, aus keinem fremden Satz). Es sind
+Linienzeichnungen auf einem **24er-Raster**: Inhalt zwischen 3,5 und 20,5,
+eine einzige Strichstärke (`--icon-stroke` 1,5; bis 16 px
+`--icon-stroke-small` 1,75), runde Enden und Ecken, Radien 2–3
+Einheiten, keine Flächen. Die einzige Ausnahme sind Punkte (Klasse
+`fill`: die drei Punkte von „Mehr“, Aufzählungszeichen, der Punkt von
+„Info“ und „Hilfe“). Sie übernehmen die Textfarbe (`currentColor`), haben
+also keine eigene Farbe. Vorbild ist die ruhige, gleichmäßige Linie der
+Symbole im Artefakt „Digitaler Zwilling“. Keine Schraffur, keine
+Doppellinien.
+
+- **Verwenden:** im HTML `<svg data-icon="gear" viewBox="0 0 24 24"
+  aria-hidden="true"></svg>` (gefüllt beim Laden), im Skript
+  `icon('gear')`. Nie eine Zeichnung direkt ins HTML oder ins Skript;
+  `test/icons.test.js` prüft das, auch die Kopien im PDF-Leser.
+- **Wiedererkennbar:** dieselbe Form für dieselbe Sache. Ein Blatt mit
+  Knick ist ein Dokument (Arten: Notiz, Word, Excel, PowerPoint, PDF,
+  E-Mail, Text, Foto), der Schild ist die Pseudonymisierung, das Blatt
+  mit Schild ist **Dokumente**, der Pfeil im Bogen ist „Zurückholen“.
+- **Wo:** Knöpfe in Leisten zeigen nur das Symbol (Name als
+  `aria-label`). Die Themen der Einstellungen haben links ein Symbol,
+  die Unterthemen stehen ohne Symbol unter dem Wort des Themas. Knöpfe mit
+  Wort bekommen ein Symbol nur, wo es die Aufgabe schneller erkennbar
+  macht (Dokumente: Neuer Text, Dateien und Ordner hinzufügen, An KI
+  senden, kopieren, exportieren, löschen; 16 px, 7 px vor dem Wort, das
+  Wort in `.btn-label`).
 
 Tabs ohne Site-Icon bekommen eine **einfarbige Kachel** mit dem
 Anfangsbuchstaben (`--tile-bg`, Rahmen `--tile-border`, Buchstabe
 `--muted`, im aktiven Tab `--text`) – wie die Einträge in der
 Seitenleiste von Claude, keine bunten Kacheln. Private Tabs zeigen das
 Inkognito-Symbol in `--private`.
+
+## Rückfragen
+
+Fragen vor einem Schritt stellt Alias in **seinem eigenen Dialog** und nie
+in einem Windows-Fenster, zum Beispiel ob ein Dokument gelöscht werden
+soll, ob eine heruntergeladene Datei bleiben darf oder ob eine Seite die
+Kamera nutzen darf (`src/main/ask.js`, im Fenster `#ask`). Der Dialog ist
+eine Karte wie die übrigen (Radius 16 px, `--popover-bg`, Schatten):
+links eine Kachel mit Symbol, rechts die Frage in fetter Schrift und
+darunter in `--muted`, was passiert. Die Kachel ist grau, bernsteinfarben
+bei einer Warnung und rot, wenn der Hauptknopf etwas löscht. Die Knöpfe
+stehen rechts: zuerst der zum Abbrechen, ganz rechts der Hauptknopf. Er
+ist blau, beim Löschen rot und ohne Farbe, wenn keiner hervorgehoben
+werden soll. Der Fokus liegt auf dem Knopf, den Alias vorschlägt, bei
+allem, was löscht, auf „Abbrechen“. Esc bricht ab, ein Klick neben den
+Dialog tut nichts. Der Dialog liegt über allem, auch über der Sperre und
+den Nutzungsbedingungen.
 
 ## Logo
 

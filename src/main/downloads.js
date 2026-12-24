@@ -122,6 +122,8 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         defaultId: 0,
         cancelId: 0,
         noLink: true,
+        tone: 'plain',
+        icon: 'warning',
         title: t('Datei behalten?'),
         message: t('„{name}“ kann Programme auf deinem PC ausführen.', { name: rec.name }),
         detail: [

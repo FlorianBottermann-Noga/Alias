@@ -26,20 +26,23 @@ let appLocked = false; // the app lock's screen is up (renderTerms)
 for (const type of ['keydown', 'keyup', 'drop', 'dragover', 'paste']) {
   window.addEventListener(type, (event) => {
     if (!termsLocked && !appLocked) return;
+    // A question (#ask) asked on the lock screen still gets its keys (Esc, Tab).
+    if (type.startsWith('key') && event.target && event.target.closest && event.target.closest('#ask')) return;
     if (type === 'drop' || type === 'dragover') event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
 }
 const DEFAULT_TITLE_PLACEHOLDER = t('Wird automatisch von der Seite übernommen');
-const SHIELD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>';
+const icon = (name, className) => window.AliasIcons.svg(name, className);
+const SHIELD_SVG = icon('shield');
 // "…": the menu of a tab row, a document or a folder.
-const MORE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>';
-const PRIVATE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>';
-const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5H8l4.5 4v-13L8 9.5Z"/><path class="wave" d="M16 9a4.2 4.2 0 0 1 0 6"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
+const MORE_SVG = icon('more');
+const PRIVATE_SVG = icon('private');
+const SPEAKER_SVG = icon('speaker');
 // In use by a tab: camera, microphone, screen sharing (sidebar mark).
-const CAMERA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3"/></svg>';
-const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg>';
-const SCREEN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/><path d="M12 16.5V20"/></svg>';
+const CAMERA_SVG = icon('camera');
+const MIC_SVG = icon('mic');
+const SCREEN_SVG = icon('screen');
 
 // Quick picks in the popover. Plain links to the providers' own web apps;
 // AI assistants are marked. Pseudonymisation starts off for every new tab.
@@ -338,7 +341,7 @@ function showToast(input) {
     read.type = 'button';
     read.title = t('Gelesen');
     read.setAttribute('aria-label', t('Hinweis als gelesen schließen'));
-    read.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
+    read.innerHTML = icon('check');
     read.addEventListener('click', () => hideToast(node));
     node.append(read);
   }
@@ -483,7 +486,7 @@ function createTabElement(tab) {
     img.addEventListener('error', () => { badge.classList.remove('has-icon'); img.remove(); badge.prepend(initialOf(title)); });
     badge.append(img);
   } else if (tab.kind === 'web' && !tab.title) {
-    badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c-2.5 2.6-2.5 13.4 0 16M12 4c2.5 2.6 2.5 13.4 0 16"/></svg>';
+    badge.innerHTML = icon('globe');
   } else {
     badge.textContent = initialOf(title);
   }
@@ -881,16 +884,164 @@ function hideSheet({ keepSnapshot = true } = {}) {
   sheetReturn = null;
   if (back && back.isConnected && !back.closest('[inert]') && (document.activeElement === document.body || els.overlay.contains(document.activeElement))) back.focus({ preventScroll: true });
   queueOverlay(() => {
-    if (!overlayEntered || openSheet) return;
+    if (!overlayEntered || openSheet || askOpen) return;
     overlayEntered = false;
     api.exitOverlay();
   });
   // Leave the snapshot a moment longer so the view can reappear on top of it
   // without a flash; drop it at once if another tab is shown.
   const hide = () => { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); };
-  if (keepSnapshot) setTimeout(() => { if (!openSheet) hide(); }, 200);
+  if (askOpen) return;
+  if (keepSnapshot) setTimeout(() => { if (!openSheet && !askOpen) hide(); }, 200);
   else hide();
 }
+
+// ------------------------------------------------------------- questions ---
+// Questions in Alias's own dialog instead of a Windows message box (owner's
+// wish, 0.29): asked by main (src/main/ask.js → api.onAsk, answered with
+// api.answerAsk) or by this page (askUser). One at a time, in order. The
+// options are those of Electron's showMessageBox (buttons, defaultId,
+// cancelId, message, detail, checkboxLabel) plus tone ('primary', 'danger',
+// 'plain') and icon (a name of src/renderer/icons.js). The buttons stand
+// right, the cancel button first and the main one (the first in the list)
+// last; Esc answers cancelId, a click beside the dialog does nothing.
+const askLayer = $('#ask');
+const askQueue = [];
+let askOpen = null; // { q, done, returnTo }
+let askHidViews = false; // this dialog hid the page views (enterOverlay)
+
+const ASK_TYPE_ICONS = { warning: 'warning', error: 'warning', question: 'help', info: 'info' };
+
+/** A question of this page: resolves { response, checkboxChecked } like showMessageBox. */
+function askUser(options) {
+  const buttons = (options.buttons || []).filter(Boolean).slice(0, 4);
+  if (!buttons.length) buttons.push(t('Schließen'));
+  const index = (n, fallback) => (Number.isInteger(n) && n >= 0 && n < buttons.length ? n : fallback);
+  const q = {
+    type: options.type || 'none',
+    tone: options.tone || 'primary',
+    icon: options.icon || '',
+    message: options.message || '',
+    detail: options.detail || '',
+    buttons,
+    defaultId: index(options.defaultId, 0),
+    cancelId: index(options.cancelId, buttons.length - 1),
+    checkboxLabel: options.checkboxLabel || '',
+    checkboxChecked: Boolean(options.checkboxChecked),
+  };
+  return new Promise((resolve) => {
+    askQueue.push({ q, done: (response, checked) => resolve({ response, checkboxChecked: checked }) });
+    if (!askOpen) showNextAsk();
+  });
+}
+
+api.onAsk((q) => {
+  if (!q || !Array.isArray(q.buttons)) return;
+  askQueue.push({ q, done: (response, checked) => api.answerAsk(q.id, response, checked) });
+  if (!askOpen) showNextAsk();
+});
+
+/** Are the page views out of sight already (a sheet, a page of ours, a gate)? */
+const viewsHidden = () => Boolean(openSheet) || termsLocked || appLocked
+  || ['page-open', 'docs-open', 'reader-open'].some((c) => document.body.classList.contains(c));
+
+function showNextAsk() {
+  const next = askQueue.shift();
+  if (!next) return;
+  const { q } = next;
+  const wasOpen = Boolean(askOpen);
+  const at = document.activeElement;
+  askOpen = { ...next, returnTo: wasOpen ? askOpen.returnTo : (at && at !== document.body && !askLayer.contains(at) ? at : null) };
+
+  const name = q.icon && window.AliasIcons.ICONS[q.icon] ? q.icon : (ASK_TYPE_ICONS[q.type] || 'info');
+  $('#ask-icon').innerHTML = icon(name);
+  askLayer.dataset.type = q.type;
+  askLayer.dataset.tone = q.tone;
+  $('#ask-message').textContent = q.message;
+  const detail = $('#ask-detail');
+  detail.textContent = q.detail;
+  detail.hidden = !q.detail;
+  const check = $('#ask-check');
+  $('#ask-check-row').hidden = !q.checkboxLabel;
+  $('#ask-check-label').textContent = q.checkboxLabel;
+  check.checked = q.checkboxChecked;
+
+  // The cancel button first, then the others from the last to the first.
+  const order = [q.cancelId, ...q.buttons.map((_, i) => i).filter((i) => i !== q.cancelId).reverse()];
+  const box = $('#ask-buttons');
+  box.replaceChildren(...order.map((i) => {
+    const b = el('button', 'btn');
+    b.type = 'button';
+    b.textContent = q.buttons[i];
+    b.dataset.response = String(i);
+    if (i === 0 && i !== q.cancelId) {
+      if (q.tone === 'danger') b.classList.add('danger-solid');
+      else if (q.tone === 'primary') b.classList.add('primary');
+    }
+    b.addEventListener('click', () => finishAsk(i));
+    return b;
+  }));
+
+  if (!wasOpen) {
+    cover('ask', [...document.body.children].filter((node) => node !== askLayer && node.tagName !== 'SCRIPT' && node.id !== 'sr-announce'));
+    askLayer.hidden = false;
+    if (!viewsHidden()) {
+      askHidViews = true;
+      queueOverlay(async () => {
+        if (overlayEntered) return;
+        overlayEntered = true;
+        const snapshot = await api.enterOverlay().catch(() => null);
+        if (snapshot && askOpen && !openSheet) { els.snapshot.src = snapshot; els.snapshot.hidden = false; }
+      });
+    }
+  }
+  const focus = box.querySelector(`[data-response="${q.defaultId}"]`) || box.lastElementChild;
+  focus.focus({ preventScroll: true });
+}
+
+function finishAsk(response) {
+  if (!askOpen) return;
+  const { done, returnTo } = askOpen;
+  const checked = $('#ask-check').checked;
+  done(response, checked);
+  if (askQueue.length) { showNextAsk(); return; }
+  askOpen = null;
+  askLayer.hidden = true;
+  $('#ask-buttons').replaceChildren();
+  uncover('ask');
+  gateInert(); // the lock or terms screen keeps everything else out of reach
+  if (askHidViews) {
+    askHidViews = false;
+    queueOverlay(() => {
+      if (!overlayEntered || openSheet || sidebarDrag || askOpen) return;
+      overlayEntered = false;
+      api.exitOverlay();
+    });
+    setTimeout(() => { if (!openSheet && !sidebarDrag && !askOpen) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
+  }
+  if (returnTo && returnTo.isConnected && !returnTo.closest('[inert]')) returnTo.focus({ preventScroll: true });
+}
+
+askLayer.addEventListener('keydown', (event) => {
+  if (!askOpen) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    finishAsk(askOpen.q.cancelId);
+    return;
+  }
+  // Tab stays inside the dialog (everything else is inert anyway).
+  if (event.key === 'Tab') {
+    const items = [...askLayer.querySelectorAll('button, input')].filter((x) => !x.closest('[hidden]'));
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    const to = event.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);
+    event.preventDefault();
+    items[to].focus();
+  }
+  // Other keys never reach the shortcuts of the window behind.
+  event.stopPropagation();
+});
 
 els.overlay.querySelector('.backdrop').addEventListener('mousedown', () => {
   if (openSheet === 'dialog') closeDialog();
@@ -1731,7 +1882,7 @@ function showPageSection(name) {
   if (name === 'tabs' || name === 'help') renderHelp();
 }
 
-const ARROW_LEFT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>';
+const ARROW_LEFT_SVG = icon('chevron-left');
 
 /** "‹ Tab › Einstellungen › Pseudonymisierung › Listen" */
 function renderCrumbs() {
@@ -2371,7 +2522,7 @@ $('#shield-clear').addEventListener('click', () => { if (panel && panel.tab) api
 // change applies at once in every tab (main broadcasts, the list reloads).
 
 const lists = { data: null, cat: 'PERSON', sort: 'name', adding: false, error: '', open: null, query: '', names: null };
-const CROSS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
+const CROSS_SVG = icon('close');
 
 async function refreshLists() {
   const data = await api.getLists();
@@ -2602,13 +2753,18 @@ $('#list-sort').addEventListener('click', (event) => {
   lists.sort = b.dataset.sort;
   renderLists();
 });
-$('#cat-remove').addEventListener('click', () => {
+$('#cat-remove').addEventListener('click', async () => {
   const n = lists.data ? lists.data.dictionary.filter((x) => x.kind === lists.cat).length : 0;
   const name = catLabel(lists.cat);
   const question = n
     ? tn(n, tk('Die Kategorie „{name}“ und ihren einen Eintrag löschen?'), tk('Die Kategorie „{name}“ und ihre {n} Einträge löschen?'), { name })
     : t('Die Kategorie „{name}“ löschen?', { name });
-  if (!window.confirm(question)) return;
+  const { response } = await askUser({
+    type: 'warning', tone: 'danger', icon: 'trash', message: question,
+    detail: n ? t('Die Einträge dieser Kategorie verschwinden aus deinen Listen. Bereits vergebene Platzhalter holt Alias weiterhin zurück.') : '',
+    buttons: [t('Kategorie löschen'), t('Abbrechen')], defaultId: 1, cancelId: 1,
+  });
+  if (response !== 0) return;
   api.removeCategory(lists.cat);
   lists.cat = 'PERSON';
   refreshLists();
@@ -3312,11 +3468,11 @@ function liveLayout(on) {
     return;
   }
   queueOverlay(() => {
-    if (!overlayEntered || openSheet) return;
+    if (!overlayEntered || openSheet || askOpen) return;
     overlayEntered = false;
     api.exitOverlay();
   });
-  setTimeout(() => { if (!openSheet && !sidebarDrag) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
+  setTimeout(() => { if (!openSheet && !sidebarDrag && !askOpen) { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); } }, 200);
 }
 
 function saveSidebarWidth(width) {
@@ -3968,7 +4124,7 @@ $('#composer-back-file').addEventListener('click', async () => {
 // Copy icons in the heads of "Dein Text" and "So kommt es an": the
 // user's own text, or the pseudonymised one (e.g. to check it in Word).
 const COPY_ICON = $('#composer-copy-text').innerHTML;
-const COPIED_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg><span>${t('Kopiert')}</span>`;
+const COPIED_ICON = `${icon('check')}<span>${t('Kopiert')}</span>`;
 
 function renderCopyButtons(hasPreview) {
   $('#composer-copy-text').disabled = !composerText.value.trim();
@@ -4211,18 +4367,10 @@ const lib = {
   pstatus: { since: 0, timer: null }, // the status card on the right
   saveTimer: null, saving: Promise.resolve(), backSeq: 0, backTimer: null, backMatch: null,
 };
-const DOC_ICONS = {
-  note: '<path d="M6.5 4.5h11v15h-11z"/><path d="M9 9h6M9 12h6M9 15h4"/>',
-  word: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="m8.5 12 1.2 5 1.3-3.5 1.3 3.5 1.2-5"/>',
-  excel: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="m9 12 5 5M14 12l-5 5"/>',
-  powerpoint: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M10 17.5v-6h2.2a1.8 1.8 0 0 1 0 3.6H10"/>',
-  textfile: '<path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M9 12.5h6M9 15.5h4"/>',
-  photo: '<rect x="4.5" y="5.5" width="15" height="13" rx="1.5"/><circle cx="9.5" cy="10" r="1.5"/><path d="m5 17 4.5-4.5 3 3 2-2 4.5 4.5"/>',
-  folder: '<path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z"/>',
-};
+const DOC_KINDS = new Set(['note', 'word', 'excel', 'powerpoint', 'pdf', 'mail', 'textfile', 'photo', 'folder']);
 const docIcon = (type) => {
   const span = el('span', 'lib-icon');
-  span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${DOC_ICONS[type] || DOC_ICONS.textfile}</svg>`;
+  span.innerHTML = icon(DOC_KINDS.has(type) ? type : 'textfile');
   return span;
 };
 const TYPE_ONE = { note: t('Text'), word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint', textfile: t('Textdatei'), photo: t('Foto') };
@@ -4348,7 +4496,7 @@ function renderLibNav() {
     let caret = el('span', 'lib-caret');
     if (hasKids.has(f.id)) {
       caret = el('span', `lib-caret toggle${lib.collapsed.has(f.id) ? ' closed' : ''}`);
-      caret.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>';
+      caret.innerHTML = icon('chevron-down');
       caret.dataset.fold = f.id;
       caret.title = lib.collapsed.has(f.id) ? t('Aufklappen') : t('Zuklappen');
     }
@@ -5509,25 +5657,31 @@ $('#lib-mark-btn').addEventListener('click', () => {
 });
 
 // The pseudonymised version: copied or exported; its mappings are stored then.
+/** Where a button's words are: its .btn-label when it has an icon, else the button. */
+const labelNode = (button) => button.querySelector(':scope > .btn-label') || button;
+
 async function libButtonDone(button, text) {
-  const label = button.textContent;
-  button.textContent = text;
+  const node = labelNode(button);
+  // A second click within the moment keeps the real label, not "Kopiert".
+  if (button.doneLabel === undefined) button.doneLabel = node.textContent;
+  node.textContent = text;
   clearTimeout(button.doneTimer);
-  button.doneTimer = setTimeout(() => { button.textContent = label; }, 1600);
+  button.doneTimer = setTimeout(() => { node.textContent = button.doneLabel; button.doneLabel = undefined; }, 1600);
 }
 
 /** A button that works for a moment (the version is made on use): says so. */
 async function libBusy(button, label, work) {
   if (button.dataset.busy) return null;
   button.dataset.busy = '1';
-  const old = button.textContent;
+  const node = labelNode(button);
+  const old = node.textContent;
   const wasDisabled = button.disabled;
-  const timer = setTimeout(() => { button.textContent = label; }, 300);
+  const timer = setTimeout(() => { node.textContent = label; }, 300);
   button.disabled = true;
   try { return await work(); } finally {
     clearTimeout(timer);
     delete button.dataset.busy;
-    if (button.textContent === label) button.textContent = old;
+    if (node.textContent === label) node.textContent = old;
     button.disabled = wasDisabled;
   }
 }
@@ -6429,6 +6583,13 @@ $('#applock-form').addEventListener('submit', async (event) => {
   setTimeout(() => focus.focus(), 0);
 });
 
+/** The terms and lock screens keep the rest out of reach; parts covered by a sheet, page or question stay so after them. */
+function gateInert() {
+  for (const node of document.body.children) {
+    if (node !== termsGate && node !== lockGate && node !== askLayer && node.tagName !== 'SCRIPT') node.inert = termsLocked || appLocked || covers.has(node);
+  }
+}
+
 function renderTerms() {
   renderLanguageSetting();
   const terms = (state && state.terms) || {};
@@ -6446,10 +6607,7 @@ function renderTerms() {
   const wasAppLocked = appLocked;
   appLocked = lockedApp;
   lockGate.hidden = !lockedApp;
-  for (const el of document.body.children) {
-    // Parts covered by a sheet or page stay out of reach after the gate.
-    if (el !== termsGate && el !== lockGate && el.tagName !== 'SCRIPT') el.inert = locked || lockedApp || covers.has(el);
-  }
+  gateInert();
   if (lockedApp && !wasAppLocked) {
     $('#lock-error').textContent = '';
     $('#lock-password').value = '';

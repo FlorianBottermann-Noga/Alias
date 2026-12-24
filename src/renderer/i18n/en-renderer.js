@@ -264,6 +264,7 @@
   'Die Kategorie „{name}“ und ihren einen Eintrag löschen?': 'Delete the category “{name}” and its one entry?',
   'Die Kategorie „{name}“ und ihre {n} Einträge löschen?': 'Delete the category “{name}” and its {n} entries?',
   'Die Kategorie „{name}“ löschen?': 'Delete the category “{name}”?',
+  'Die Einträge dieser Kategorie verschwinden aus deinen Listen. Bereits vergebene Platzhalter holt Alias weiterhin zurück.': 'The entries of this category disappear from your lists. Alias still restores placeholders it has already given out.',
   '„{value}“ wird ab jetzt nie ersetzt. Rückgängig machen kannst du das in der Liste „Nie ersetzen“.': '“{value}” will never be replaced from now on. You can undo this in the list “Never replace”.',
 
   // Help: tab menu and keyboard shortcuts

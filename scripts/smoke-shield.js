@@ -45,6 +45,11 @@ dialog.showMessageBox = async (...args) => {
   dialogs.push(args.find((a) => a && typeof a === 'object' && 'message' in a));
   return { response: 0, checkboxChecked: false };
 };
+// Questions in Alias's own dialog (src/main/ask.js) are answered the same
+// way; two steps show them for real (the category in Listen, deleting a document).
+const asker = require('../src/main/ask');
+const answerAll = (options) => { dialogs.push(options); return { response: 0, checkboxChecked: false }; };
+asker.setAnswerForTests(answerAll);
 // File dialogs answer with the next prepared choice (uploads, folders).
 const picks = [];
 dialog.showOpenDialog = async () => (picks.length ? { canceled: false, filePaths: picks.shift() } : { canceled: true, filePaths: [] });
@@ -681,7 +686,25 @@ async function run() {
   await ui(`document.querySelector('#preset-list button[data-view="first-de"]').click()`);
   check('lists: a predefined list can be looked into', Boolean(await waitFor(() => ui(`document.querySelectorAll('#preset-list .preset-name').length > 50`), 3000)));
   await capture('shield-05b-lists');
-  await ui(`(() => { window.confirm = () => true; document.querySelector('.cat-item[data-cat="HAUSTIERE"]').click(); document.querySelector('#cat-remove').click(); })()`);
+  // The question comes in Alias's own dialog (askUser): Esc keeps the
+  // category, the red button deletes it.
+  await ui(`(() => { document.querySelector('.cat-item[data-cat="HAUSTIERE"]').click(); document.querySelector('#cat-remove').click(); })()`);
+  const askShown = await waitFor(() => ui(`(() => {
+    const a = document.querySelector('#ask');
+    if (a.hidden) return null;
+    const b = [...a.querySelectorAll('#ask-buttons .btn')];
+    return { message: document.querySelector('#ask-message').textContent, buttons: b.map((x) => x.textContent), red: b.map((x) => x.classList.contains('danger-solid')),
+      focus: document.activeElement && document.activeElement.textContent, icon: Boolean(document.querySelector('#ask-icon svg path')), covered: document.querySelector('#sidebar').inert && document.querySelector('#main').inert };
+  })()`), 3000);
+  check('a question in Alias\'s own dialog: "Abbrechen" left, the red button right, the focus on "Abbrechen", the rest out of reach', Boolean(askShown) && /Haustiere/.test(askShown.message)
+    && askShown.buttons.join('|') === 'Abbrechen|Kategorie löschen' && askShown.red.join() === 'false,true' && askShown.focus === 'Abbrechen' && askShown.icon && askShown.covered, askShown);
+  await capture('shield-05c-ask');
+  await ui(`document.querySelector('#ask-buttons .btn').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  check('Esc answers "Abbrechen": the category stays, the page is usable again', Boolean(await waitFor(() => ui(`document.querySelector('#ask').hidden && !document.querySelector('#main').inert`), 2000))
+    && store.settings.customKinds.some((k) => k.id === 'HAUSTIERE'));
+  await ui(`document.querySelector('#cat-remove').click()`);
+  await waitFor(() => ui(`!document.querySelector('#ask').hidden`), 2000);
+  await ui(`document.querySelector('#ask-buttons .danger-solid').click()`);
   check('lists: the own category is deleted with its entries', Boolean(await waitFor(() => !store.settings.customKinds.length && !store.settings.dictionary.some((d) => d.value === 'Minka'), 3000)));
   await ui(`document.querySelector('.page-nav-item[data-page="shield"]').click()`);
   await ui(`document.querySelector('#shield-preview button[data-mode="never"]').click()`);
@@ -2766,9 +2789,25 @@ async function docsStep() {
   await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${docxItem.id}"]')`), 3000);
   await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${docxItem.id}"]').click()`);
   await waitFor(() => ui(`!document.querySelector('#lib-item-view').hidden`), 3000);
+  // Asked by main (src/main/ask.js), shown in our UI: no Windows message box.
+  asker.setAnswerForTests(null);
   const asked = dialogs.length;
   await ui(`document.querySelector('#lib-delete').click()`);
-  check('deleting asks first, then the document is gone', Boolean(await waitFor(() => (!library.item(docxItem.id) ? true : null), 5000)) && dialogs.length === asked + 1
+  const mainAsk = await waitFor(() => ui(`(() => {
+    const a = document.querySelector('#ask');
+    return a.hidden ? null : { message: document.querySelector('#ask-message').textContent, tone: a.dataset.tone, buttons: [...a.querySelectorAll('#ask-buttons .btn')].map((x) => x.textContent) };
+  })()`), 5000);
+  check('main asks in Alias\'s own dialog too, never in a Windows message box', Boolean(mainAsk) && /löschen\?$/.test(mainAsk.message) && mainAsk.tone === 'danger'
+    && mainAsk.buttons.join('|') === 'Abbrechen|Löschen' && dialogs.length === asked, mainAsk);
+  await ui(`document.querySelector('#ask-buttons .btn').click()`);
+  await waitFor(() => ui(`document.querySelector('#ask').hidden`), 2000);
+  await wait(300);
+  check('"Abbrechen": the document stays', Boolean(library.item(docxItem.id)));
+  await ui(`document.querySelector('#lib-delete').click()`);
+  await waitFor(() => ui(`!document.querySelector('#ask').hidden`), 5000);
+  await ui(`document.querySelector('#ask-buttons .danger-solid').click()`);
+  asker.setAnswerForTests(answerAll);
+  check('deleting asks first, then the document is gone', Boolean(await waitFor(() => (!library.item(docxItem.id) ? true : null), 5000)) && dialogs.length === asked
     && fs.existsSync(docx) && Boolean(await waitFor(() => ui(`!document.querySelector('#lib-list-view').hidden`), 3000)));
   await ui(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); document.querySelector('#docs').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
   check('a dropped file without a place on the PC is explained', Boolean(await toast('nicht auf deinem PC gespeichert')));

@@ -239,6 +239,7 @@
   'Die Kategorie „{name}“ und ihren einen Eintrag löschen?': '¿Eliminar la categoría «{name}» y su única entrada?',
   'Die Kategorie „{name}“ und ihre {n} Einträge löschen?': '¿Eliminar la categoría «{name}» y sus {n} entradas?',
   'Die Kategorie „{name}“ löschen?': '¿Eliminar la categoría «{name}»?',
+  'Die Einträge dieser Kategorie verschwinden aus deinen Listen. Bereits vergebene Platzhalter holt Alias weiterhin zurück.': 'Las entradas de esta categoría desaparecen de tus listas. Alias sigue restaurando los marcadores ya asignados.',
   '„{value}“ wird ab jetzt nie ersetzt. Rückgängig machen kannst du das in der Liste „Nie ersetzen“.': 'A partir de ahora, «{value}» no se reemplazará nunca. Puedes deshacerlo en la lista «No reemplazar nunca».',
   'Lädt die Seite neu.': 'Recarga la página.',
   'Stummschalten': 'Silenciar',

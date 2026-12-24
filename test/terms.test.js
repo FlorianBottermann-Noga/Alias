@@ -62,7 +62,7 @@ test('main process: no tab, shortcut, command or UI channel before acceptance', 
 
   const ipc = read('src/main/ipc.js');
   assert.match(ipc, /\|\| \(ctx\.termsAccepted\(\) && \(!ctx\.isLocked\(\) \|\| WHILE_LOCKED\.has\(channel\)\)\)/);
-  assert.deepEqual(/const WHILE_LOCKED = new Set\(\[([^\]]*)\]\)/.exec(ipc)[1].match(/'[^']+'/g), ["'lock:unlock'", "'lock:forget'"]);
+  assert.deepEqual(/const WHILE_LOCKED = new Set\(\[([^\]]*)\]\)/.exec(ipc)[1].match(/'[^']+'/g), ["'lock:unlock'", "'lock:forget'", "'ask:answer'"]);
   // Every channel goes through the gate, except the two that answer it.
   const raw = ipc.match(/ipcMain\.(handle|on)\('[^']+'/g) || [];
   assert.deepEqual(raw.sort(), ["ipcMain.on('terms:accept'", "ipcMain.on('terms:decline'"]);

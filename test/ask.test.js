@@ -1,0 +1,99 @@
+'use strict';
+
+// Questions in Alias's own dialog (src/main/ask.js): what our UI gets, and
+// how answers, cancels and wrong answers end.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const asker = require('../src/main/ask');
+
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function fakeUi() {
+  const sent = [];
+  const win = { isDestroyed: () => false, isVisible: () => true, isFocused: () => true, flashFrame: () => { sent.flashed = true; } };
+  asker.attach({ getWindow: () => win, send: (channel, payload) => sent.push({ channel, payload }), ready: () => true });
+  return { sent, win };
+}
+
+test('payload: plain, checked values; cancelId defaults to the last button', () => {
+  const p = asker.payloadOf(7, {
+    type: 'warning', tone: 'danger', icon: 'trash', message: 'x'.repeat(900), detail: 'd',
+    buttons: ['Löschen', 'Abbrechen', '', 'Drei', 'Vier', 'Fünf'], defaultId: 9, checkboxLabel: 'merken', checkboxChecked: 1,
+  });
+  assert.equal(p.id, 7);
+  assert.equal(p.type, 'warning');
+  assert.equal(p.tone, 'danger');
+  assert.equal(p.icon, 'trash');
+  assert.equal(p.message.length, 600);
+  assert.deepEqual(p.buttons, ['Löschen', 'Abbrechen', 'Drei', 'Vier']);
+  assert.equal(p.defaultId, 0, 'a wrong defaultId falls back to the first button');
+  assert.equal(p.cancelId, 3);
+  assert.equal(p.checkboxChecked, true);
+  const odd = asker.payloadOf(8, { type: 'evil', tone: 'loud', icon: '<svg>', buttons: [] });
+  assert.equal(odd.type, 'none');
+  assert.equal(odd.tone, 'primary');
+  assert.equal(odd.icon, '', 'icon names only, never markup');
+  assert.deepEqual(odd.buttons, ['OK']);
+});
+
+test('a question goes to our UI and ends with its answer; a wrong answer counts as cancel', async () => {
+  const { sent } = fakeUi();
+  const first = asker.ask({ message: 'Eins?', buttons: ['Ja', 'Abbrechen'], cancelId: 1 });
+  const second = asker.ask({ message: 'Zwei?', buttons: ['Ja', 'Nein', 'Abbrechen'], cancelId: 2, checkboxLabel: 'Immer' });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].channel, 'ask');
+  assert.equal(asker.openCount(), 2);
+  assert.equal(asker.answer(sent[1].payload.id, 1, true), true);
+  assert.deepEqual(await second, { response: 1, checkboxChecked: true });
+  assert.equal(asker.answer(sent[1].payload.id, 0, false), false, 'answered once only');
+  asker.answer(sent[0].payload.id, 5, false);
+  assert.deepEqual(await first, { response: 1, checkboxChecked: false });
+  assert.equal(asker.openCount(), 0);
+});
+
+test('cancelAll (our UI reloaded or crashed) ends every open question with its cancel button', async () => {
+  fakeUi();
+  const a = asker.ask({ message: 'A?', buttons: ['Löschen', 'Abbrechen'], cancelId: 1 });
+  const b = asker.ask({ message: 'B?', buttons: ['Verwerfen', 'Behalten'], cancelId: 0 });
+  asker.cancelAll();
+  assert.deepEqual(await a, { response: 1, checkboxChecked: false });
+  assert.deepEqual(await b, { response: 0, checkboxChecked: false });
+  assert.equal(asker.openCount(), 0);
+});
+
+test('the taskbar button blinks when Alias is not in front', async () => {
+  const { sent, win } = fakeUi();
+  win.isFocused = () => false;
+  const q = asker.ask({ message: 'Hinten?', buttons: ['OK'] });
+  assert.equal(sent.flashed, true);
+  asker.cancelAll();
+  await q;
+});
+
+test('tests answer without showing anything', async () => {
+  asker.setAnswerForTests((options) => ({ response: options.buttons.length - 1, checkboxChecked: false }));
+  try {
+    assert.deepEqual(await asker.ask({ message: 'Test?', buttons: ['A', 'B'] }), { response: 1, checkboxChecked: false });
+  } finally { asker.setAnswerForTests(null); }
+});
+
+test('no Windows message box is left in the app (only ask.js falls back to one)', () => {
+  for (const rel of ['src/main/main.js', 'src/main/ipc.js', 'src/main/permissions.js', 'src/main/downloads.js']) {
+    assert.doesNotMatch(read(rel), /showMessageBox/, `${rel} asks through ask.js`);
+  }
+  assert.doesNotMatch(read('src/renderer/renderer.js'), /window\.(confirm|alert|prompt)\(/, 'our page asks with askUser');
+  // Answers come back on a checked channel, also from the lock screen.
+  const ipc = read('src/main/ipc.js');
+  assert.match(ipc, /on\('ask:answer', \[/);
+  assert.match(ipc, /WHILE_LOCKED = new Set\(\[[^\]]*'ask:answer'/);
+  assert.match(read('src/main/main.js'), /function cancelWaiting\(\) \{\n {2}asker\.cancelAll\(\);/);
+  // Only our page itself reloading ends them: the PDF reader's iframe loading in Dokumente is no reload.
+  const main = read('src/main/main.js');
+  assert.doesNotMatch(main, /did-start-loading/);
+  assert.match(main, /wc\.on\('did-start-navigation', [^\n]*\n[^\n]*isMainFrame[^\n]*\n[^\n]*isSameDocument[^\n]*\n {4}if \(!main \|\| same\) return;/);
+});

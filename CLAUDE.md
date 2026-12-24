@@ -66,9 +66,11 @@ rarely needed options folded in `details.page-more` "Erweitert",
 `.page-nav-item[data-page]`, `openPage(page)`, `closePage()`); the top bar
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
-"Dokumente" (a card `.docs-card` above the gear in `footer.sidebar-footer`:
-`#docs-btn` with a line on what it is; no quick buttons since 0.28, the owner
-found unlabelled icons unclear; icon only in the rail; not a tab, not a section) is a page of its own, `section#docs`
+"Dokumente" (the card `#docs-btn.docs-card` in `footer.sidebar-footer`, one
+row since 0.29: the gear `#menu-btn` left, `#downloads-btn` when there are
+downloads, the card filling the rest, with a line on what it is; no quick
+buttons since 0.28, the owner found unlabelled icons unclear; in the rail
+the card's icon above the gear; not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
 hidden via `api.setPage` like settings, crumbs "‹ <tab> › Dokumente › <title>",
 `openDocs()`/`closeDocs()`; settings and Dokumente replace each other with
@@ -107,8 +109,29 @@ click, Shift+F10 and the menu key open it too; F2 renames, Entf deletes.
 go through the `#lib-ask` form), "Kopie erstellen" is `library.duplicate`.
 Tokens, colours, logo rules:
 `docs/DESIGN.md` – use the CSS variables, no own colours; green only for
-"protected". Icons: 24 grid, one fine stroke (`--icon-stroke`), no colour
-of their own. The logo is a line drawing (a folding screen) on no
+"protected". Icons: one set in `src/renderer/icons.js` (0.29; UMD,
+`window.AliasIcons`): static HTML names them (`<svg data-icon="gear"
+viewBox="0 0 24 24" aria-hidden="true"></svg>`, filled by `hydrate` when
+the script loads), scripts use `icon('gear')` (renderer.js); never draw an
+icon inline. 24 grid, one fine stroke (`--icon-stroke`), no colour of
+their own, dots `class="fill"`. `src/pdf/viewer.html` (another origin)
+keeps copies; `test/icons.test.js` checks names, copies and that no
+drawing is inline. A button with an icon and words keeps the words in
+`<span class="btn-label">` (translation keys stay; `libBusy` and
+`libButtonDone` change only the label).
+Questions ("„X“ löschen?", permissions, risky downloads) never use a
+Windows message box (owner's wish, 0.29): `src/main/ask.js` `ask(options)`
+takes `showMessageBox` options plus `tone` ('primary' | 'danger' |
+'plain') and `icon`, sends `ask` to our UI and resolves
+`{ response, checkboxChecked }` from `ask:answer` (a `WHILE_LOCKED`
+channel: "Passwort vergessen?" asks on the lock screen); `cancelWaiting`
+ends open ones as cancel; before the UI is loaded or the terms are
+accepted it falls back to the native box. The renderer's `#ask`
+(`showNextAsk`, `askUser(options)` for its own questions, never
+`window.confirm`) shows one at a time above everything (z-index 200,
+`cover('ask', …)`, `gateInert()` afterwards), hides the views like a
+sheet when they are visible, Esc = cancelId. Tests answer with
+`ask.setAnswerForTests(fn)`; smoke-shield shows two for real. The logo is a line drawing (a folding screen) on no
 background, only in greys: `assets/icon-dark.*` / `icon-light.*` from
 `npm run icons` (line width per size: `strokeFor`); the window icon follows
 `nativeTheme`. Tabs without a site icon get a single-colour tile with the
@@ -225,7 +248,7 @@ npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
 npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
 npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
-npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID)
+npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID); Start menu shortcuts of this electron.exe get the logo too (else the taskbar shows Electron's)
 npm run dist                  # verifies the model, pdf.js and the dictionaries, writes the installer's terms (RTF), builds the NSIS installer, writes dist/SHA256SUMS.txt
 npm run icons                 # assets/icon-dark.*, icon-light.*, icon.* (PNG, ICO) from the SVGs (strokeFor)
 npm run checksums             # dist/SHA256SUMS.txt for the installers of this version (last step of dist)
@@ -271,6 +294,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
+| `src/main/ask.js` | Questions in Alias's own dialog (`#ask` in our UI) instead of Windows message boxes |
+| `src/renderer/icons.js` | The one icon set (`data-icon`, `AliasIcons.svg`), UMD, `test/icons.test.js` |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
 | `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed; the updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-sign.js` | Keeping Electron current in one command; the release keys and the signed manifest (`release-tools.js` shared) |

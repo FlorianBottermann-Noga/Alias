@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { ipcMain, clipboard, ClipboardItem, nativeImage, app, dialog } = require('electron');
+const asker = require('./ask');
 const { IS_MAC, SEARCH_ENGINES, BLANK_URL, SIDEBAR_MIN, SIDEBAR_MAX } = require('./config');
 const { normalizeUrl, cleanInputTitle, kindForUrl, addressToUrl, normalizeSearchTemplate, safeFileName } = require('./urls');
 const menus = require('./menus');
@@ -47,7 +48,8 @@ function registerIpc(ctx) {
   ]);
   // While the app lock is closed (src/main/applock.js) the same, plus the
   // lock screen's own channels.
-  const WHILE_LOCKED = new Set(['lock:unlock', 'lock:forget']);
+  // ask:answer: a question asked on the lock screen ("Passwort vergessen?").
+  const WHILE_LOCKED = new Set(['lock:unlock', 'lock:forget', 'ask:answer']);
   const allowed = (channel) => BEFORE_TERMS.has(channel)
     || (ctx.termsAccepted() && (!ctx.isLocked() || WHILE_LOCKED.has(channel)));
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => (allowed(channel) ? fn(e, ...args) : null));
@@ -203,6 +205,10 @@ function registerIpc(ctx) {
       || (isText(200)(item.label) && item.label.length > 0 && opt(isBool)(item.enabled) && opt(isBool)(item.checked) && opt(isText(20))(item.accel)
         && (item.submenu !== undefined ? isMenuItems(item.submenu, depth + 1, count) : (typeof item.id === 'string' && /^[\w:.-]{1,100}$/.test(item.id))))));
   const isPoint = (p) => p === null || (isObj(p) && isNum(p.x) && isNum(p.y) && Math.abs(p.x) < 1e5 && Math.abs(p.y) < 1e5);
+  // The answer to a question of ask.js (the button's index, the checkbox).
+  on('ask:answer', [(id) => Number.isInteger(id) && id > 0, (n) => Number.isInteger(n) && n >= -1 && n < 8, (c) => typeof c === 'boolean'],
+    (id, response, checked) => asker.answer(id, response, checked));
+
   handle('menu:choose', (e, items, at) => {
     if (!fromUi(e) || !isMenuItems(items) || !isPoint(at === undefined ? null : at)) return null;
     const z = ctx.uiZoom ? ctx.uiZoom() : 1;
@@ -627,9 +633,10 @@ function registerIpc(ctx) {
     try { fs.writeFileSync(res.filePath, data); } catch (_) { return { ok: false, error: t('Die Datei konnte am gewählten Ort nicht gespeichert werden. Wähle einen anderen Ordner.') }; }
     return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
   };
-  const confirm = async (message, detail, yes) => {
-    const r = await dialog.showMessageBox(ctx.getWindow(), {
-      type: 'warning', message, detail, buttons: [yes, t('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true,
+  /** A yes/no question in Alias's own dialog: a red main button (it deletes or overwrites), tone 'primary' for one that changes nothing. */
+  const confirm = async (message, detail, yes, { tone = 'danger', icon = 'trash' } = {}) => {
+    const r = await asker.ask({
+      type: 'warning', tone, icon, message, detail, buttons: [yes, t('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true,
     });
     return r.response === 0;
   };
@@ -736,7 +743,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !isWhich(which) || !isDoc(doc) || !lib()) return null;
     const it = lib().item(id);
     if (it && which === 'original' && it.outEdited) {
-      const ok = await confirm(t('Die bearbeitete pseudonymisierte Fassung ersetzen?'), t('Du hast die pseudonymisierte Fassung von Hand bearbeitet. Alias erstellt sie jetzt aus dem geänderten Original neu. Deine Änderungen an der pseudonymisierten Fassung gehen dabei verloren.'), t('Speichern und neu erstellen'));
+      const ok = await confirm(t('Die bearbeitete pseudonymisierte Fassung ersetzen?'), t('Du hast die pseudonymisierte Fassung von Hand bearbeitet. Alias erstellt sie jetzt aus dem geänderten Original neu. Deine Änderungen an der pseudonymisierten Fassung gehen dabei verloren.'), t('Speichern und neu erstellen'), { icon: 'warning' });
       if (!ok) return { cancelled: true };
     }
     try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: (err && err.message) || t('Das konnte nicht gespeichert werden.') }; }
@@ -745,7 +752,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !isWhich(which) || !lib() || !ctx.opener) return null;
     if (which === 'original') {
       const it = lib().item(id);
-      const ok = !it || it.kind === 'text' || await confirm(t('Das Original mit einer anderen App öffnen?'), t('Zum Öffnen legt Alias eine Kopie mit allen echten Angaben in den Ordner für temporäre Dateien. Beim Beenden von Alias wird die Kopie gelöscht. Wenn du in der anderen App speicherst, übernimmt Alias die Änderung als neue Fassung.'), t('Öffnen'));
+      const ok = !it || it.kind === 'text' || await confirm(t('Das Original mit einer anderen App öffnen?'), t('Zum Öffnen legt Alias eine Kopie mit allen echten Angaben in den Ordner für temporäre Dateien. Beim Beenden von Alias wird die Kopie gelöscht. Wenn du in der anderen App speicherst, übernimmt Alias die Änderung als neue Fassung.'), t('Öffnen'), { tone: 'primary', icon: 'external' });
       if (!ok) return { cancelled: true };
     }
     const r = await ctx.opener.start(id, which).catch((err) => ({ error: err && err.message }));
@@ -755,13 +762,13 @@ function registerIpc(ctx) {
   // A link in a document (PDF reader): only after asking, in the default browser.
   handle('library:open-link', async (e, url) => {
     if (!fromUi(e) || !isText(2000)(url) || !/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(url)) return false;
-    const ok = await confirm(t('Diesen Link öffnen?'), url, t('Im Standardbrowser öffnen'));
+    const ok = await confirm(t('Diesen Link öffnen?'), url, t('Im Standardbrowser öffnen'), { tone: 'primary', icon: 'external' });
     if (ok) ctx.openExternal(url);
     return ok;
   });
   handle('library:version-restore', async (e, id, index) => {
     if (!fromUi(e) || !isId(id) || !Number.isInteger(index) || index < 0 || index > 10 || !lib()) return null;
-    const ok = await confirm(t('Diese frühere Fassung wiederherstellen?'), t('Das jetzige Original wird als frühere Fassung aufbewahrt. Alias erstellt die pseudonymisierte Fassung neu.'), t('Wiederherstellen'));
+    const ok = await confirm(t('Diese frühere Fassung wiederherstellen?'), t('Das jetzige Original wird als frühere Fassung aufbewahrt. Alias erstellt die pseudonymisierte Fassung neu.'), t('Wiederherstellen'), { tone: 'primary', icon: 'undo' });
     return ok ? lib().restoreVersion(id, index) : { cancelled: true };
   });
   handle('library:version-export', async (e, id, index) => {
@@ -826,7 +833,7 @@ function registerIpc(ctx) {
   // A library this Windows account cannot open: set aside, start anew.
   handle('library:reset', async (e) => {
     if (!fromUi(e) || !ctx.library || !ctx.library.unreadable) return false;
-    const ok = await confirm(t('„Dokumente“ neu anlegen?'), t('Die bisherigen Inhalte von „Dokumente“ werden nicht gelöscht. Alias legt sie im Datenordner zur Seite, im Ordner „library.nicht-lesbar-…“. Danach kannst du eine Sicherung laden.'), t('„Dokumente“ neu anlegen'));
+    const ok = await confirm(t('„Dokumente“ neu anlegen?'), t('Die bisherigen Inhalte von „Dokumente“ werden nicht gelöscht. Alias legt sie im Datenordner zur Seite, im Ordner „library.nicht-lesbar-…“. Danach kannst du eine Sicherung laden.'), t('„Dokumente“ neu anlegen'), { icon: 'archive' });
     return ok ? ctx.library.resetUnreadable() : false;
   });
 

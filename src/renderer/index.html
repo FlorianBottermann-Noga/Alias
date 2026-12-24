@@ -20,22 +20,22 @@
       </label>
       <div class="header-actions no-drag">
         <button id="tabsearch-btn" class="icon-btn" aria-label="Tabs durchsuchen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <svg data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
         <button id="collapse-btn" class="icon-btn" aria-label="Seitenleiste einklappen" aria-expanded="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 4.5v15"/><path d="m15.5 10-2 2 2 2"/></svg>
+          <svg data-icon="sidebar" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
       </div>
     </header>
     <button id="expand-btn" class="icon-btn rail-only" aria-label="Seitenleiste ausklappen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 4.5v15"/><path d="m13.5 10 2 2-2 2"/></svg>
+      <svg data-icon="sidebar" viewBox="0 0 24 24" aria-hidden="true"></svg>
     </button>
 
     <nav id="tab-list" aria-label="Tabs">
       <section class="tab-section" data-section="pinned" aria-label="Angeheftet">
         <div class="section-head">
           <button type="button" class="section-toggle" aria-expanded="true">
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <svg class="chevron" data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg>
             <span class="section-label">Angeheftet</span>
             <span class="section-count"></span>
             <span class="section-unread" hidden></span>
@@ -47,12 +47,12 @@
       <section class="tab-section" data-section="services" aria-label="Dienste">
         <div class="section-head">
           <button type="button" class="section-toggle" aria-expanded="true">
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <svg class="chevron" data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg>
             <span class="section-label">Dienste</span>
             <span class="section-count"></span>
             <span class="section-unread" hidden></span>
           </button>
-          <button type="button" id="add-btn" class="icon-btn section-add" aria-label="Tab hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" id="add-btn" class="icon-btn section-add" aria-label="Tab hinzufügen"><svg data-icon="plus" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
         </div>
         <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Dienste"></div>
         <p class="section-empty">Klicke auf +, um einen Dienst hinzuzufügen.</p>
@@ -60,42 +60,39 @@
       <section class="tab-section" data-section="web" aria-label="Browser-Tabs">
         <div class="section-head">
           <button type="button" class="section-toggle" aria-expanded="true">
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+            <svg class="chevron" data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg>
             <span class="section-label">Browser-Tabs</span>
             <span class="section-count"></span>
             <span class="section-unread" hidden></span>
           </button>
-          <button type="button" id="private-btn" class="icon-btn section-add private" aria-label="Neuer privater Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg></button><button type="button" id="web-btn" class="icon-btn section-add" aria-label="Neuer Browser-Tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" id="private-btn" class="icon-btn section-add private" aria-label="Neuer privater Tab"><svg data-icon="private" viewBox="0 0 24 24" aria-hidden="true"></svg></button><button type="button" id="web-btn" class="icon-btn section-add" aria-label="Neuer Browser-Tab"><svg data-icon="plus" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
         </div>
         <div class="section-tabs" role="tablist" aria-orientation="vertical" aria-label="Browser-Tabs"></div>
         <p class="section-empty">Kein Browser-Tab offen. Klicke auf +, um einen zu öffnen.</p>
       </section>
     </nav>
 
+    <!-- One row: the gear on the left, "Dokumente" beside it (owner's wish,
+         0.29). In the rail they stand one above the other, the gear lowest. -->
     <footer class="sidebar-footer">
-      <!-- "Dokumente": the library of documents and texts, pseudonymised
-           ahead of time. Not a tab and not a section: a place of its own. -->
-      <!-- A card: what is behind it in one line. In the rail only the icon
-           stays. The actions themselves are labelled inside Dokumente. -->
-      <div class="docs-card">
-        <button type="button" id="docs-btn" class="docs-entry" aria-label="Dokumente" aria-describedby="docs-entry-sub" title="Dokumente: Texte und Dateien vorab pseudonymisieren und in Antworten die echten Angaben zurückholen">
-          <span class="docs-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg></span>
-          <span class="docs-entry-label">
-            <span class="docs-entry-title">Dokumente</span>
-            <span class="docs-entry-sub" id="docs-entry-sub">Texte und Dateien schützen</span>
-          </span>
-          <svg class="docs-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
-        </button>
-      </div>
-      <div class="footer-row">
-      <button id="menu-btn" class="icon-btn" aria-label="Einstellungen und Hilfe" aria-haspopup="menu">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.10 9.47L18.46 10.63L20.52 10.80L20.52 13.20L18.46 13.37L18.10 14.53L17.54 15.59L18.87 17.18L17.18 18.87L15.59 17.54L14.53 18.10L13.37 18.46L13.20 20.52L10.80 20.52L10.63 18.46L9.47 18.10L8.41 17.54L6.82 18.87L5.13 17.18L6.46 15.59L5.90 14.53L5.54 13.37L3.48 13.20L3.48 10.80L5.54 10.63L5.90 9.47L6.46 8.41L5.13 6.82L6.82 5.13L8.41 6.46L9.47 5.90L10.63 5.54L10.80 3.48L13.20 3.48L13.37 5.54L14.53 5.90L15.59 6.46L17.18 5.13L18.87 6.82L17.54 8.41Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+      <button id="menu-btn" class="icon-btn footer-btn" aria-label="Einstellungen und Hilfe" aria-haspopup="menu">
+        <svg data-icon="gear" viewBox="0 0 24 24" aria-hidden="true"></svg>
       </button>
-      <button id="downloads-btn" class="icon-btn" aria-label="Downloads" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5.5 19.5h13"/></svg>
+      <button id="downloads-btn" class="icon-btn footer-btn" aria-label="Downloads" hidden>
+        <svg data-icon="download" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <span class="dl-ring" aria-hidden="true"></span>
       </button>
-      </div>
+      <!-- "Dokumente": the library of documents and texts, pseudonymised
+           ahead of time. Not a tab and not a section: a place of its own.
+           A card: what is behind it in one line. In the rail only the icon
+           stays. The actions themselves are labelled inside Dokumente. -->
+      <button type="button" id="docs-btn" class="docs-entry docs-card" aria-label="Dokumente" aria-describedby="docs-entry-sub" title="Dokumente: Texte und Dateien vorab pseudonymisieren und in Antworten die echten Angaben zurückholen">
+        <span class="docs-icon"><svg data-icon="docs" viewBox="0 0 24 24" aria-hidden="true"></svg></span>
+        <span class="docs-entry-label">
+          <span class="docs-entry-title">Dokumente</span>
+          <span class="docs-entry-sub" id="docs-entry-sub">Texte und Dateien schützen</span>
+        </span>
+      </button>
     </footer>
     <div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Breite der Seitenleiste" tabindex="0" title="Ziehen, um die Breite zu ändern · Doppelklick: Standardbreite"></div>
   </aside>
@@ -104,14 +101,14 @@
     <header id="topbar" class="drag">
       <div class="nav no-drag">
         <button id="back-btn" class="icon-btn" title="Zurück (Alt+←)" aria-label="Zurück">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
+          <svg data-icon="arrow-left" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
         <button id="forward-btn" class="icon-btn" title="Vor (Alt+→)" aria-label="Vor">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>
+          <svg data-icon="arrow-right" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
         <button id="reload-btn" class="icon-btn" aria-label="Neu laden">
-          <svg class="reload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M17 3.5v3.6h-3.6"/></svg>
-          <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+          <svg class="reload-icon" data-icon="reload" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <svg class="stop-icon" data-icon="close" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
       </div>
 
@@ -119,17 +116,17 @@
         <span id="active-title"></span>
         <span id="active-host"></span>
         <span id="title-security" class="title-security" data-state="none" hidden>
-          <svg class="title-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+          <svg class="title-lock" data-icon="lock" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <span class="pq-label">PQ</span>
         </span>
       </div>
       <form id="address-form" class="address no-drag" autocomplete="off" hidden>
         <span id="site-security" class="site-security" data-state="none">
-          <svg class="address-icon search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <svg class="address-icon lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+          <svg class="address-icon search" data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <svg class="address-icon lock" data-icon="lock" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <span class="pq-label">PQ</span>
           <span class="insecure-label">Nicht sicher</span>
-          <svg class="address-icon private" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17"/><path d="m6.5 11.5 1.6-5.3a1 1 0 0 1 1-.7h5.8a1 1 0 0 1 1 .7l1.6 5.3"/><circle cx="8" cy="16" r="2.5"/><circle cx="16" cy="16" r="2.5"/><path d="M10.5 16h3"/></svg>
+          <svg class="address-icon private" data-icon="private" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </span>
         <input id="address-input" type="text" spellcheck="false" aria-label="Adresse oder Suchbegriff">
       </form>
@@ -137,14 +134,14 @@
       <div class="actions no-drag">
         <span id="zoom-badge" class="zoom-badge" hidden></span>
         <button id="reader-btn" class="icon-btn" type="button" aria-pressed="false" title="Lesemodus (F9)" aria-label="Lesemodus" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-1.8-1.3-4.3-2-7.5-2v13c3.2 0 5.7.7 7.5 2 1.8-1.3 4.3-2 7.5-2v-13c-3.2 0-5.7.7-7.5 2Z"/><path d="M12 6.5v13"/></svg>
+          <svg data-icon="book" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
         <button id="shield-btn" class="shield-pill" type="button" aria-label="Pseudonymisierung in diesem Tab">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path class="check" d="m9.2 12.2 2 2 3.8-4"/></svg>
+          <svg data-icon="shield-check" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <span id="shield-label"></span>
         </button>
         <button id="external-btn" class="icon-btn" title="Im Standardbrowser öffnen" aria-label="Im Standardbrowser öffnen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h5.5V10"/><path d="m19.5 4.5-8 8"/><path d="M17.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4.5"/></svg>
+          <svg data-icon="external" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
       </div>
 
@@ -156,20 +153,20 @@
       <input id="find-input" type="text" spellcheck="false" placeholder="Auf der Seite suchen" aria-label="Auf der Seite suchen">
       <span id="find-count"></span>
       <button id="find-prev" class="icon-btn" title="Vorheriger Treffer (Umschalt+Enter)" aria-label="Vorheriger Treffer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>
+        <svg data-icon="chevron-up" viewBox="0 0 24 24" aria-hidden="true"></svg>
       </button>
       <button id="find-next" class="icon-btn" title="Nächster Treffer (Enter)" aria-label="Nächster Treffer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+        <svg data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg>
       </button>
       <button id="find-close" class="icon-btn" title="Schließen (Esc)" aria-label="Suche schließen">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        <svg data-icon="close" viewBox="0 0 24 24" aria-hidden="true"></svg>
       </button>
     </div>
 
     <div id="workspace">
     <section id="viewport">
       <div id="empty-state" class="state" hidden>
-        <svg class="state-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20.5V7.2a3 3 0 0 1 6 0v13.3"/><path d="M9 20.5 4.5 18.5V8.8c0-1.4.9-2.2 2-2.1.9.1 1.8.8 2.5 1.6"/><path d="m15 20.5 4.5-2V8.8c0-1.4-.9-2.2-2-2.1-.9.1-1.8.8-2.5 1.6"/></svg>
+        <svg class="state-logo" data-icon="logo" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <h1>Erste Schritte</h1>
         <p>
           Alias zeigt KI-Assistenten, Dienste wie WhatsApp oder Gmail und Webseiten als Tabs. Auf Wunsch ersetzt Alias deine persönlichen Angaben, bevor sie deinen PC verlassen.
@@ -188,7 +185,7 @@
           </li>
         </ol>
         <p class="shield-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg> Die Pseudonymisierung schaltest du für jeden Tab einzeln ein. Dann ersetzt Alias Namen, Adressen und Kontonummern auf deinem PC durch Platzhalter, bevor etwas gesendet wird. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.
+          <svg data-icon="shield" viewBox="0 0 24 24" aria-hidden="true"></svg> Die Pseudonymisierung schaltest du für jeden Tab einzeln ein. Dann ersetzt Alias Namen, Adressen und Kontonummern auf deinem PC durch Platzhalter, bevor etwas gesendet wird. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.
         </p>
         <div class="row">
           <button id="empty-web-btn" class="btn subtle">Nur surfen: Browser-Tab öffnen</button>
@@ -228,16 +225,16 @@
       <div id="lib" class="lib">
         <nav class="lib-nav" aria-label="Dokumente">
           <h1 id="docs-title" class="lib-nav-title">Dokumente</h1>
-          <button type="button" class="lib-nav-item" data-scope="all"><span class="lib-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/></svg></span><span class="lib-nav-label">Alle Dokumente</span><span class="lib-count" id="lib-total"></span></button>
-          <button type="button" class="lib-nav-item" data-lib-view="back"><span class="lib-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 5 11l4.5 4.5"/><path d="M5 11h8.5a4.5 4.5 0 0 1 0 9H11"/></svg></span><span class="lib-nav-label">Zurückholen</span></button>
-          <div class="lib-nav-head"><span>Ordner</span><button type="button" id="lib-folder-new" class="icon-btn small" aria-label="Neuer Ordner" title="Neuer Ordner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></div>
+          <button type="button" class="lib-nav-item" data-scope="all"><span class="lib-icon"><svg data-icon="files" viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="lib-nav-label">Alle Dokumente</span><span class="lib-count" id="lib-total"></span></button>
+          <button type="button" class="lib-nav-item" data-lib-view="back"><span class="lib-icon"><svg data-icon="restore" viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="lib-nav-label">Zurückholen</span></button>
+          <div class="lib-nav-head"><span>Ordner</span><button type="button" id="lib-folder-new" class="icon-btn small" aria-label="Neuer Ordner" title="Neuer Ordner"><svg data-icon="plus" viewBox="0 0 24 24" aria-hidden="true"></svg></button></div>
           <div id="lib-folders" class="lib-tree"></div>
           <div class="lib-nav-head" id="lib-types-head"><span>Arten</span></div>
           <div id="lib-types"></div>
           <div class="lib-nav-head" id="lib-tags-head"><span>Schlagwörter</span></div>
           <div id="lib-tags"></div>
           <div class="lib-nav-foot">
-            <button type="button" class="lib-nav-item" data-lib-view="backup"><span>Sicherung</span></button>
+            <button type="button" class="lib-nav-item" data-lib-view="backup"><span class="lib-icon"><svg data-icon="archive" viewBox="0 0 24 24" aria-hidden="true"></svg></span><span class="lib-nav-label">Sicherung</span></button>
           </div>
         </nav>
         <div class="lib-main" id="lib-main">
@@ -245,7 +242,7 @@
           <div id="lib-list-view" class="lib-view">
             <div class="lib-toolbar">
               <div class="lib-search">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/></svg>
+                <svg data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
                 <input type="search" id="lib-search" placeholder="Suchen in Titeln, Schlagwörtern, Inhalten und Antworten" aria-label="Dokumente durchsuchen" spellcheck="false">
               </div>
               <select id="lib-sort" aria-label="Sortierung">
@@ -255,9 +252,9 @@
                 <option value="az">Name A–Z</option>
                 <option value="za">Name Z–A</option>
               </select>
-              <button type="button" id="lib-new-text" class="btn primary small">Neuer Text</button>
-              <button type="button" id="lib-import" class="btn small">Dateien hinzufügen…</button>
-              <button type="button" id="lib-import-folder" class="btn small subtle">Ordner hinzufügen…</button>
+              <button type="button" id="lib-new-text" class="btn primary small"><svg data-icon="plus" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Neuer Text</span></button>
+              <button type="button" id="lib-import" class="btn small"><svg data-icon="file-plus" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Dateien hinzufügen…</span></button>
+              <button type="button" id="lib-import-folder" class="btn small subtle"><svg data-icon="folder-plus" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Ordner hinzufügen…</span></button>
             </div>
             <div class="lib-head">
               <div class="lib-head-text">
@@ -282,7 +279,7 @@
             </form>
             <div id="lib-busy" class="lib-busy" hidden><span class="lib-spinner" aria-hidden="true"></span><span id="lib-busy-text"></span></div>
             <div id="lib-drop" class="docs-drop compact">
-              <svg class="docs-drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5Z"/><path d="M13.5 3.5v5h5"/><path d="M12 11.2 9 12.3v2c0 1.7 1.2 3 3 3.7 1.8-.7 3-2 3-3.7v-2Z"/></svg>
+              <svg class="docs-drop-icon" data-icon="docs" viewBox="0 0 24 24" aria-hidden="true"></svg>
               <p><strong>Ziehe Dateien oder Ordner hierher</strong> oder klicke oben auf „Dateien hinzufügen…“. Alias bewahrt sie verschlüsselt auf und legt die pseudonymisierte Fassung daneben. <small>Das geht mit Textdateien, Word, Excel, PowerPoint, PDF, E-Mails und Fotos. Deine Dateien auf dem PC bleiben, wo sie sind.</small></p>
             </div>
             <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.</p>
@@ -344,46 +341,46 @@
                       <button type="button" class="rt-btn" data-cmd="strikeThrough" aria-pressed="false" aria-label="Durchgestrichen (Strg+Umschalt+X)" title="Durchgestrichen (Strg+Umschalt+X)"><span class="rt-glyph rt-s" translate="no">S</span></button>
                       <span class="rt-sep"></span>
                       <button type="button" class="rt-btn" data-cmd="insertUnorderedList" aria-pressed="false" aria-label="Aufzählung (Strg+Umschalt+8)" title="Aufzählung (Strg+Umschalt+8)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg>
+                        <svg data-icon="list-bullets" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="insertOrderedList" aria-pressed="false" aria-label="Nummerierung (Strg+Umschalt+7)" title="Nummerierung (Strg+Umschalt+7)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5 6 4.5v5M4.5 9.5h3M4.5 14.5c.5-1 2.5-1 2.5.5 0 1-2.5 2-2.5 3.5h2.7M10.5 7h9M10.5 12h9M10.5 17h9"/></svg>
+                        <svg data-icon="list-numbers" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="outdent" aria-label="Einzug verkleinern (Umschalt+Tab)" title="Einzug verkleinern (Umschalt+Tab)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 6.5h9M10.5 12h9M10.5 17.5h9M7 9.5 4.5 12 7 14.5"/></svg>
+                        <svg data-icon="outdent" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="indent" aria-label="Einzug vergrößern (Tab)" title="Einzug vergrößern (Tab)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 6.5h9M10.5 12h9M10.5 17.5h9M4.5 9.5 7 12l-2.5 2.5"/></svg>
+                        <svg data-icon="indent" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <span class="rt-sep"></span>
                       <button type="button" class="rt-btn" data-cmd="justifyLeft" aria-pressed="false" aria-label="Linksbündig (Strg+L)" title="Linksbündig (Strg+L)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 10.5h10M4.5 14.5h15M4.5 18.5h10"/></svg>
+                        <svg data-icon="align-left" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="justifyCenter" aria-pressed="false" aria-label="Zentriert (Strg+E)" title="Zentriert (Strg+E)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M7 10.5h10M4.5 14.5h15M7 18.5h10"/></svg>
+                        <svg data-icon="align-center" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="justifyRight" aria-pressed="false" aria-label="Rechtsbündig (Strg+R)" title="Rechtsbündig (Strg+R)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 10.5h10M4.5 14.5h15M9.5 18.5h10"/></svg>
+                        <svg data-icon="align-right" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="justifyFull" aria-pressed="false" aria-label="Blocksatz (Strg+J)" title="Blocksatz (Strg+J)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 10.5h15M4.5 14.5h15M4.5 18.5h15"/></svg>
+                        <svg data-icon="align-justify" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <span class="rt-sep"></span>
                       <button type="button" class="rt-btn" data-cmd="link" aria-label="Link (Strg+K)" title="Link (Strg+K)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/></svg>
+                        <svg data-icon="link" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="clear" aria-label="Formatierung entfernen" title="Formatierung entfernen">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5.5h11M12 5.5 9.5 18.5M5 19.5 19 5"/></svg>
+                        <svg data-icon="clear-format" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <span class="rt-sep"></span>
                       <button type="button" class="rt-btn" data-cmd="undo" aria-label="Rückgängig (Strg+Z)" title="Rückgängig (Strg+Z)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9.5h7a4 4 0 0 1 0 8h-6"/><path d="m11 6.5-3 3 3 3"/></svg>
+                        <svg data-icon="undo" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <button type="button" class="rt-btn" data-cmd="redo" aria-label="Wiederholen (Strg+Y)" title="Wiederholen (Strg+Y)">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 9.5h-7a4 4 0 0 0 0 8h6"/><path d="m13 6.5 3 3-3 3"/></svg>
+                        <svg data-icon="redo" viewBox="0 0 24 24" aria-hidden="true"></svg>
                       </button>
                       <span class="rt-sep"></span>
-                      <button type="button" id="lib-dictate" class="rt-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren: Alias schreibt mit, was du sagst. Alles bleibt auf deinem PC."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg></button>
+                      <button type="button" id="lib-dictate" class="rt-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren: Alias schreibt mit, was du sagst. Alles bleibt auf deinem PC."><svg data-icon="mic" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
                       <span class="rt-link" data-link-box hidden><input type="text" aria-label="Link-Adresse" placeholder="https://…" spellcheck="false" autocomplete="off"></span>
                     </div>
                     <div id="lib-original" class="rt-area rt-doc" role="textbox" aria-multiline="true" aria-label="Original" data-placeholder="Schreibe hier oder füge einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht."></div>
@@ -415,12 +412,12 @@
             </div>
             <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe die pseudonymisierte Fassung, bevor du sie weitergibst oder hochlädst.</p>
             <div class="lib-actions">
-              <button type="button" id="lib-send" class="btn primary" aria-expanded="false" aria-controls="lib-send-form">An KI senden…</button>
-              <button type="button" id="lib-copy" class="btn">Pseudonymisiert kopieren</button>
-              <button type="button" id="lib-export" class="btn">Pseudonymisiert exportieren…</button>
-              <button type="button" id="lib-export-original" class="btn subtle">Original exportieren…</button>
+              <button type="button" id="lib-send" class="btn primary" aria-expanded="false" aria-controls="lib-send-form"><svg data-icon="send" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">An KI senden…</span></button>
+              <button type="button" id="lib-copy" class="btn"><svg data-icon="copy" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Pseudonymisiert kopieren</span></button>
+              <button type="button" id="lib-export" class="btn"><svg data-icon="download" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Pseudonymisiert exportieren…</span></button>
+              <button type="button" id="lib-export-original" class="btn subtle"><svg data-icon="download" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Original exportieren…</span></button>
               <span class="spacer"></span>
-              <button type="button" id="lib-delete" class="btn subtle danger">Löschen…</button>
+              <button type="button" id="lib-delete" class="btn subtle danger"><svg data-icon="trash" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Löschen…</span></button>
             </div>
 
             <form id="lib-send-form" class="lib-send-form" hidden>
@@ -507,8 +504,8 @@
               <button type="button" id="lib-back-open" class="btn small">Dokument öffnen</button>
             </div>
             <div class="lib-actions">
-              <button type="button" id="lib-back-copy" class="btn" disabled>Mit echten Angaben kopieren</button>
-              <button type="button" id="lib-back-restore-file" class="btn">Datei zurückholen…</button>
+              <button type="button" id="lib-back-copy" class="btn" disabled><svg data-icon="copy" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Mit echten Angaben kopieren</span></button>
+              <button type="button" id="lib-back-restore-file" class="btn"><svg data-icon="restore" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="btn-label">Datei zurückholen…</span></button>
             </div>
           </div>
 
@@ -561,21 +558,21 @@
     <aside id="composer" aria-label="Pseudonymisierung" hidden>
       <div class="composer-rail">
         <button type="button" id="composer-expand" class="icon-btn" aria-label="Pseudonymisierung ausklappen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M15 4.5v15"/><path d="m10.5 10-2 2 2 2"/></svg>
+          <svg data-icon="sidebar-right" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </button>
         <span class="composer-rail-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>
+          <svg data-icon="shield" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <span id="composer-rail-count"></span>
         </span>
       </div>
       <div class="composer-full">
         <div class="composer-head">
-          <svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/></svg>
+          <svg class="composer-icon" data-icon="shield" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <strong>Pseudonymisierung</strong>
           <span class="spacer"></span>
-          <button type="button" id="composer-wide" class="icon-btn" aria-pressed="false" aria-label="Leiste verbreitern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5h-5v5"/><path d="m4.5 4.5 6 6"/><path d="M14.5 19.5h5v-5"/><path d="m19.5 19.5-6-6"/></svg></button>
+          <button type="button" id="composer-wide" class="icon-btn" aria-pressed="false" aria-label="Leiste verbreitern"><svg data-icon="widen" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
           <button type="button" id="composer-close" class="icon-btn" aria-label="Pseudonymisierung einklappen">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M15 4.5v15"/><path d="m8.5 10 2 2-2 2"/></svg>
+            <svg data-icon="sidebar-right" viewBox="0 0 24 24" aria-hidden="true"></svg>
           </button>
         </div>
         <!-- Two directions: what goes out (Senden) and getting the real
@@ -598,15 +595,15 @@
         <div id="composer-editor" class="composer-editor">
           <div class="composer-label-row">
             <span class="composer-label">Dein Text</span>
-            <button type="button" id="composer-dictate" class="copy-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren: Alias schreibt mit, was du sagst. Alles bleibt auf deinem PC."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg><span>Diktieren</span></button>
-            <button type="button" id="composer-copy-text" class="copy-btn" aria-label="Deinen Text kopieren" title="Deinen Text so kopieren, wie du ihn geschrieben hast"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
+            <button type="button" id="composer-dictate" class="copy-btn dictate-btn" aria-pressed="false" aria-label="Diktieren" title="Diktieren: Alias schreibt mit, was du sagst. Alles bleibt auf deinem PC."><svg data-icon="mic" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Diktieren</span></button>
+            <button type="button" id="composer-copy-text" class="copy-btn" aria-label="Deinen Text kopieren" title="Deinen Text so kopieren, wie du ihn geschrieben hast"><svg data-icon="copy" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Kopieren</span></button>
           </div>
           <textarea id="composer-text" spellcheck="true" aria-label="Deine Eingabe" placeholder="Klicke in ein Eingabefeld der Seite und tippe los. Oder schreibe gleich hier. Die Seite sieht nur den Text mit Platzhaltern."></textarea>
           <div id="composer-mark" class="composer-mark" hidden>
             <span id="composer-mark-text"></span>
             <select id="composer-kind" aria-label="Art der Angabe"></select>
             <div class="split-btn">
-              <button type="button" id="composer-mark-btn" class="btn small primary">In diesem Tab schützen</button><button type="button" id="composer-mark-more" class="btn small primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-mark-menu" aria-label="Weitere Möglichkeiten zum Schützen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg></button>
+              <button type="button" id="composer-mark-btn" class="btn small primary">In diesem Tab schützen</button><button type="button" id="composer-mark-more" class="btn small primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-mark-menu" aria-label="Weitere Möglichkeiten zum Schützen"><svg data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
               <div id="composer-mark-menu" class="split-menu" role="menu" hidden>
                 <button type="button" id="composer-mark-learn" role="menuitem"><strong>Immer schützen</strong><small>Alias ersetzt den markierten Text ab jetzt in allen Tabs, auch nach einem Neustart. Du findest ihn unter Einstellungen › Pseudonymisierung › Listen.</small></button>
               </div>
@@ -625,14 +622,14 @@
           <div class="composer-block">
             <div class="composer-label-row">
               <span class="composer-label">So kommt es an</span>
-              <button type="button" id="composer-copy-preview" class="copy-btn" aria-label="Pseudonymisierten Text kopieren" title="Pseudonymisierten Text kopieren, zum Beispiel um ihn in Word in Ruhe zu prüfen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
+              <button type="button" id="composer-copy-preview" class="copy-btn" aria-label="Pseudonymisierten Text kopieren" title="Pseudonymisierten Text kopieren, zum Beispiel um ihn in Word in Ruhe zu prüfen"><svg data-icon="copy" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Kopieren</span></button>
             </div>
             <div id="composer-preview" class="composer-preview"></div>
           </div>
           <p class="fine disclaimer">Alias kann bei der Pseudonymisierung Fehler machen. Prüfe „So kommt es an“, bevor du etwas absendest.</p>
           <div class="composer-foot">
             <div class="split-btn send-split">
-              <button type="button" id="composer-send" class="btn primary">Geschützt einfügen und senden</button><button type="button" id="composer-send-more" class="btn primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-send-menu" aria-label="Weitere Möglichkeiten zum Einfügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg></button>
+              <button type="button" id="composer-send" class="btn primary">Geschützt einfügen und senden</button><button type="button" id="composer-send-more" class="btn primary split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="composer-send-menu" aria-label="Weitere Möglichkeiten zum Einfügen"><svg data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
               <div id="composer-send-menu" class="split-menu up" role="menu" hidden>
                 <button type="button" id="composer-insert" role="menuitem"><strong>Nur geschützt einfügen</strong><small>Der Text kommt mit Platzhaltern in das Feld der Seite. Senden kannst du dort selbst.</small></button>
               </div>
@@ -675,17 +672,17 @@
     <section id="page" aria-labelledby="page-title" hidden>
       <nav class="page-nav" aria-label="Einstellungen und Hilfe">
         <span class="page-group">Einstellungen</span>
-        <button type="button" class="page-nav-item" data-page="general">Allgemein</button>
-        <button type="button" class="page-nav-item" data-page="shield">Pseudonymisierung</button>
+        <button type="button" class="page-nav-item" data-page="general"><svg data-icon="sliders" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Allgemein</span></button>
+        <button type="button" class="page-nav-item" data-page="shield"><svg data-icon="shield" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Pseudonymisierung</span></button>
         <button type="button" class="page-nav-item sub" data-page="profile" data-parent="shield">Meine Angaben</button>
         <button type="button" class="page-nav-item sub" data-page="lists" data-parent="shield">Listen</button>
         <button type="button" class="page-nav-item sub" data-page="entries" data-parent="shield">Zuordnungen</button>
         <button type="button" class="page-nav-item sub" data-page="files" data-parent="shield">Dateien und Ordner</button>
-        <button type="button" class="page-nav-item" data-page="tabs">Tabs</button>
-        <button type="button" class="page-nav-item" data-page="security">Sicherheit und Datenschutz</button>
+        <button type="button" class="page-nav-item" data-page="tabs"><svg data-icon="window" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Tabs</span></button>
+        <button type="button" class="page-nav-item" data-page="security"><svg data-icon="lock" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Sicherheit und Datenschutz</span></button>
         <span class="spacer"></span>
-        <button type="button" class="page-nav-item" data-page="help">Hilfe</button>
-        <button type="button" class="page-nav-item" data-page="terms">Nutzungsbedingungen</button>
+        <button type="button" class="page-nav-item" data-page="help"><svg data-icon="help" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Hilfe</span></button>
+        <button type="button" class="page-nav-item" data-page="terms"><svg data-icon="textfile" viewBox="0 0 24 24" aria-hidden="true"></svg><span>Nutzungsbedingungen</span></button>
       </nav>
       <div class="page-body" id="page-body">
         <h1 id="page-title">Allgemein</h1>
@@ -1123,7 +1120,7 @@
           <p class="disclaimer"><strong>Wichtig:</strong> Alias kann bei der Pseudonymisierung Fehler machen. Es kann Angaben übersehen, falsch zuordnen oder unnötig ersetzen. Prüfe das Ergebnis deshalb jedes Mal in der rechten Leiste unter „So kommt es an“, bevor du etwas absendest. Pseudonymisierung ist keine Anonymisierung: Aus dem Zusammenhang kann man trotzdem erkennen, um wen es geht. Mehr dazu steht in den <button type="button" class="link-btn" data-goto-page="terms">Nutzungsbedingungen</button>.</p>
 
           <h2>Dokumente</h2>
-          <p>„Dokumente“ findest du unten links in der Seitenleiste, über dem Zahnrad. Dort bereitest du Dokumente, Briefe und Texte vor, bevor du sie einem Dienst gibst. Auch seine Antworten holst du dort mit den echten Angaben zurück.</p>
+          <p>„Dokumente“ findest du unten in der Seitenleiste, rechts neben dem Zahnrad. Dort bereitest du Dokumente, Briefe und Texte vor, bevor du sie einem Dienst gibst. Auch seine Antworten holst du dort mit den echten Angaben zurück.</p>
           <ul class="plain-list">
             <li><strong>Aufnehmen:</strong> Ziehe Dateien oder ganze Ordner in „Dokumente“. Oder klicke auf „Dateien hinzufügen…“ oder „Ordner hinzufügen…“. Mit „Neuer Text“ schreibst du selbst einen Text. Alias bewahrt das Original verschlüsselt auf und legt die pseudonymisierte Fassung daneben. Deine Dateien auf dem PC bleiben, wo sie sind. Willst du sie nur noch in „Dokumente“ haben, lösche sie selbst auf dem PC.</li>
             <li><strong>Prüfen:</strong> Ein Dokument zeigt links das Original und rechts die pseudonymisierte Fassung. Unter „Wird ersetzt“ schaltest du einzelne Angaben für dieses Dokument aus. Fehlt etwas, markiere es links und klicke auf „Schützen“. Einen eigenen Text schreibst du links. Rechts siehst du ihn sofort mit Platzhaltern.</li>
@@ -1286,7 +1283,7 @@
     <!-- Preview before a protected tab sends something -->
     <section id="review" class="sheet" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden>
       <header class="sheet-head">
-        <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path d="m9.2 12.2 2 2 3.8-4"/></svg>
+        <svg class="sheet-icon" data-icon="shield-check" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <div>
           <h2 id="review-title">Vor dem Senden prüfen</h2>
           <p id="review-sub"></p>
@@ -1317,7 +1314,7 @@
     <!-- Files on their way into a protected tab -->
     <section id="files" class="sheet" role="dialog" aria-modal="true" aria-labelledby="files-title" hidden>
       <header class="sheet-head">
-        <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.5c0 4 2.7 7.3 6.5 8.8 3.8-1.5 6.5-4.8 6.5-8.8V6Z"/><path d="M12 15.5V9.5"/><path d="m9.5 12 2.5-2.5 2.5 2.5"/></svg>
+        <svg class="sheet-icon" data-icon="shield-upload" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <div>
           <h2 id="files-title">Dateien hochladen</h2>
           <p id="files-sub"></p>
@@ -1337,7 +1334,7 @@
     <!-- Screen sharing: what a video conference may show (getDisplayMedia) -->
     <section id="share" class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
       <header class="sheet-head">
-        <svg class="sheet-icon neutral" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6"/><path d="M12 16.5V20"/></svg>
+        <svg class="sheet-icon neutral" data-icon="screen" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <div>
           <h2 id="share-title">Bildschirm teilen</h2>
           <p id="share-sub"></p>
@@ -1359,7 +1356,7 @@
     <!-- Tab search -->
     <section id="tab-search" class="sheet search-sheet" role="dialog" aria-modal="true" aria-label="Tabs durchsuchen" hidden>
       <div class="search-field">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <svg data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <input id="tab-search-input" type="text" spellcheck="false" placeholder="Tabs nach Name oder Adresse durchsuchen" aria-label="Tabs durchsuchen" aria-controls="tab-search-list">
       </div>
       <div id="tab-search-list" class="search-list" role="listbox" aria-label="Gefundene Tabs"></div>
@@ -1369,7 +1366,7 @@
     <!-- Downloads -->
     <section id="downloads" class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="downloads-title" hidden>
       <header class="sheet-head">
-        <svg class="sheet-icon neutral" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v10"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5.5 19.5h13"/></svg>
+        <svg class="sheet-icon neutral" data-icon="download" viewBox="0 0 24 24" aria-hidden="true"></svg>
         <div>
           <h2 id="downloads-title">Downloads</h2>
           <p>Die Dateien liegen in deinem Ordner „Downloads“. Diese Liste verschwindet, wenn du Alias beendest.</p>
@@ -1393,7 +1390,7 @@
   <section id="lock-gate" role="dialog" aria-modal="true" aria-labelledby="lock-gate-title" aria-describedby="lock-gate-lead" hidden>
     <div class="terms-gate-drag" aria-hidden="true"></div>
     <form id="lock-form" class="lock-box" autocomplete="off">
-      <svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <svg class="lock-icon" data-icon="lock-key" viewBox="0 0 24 24" aria-hidden="true"></svg>
       <h1 id="lock-gate-title">Alias ist gesperrt</h1>
       <p id="lock-gate-lead">Gib dein Passwort für Alias ein. Bis dahin bleiben die Zuordnungen, „Meine Angaben“ und „Dokumente“ verschlüsselt.</p>
       <input type="password" id="lock-password" maxlength="1024" autocomplete="current-password" aria-label="Passwort" placeholder="Passwort">
@@ -1425,6 +1422,21 @@
     </div>
   </section>
 
+  <!-- Questions ("„Neuer Text“ löschen?", a page asking for the camera …) in
+       Alias's own look instead of a Windows message box: asked by main
+       (src/main/ask.js) or by this page (askUser in renderer.js). Above
+       everything, the lock and terms screens included. -->
+  <div id="ask" hidden>
+    <div class="ask-backdrop"></div>
+    <div class="ask-card" role="alertdialog" aria-modal="true" aria-labelledby="ask-message" aria-describedby="ask-detail">
+      <span class="ask-icon" id="ask-icon" aria-hidden="true"></span>
+      <h2 id="ask-message"></h2>
+      <p id="ask-detail"></p>
+      <label class="ask-check" id="ask-check-row" hidden><input type="checkbox" id="ask-check"><span id="ask-check-label"></span></label>
+      <div class="ask-buttons" id="ask-buttons"></div>
+    </div>
+  </div>
+
   <script src="i18n/i18n.js"></script>
   <script src="i18n/en-html.js"></script>
   <script src="i18n/en-renderer.js"></script>
@@ -1441,6 +1453,7 @@
   <!-- Announcements for screen readers (renderer.js announce). -->
   <div id="sr-announce" class="sr-only" role="status" aria-live="polite"></div>
   <script src="i18n/page.js"></script>
+  <script src="icons.js"></script>
   <script src="speech-core.js"></script>
   <script src="editor.js"></script>
   <script src="renderer.js"></script>

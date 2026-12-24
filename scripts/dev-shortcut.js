@@ -9,6 +9,12 @@
 // the Windows theme: light lines for a dark theme, dark lines for a light one.
 // An old shortcut is only reported, never deleted. The installed app gets its
 // own shortcuts from the installer.
+//
+// Start menu shortcuts that start this copy's electron.exe (Electron or
+// Windows may have made one, e.g. "Electron.lnk" with Alias's
+// AppUserModelID) get the same icon: Windows takes the taskbar icon from the
+// shortcut that carries the window's AppUserModelID, and electron.exe's own
+// icon is Electron's logo. Only the icon changes, nothing else.
 
 const fs = require('fs');
 const path = require('path');
@@ -18,6 +24,32 @@ const { APP_ID } = require('../src/main/config');
 const ROOT = path.join(__dirname, '..');
 const NAME = 'SlowAutomatics Alias (aktuell).lnk';
 const OLD_NAMES = ['ArtifactDock (aktuell).lnk', 'Paravent (aktuell).lnk'];
+
+/** Start menu shortcuts (top level and one folder down) that start this electron.exe: our icon. */
+function fixStartMenu(icon) {
+  const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const links = [];
+  const list = (dir, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory() && depth > 0) list(full, depth - 1);
+      else if (e.isFile() && e.name.toLowerCase().endsWith('.lnk')) links.push(full);
+    }
+  };
+  list(programs, 1);
+  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  const fixed = [];
+  for (const link of links) {
+    let info;
+    try { info = shell.readShortcutLink(link); } catch (_) { continue; }
+    if (!info.target || !same(info.target, process.execPath)) continue;
+    if (info.icon && same(info.icon, icon)) continue;
+    if (shell.writeShortcutLink(link, 'update', { icon, iconIndex: 0 })) fixed.push(path.relative(programs, link));
+  }
+  return fixed;
+}
 
 app.whenReady().then(() => {
   let code = 0;
@@ -37,6 +69,7 @@ app.whenReady().then(() => {
     });
     if (!ok) throw new Error('Windows did not write the shortcut.');
     console.log(`Shortcut written: ${NAME} (icon ${path.basename(icon)})`);
+    for (const name of fixStartMenu(icon)) console.log(`Start menu shortcut now with Alias's icon: ${name}`);
     for (const old of OLD_NAMES) {
       if (fs.existsSync(path.join(desktop, old))) console.log(`An older shortcut is still on the desktop: ${old} – you can delete it.`);
     }

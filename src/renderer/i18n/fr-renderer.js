@@ -239,6 +239,7 @@
   'Die Kategorie „{name}“ und ihren einen Eintrag löschen?': 'Supprimer la catégorie « {name} » et son entrée ?',
   'Die Kategorie „{name}“ und ihre {n} Einträge löschen?': 'Supprimer la catégorie « {name} » et ses {n} entrées ?',
   'Die Kategorie „{name}“ löschen?': 'Supprimer la catégorie « {name} » ?',
+  'Die Einträge dieser Kategorie verschwinden aus deinen Listen. Bereits vergebene Platzhalter holt Alias weiterhin zurück.': 'Les entrées de cette catégorie disparaissent de vos listes. Alias continue de restaurer les marqueurs déjà attribués.',
   '„{value}“ wird ab jetzt nie ersetzt. Rückgängig machen kannst du das in der Liste „Nie ersetzen“.': '« {value} » ne sera désormais plus jamais remplacé. Vous pouvez annuler cela dans la liste « Ne jamais remplacer ».',
   'Lädt die Seite neu.': 'Recharge la page.',
   'Stummschalten': 'Couper le son',

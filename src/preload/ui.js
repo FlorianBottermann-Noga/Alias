@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld('dock', {
   showAppMenu: () => ipcRenderer.send('app:menu'),
   // A native menu our UI describes; resolves with the id of the entry clicked or null.
   chooseFromMenu: (items, at) => ipcRenderer.invoke('menu:choose', items, at || null),
+  // Questions in Alias's own dialog (src/main/ask.js).
+  onAsk: (fn) => ipcRenderer.on('ask', (_e, q) => fn(q)),
+  answerAsk: (id, response, checked) => ipcRenderer.send('ask:answer', id, response, Boolean(checked)),
   setProtect: (id, on) => ipcRenderer.send('tab:set-protect', id, on),
   setPinned: (id, on) => ipcRenderer.send('tab:set-pinned', id, on),
   renameTab: (id, name) => ipcRenderer.send('tab:rename', id, name),

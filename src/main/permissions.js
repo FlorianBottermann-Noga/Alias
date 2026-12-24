@@ -5,7 +5,8 @@
 // ASKABLE_PERMISSIONS can be granted at all; a few harmless ones are always
 // allowed, everything else is denied.
 
-const { session, dialog } = require('electron');
+const { session } = require('electron');
+const asker = require('./ask');
 const { ASKABLE_PERMISSIONS, ALWAYS_ALLOWED_PERMISSIONS, isPersistentPartition } = require('./config');
 const { originOf, hostOf } = require('./urls');
 const { t, tk } = require('./i18n');
@@ -15,6 +16,9 @@ const ALWAYS_ALLOWED = new Set(ALWAYS_ALLOWED_PERMISSIONS);
 // In tabs with pseudonymisation these bypass it: sound and pictures are sent
 // as they are, the clipboard may hold real values (copied answers). They are
 // asked for every time and never remembered.
+// The icon of the question (ask.js) per permission.
+const PERMISSION_ICONS = { notifications: 'bell', media: 'mic', 'clipboard-read': 'copy' };
+
 const BYPASSING = {
   media: tk('Ton und Bild werden nicht pseudonymisiert, zum Beispiel bei Spracheingabe, Kamera oder Bildsuche. Was du sagst oder zeigst, kommt unverändert beim Anbieter an. Das gilt auch für deinen Namen.'),
   'clipboard-read': tk('In der Zwischenablage können echte Angaben stehen, zum Beispiel eine kopierte Antwort mit Namen. Wenn du es erlaubst, kann die Seite sie lesen.'),
@@ -28,10 +32,8 @@ const BYPASSING = {
  */
 function createPermissions({ store, getWindow, isProtected = () => false, onDisplayMedia = null, onDictate = null }) {
   const configured = new Set();
-  let prompt = (options) => {
-    const win = getWindow();
-    return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
-  };
+  // Alias's own dialog (ask.js); tests replace it (setPromptForTests).
+  let prompt = (options) => asker.ask(options);
   const pending = new Map(); // "origin|permission" -> [resolve]
   // Decisions in private tabs are kept in memory only (per session), so the
   // visited sites never reach tabs.json.
@@ -69,6 +71,7 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
       defaultId: 0,
       cancelId: 1,
       noLink: true,
+      icon: PERMISSION_ICONS[permission] || 'info',
       title: t('Berechtigung'),
       message: t('„{name}“ möchte {what}.', { name, what: t(ASKABLE_PERMISSIONS[permission]) }),
       detail: origin + '\n\n' + t('Du kannst diese Entscheidung später ändern. Klicke dazu mit der rechten Maustaste auf den Tab in der Seitenleiste und wähle „Freigaben zurücksetzen“.'),
@@ -102,6 +105,8 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
       defaultId: 1,
       cancelId: 1,
       noLink: true,
+      tone: 'plain',
+      icon: permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.includes('video') ? 'camera' : PERMISSION_ICONS[permission] || 'shield',
       title: t('Berechtigung im geschützten Tab'),
       message: t('„{name}“ möchte {what}.', { name: hostOf(origin), what }),
       detail: [

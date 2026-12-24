@@ -29,6 +29,7 @@ app.on('web-contents-created', (_e, wc) => {
 const { shell, dialog } = require('electron');
 shell.openExternal = async () => {};
 dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
+require('../src/main/ask').setAnswerForTests(() => ({ response: 0, checkboxChecked: false }));
 
 const dockApp = require('../src/main/main.js');
 const i18n = require('../src/main/i18n');

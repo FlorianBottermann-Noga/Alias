@@ -76,6 +76,7 @@ const { Library } = require('./library');
 const { createUploads } = require('./uploads');
 const { registerIpc } = require('./ipc');
 const menus = require('./menus');
+const asker = require('./ask');
 const i18n = require('./i18n');
 const { t, tk } = i18n;
 const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine, safeFileName } = require('./urls');
@@ -157,9 +158,9 @@ function openExternal(url) {
   if (isExternalSafe(url)) shell.openExternal(url);
 }
 
+/** A question in Alias's own dialog (src/main/ask.js), the Windows message box only as a fallback. */
 function messageBox(options) {
-  const w = getWindow();
-  return w ? dialog.showMessageBox(w, options) : dialog.showMessageBox(options);
+  return asker.ask(options);
 }
 
 /** Every remembered value of every vault (saved accounts, documents, private tabs). */
@@ -471,6 +472,7 @@ const actions = {
         defaultId: 1,
         cancelId: 1,
         noLink: true,
+        tone: 'danger', icon: 'trash',
         title: t('Tab schließen'),
         message: t('„{name}“ schließen und aus der Liste löschen?', { name: shownTitle(tab) || hostOf(tab.url) }),
         detail: tab.kind === 'service'
@@ -507,6 +509,7 @@ const actions = {
       defaultId: 1,
       cancelId: 1,
       noLink: true,
+      tone: 'danger', icon: 'user',
       title: t('Abmelden'),
       message: t('Von „{name}“ abmelden?', { name: shownTitle(tab) || hostOf(tab.url) }),
       detail: t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Der Tab und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
@@ -523,6 +526,7 @@ const actions = {
       defaultId: 1,
       cancelId: 1,
       noLink: true,
+      tone: 'danger', icon: 'trash',
       title: t('Anmeldedaten löschen'),
       message: t('Anmeldedaten und zwischengespeicherte Seiten aller Tabs löschen?'),
       detail: t('Du wirst überall in Alias abgemeldet: bei claude.ai, in den Browser-Tabs und bei allen Diensten. Deine Tabs und die Zuordnungen der Pseudonymisierung bleiben erhalten.'),
@@ -597,6 +601,7 @@ const actions = {
       defaultId: 1,
       cancelId: 1,
       noLink: true,
+      tone: 'danger', icon: 'trash',
       title: t('Zuordnungen löschen'),
       message: t('Alle Zuordnungen dieses Kontos löschen?'),
       detail: t('Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Angaben. Das Löschen lässt sich nicht rückgängig machen.'),
@@ -836,6 +841,8 @@ async function forgetPassword() {
     defaultId: 1,
     cancelId: 1,
     noLink: true,
+    tone: 'danger',
+    icon: 'lock-key',
     title: t('Passwort vergessen'),
     message: t('Ohne das Passwort kann niemand die geschützten Daten öffnen, auch Alias nicht.'),
     detail: t('Wenn du neu beginnst, sind diese Daten danach leer: die Zuordnungen der Platzhalter, „Meine Angaben“, deine eigenen Listen, „Dokumente“ und die geschützten Ordner. Die alten Dateien werden nicht gelöscht. Alias legt sie unlesbar zur Seite. Deine Tabs und Anmeldungen bleiben erhalten.'),
@@ -1064,6 +1071,7 @@ async function forgetPerson(value, { documents = false } = {}) {
     defaultId: 1,
     cancelId: 1,
     noLink: true,
+    tone: 'danger', icon: 'trash',
     title: t('Überall löschen'),
     message: t('Alles zu „{value}“ löschen?', { value: rep.value }),
     detail: [
@@ -1282,6 +1290,7 @@ function resolveReview(id, answer) {
 
 /** Ends everything that waits for an answer from our UI (see createWindow). */
 function cancelWaiting() {
+  asker.cancelAll();
   for (const id of [...reviews.keys()]) resolveReview(id, { action: 'cancel' });
   if (uploads) uploads.cancelAll();
   if (share) share.cancelAll();
@@ -1297,6 +1306,7 @@ function askUpload(tabId, info) {
     defaultId: 1,
     cancelId: 1,
     noLink: true,
+    tone: 'plain', icon: 'upload',
     title: t('Datei hochladen?'),
     message: t('„{name}“ möchte eine Datei hochladen.', { name: (tab && (shownTitle(tab) || hostOf(tab.url))) || t('Dieser Tab') }),
     detail: t('Die Pseudonymisierung kann den Inhalt dieser Datei nicht prüfen. Persönliche Angaben darin werden unverändert gesendet.') + '\n\n' + hostOf(info.url),
@@ -1427,11 +1437,22 @@ function createWindow() {
   // sharing): if the UI crashes or reloads, the answer never comes. They
   // end as "cancel" (requests blocked, nothing uploaded) instead of every
   // later one waiting behind them.
+  // Questions (ask.js) go to our UI only while it is loaded and listening.
   let uiLoaded = false;
   let lastCrash = 0;
+  asker.attach({ getWindow, send: (channel, payload) => send(channel, payload), ready: () => uiLoaded && termsAccepted() });
   wc.on('did-finish-load', () => { uiLoaded = true; applyUiZoom(); });
-  wc.on('did-start-loading', () => { if (uiLoaded) cancelWaiting(); });
+  // Only our page itself loading again counts, not a frame inside it (the
+  // PDF reader in Dokumente is an iframe; its loading is no reload).
+  wc.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
+    const main = details && typeof details.isMainFrame === 'boolean' ? details.isMainFrame : isMainFrame;
+    const same = details && typeof details.isSameDocument === 'boolean' ? details.isSameDocument : isInPlace;
+    if (!main || same) return;
+    if (uiLoaded) cancelWaiting();
+    uiLoaded = false;
+  });
   wc.on('render-process-gone', (_e, details) => {
+    uiLoaded = false;
     cancelWaiting();
     if (details && details.reason === 'clean-exit') return;
     // Bring the window back once; a crash loop is left alone.

@@ -12,20 +12,20 @@
        postMessage (src/pdf/viewer.js). -->
   <div id="bar" role="toolbar">
     <button type="button" id="side-btn" class="tb" data-label="Seitenübersicht" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg>
+      <svg data-icon="sidebar" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
     </button>
     <span class="sep"></span>
     <button type="button" id="prev" class="tb" data-label="Vorherige Seite">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5l5-5 5 5"/></svg>
+      <svg data-icon="chevron-up" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>
     </button>
     <button type="button" id="next" class="tb" data-label="Nächste Seite">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5"/></svg>
+      <svg data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
     </button>
     <input id="page" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-label="Seite">
     <span id="pages" class="muted"></span>
     <span class="sep"></span>
     <button type="button" id="zoom-out" class="tb" data-label="Verkleinern">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11"/></svg>
+      <svg data-icon="minus" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"/></svg>
     </button>
     <select id="zoom" data-label="Zoom">
       <option value="auto" data-text="Automatisch"></option>
@@ -42,26 +42,26 @@
       <option value="custom" hidden></option>
     </select>
     <button type="button" id="zoom-in" class="tb" data-label="Vergrößern">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12h11M12 6.5v11"/></svg>
+      <svg data-icon="plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
     </button>
     <button type="button" id="rotate" class="tb" data-label="Drehen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2.2-4.9"/><path d="M17 3.5v4h-4"/></svg>
+      <svg data-icon="rotate" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9"/><path d="M19 4.5V9h-4.5"/></svg>
     </button>
     <span class="grow"></span>
     <div id="find" role="search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.5 14.5l5 5"/></svg>
+      <svg data-icon="search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.1 15.1 4.9 4.9"/></svg>
       <input id="find-input" type="search" autocomplete="off" spellcheck="false" data-label="Im Dokument suchen" data-placeholder="Suchen">
       <span id="find-count" class="muted"></span>
       <button type="button" id="find-prev" class="tb small" data-label="Vorheriger Treffer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.5l5-5 5 5"/></svg>
+        <svg data-icon="chevron-up" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14.5 5-5 5 5"/></svg>
       </button>
       <button type="button" id="find-next" class="tb small" data-label="Nächster Treffer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9.5l5 5 5-5"/></svg>
+        <svg data-icon="chevron-down" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
       </button>
     </div>
     <span class="sep"></span>
     <button type="button" id="print" class="tb" data-label="Drucken">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 9V4.5h9V9"/><rect x="4.5" y="9" width="15" height="7.5" rx="1.5"/><path d="M7.5 14.5h9v5h-9z"/></svg>
+      <svg data-icon="printer" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 9V4.5h9V9"/><path d="M7.5 17H6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1.5"/><rect x="7.5" y="14" width="9" height="6" rx="1"/></svg>
     </button>
   </div>
   <div id="body">

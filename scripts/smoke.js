@@ -54,6 +54,8 @@ dialog.showMessageBox = async (...args) => {
   dialogsShown.push(options.message);
   return { response: 0, checkboxChecked: false };
 };
+// Questions in Alias's own dialog (src/main/ask.js): the same answer.
+require('../src/main/ask').setAnswerForTests((options) => { dialogsShown.push(options.message); return { response: 0, checkboxChecked: false }; });
 
 // The Windows account is never read in tests.
 process.env.ADK_ACCOUNT_LOOKUP = '0';
