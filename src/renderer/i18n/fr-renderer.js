@@ -679,4 +679,10 @@
   'Downloads: {n} Dateien fertig ({key})': 'Téléchargements : {n} fichiers terminés ({key})',
   'Ohne Internet-Markierung': 'Sans marque Internet',
   'Windows konnte diese Datei nicht als „aus dem Internet“ markieren, zum Beispiel weil der Ordner „Downloads“ auf einem USB-Stick liegt. Office und SmartScreen prüfen sie deshalb nicht zusätzlich. Öffne sie nur, wenn du der Quelle vertraust.': 'Windows n’a pas pu marquer ce fichier comme « provenant d’Internet », par exemple parce que le dossier Téléchargements se trouve sur une clé USB. Office et SmartScreen ne lui appliquent donc pas leur contrôle supplémentaire. Ne l’ouvrez que si vous faites confiance à la source.',
+  'Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.': 'Les fichiers du programme Alias ont été déplacés ou supprimés pendant qu’Alias était ouvert. Fermez Alias et relancez-le. D’ici là, Alias ne peut ouvrir aucune page.',
+  'Alias muss neu gestartet werden': 'Alias doit être redémarré',
+  'Der Seite ist der Arbeitsspeicher ausgegangen. Schließ einige Tabs oder Programme und versuch es dann erneut.': 'La page a manqué de mémoire. Fermez quelques onglets ou programmes, puis réessayez.',
+  'Die Seite wurde von außen beendet, zum Beispiel im Task-Manager.': 'La page a été arrêtée de l’extérieur, par exemple dans le Gestionnaire des tâches.',
+  'Alias konnte die Seite nicht starten. Versuch es erneut. Hilft das nicht, starte Alias neu.': 'Alias n’a pas pu démarrer la page. Réessayez. Si cela ne suffit pas, redémarrez Alias.',
+  'Windows hat die Seite blockiert. Das passiert manchmal, wenn ein Virenschutz Alias stört.': 'Windows a bloqué la page. Cela arrive parfois quand un antivirus perturbe Alias.',
 });

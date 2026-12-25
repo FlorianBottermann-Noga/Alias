@@ -100,7 +100,16 @@ const ERROR_MESSAGES = {
   '-137': t('Die Adresse wurde nicht gefunden.'),
   '-20': t('Alias hat das Laden dieser Seite blockiert.'),
   crashed: t('Die Seite ist abgestürzt.'),
+  'program-missing': t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
   shield: t('Die Pseudonymisierung konnte nicht starten. Zu deiner Sicherheit lädt Alias die Seite deshalb nicht.'),
+};
+
+// Why a page's process ended (Electron's render-process-gone reasons).
+const CRASH_REASONS = {
+  oom: t('Der Seite ist der Arbeitsspeicher ausgegangen. Schließ einige Tabs oder Programme und versuch es dann erneut.'),
+  killed: t('Die Seite wurde von außen beendet, zum Beispiel im Task-Manager.'),
+  'launch-failed': t('Alias konnte die Seite nicht starten. Versuch es erneut. Hilft das nicht, starte Alias neu.'),
+  'integrity-failure': t('Windows hat die Seite blockiert. Das passiert manchmal, wenn ein Virenschutz Alias stört.'),
 };
 
 const MODEL_TEXT = {
@@ -179,6 +188,11 @@ $('#shortcut-hint').textContent = t('{mod}N Tab hinzufügen · {mod}T neuer Brow
 const isBlankUrl = (url) => !url || url === 'about:blank';
 
 /** An empty browser tab: nothing loaded yet, only the address bar. */
+/** The error a tab shows; none while Alias loads a crashed page again by itself. */
+function shownError(status) {
+  return status.error && !status.error.retrying ? status.error : null;
+}
+
 function isBlankTab(tab, status = statusOf(tab.id)) {
   if (tab.kind !== 'web') return false;
   return status.blank !== undefined ? Boolean(status.blank) : isBlankUrl(tab.url);
@@ -230,12 +244,14 @@ function errorText(error) {
   if (error.code === 'https-only') {
     return t('„{host}“ bietet keine verschlüsselte Verbindung an. Ohne Verschlüsselung können andere im selben Netzwerk mitlesen, was du siehst und eingibst. Sie können auch Inhalte verändern. Lädst du die Seite trotzdem, gib dort keine Passwörter oder persönlichen Daten ein.', { host: hostOfInput(error.url) });
   }
+  if (error.code === 'crashed' && CRASH_REASONS[error.description]) return CRASH_REASONS[error.description];
   return ERROR_MESSAGES[String(error.code)] || t('Fehler: {detail}', { detail: error.description || error.code });
 }
 
 function errorTitle(error) {
   const code = Number(error.code);
   if (error.code === 'https-only') return t('Keine sichere Verbindung');
+  if (error.code === 'program-missing') return t('Alias muss neu gestartet werden');
   if (code <= -200 && code >= -299) return t('Unsichere Verbindung blockiert');
   return t('Die Seite konnte nicht geladen werden');
 }
@@ -473,8 +489,8 @@ function createTabElement(tab) {
 
   const node = el('div', 'tab');
   node.classList.toggle('active', isActive);
-  node.classList.toggle('loading', Boolean(status.loading) && !status.error);
-  node.classList.toggle('error', Boolean(status.error));
+  node.classList.toggle('loading', Boolean(status.loading || (status.error && status.error.retrying)) && !shownError(status));
+  node.classList.toggle('error', Boolean(shownError(status)));
   node.classList.toggle('protected', on);
   node.classList.toggle('private', Boolean(tab.private));
   node.dataset.id = tab.id;
@@ -516,7 +532,7 @@ function createTabElement(tab) {
 
   // Small status dot (loading / error) or the unread counter.
   const indicator = el('span', 'dot');
-  if (status.unread > 0 && !status.error) {
+  if (status.unread > 0 && !shownError(status)) {
     indicator.className = 'count';
     indicator.textContent = status.unread > 99 ? '99+' : String(status.unread);
     node.title += `\n${t('{n} ungelesen', { n: status.unread })}`;
@@ -624,13 +640,17 @@ function renderMain() {
   renderFind(tab, status);
 
   $('#empty-state').hidden = state.tabs.length > 0;
-  $('#error-state').hidden = !(tab && status.error);
-  if (tab && status.error) {
-    $('#error-title').textContent = errorTitle(status.error);
-    $('#error-detail').textContent = errorText(status.error);
+  const error = tab ? shownError(status) : null;
+  const retrying = Boolean(tab && status.error && status.error.retrying);
+  $('#error-state').hidden = !error;
+  if (error) {
+    $('#error-title').textContent = errorTitle(error);
+    $('#error-detail').textContent = errorText(error);
   }
-  $('#insecure-btn').hidden = !(tab && status.error && status.error.code === 'https-only');
-  $('#loading-state').hidden = !(tab && !status.error && !status.ready && !isBlankTab(tab, status));
+  $('#insecure-btn').hidden = !(error && error.code === 'https-only');
+  // Without its program files Alias cannot load anything until it is started again.
+  $('#retry-btn').hidden = Boolean(error && error.code === 'program-missing');
+  $('#loading-state').hidden = !(tab && !error && (retrying || !status.ready) && !isBlankTab(tab, status));
   $('#loading-host').textContent = tab ? tab.host : '';
 }
 

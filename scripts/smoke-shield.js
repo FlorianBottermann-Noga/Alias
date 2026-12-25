@@ -1069,6 +1069,7 @@ async function run() {
   await browserSes.cookies.remove(`https://tracker.test:${tls}/`, 'track');
 
   await readerStep(trkId, tls);
+  await crashStep(trkId, tls);
 
   // Invalid certificate: blocked, no way around it.
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://bad.invalid:${tls}/')`);
@@ -2086,6 +2087,7 @@ async function run() {
   await privacyStep(ct.id);
   await updateStep();
   await a11yStep(ct.id);
+  await protectedCrashStep(ct.id);
 
   // Last: our UI crashes while the preview waits for an answer. It must end
   // as "cancel" (requests blocked) instead of every later one waiting, and
@@ -2096,6 +2098,73 @@ async function run() {
   const crashAnswer = await within(pending, 5000);
   check('a preview open while our UI crashes ends as "cancel"', crashAnswer && crashAnswer.action === 'cancel', crashAnswer);
   check('the window comes back after a crash', Boolean(await waitFor(() => ui('Boolean(window.dock)').catch(() => false), 15000)));
+}
+
+/**
+ * A page whose process ends: Alias loads it again once by itself, a second
+ * crash soon after keeps the error page (address kept, "Erneut versuchen"
+ * works), a failed load keeps its address, and missing program files are
+ * named as such instead of "abgestürzt".
+ */
+async function crashStep(id, tls) {
+  const url = `https://site-a.test:${tls}/artikel`;
+  const tabs = dockApp.getTabs();
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(url)})`);
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /artikel/.test(st.url || ''); }, 10000);
+  tabs.crashRetries.delete(id);
+  const first = viewOf(id).view.webContents;
+  first.forcefullyCrashRenderer();
+  const sawLoading = await waitFor(() => ui(`!document.querySelector('#loading-state').hidden && document.querySelector('#error-state').hidden`), 3000, 30);
+  check('crash: Alias loads the page again by itself, "Lädt …" meanwhile, no error page', Boolean(sawLoading)
+    && Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.error && /artikel/.test(st.url || '') && viewOf(id).visible; }, 10000)));
+  // A second crash right after: the error page stays, with the address.
+  viewOf(id).view.webContents.forcefullyCrashRenderer();
+  const err = await waitFor(async () => { const st = await status(id); return st.error && st.error.code === 'crashed' && !st.error.retrying ? st : null; }, 5000);
+  await new Promise((r) => setTimeout(r, 900)); // longer than the retry delay: nothing reloads
+  const shown = await ui(`({ title: document.querySelector('#error-title').textContent, detail: document.querySelector('#error-detail').textContent, retry: !document.querySelector('#retry-btn').hidden, address: document.querySelector('#address-input').value, error: !document.querySelector('#error-state').hidden })`);
+  check('crash: crashing again soon keeps the error page, no reload loop', Boolean(err) && (await status(id)).error && shown.error, { st: await status(id), shown });
+  check('crash: the error says it crashed, the address stays, "Erneut versuchen" is offered', /abgestürzt/.test(shown.detail) && shown.retry && shown.address === url, shown);
+  await capture('shield-41b-crashed');
+  await ui(`document.querySelector('#retry-btn').click()`);
+  check('crash: "Erneut versuchen" loads the page again', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.error && /artikel/.test(st.url || ''); }, 10000)));
+
+  // A load that fails keeps the address it was for, and tries that again.
+  const gone = `https://nowhere.invalid:${tls}/seite`;
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(gone)})`);
+  const failed = await waitFor(async () => { const st = await status(id); return st.error && st.error.code !== 'crashed' ? st : null; }, 10000);
+  const bar = await ui(`document.querySelector('#address-input').value`);
+  check('failed load: the address bar keeps what failed, retry aims there', Boolean(failed) && bar === gone && failed.error.retry === gone && failed.url === gone, { bar, st: failed });
+
+  // Program files gone while Alias runs: no "abgestürzt", no pointless retry.
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(url)})`);
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.error && /artikel/.test(st.url || ''); }, 10000);
+  const Manager = tabs.constructor;
+  const real = Manager.programPresent;
+  Manager.programPresent = () => false;
+  tabs.crashRetries.delete(id);
+  viewOf(id).view.webContents.forcefullyCrashRenderer();
+  const missing = await waitFor(async () => { const st = await status(id); return st.error && st.error.code === 'program-missing' ? st : null; }, 5000);
+  await new Promise((r) => setTimeout(r, 900));
+  const page = await ui(`({ title: document.querySelector('#error-title').textContent, detail: document.querySelector('#error-detail').textContent, retry: !document.querySelector('#retry-btn').hidden })`);
+  check('missing program files: named as such, no retry button, nothing reloads', Boolean(missing) && /neu gestartet/.test(page.title) && /verschoben oder gelöscht/.test(page.detail) && !page.retry
+    && (await status(id)).error && (await status(id)).error.code === 'program-missing', { page, st: await status(id) });
+  const notice = `[...document.querySelectorAll('#toast .toast')].find((n) => /verschoben oder gelöscht/.test(n.textContent))`;
+  check('missing program files: one notice that stays, with "Alias beenden"', Boolean(await waitFor(() => ui(`(() => { const n = ${notice}; return Boolean(n && n.dataset.sticky && [...n.querySelectorAll('button')].some((b) => /Alias beenden/.test(b.textContent))); })()`), 3000)));
+  await capture('shield-41c-program-missing');
+  Manager.programPresent = real;
+  await ui(`${notice}.querySelector('.toast-read').click()`);
+  await ui(`window.dock.reloadTab(${JSON.stringify(id)})`);
+  check('missing program files: once they are back, the page loads again', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.error; }, 10000)));
+}
+
+/** A protected page whose process ends comes back in a new view, protected from the start. */
+async function protectedCrashStep(id) {
+  const tabs = dockApp.getTabs();
+  tabs.crashRetries.delete(id);
+  const before = viewOf(id);
+  before.view.webContents.forcefullyCrashRenderer();
+  const back = await waitFor(async () => { const e = viewOf(id); const st = await status(id); return e && e !== before && st.ready && !st.error && st.shield ? e : null; }, 15000);
+  check('crash of a protected tab: a new view, the shield in place again', Boolean(back) && dockApp.getShield().isProtected(id), await status(id));
 }
 
 // 23a. The sidebar can be dragged wider and narrower; the width is kept, the

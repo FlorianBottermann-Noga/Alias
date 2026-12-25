@@ -349,4 +349,7 @@
   'Ein Anhang lässt sich nicht einzeln kopieren. Kopiere die ganze E-Mail.': 'Une pièce jointe ne peut pas être copiée seule. Copiez l’e-mail entier.',
   '{title} (Kopie)': '{title} (copie)',
   'Von diesem Dokument ist keine Datei gespeichert, die Alias kopieren könnte.': 'Aucun fichier de ce document n’est enregistré qu’Alias pourrait copier.',
+  'Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.': 'Les fichiers du programme Alias ont été déplacés ou supprimés pendant qu’Alias était ouvert. Fermez Alias et relancez-le. D’ici là, Alias ne peut ouvrir aucune page.',
+  'Alias muss neu gestartet werden': 'Alias doit être redémarré',
+  'Alias beenden': 'Quitter Alias',
 });

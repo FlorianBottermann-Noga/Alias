@@ -171,3 +171,15 @@ test('safeFileName: names Windows accepts', () => {
   assert.equal(urls.safeFileName('x'.repeat(300)).length, 180);
   assert.equal(urls.safeFileName('Seite', 'x', 3), 'Sei');
 });
+
+test('shouldRetryCrash: once by itself, no loop, never for blocked or clean exits', () => {
+  const gap = urls.CRASH_RETRY_GAP_MS;
+  assert.equal(urls.shouldRetryCrash('crashed', 0, 1000), true);
+  assert.equal(urls.shouldRetryCrash('oom', 0, 1000), true);
+  assert.equal(urls.shouldRetryCrash('launch-failed', 0, 1000), true);
+  // Crashed again soon after the automatic retry: the error page stays.
+  assert.equal(urls.shouldRetryCrash('crashed', 1000, 1000 + gap - 1), false);
+  assert.equal(urls.shouldRetryCrash('crashed', 1000, 1000 + gap), true);
+  assert.equal(urls.shouldRetryCrash('integrity-failure', 0, 1000), false);
+  assert.equal(urls.shouldRetryCrash('clean-exit', 0, 1000), false);
+});

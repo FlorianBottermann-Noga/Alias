@@ -247,7 +247,22 @@ function isRiskyFile(filename) {
   return Boolean(m && RISKY_EXTENSIONS.has(m[1]));
 }
 
+// A page whose process ended is loaded again once by itself, as a browser
+// would; one that ends again within this time keeps the error page, so a
+// page that always crashes is not reloaded in a loop.
+const CRASH_RETRY_GAP_MS = 60 * 1000;
+
+/** Whether a tab whose page process ended for `reason` may load again by itself now. */
+function shouldRetryCrash(reason, lastRetryAt, now) {
+  // Blocked by Windows code integrity (often a security product in the
+  // way): trying again would only fail again.
+  if (reason === 'clean-exit' || reason === 'integrity-failure') return false;
+  return !lastRetryAt || now - lastRetryAt >= CRASH_RETRY_GAP_MS;
+}
+
 module.exports = {
+  CRASH_RETRY_GAP_MS,
+  shouldRetryCrash,
   isLocalHost,
   httpsUpgrade,
   securityOf,

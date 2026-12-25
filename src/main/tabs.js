@@ -10,12 +10,13 @@
 // tabs get src/preload/tab.js (notification clicks); tabs with the privacy
 // shield also get its display and input parts (see src/main/shield.js).
 
+const fs = require('fs');
 const { app, WebContentsView, session } = require('electron');
 const {
   ARTIFACT_PARTITION, BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, servicePartition, privatePartition, PATHS,
 } = require('./config');
 const {
-  cleanPageTitle, unreadFrom, isAuthUrl, popupSize, isExternalSafe, isBlankUrl, securityOf, hostOf,
+  cleanPageTitle, unreadFrom, isAuthUrl, popupSize, isExternalSafe, isBlankUrl, securityOf, hostOf, shouldRetryCrash,
 } = require('./urls');
 const { sidebarOrder } = require('./store');
 const { needsOriginalUserAgent } = require('./useragent');
@@ -30,6 +31,8 @@ const ZOOM_STEPS = [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3];
 const UI_WORLD = 1001;
 // Status fields that decide whether a view is shown (applyVisibility).
 const VISIBILITY_KEYS = ['ready', 'error', 'loading', 'url', 'blank', 'crashed'];
+// A crashed page tries again a moment later (shouldRetryCrash in urls.js).
+const CRASH_RETRY_DELAY_MS = 500;
 
 // Pages on Google always see Electron's original user agent, also in a
 // service tab that otherwise sends the plain Chrome one (useragent.js):
@@ -66,18 +69,30 @@ class TabManager {
    * @param {(wcId, url, code) => string|null} deps.httpsFallback  http address after a failed HTTPS-First try
    * @param {(wcId) => void} deps.onNavigated   a page finished loading in a tab
    * @param {import('./connection-info').ConnectionInfo} [deps.connections]  TLS key exchange per tab
+   * @param {() => void} [deps.onProgramMissing]  Alias's program files are gone: no page process can start
    */
   constructor(deps) {
     Object.assign(this, deps);
     // partitionOf is static (used without a manager); it needs the effective protection.
     TabManager.protectFn = (tab) => Boolean(deps.protectOf && deps.protectOf(tab));
     this.views = new Map(); // id -> { view, partition, visible, status }
+    // Last automatic reload after a crash, per tab (kept across rebuilt views).
+    this.crashRetries = new Map();
     this.viewport = { x: 0, y: 0, width: 0, height: 0 };
     this.overlayOpen = false;
     this.pageOpen = false;
     this.tip = null; // { view, ready, shown, seq } hover tip over placeholders
     // Alias's mark at the page's text field (src/main/field-overlay.js).
     this.field = new FieldOverlay(this, (id, mode) => { if (this.onFieldClick) this.onFieldClick(id, mode); });
+  }
+
+  /**
+   * Whether Alias's program file is still where it was started from. Moved
+   * or deleted while Alias runs (a development copy tidied away, an
+   * uninstall), no page process can start any more. Tests replace it.
+   */
+  static programPresent() {
+    try { return fs.existsSync(process.execPath); } catch (_) { return true; }
   }
 
   static partitionOf(tab) {
@@ -197,8 +212,14 @@ class TabManager {
   }
 
   wire(id, wc) {
-    const update = (patch) => {
+    // Events of a view that was replaced (rebuilt after a crash or a switch)
+    // must not change the status of the view that took its place.
+    const current = () => {
       const e = this.views.get(id);
+      return e && e.view.webContents === wc ? e : null;
+    };
+    const update = (patch) => {
+      const e = current();
       if (!e || e.booting) return; // the empty page before the shield is ready
       Object.assign(e.status, patch);
       // Only the tab on screen, and only a load, an error or a new address,
@@ -207,14 +228,27 @@ class TabManager {
       if (id === this.store.activeId && VISIBILITY_KEYS.some((key) => key in patch)) this.applyVisibility();
       this.onChange();
     };
-    const history = () => ({
-      canGoBack: wc.navigationHistory.canGoBack(),
-      canGoForward: wc.navigationHistory.canGoForward(),
-      url: wc.getURL(),
-    });
+    const history = () => {
+      const e = current();
+      // After a failed load the address bar keeps what failed, so the user
+      // sees what did not load and "Erneut versuchen" tries exactly that.
+      const failed = e && e.status.error && e.status.error.retry;
+      return {
+        canGoBack: wc.navigationHistory.canGoBack(),
+        canGoForward: wc.navigationHistory.canGoForward(),
+        url: failed || wc.getURL(),
+      };
+    };
     const tabOf = () => this.store.find(id);
 
     wc.on('did-start-loading', () => update({ loading: true, error: null, blank: false }));
+    // The address a load is for: a page whose process dies before anything
+    // is shown has no address of its own yet (getURL is still the old one).
+    wc.on('did-start-navigation', (details) => {
+      if (!details || !details.isMainFrame || details.isSameDocument) return;
+      const e = current();
+      if (e && !e.booting && /^(?:https?|file):/i.test(details.url || '')) e.attempt = details.url;
+    });
     const booting = () => Boolean((this.views.get(id) || {}).booting);
     wc.on('dom-ready', () => {
       if (booting()) return;
@@ -257,16 +291,31 @@ class TabManager {
       // HTTPS-First could not reach the page securely: ask before using http.
       const insecure = this.httpsFallback ? this.httpsFallback(wc.id, url, code) : null;
       if (insecure) {
-        update({ loading: false, error: { code: 'https-only', description: `${code} ${description}`, url: insecure } });
+        update({ loading: false, blank: false, url, error: { code: 'https-only', description: `${code} ${description}`, url: insecure, retry: url } });
         return;
       }
       // -20 = blocked by the shield; the page explains itself via a toast.
-      update({ loading: false, error: { code, description, url } });
+      update({ loading: false, blank: false, url, error: { code, description, url, retry: url } });
     });
     wc.on('render-process-gone', (_e, details) => {
       if (details.reason === 'clean-exit') return;
+      const e = current();
+      if (!e || e.booting) return;
       if (this.fullscreenId === id) this.setFullscreen(id, false);
-      update({ loading: false, media: null, error: { code: 'crashed', description: details.reason } });
+      // What the tab showed, or the address it was loading when it died.
+      const tab = tabOf();
+      const saved = tab && !isBlankUrl(tab.url) ? tab.url : '';
+      const url = (e.status.loading && e.attempt) || wc.getURL() || e.attempt || saved;
+      // Without its program file no page process can start: that is no
+      // crash of this page, and trying again cannot help.
+      const present = TabManager.programPresent();
+      const code = present ? 'crashed' : 'program-missing';
+      update({
+        loading: false, ready: false, media: null, ...(url ? { url, blank: false } : {}),
+        error: { code, description: details.reason, url, retry: url },
+      });
+      if (!present) { if (this.onProgramMissing) this.onProgramMissing(); return; }
+      this.retryCrashed(id);
     });
     wc.on('page-title-updated', (_e, rawTitle) => {
       const tab = tabOf();
@@ -639,6 +688,8 @@ class TabManager {
     if (!tab) return;
     this.store.setActive(id);
     this.ensureView(tab);
+    // A page that crashed in the background loads again when it is opened.
+    this.retryCrashed(id);
     this.applyVisibility();
     this.onChange();
     if (focus) this.focusActive();
@@ -661,12 +712,46 @@ class TabManager {
     if (!tab) return;
     const e = this.entry(id);
     if (!e) { this.activate(id); return; }
-    if (e.status.blank) return; // an empty tab has nothing to reload
-    if (e.status.error && e.status.error.code === 'shield') { this.recreate(id); return; }
+    const error = e.status.error;
+    if (e.status.blank && !error) return; // an empty tab has nothing to reload
+    if (error && error.code === 'shield') { this.recreate(id); return; }
     const wc = e.view.webContents;
-    // After an error or a crash, start over from the saved link.
-    if (e.status.error || wc.getURL() === '') wc.loadURL(tab.url).catch(() => {});
-    else wc.reload();
+    if (!error && wc.getURL() !== '') { wc.reload(); return; }
+    // After an error or a crash, try again what failed, else the saved link.
+    const target = (error && error.retry) || tab.url;
+    if (isBlankUrl(target)) return;
+    if (error && (error.code === 'crashed' || error.code === 'program-missing') && e.protect) {
+      // A protected page whose process died gets a new view: the shield is
+      // set up from the start before anything loads again.
+      if (tab.kind === 'web' && target !== tab.url) this.store.update(id, { url: target }, { unsettled: true });
+      this.recreate(id);
+      return;
+    }
+    wc.loadURL(target).catch(() => { /* did-fail-load */ });
+  }
+
+  /**
+   * After a crash Alias loads the page again once by itself, as a browser
+   * would (also a service in the background, so its messages keep coming).
+   * A page that crashes again within CRASH_RETRY_GAP_MS keeps the error
+   * page with "Erneut versuchen". Returns whether a retry was planned.
+   */
+  retryCrashed(id) {
+    const e = this.entry(id);
+    if (!e || !e.status.error || e.status.error.code !== 'crashed') return false;
+    const now = Date.now();
+    if (!shouldRetryCrash(e.status.error.description, this.crashRetries.get(id) || 0, now)) return false;
+    this.crashRetries.set(id, now);
+    // Meanwhile our UI shows "Lädt …" instead of the error page.
+    e.status.error = { ...e.status.error, retrying: true };
+    this.onChange();
+    setTimeout(() => {
+      const still = this.entry(id);
+      if (still !== e || !e.status.error || e.status.error.code !== 'crashed') return;
+      if (!this.store.find(id)) return;
+      this.reload(id);
+    }, CRASH_RETRY_DELAY_MS);
+    return true;
   }
 
   reloadAll() {
@@ -683,7 +768,7 @@ class TabManager {
       this.recreate(id);
       return;
     }
-    if (e) { e.view.webContents.loadURL(url).catch(() => {}); return; }
+    if (e) { e.attempt = url; e.view.webContents.loadURL(url).catch(() => {}); return; }
     // No view yet: the new view loads the stored address (in a protected
     // tab only its site is written to disk until it has loaded).
     this.store.update(id, { url }, { unsettled: TabManager.protectFn(this.store.find(id)) });

@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.30.1 – 2026-12-25
+
+Abgestürzte Seiten kommen von selbst zurück, und Alias sagt genau, was los ist.
+
+- **Ein Absturz hält nicht auf:** Stürzt eine Seite ab, lädt Alias sie einmal von selbst neu, wie ein Browser. Das gilt auch für Dienste im Hintergrund, damit ihre Nachrichten weiter ankommen. Stürzt dieselbe Seite innerhalb einer Minute wieder ab, bleibt die Fehlerseite mit „Erneut versuchen“ stehen, statt endlos neu zu laden. Eine im Hintergrund abgestürzte Seite lädt neu, sobald du sie öffnest. Geschützte Tabs bekommen dabei eine ganz neue Ansicht, sodass die Pseudonymisierung von Anfang an steht.
+- **Die Adresse bleibt stehen:** Lädt eine Seite nicht oder stürzt sie schon beim Laden ab, zeigt die Adresszeile weiter die Adresse, die du wolltest. „Erneut versuchen“ lädt genau diese Adresse. Bisher war die Adresszeile in neuen Tabs leer, und der Knopf lud nichts oder die vorige Seite.
+- **Klare Gründe:** Statt immer „Die Seite ist abgestürzt“ nennt Alias den Grund, wenn Windows ihn kennt: zu wenig Arbeitsspeicher, im Task-Manager beendet, von Windows oder einem Virenschutz blockiert, oder nicht gestartet.
+- **Programmdateien verschwunden:** Werden die Dateien von Alias verschoben oder gelöscht, während Alias läuft, kann es keine Seiten mehr öffnen. Alias sagt das jetzt deutlich, mit einem Hinweis, der stehen bleibt, und dem Knopf „Alias beenden“. Vorher sah jede neue Seite aus wie abgestürzt, zum Beispiel wenn der Ordner einer Entwicklungsfassung beim Aufräumen verschoben wurde.
+
 ## 0.30.0 – 2026-12-24
 
 Bereit für die Öffentlichkeit: Organisationen werden viel besser erkannt, die README ist auf Englisch die Hauptseite, mit Bildern, Trefferquoten und einem Bedrohungsmodell.

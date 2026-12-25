@@ -158,6 +158,19 @@ function openExternal(url) {
   if (isExternalSafe(url)) shell.openExternal(url);
 }
 
+/**
+ * Alias's program files were moved or deleted while it runs (a development
+ * copy tidied away, an uninstall): no page can start any more. One notice
+ * that stays; the tabs show the same as their error page.
+ */
+let programMissingShown = false;
+function programMissing() {
+  if (programMissingShown) return;
+  programMissingShown = true;
+  toast(t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'), 'error',
+    noticeAction(t('Alias beenden'), () => app.quit()), true);
+}
+
 /** A question in Alias's own dialog (src/main/ask.js), the Windows message box only as a fallback. */
 function messageBox(options) {
   return asker.ask(options);
@@ -1455,6 +1468,17 @@ function createWindow() {
     uiLoaded = false;
     cancelWaiting();
     if (details && details.reason === 'clean-exit') return;
+    if (!TabManager.programPresent()) {
+      // Without its program files the window cannot come back: say why
+      // (our UI is gone, so ask.js falls back to the Windows box) and quit.
+      messageBox({
+        type: 'error',
+        message: t('Alias muss neu gestartet werden'),
+        detail: t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
+        buttons: [t('Alias beenden')],
+      }).catch(() => {}).finally(() => app.quit());
+      return;
+    }
     // Bring the window back once; a crash loop is left alone.
     const now = Date.now();
     if (now - lastCrash > 10000 && !win.isDestroyed()) wc.reload();
@@ -1756,6 +1780,7 @@ if (!app.requestSingleInstanceLock()) {
       httpsFallback: (webContentsId, url, code) => websec.fallbackFor(webContentsId, url, code),
       onNavigated: (webContentsId) => websec.forget(webContentsId),
       connections: new ConnectionInfo({ onChange: () => broadcastSoon() }),
+      onProgramMissing: programMissing,
       // The mark at the page's field was clicked: into Alias's input, or
       // (sign-in and password fields) back into the page.
       onFieldClick: (id, mode) => {

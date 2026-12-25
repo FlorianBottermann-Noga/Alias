@@ -376,6 +376,18 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   the shield's debugger. In other tabs it attaches the debugger itself and
   enables `Network` only until the page host's response is seen. Nothing
   else may use the debugger of an unprotected tab (one client per tab).
+- Crashes (`render-process-gone` in tabs.js): the address that failed or
+  was loading (`e.attempt`, `error.retry`) stays in the address bar and
+  is what `reload` tries; Alias reloads once by itself (`retryCrashed`,
+  `shouldRetryCrash` in urls.js: not again within `CRASH_RETRY_GAP_MS`,
+  never for `integrity-failure`; `error.retrying` shows "Lädt …"), a
+  background tab also when it is opened; protected tabs get a new view
+  (`recreate`), so the shield is set up from the start. Events of a
+  replaced view are ignored (`current()` in `wire`). If
+  `TabManager.programPresent()` is false (the exe moved or deleted while
+  running: no renderer can start), the error is `program-missing`, one
+  sticky notice with "Alias beenden", no retry; our UI crashing then says
+  so and quits. smoke-shield `crashStep`, `protectedCrashStep`.
 - Links opened by service/AI/artifact tabs go to `actions.openServiceLink`
   (setting `serviceLinks`: `external` default, `web`, `private`).
 - Updates (`src/main/updater.js`, `update-trust.js`, main.js "updates"):

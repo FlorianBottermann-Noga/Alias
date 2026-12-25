@@ -379,4 +379,7 @@
   'Ein Anhang lässt sich nicht einzeln kopieren. Kopiere die ganze E-Mail.': 'An attachment cannot be copied on its own. Copy the whole email.',
   '{title} (Kopie)': '{title} (copy)',
   'Von diesem Dokument ist keine Datei gespeichert, die Alias kopieren könnte.': 'No file of this document is stored that Alias could copy.',
+  'Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.': 'Alias’s program files were moved or deleted while Alias was running. Close Alias and start it again. Until then Alias cannot open any pages.',
+  'Alias muss neu gestartet werden': 'Alias needs to be restarted',
+  'Alias beenden': 'Quit Alias',
 });
