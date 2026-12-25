@@ -289,3 +289,26 @@ test('app lock: the file gets the password layer; locked means no data, no write
   assert.deepEqual((await lock.clearPassword('Kuckuck-Uhr-42')), { ok: true });
   assert.ok(fileText(dir).startsWith('{') && fileText(dir).includes('Mustermann'));
 });
+
+test('a file that is there but cannot be read is never overwritten with defaults', () => {
+  const dir = tmp();
+  // A folder in the file's place: reading fails, and it is not "missing".
+  fs.mkdirSync(path.join(dir, 'shield.bin'));
+  const s = new ShieldStore(dir, { crypt });
+  assert.equal(s.blocked, true);
+  s.vault(CHAT).tokenFor('PERSON', 'Erika Musterfrau');
+  assert.equal(s.save(), false);
+  assert.ok(fs.statSync(path.join(dir, 'shield.bin')).isDirectory(), 'still what it was');
+  assert.deepEqual(fs.readdirSync(dir), ['shield.bin']);
+});
+
+test('a damaged file is set aside under another name, and the store starts fresh', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'shield.bin'), 'kein Alias-Format');
+  const s = new ShieldStore(dir, { crypt });
+  assert.equal(s.blocked, false);
+  assert.equal(fs.readdirSync(dir).filter((n) => /^shield\.bin\.unreadable-\d+$/.test(n)).length, 1);
+  s.vault(CHAT).tokenFor('PERSON', 'Erika Musterfrau');
+  assert.equal(s.save(), true);
+  assert.ok(fs.existsSync(path.join(dir, 'shield.bin')));
+});

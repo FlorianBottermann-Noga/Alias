@@ -116,3 +116,21 @@ test('spelling: the dictionaries are pinned to the revision Chromium uses, with 
   // The license texts travel with the dictionaries.
   for (const name of ['COPYING', 'COPYING.LGPL', 'COPYING.MPL', 'README_de_DE.txt', 'README_fr_FR.txt']) assert.ok(m.files.some((f) => f.path === name), name);
 });
+
+test('spelling: an engine that failed gives no verdict, one without languages has no say', () => {
+  const words = ['hauss', 'wetter', 'colour'];
+  const set = (...list) => new Set(list);
+  const flagged = (answers) => { const v = core.verdicts(words, answers); return v && words.filter((w) => v.get(w)); };
+  // Misspelled: no engine that has languages knows the word.
+  assert.deepEqual(flagged([set('hauss', 'colour'), set('hauss', 'wetter')]), ['hauss']);
+  // An engine without languages (null) is left out.
+  assert.deepEqual(flagged([set('hauss', 'colour'), null]), ['hauss', 'colour']);
+  assert.deepEqual(flagged([null, set()]), []);
+  // One that could not check: nothing is said about any word, whatever the other found.
+  assert.equal(core.verdicts(words, [core.FAILED, set('hauss', 'wetter')]), null);
+  assert.equal(core.verdicts(words, [set('hauss'), core.FAILED]), null);
+  assert.equal(core.verdicts(words, [core.FAILED, null]), null);
+  assert.equal(core.verdicts(words, [null, null]), null);
+  // Every word gets an answer, so "correct" can be remembered too.
+  assert.deepEqual([...core.verdicts(words, [set('hauss'), null])], [['hauss', true], ['wetter', false], ['colour', false]]);
+});

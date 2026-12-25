@@ -40,6 +40,8 @@ const AUTH_HOSTS = [
   'accounts.google.com', 'auth.openai.com', 'login.microsoftonline.com', 'login.live.com',
   'appleid.apple.com', 'idmsa.apple.com', 'auth.mistral.ai',
 ];
+// Sign-in services where everyone gets a host of their own
+// ("anyone.auth0.com"): a sign-in, but not trusted on the name alone.
 const AUTH_HOST_SUFFIXES = ['.auth0.com', '.clerk.accounts.dev', '.okta.com'];
 // Only words that name signing in itself. Generic ones (session, token,
 // verify, identity, challenge) are left out: services also use them for
@@ -49,8 +51,9 @@ const AUTH_PATH = /(?:^|\/)(?:auth|oauth2?|login|logout|signin|sign-in|sign_in|s
 /**
  * How a request looks like signing in:
  * - 'provider': a sign-in service of its own (Google, Microsoft, Apple,
- *   OpenAI, Auth0 …): it only ever gets what the user signs in with.
- * - 'host': a sign-in host by its name ("login.example.com").
+ *   OpenAI …): it only ever gets what the user signs in with.
+ * - 'host': a sign-in host by its name ("login.example.com"), also one at
+ *   a service that hands out hosts to anyone ("anyone.auth0.com").
  * - 'path': a sign-in path on any host ("/auth/", "/login").
  * - null: not a sign-in.
  * Only 'provider' is trusted on its name alone: anyone can name a host or a
@@ -61,7 +64,7 @@ function authKind(url) {
   try { u = new URL(url); } catch (_) { return null; }
   const host = u.hostname;
   if (AUTH_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return 'provider';
-  if (AUTH_HOST_SUFFIXES.some((s) => host.endsWith(s))) return 'provider';
+  if (AUTH_HOST_SUFFIXES.some((s) => host.endsWith(s))) return 'host';
   if (/^(?:auth|login|accounts?|id|sso|signin)\./i.test(host)) return 'host';
   return AUTH_PATH.test(u.pathname) ? 'path' : null;
 }

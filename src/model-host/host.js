@@ -56,7 +56,7 @@ function windowsOf(words) {
     let end = at;
     let size = 2;
     while (end < words.length && size + words[end].ids.length <= MAX_TOKENS) { size += words[end].ids.length; end++; }
-    if (end === at) throw new Error('Textabschnitt nicht zerlegbar.');
+    if (end === at) throw new Error('Die Namenserkennung konnte einen Textabschnitt nicht verarbeiten.');
     out.push([at, end]);
     at = end === words.length ? end : Math.max(at + 1, end - 12);
   }
@@ -75,7 +75,7 @@ async function recognize(text, { progress = () => {}, cancelled = () => false } 
   if (cancelled()) throw new Cancelled();
   const words = wordsOf(text, tokenizer);
   const special = tokenizer.encode('', { add_special_tokens: true });
-  if (special.length !== 2) throw new Error('Unerwarteter Tokenizer.');
+  if (special.length !== 2) throw new Error('Die Dateien der Namenserkennung passen nicht zusammen. Installiere Alias neu.');
   const hits = [];
   const windows = windowsOf(words);
   progress(0, windows.length);

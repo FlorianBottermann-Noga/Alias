@@ -10,16 +10,16 @@ const KINDS = Object.freeze({
   ORG: { label: 'Organisationen', one: 'Organisation', priority: 55, on: true },
   LOCATION: { label: 'Orte', one: 'Ort', priority: 50, on: false },
   ADDRESS: { label: 'Adressen', one: 'Adresse', priority: 95, on: true },
-  EMAIL: { label: 'E-Mail-Adressen', one: 'E-Mail', priority: 110, on: true },
-  PHONE: { label: 'Telefonnummern', one: 'Telefon', priority: 85, on: true },
+  EMAIL: { label: 'E-Mail-Adressen', one: 'E-Mail-Adresse', priority: 110, on: true },
+  PHONE: { label: 'Telefonnummern', one: 'Telefonnummer', priority: 85, on: true },
   IBAN: { label: 'IBAN', one: 'IBAN', priority: 105, on: true },
   CARD: { label: 'Kartennummern', one: 'Kartennummer', priority: 103, on: true },
   DATE: { label: 'Datumsangaben', one: 'Datum', priority: 90, on: false },
   ID: { label: 'Kennnummern', one: 'Kennnummer', priority: 92, on: true },
   IP: { label: 'IP-Adressen', one: 'IP-Adresse', priority: 80, on: true },
   URL: { label: 'Webadressen', one: 'Webadresse', priority: 100, on: false },
-  SECRET: { label: 'Passwörter und Schlüssel', one: 'Zugangsdaten', priority: 120, on: true },
-  OTHER: { label: 'Weitere Angaben', one: 'Angabe', priority: 130, on: true },
+  SECRET: { label: 'Passwörter und Schlüssel', one: 'Passwort oder Schlüssel', priority: 120, on: true },
+  OTHER: { label: 'Weitere Angaben', one: 'Weitere Angabe', priority: 130, on: true },
 });
 
 const KIND_IDS = Object.freeze(Object.keys(KINDS));

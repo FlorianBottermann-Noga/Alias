@@ -43,6 +43,13 @@ const MANIFEST = path.join(__dirname, '..', '..', 'dictionaries-assets.json');
 const NO_DOWNLOAD = 'http://127.0.0.1:0/';
 const HOST_PARTITION = 'adk-spell-host';
 const HOST_IDLE_MS = 10 * 60 * 1000;
+// After the Hunspell window failed (crashed, gave no answer, loaded no
+// dictionary) the next one waits: the first, second, third and every further
+// time in a row. Without the wait a window that cannot work would be built
+// again at every keystroke.
+const HOST_RETRY_MS = Object.freeze([30, 120, 600, 1800].map((seconds) => seconds * 1000));
+// The dictionaries load after the page: asked this often, this far apart.
+const HOST_PROBE = Object.freeze({ tries: 100, gapMs: 100 });
 const NAME_TTL_MS = 30 * 1000;
 const CACHE_SIZE = 20000;
 const PROBE = 'Qxzvbnmqwrt'; // misspelled in every language once a dictionary is loaded
@@ -88,22 +95,29 @@ class Spelling {
    * @param {() => Iterable<{kind,value}>} o.entries  remembered values of all vaults
    * @param {(key, fallback) => any} o.getSetting / o.setSetting  tabs.json settings
    * @param {(word) => void} [o.onImported]  words moved from Chromium's plain-text dictionary
+   * @param {object} [o.winSpell], [o.now], [o.probe]  replaceable for tests: the Windows
+   *   checker, the clock (ms) and { tries, gapMs } of the wait for the dictionaries
    */
-  constructor({ shieldStore, entries = () => [], getSetting, setSetting, onImported = () => {}, winSpell } = {}) {
+  constructor({ shieldStore, entries = () => [], getSetting, setSetting, onImported = () => {}, winSpell, now = Date.now, probe = {} } = {}) {
     this.shieldStore = shieldStore;
     this.entries = entries;
     this.getSetting = getSetting;
     this.setSetting = setSetting;
     this.onImported = onImported;
     this.win = winSpell || new WinSpell();
+    this.now = now;
+    this.probe = { ...HOST_PROBE, ...probe };
     this.ignored = new Set(); // "Ignorieren": this run only
     this.cache = new Map(); // word → misspelled?
+    this.epoch = 0; // counts forget() and changed(): words asked before are not kept after
     this.names = null;
     this.namesAt = 0;
     this.host = null; // hidden window with Hunspell
     this.hostReady = null;
     this.hostLangs = [];
     this.hostIdle = null;
+    this.hostFailures = 0; // in a row
+    this.hostRetryAt = 0; // no new window before this time
     this.windowsLangs = null; // Promise<string[]>
     this.sessions = new Set();
     this.listeners = new Set();
@@ -130,6 +144,9 @@ class Spelling {
     for (const ses of this.sessions) this.applyLanguages(ses);
     this.windowsLangs = null;
     this.closeHost();
+    // Other languages, other dictionaries: an earlier failure says nothing about them.
+    this.hostFailures = 0;
+    this.hostRetryAt = 0;
     this.changed();
     return true;
   }
@@ -155,15 +172,22 @@ class Spelling {
   /** The UI re-checks its fields (src/preload/ui.js). */
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  /** App lock: checked words and known names leave memory (built again when needed). */
+  /**
+   * App lock: checked words and known names leave memory (built again when
+   * needed). Words that are with a checker right now still get their answer,
+   * but are no longer kept: they would lie here for as long as Alias stays
+   * locked.
+   */
   forget() {
     this.cache.clear();
     this.names = null;
+    this.epoch += 1;
   }
 
   changed() {
     this.cache.clear();
     this.names = null;
+    this.epoch += 1; // other languages or own words: an answer under way is out of date
     for (const fn of this.listeners) { try { fn(); } catch (_) { /* ignore */ } }
   }
 
@@ -245,10 +269,15 @@ class Spelling {
   async hostWindow(langs) {
     const key = langs.join(',');
     if (this.host && !this.host.isDestroyed() && this.hostLangs.join(',') === key) return this.hostReady;
+    if (this.now() < this.hostRetryAt) return false;
     this.closeHost();
     this.hostLangs = langs;
     const ses = session.fromPartition(HOST_PARTITION);
-    if (!this.sessions.has(ses)) {
+    // Not "a session we have not seen": creating it already ran
+    // configureSession (main's session-created), so that test never held
+    // and the host kept its network.
+    if (this.hostSession !== ses) {
+      this.hostSession = ses;
       this.sessions.add(ses);
       ses.setSpellCheckerDictionaryDownloadURL(NO_DOWNLOAD);
       ses.webRequest.onBeforeRequest((_d, cb) => cb({ cancel: true }));
@@ -263,16 +292,49 @@ class Spelling {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.on('closed', () => { if (this.host === win) { this.host = null; this.hostReady = null; } });
-    this.hostReady = (async () => {
+    // A crashed renderer leaves the window standing, and every question to
+    // it fails from then on.
+    win.webContents.on('render-process-gone', () => { if (this.host === win) this.hostFailed(); });
+    const ready = (async () => {
       await win.loadURL('about:blank');
       // Dictionaries load in the renderer after the page: wait for them.
-      for (let i = 0; i < 100 && !win.isDestroyed(); i++) {
+      for (let i = 0; i < this.probe.tries && !win.isDestroyed(); i++) {
         if (await win.webContents.executeJavaScript(`adkSpell.check(${JSON.stringify([PROBE])}).length === 1`)) return true;
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, this.probe.gapMs));
       }
       return false;
-    })().catch(() => false);
-    return this.hostReady;
+    })().catch(() => false).then((ok) => {
+      // No dictionary in this window: it will not get better. (A window
+      // closed meanwhile for another reason is no failure.)
+      if (!ok && this.host === win) this.hostFailed();
+      return ok;
+    });
+    this.hostReady = ready;
+    return ready;
+  }
+
+  /**
+   * The Hunspell window cannot answer: it is closed, so a later check
+   * builds a new one (kept, it would be asked in vain all session), and the
+   * next one waits a little longer each time in a row.
+   */
+  hostFailed() {
+    this.hostFailures += 1;
+    this.hostRetryAt = this.now() + HOST_RETRY_MS[Math.min(this.hostFailures, HOST_RETRY_MS.length) - 1];
+    this.closeHost();
+  }
+
+  /** Runs code in the Hunspell window and hands back its answer. */
+  async askHost(code) {
+    const win = this.host;
+    try {
+      const answer = await win.webContents.executeJavaScript(code);
+      this.hostFailures = 0;
+      return answer;
+    } catch (err) {
+      if (this.host === win) this.hostFailed();
+      throw err;
+    }
   }
 
   touchHost() {
@@ -289,15 +351,19 @@ class Spelling {
     if (win && !win.isDestroyed()) win.destroy();
   }
 
-  /** Words misspelled in every language of the engine; null if unknown. */
+  /**
+   * Words misspelled in every language of the engine; null if it has no
+   * languages, core.FAILED (or a rejection) if it could not check.
+   */
   async hunspellCheck(langs, words) {
     if (!langs.length) return null;
-    if (!(await this.hostWindow(langs)) || !this.host) return null;
+    if (!(await this.hostWindow(langs)) || !this.host) return core.FAILED;
     this.touchHost();
-    const idx = await this.host.webContents.executeJavaScript(`adkSpell.check(${JSON.stringify(words)})`);
+    const idx = await this.askHost(`adkSpell.check(${JSON.stringify(words)})`);
     return new Set(idx.map((i) => words[i]));
   }
 
+  /** As hunspellCheck; a failed request rejects. */
   async windowsCheck(langs, words) {
     if (!langs.length) return null;
     let bad = null;
@@ -324,16 +390,22 @@ class Spelling {
       todo.push(word);
     }
     if (!todo.length) return out;
+    const epoch = this.epoch;
     const { windows, hunspell } = await this.split();
-    const [w, h] = await Promise.all([
-      this.windowsCheck(windows, todo).catch(() => null),
-      this.hunspellCheck(hunspell, todo).catch(() => null),
+    const answers = await Promise.all([
+      this.windowsCheck(windows, todo).catch(() => core.FAILED),
+      this.hunspellCheck(hunspell, todo).catch(() => core.FAILED),
     ]);
-    if (!w && !h) return out; // nothing could check: no squiggles rather than wrong ones
-    for (const word of todo) {
-      const bad = (!w || w.has(word)) && (!h || h.has(word));
-      if (this.cache.size >= CACHE_SIZE) this.cache.delete(this.cache.keys().next().value);
-      this.cache.set(word, bad);
+    // An engine that failed: no squiggles rather than wrong ones, and
+    // nothing remembered, so the words are asked again next time.
+    const verdict = core.verdicts(todo, answers);
+    if (!verdict) return out;
+    const keep = epoch === this.epoch;
+    for (const [word, bad] of verdict) {
+      if (keep) {
+        if (this.cache.size >= CACHE_SIZE) this.cache.delete(this.cache.keys().next().value);
+        this.cache.set(word, bad);
+      }
       if (bad) out.push(word);
     }
     return out;
@@ -348,7 +420,7 @@ class Spelling {
     for (const lang of windows) lists.push(await this.win.suggest(lang, word).catch(() => []));
     if (hunspell.length && (await this.hostWindow(hunspell).catch(() => false)) && this.host) {
       this.touchHost();
-      lists.push(await this.host.webContents.executeJavaScript(`adkSpell.suggest(${JSON.stringify(word)})`).catch(() => []));
+      lists.push(await this.askHost(`adkSpell.suggest(${JSON.stringify(word)})`).catch(() => []));
     }
     return core.mergeSuggestions(lists, 6);
   }

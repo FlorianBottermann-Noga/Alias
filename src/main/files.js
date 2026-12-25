@@ -22,6 +22,9 @@ const i18n = require('./i18n');
 
 const { t, tk } = i18n;
 
+/** The reason of a failure for a file's row: our own message, else the fallback. */
+const reasonOf = (err, fallback) => (err && err.message && i18n.known(err.message) ? err.message : fallback);
+
 const CHUNK = 2000;
 const TEMP_PREFIX = 'adk-upload-';
 const TEMP_TTL = 2 * 60 * 60 * 1000;
@@ -106,6 +109,10 @@ class FileGuard {
    * captured: each analysed text with its replacements, for the previews.
    */
   analyzer(vault, { onProgress, choices } = {}) {
+    // The settings as they are now: a document in work when the app locks
+    // (the store then holds the defaults) is not finished with weaker ones.
+    const s = this.store.settings;
+    const profile = this.profileMatchers();
     const used = new Set();
     const state = { missing: false };
     const keyOf = (v) => normalize(v).toLowerCase();
@@ -141,8 +148,6 @@ class FileGuard {
     const analyzeAll = async (texts) => {
       const { hits, missing } = await this.modelHits(texts, onProgress);
       if (missing) state.missing = true;
-      const s = this.store.settings;
-      const profile = this.profileMatchers();
       const chosen = texts.map((text, i) => choose(text, analyze(text, {
         mode: 'full', modelHits: hits[i], vault, kinds: s.kinds, dictionary: s.dictionary, exceptions: s.exceptions, profile, presets: s.presets,
       })));
@@ -171,7 +176,7 @@ class FileGuard {
       try {
         mail = readMail(file.name, file.data);
       } catch (err) {
-        return { kind: null, name: file.name, reason: (err && err.message) || tk('Die Datei ist keine lesbare E-Mail.') };
+        return { kind: null, name: file.name, reason: reasonOf(err, tk('Die Datei ist keine lesbare E-Mail.')) };
       }
       return this.processMail(file.name, mail, vault, { onProgress, choices });
     }
@@ -182,7 +187,7 @@ class FileGuard {
     const r = await pseudonymiseFile(file, { ...a, pdf, lang: i18n.lang() });
     if (!r.kind) return r;
     const notes = [...r.notes];
-    if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar. Alias hat Namen deshalb nur über die Listen, „Immer schützen“, „Meine Angaben“ und schon gemerkte Angaben erkannt. Andere Namen können übersehen worden sein.'));
+    if (a.state.missing && r.kind !== 'image') notes.unshift(tk('Die Namenserkennung war nicht verfügbar. Alias hat Namen deshalb nur über die Listen, „Immer schützen“, „Meine Angaben“ und schon bekannte Angaben erkannt. Andere Namen können übersehen worden sein.'));
     // The texts before and after (the first call is the file name's).
     const ext = path.extname(file.name);
     const readable = file.name.slice(0, file.name.length - ext.length).replace(/[_.+-]/g, ' ');
@@ -219,7 +224,7 @@ class FileGuard {
           ? await this.processMail(att.name, att.mail, vault, { choices, depth: depth + 1 })
           : await this.process({ name: att.name, data: att.data }, vault, { choices });
       } catch (err) {
-        result = { kind: null, name: att.name, reason: (err && err.message) || tk('Unbekannter Fehler') };
+        result = { kind: null, name: att.name, reason: reasonOf(err, tk('Alias kann diese Datei nicht pseudonymisieren.')) };
       }
       parts.push({ name: att.name, data: att.data, mail: Boolean(att.mail), result });
     }

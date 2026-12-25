@@ -253,6 +253,8 @@ async function run() {
   check('google sign-in not sent to external browser', !externalOpened.some((u) => u.includes('accounts.google.com')));
 
   // 11. Ordinary links still open in the normal browser.
+  // A window.open from a script is no input the app sees: say that the user clicked.
+  dockApp.getTabs().noteGesture(claudeId);
   await claudeWc.executeJavaScript(`window.open('https://example.net/', '_blank'); window.open('https://example.net/popup', 'x', 'width=400,height=400')`, true);
   await wait(800);
   check('normal links go to external browser', externalOpened.includes('https://example.net/') && externalOpened.includes('https://example.net/popup'));

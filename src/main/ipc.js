@@ -15,6 +15,8 @@ const { restoreParts } = require('../protect/vault');
 const { DOCUMENTS_TAB } = require('./shield');
 const { DOCUMENTS } = require('./shield-store');
 const { SECTIONS } = require('./store');
+const { localStamp } = require('./library');
+const { markOfTheWeb } = require('./downloads');
 const { t, tm } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
@@ -66,7 +68,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isObj(data) || (data.url !== undefined && !isText(MAX_URL)(data.url))) return { ok: false };
     if (data.kind === 'web' && data.private) {
       const before = store.activeId;
-      ctx.actions.openPrivateTab(typeof data.url === 'string' ? data.url : '');
+      ctx.actions.openPrivateTab(typeof data.url === 'string' ? data.url : '', { typed: true });
       return store.activeId !== before ? { ok: true, id: store.activeId } : { ok: false };
     }
     if (data.kind === 'web') {
@@ -99,8 +101,8 @@ function registerIpc(ctx) {
         ok: false,
         duplicateOf: existing.id,
         error: kind === 'service'
-          ? t('„{name}“ ist schon in der Liste. Ein zweiter Tab bekommt eine eigene Anmeldung, z. B. für ein zweites Konto.', { name: existing.title || t('Dieser Dienst') })
-          : t('„{name}“ ist schon in der Liste.', { name: existing.title || t('Diese Seite') }),
+          ? t('„{name}“ ist schon in der Seitenleiste. Ein zweiter Tab bekommt eine eigene Anmeldung, zum Beispiel für ein zweites Konto.', { name: existing.title || t('Dieser Dienst') })
+          : t('„{name}“ ist schon in der Seitenleiste.', { name: existing.title || t('Diese Seite') }),
       };
     }
 
@@ -115,7 +117,7 @@ function registerIpc(ctx) {
   handle('tab:update', async (e, id, data = {}) => {
     if (!fromUi(e) || !isId(id) || !isObj(data) || !isText(MAX_URL)(data.url)) return { ok: false };
     const tab = store.find(id);
-    if (!tab) return { ok: false, error: t('Dieser Tab existiert nicht mehr.') };
+    if (!tab) return { ok: false, error: t('Diesen Tab gibt es nicht mehr.') };
     let url;
     try {
       url = tab.kind === 'web' ? addressToUrl(data.url, ctx.searchEngine().search) : normalizeUrl(data.url);
@@ -123,16 +125,21 @@ function registerIpc(ctx) {
     const kind = tab.kind === 'web' ? 'web' : kindForUrl(url);
     const other = store.findByUrl(url);
     if (other && other.id !== id && kind === 'artifact') {
-      return { ok: false, error: t('Dieses Artefakt ist bereits in der Liste.') };
+      return { ok: false, error: t('Dieses Artefakt ist schon in der Seitenleiste.') };
     }
 
     const urlChanged = url !== tab.url;
     const oldKind = tab.kind;
     const oldPartition = TabManager.partitionOf(tab);
     const title = cleanInputTitle(data.title);
-    const entry = tabs.entry(id);
-    const pageTitle = !urlChanged && entry ? entry.status.pageTitle : '';
-    store.update(id, { url, kind, title: title || pageTitle || '', customTitle: Boolean(title), icon: urlChanged ? null : tab.icon });
+    // The page's title as it may be saved (placeholders, never restored).
+    const pageTitle = !urlChanged ? tabs.titleToStore(id) : '';
+    // An address typed for a protected browser tab is the user's own text,
+    // sent now: checked like one from the address bar, and kept out of
+    // tabs.json until the page has loaded.
+    const typed = urlChanged && tab.kind === 'web' && kind === 'web' && ctx.protectOf(tab);
+    store.update(id, { url, kind, title: title || pageTitle || '', customTitle: Boolean(title), icon: urlChanged ? null : tab.icon }, { unsettled: Boolean(typed) });
+    if (typed) shield.onSubmit(id, String(data.url).slice(0, MAX_TEXT));
 
     if (kind !== oldKind) {
       // Switched between artifact and web app: the tab needs another session.
@@ -149,8 +156,10 @@ function registerIpc(ctx) {
     return { ok: true };
   });
 
-  // Lesemodus: the article of a browser tab, read on the user's click.
+  // Lesemodus: the article of a browser tab, read on the user's click, and
+  // its pictures by number.
   handle('tab:reader', (e, id) => (fromUi(e) && isId(id) ? ctx.actions.readArticle(id) : null));
+  handle('tab:reader-picture', (e, id, index) => (fromUi(e) && isId(id) && Number.isInteger(index) ? ctx.actions.readerPicture(id, index) : null));
 
   handle('tab:navigate', (e, id, input) => {
     if (!fromUi(e) || !isId(id) || !isText(MAX_URL)(input)) return { ok: false };
@@ -236,6 +245,11 @@ function registerIpc(ctx) {
     const id = tabs.idForWebContents(e.sender);
     if (id) ctx.actions.showTab(id);
   });
+  // A form is being sent in the tab's main frame (tabs.js askLeave).
+  listen('tab:submitting', (e) => {
+    const id = tabs.idForWebContents(e.sender);
+    if (id && e.senderFrame && e.senderFrame === e.sender.mainFrame) tabs.noteSubmit(id);
+  });
   // Camera, microphone, screen sharing in use (main frame of a tab only):
   // shown in the sidebar, like the recording dot of a browser tab.
   listen('tab:media', (e, camera, mic, screen) => {
@@ -267,8 +281,12 @@ function registerIpc(ctx) {
     if (token === null) { tabs.hideTip(); return; }
     if (!isText(40)(token) || !/^\[\[[A-Z]+_[A-Z0-9]{1,6}(?:_[A-Z])?\]\]$/.test(token) || !isRect(rect)) return;
     const tab = store.find(id);
-    const value = tab && ctx.protectOf(tab) ? shield.valueOf(id, token) : null;
-    if (!value) { tabs.hideTip(); return; }
+    if (!tab || !ctx.protectOf(tab) || !shield.isProtected(id) || shieldStore.locked) { tabs.hideTip(); return; }
+    const value = shield.valueOf(id, token);
+    if (!value) {
+      tabs.showTip(id, rect, t('Unbekannter Platzhalter'), t('Alias kennt den Platzhalter {token} nicht oder nicht mehr.', { token })).catch(() => {});
+      return;
+    }
     const note = shield.showTokens
       ? t('Nur auf deinem Bildschirm sichtbar. Der Dienst kennt nur den Platzhalter {token}.', { token })
       : t('Nur auf deinem Bildschirm eingesetzt. Der Dienst kennt nur den Platzhalter {token}.', { token });
@@ -291,6 +309,8 @@ function registerIpc(ctx) {
     // do not have the table).
     ctx.openComposer(id, shield.restore(TabManager.partitionOf(tab), text), extra);
   });
+  // A removed tab's frames are not kept.
+  ctx.onTabRemoved = (id) => { composeFrames.delete(id); fieldFrames.delete(id); };
   const composeFrames = new Map(); // tab id -> WebFrameMain of the field
 
   // The field the user is in (kind and position only, never its text): for
@@ -386,10 +406,15 @@ function registerIpc(ctx) {
   // { ticket } – a number of the UI's: what the recognition is doing comes
   // back as 'composer-progress' (id, ticket, { phase, done, total }).
   handle('composer:check', async (e, id, text, choices, opts) => {
-    if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text)) return null;
+    if (!fromUi(e) || !isId(id) || typeof text !== 'string') return null;
     if (id !== DOCUMENTS_TAB) {
       const tab = store.find(id);
       if (!tab || !ctx.protectOf(tab)) return null;
+    }
+    // Too long to check: the panel says so and locks its send buttons.
+    if (text.length > MAX_TEXT) {
+      if (id !== DOCUMENTS_TAB) shield.endDraft(id);
+      return { tooLong: true, max: MAX_TEXT };
     }
     const o = opts && typeof opts === 'object' ? opts : {};
     const ticket = Number.isSafeInteger(o.ticket) && o.ticket > 0 ? o.ticket : null;
@@ -430,7 +455,7 @@ function registerIpc(ctx) {
     if (!fromUi(e) || !isId(id) || !isText(MAX_TEXT)(text) || typeof send !== 'boolean') return { ok: false };
     const tab = store.find(id);
     const entry = tabs.entry(id);
-    if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht pseudonymisiert.') };
+    if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht geschützt. Deshalb hat Alias den Text nicht eingefügt.') };
     const result = await shield.composeSubmit(id, text, choicesOf(choices));
     if (result.cancelled) return { ok: false, cancelled: true };
     const wc = entry.view.webContents;
@@ -456,6 +481,16 @@ function registerIpc(ctx) {
   });
   on('shield:set-composer', [isBool], (value) => { shield.setComposer(value); ctx.broadcast(); });
 
+  // After a copy in a protected tab that put real values on the clipboard:
+  // say so (a copy button and the copy event can both report one copy).
+  let copiedAt = 0;
+  const copiedNotice = () => {
+    const now = Date.now();
+    if (now - copiedAt < 1500) return;
+    copiedAt = now;
+    ctx.toast(t('Kopiert. In der Zwischenablage stehen die echten Angaben.'));
+  };
+
   // Copy buttons in protected tabs: write the real values ourselves.
   handle('shield:copy', async (e, text, html) => {
     const id = tabOfSender(e);
@@ -469,6 +504,7 @@ function registerIpc(ctx) {
     if (!Object.keys(data).length) return false;
     try {
       await clipboard.write([new ClipboardItem(data)]);
+      if ((data['text/plain'] || '') !== (text || '') || (data['text/html'] || '') !== (html || '')) copiedNotice();
       return true;
     } catch (_) {
       return false; // the page falls back to its own (placeholder) copy
@@ -506,6 +542,7 @@ function registerIpc(ctx) {
       if (text) data['text/plain'] = shield.restore(partition, text);
       if (html) data['text/html'] = shield.restore(partition, html);
       await clipboard.write([new ClipboardItem(data)]);
+      if ((data['text/plain'] || '') !== text || (data['text/html'] || '') !== html) copiedNotice();
     } catch (_) { /* the clipboard keeps the placeholders */ }
   });
 
@@ -538,7 +575,7 @@ function registerIpc(ctx) {
     ctx.broadcast();
   });
   handle('lists:category-add', (e, label) => {
-    if (!fromUi(e) || !isText(40)(label)) return { error: t('Ungültiger Name.') };
+    if (!fromUi(e) || !isText(40)(label)) return { error: t('Dieser Name ist nicht möglich. Wähle einen Namen mit höchstens 40 Zeichen.') };
     const r = shieldStore.addCustomKind(label);
     ctx.broadcast();
     return r;
@@ -585,10 +622,12 @@ function registerIpc(ctx) {
     kind: c.kind, id: c.id, audio: c.audio === true,
   }));
   const isPartKey = (k) => typeof k === 'string' && /^\d{1,2}(\.\d{1,3}){1,6}$/.test(k);
+  // A whole finished file the user unticked in the sheet ("2").
+  const isFileKey = (k) => typeof k === 'string' && /^\d{1,2}$/.test(k);
   on('files:answer', [isNum, isObj], (requestId, a) => ctx.uploads.answer(requestId, {
     action: a.action === 'upload' ? 'upload' : 'cancel',
     include: Array.isArray(a.include) ? a.include.filter((i) => (Number.isInteger(i) && i >= 0 && i < 50) || isPartKey(i)).slice(0, 500) : [],
-    exclude: Array.isArray(a.exclude) ? a.exclude.filter(isPartKey).slice(0, 500) : [],
+    exclude: Array.isArray(a.exclude) ? a.exclude.filter((k) => isPartKey(k) || isFileKey(k)).slice(0, 500) : [],
     keep: a.keep === true,
   }));
 
@@ -622,18 +661,41 @@ function registerIpc(ctx) {
   const isFormat = (f) => f === undefined || f === null || ['docx', 'txt', 'md'].includes(f);
   // The editor's document (src/protect/richdoc.js cleans it in the library).
   const isDoc = (d) => isObj(d) && Array.isArray(d.blocks) && d.blocks.length <= 40000;
+  /** The characters of an editor document's text (rough: runs only, for the length limit). */
+  const docLength = (d) => {
+    let n = 0;
+    const walk = (x, depth) => {
+      if (!x || typeof x !== 'object' || depth > 12) return;
+      if (Array.isArray(x)) { for (const y of x) walk(y, depth + 1); return; }
+      if (typeof x.text === 'string') n += x.text.length;
+      for (const key of ['blocks', 'runs', 'items', 'rows', 'cells']) if (Array.isArray(x[key])) walk(x[key], depth + 1);
+    };
+    walk(d.blocks, 0);
+    return n;
+  };
   const startDir = () => ctx.folders.defaultPath() || app.getPath('documents');
-  /** A save dialog, then the file. Returns { ok, file } or { cancelled }. */
-  const saveAs = async (title, name, data) => {
+  /** A save dialog: the chosen path, or null. */
+  const saveWhere = async (title, name) => {
     const ext = path.extname(name).slice(1);
     const res = await dialog.showSaveDialog(ctx.getWindow(), {
       title,
       defaultPath: path.join(app.getPath('documents'), name),
       filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: t('Alle Dateien'), extensions: ['*'] }] : [],
     });
-    if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
-    try { fs.writeFileSync(res.filePath, data); } catch (_) { return { ok: false, error: t('Die Datei konnte am gewählten Ort nicht gespeichert werden. Wähle einen anderen Ordner.') }; }
-    return { ok: true, file: res.filePath, name: path.basename(res.filePath) };
+    return res.canceled || !res.filePath ? null : res.filePath;
+  };
+  const NOT_SAVED = () => ({ ok: false, error: t('Die Datei konnte am gewählten Ort nicht gespeichert werden. Wähle einen anderen Ordner.') });
+  /**
+   * A save dialog, then the file. Returns { ok, file } or { cancelled }.
+   * `web`: the document came from outside this PC (a mail's attachment, a
+   * download): its copy keeps Windows' mark "from the internet".
+   */
+  const saveAs = async (title, name, data, { web = false } = {}) => {
+    const file = await saveWhere(title, name);
+    if (!file) return { ok: false, cancelled: true };
+    try { fs.writeFileSync(file, data); } catch (_) { return NOT_SAVED(); }
+    if (web) markOfTheWeb(file);
+    return { ok: true, file, name: path.basename(file) };
   };
   /** A yes/no question in Alias's own dialog: a red main button (it deletes or overwrites), tone 'primary' for one that changes nothing. */
   const confirm = async (message, detail, yes, { tone = 'danger', icon = 'trash' } = {}) => {
@@ -648,9 +710,9 @@ function registerIpc(ctx) {
   handle('library:import-pick', async (e, folder, folders) => {
     if (!fromUi(e) || !isFolderId(folder) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), folders === true
-      ? { title: t('Ordner samt Unterordnern in „Dokumente“ übernehmen'), defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
+      ? { title: t('Ordner samt Unterordnern zu „Dokumente“ hinzufügen'), defaultPath: startDir(), properties: ['openDirectory', 'multiSelections'] }
       : {
-        title: t('Dateien in „Dokumente“ übernehmen'),
+        title: t('Dateien zu „Dokumente“ hinzufügen'),
         defaultPath: startDir(),
         properties: ['openFile', 'multiSelections'],
         filters: [{ name: t('Text, Office und Fotos'), extensions: DOC_TYPES }, { name: t('Alle Dateien'), extensions: ['*'] }],
@@ -668,13 +730,30 @@ function registerIpc(ctx) {
   handle('library:new-text', (e, folder) => (fromUi(e) && isFolderId(folder) && lib() ? lib().addText({ folder: folder || null }) : null));
   const isPatch = (p) => isObj(p) && opt(isText(400))(p.title) && (p.folder === undefined || p.folder === null || isId(p.folder))
     && (p.tags === undefined || (Array.isArray(p.tags) && p.tags.length <= 60 && p.tags.every(isText(80))))
-    && opt(isText(MAX_TEXT))(p.text) && (p.choices === undefined || isObj(p.choices)) && (p.doc === undefined || isDoc(p.doc));
-  handle('library:update', (e, id, patch) => (fromUi(e) && isId(id) && isPatch(patch) && lib() ? lib().update(id, patch) : null));
+    && opt(isText(MAX_TEXT))(p.text) && (p.choices === undefined || isObj(p.choices)) && (p.doc === undefined || isDoc(p.doc)) && opt(isBool)(p.keep);
+  handle('library:update', async (e, id, patch) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return null;
+    // Too long is the one refusal the user can do something about: it is said, not swallowed.
+    if (isObj(patch) && ((typeof patch.text === 'string' && patch.text.length > MAX_TEXT) || (isDoc(patch.doc) && docLength(patch.doc) > MAX_TEXT))) return { error: t('Dieser Text ist zu lang. Alias kann höchstens 200.000 Zeichen als Text speichern. Kürze den Text oder füge ihn als Datei hinzu: Klicke in der Liste auf „Dateien hinzufügen…“.'), tooLong: true };
+    if (!isPatch(patch)) return null;
+    // A finding switched or a value protected by hand makes the version again.
+    if (patch.choices && lib().handEdited(id) && !(await ctx.confirmRemake())) return { cancelled: true };
+    return lib() ? lib().update(id, patch) : null;
+  });
+  // "Neu erstellen" on a version the user edited by hand.
+  handle('library:remake', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return null;
+    if (lib().handEdited(id) && !(await ctx.confirmRemake())) return { cancelled: true };
+    return lib() ? lib().remake(id) : null;
+  });
+  // What "Dokumente" in our UI holds unsaved (main.js: saved before a lock, asked about before quitting).
+  on('library:unsaved', [isObj], (state) => ctx.setDocsUnsaved(state));
+  on('library:quit', [], () => ctx.quitAfterEdit());
   handle('library:delete', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return false;
     const it = lib().item(id);
     if (!it) return false;
-    const ok = await confirm(t('„{name}“ löschen?', { name: it.title }), t('Das Original in „Dokumente“, die pseudonymisierte Fassung und die Antworten werden gelöscht. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.'), t('Löschen'));
+    const ok = await confirm(t('Dokument „{name}“ löschen?', { name: it.title }), t('Alias löscht das Original in „Dokumente“, die pseudonymisierte Fassung und die Antworten der KI. Deine Datei auf dem PC bleibt, wo sie ist. Die Zuordnungen der Platzhalter bleiben, damit Antworten in Tabs weiter lesbar sind.'), t('Dokument löschen'));
     if (ok) lib().remove(id);
     return ok;
   });
@@ -711,10 +790,10 @@ function registerIpc(ctx) {
     }
     const out = which === 'pseudo' ? await lib().pseudonymised(id, format || 'docx') : lib().original(id, format || 'docx');
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
-    return saveAs(title, out.name, out.data);
+    return saveAs(title, out.name, out.data, { web: lib().fromWeb(item) });
   });
   // Updates (main.js, src/main/updater.js): check now, install and restart.
-  handle('update:check', (e) => (fromUi(e) ? ctx.checkForUpdates() : null));
+  handle('update:check', (e) => (fromUi(e) ? ctx.checkForUpdates({ manual: true }) : null));
   on('update:restart', [], () => ctx.restartToUpdate());
   handle('library:send', (e, id, tabId, instruction) => {
     if (!fromUi(e) || !isId(id) || !isId(tabId) || !(instruction === undefined || isText(2000)(instruction))) return null;
@@ -723,14 +802,23 @@ function registerIpc(ctx) {
   handle('library:copy', async (e, id) => {
     if (!fromUi(e) || !isId(id) || !lib()) return null;
     const out = await lib().pseudonymised(id);
-    if (!out || !out.text) return { ok: false, error: out ? t('Diese Datei hat keinen Text zum Kopieren. Speichere sie stattdessen mit „Exportieren…“.') : t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+    if (!out || !out.text) return { ok: false, error: out ? t('Diese Datei hat keinen Text zum Kopieren. Speichere sie stattdessen mit „Pseudonymisiert exportieren…“.') : t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     // With its formatting (pasted into a chat or Word) and as plain text.
     const data = { 'text/plain': out.text };
     if (out.html) data['text/html'] = out.html;
     try { await clipboard.write([new ClipboardItem(data)]); } catch (_) {
-      try { await clipboard.writeText(out.text); } catch (__) { return { ok: false, error: t('Der Text konnte nicht in die Zwischenablage kopiert werden.') }; }
+      try { await clipboard.writeText(out.text); } catch (__) { return { ok: false, error: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.') }; }
     }
     return { ok: true };
+  });
+  // A text's pseudonymised version copied by hand (Strg+C in its preview): its
+  // placeholders are stored like with "Pseudonymisiert kopieren", so an answer
+  // with them can be brought back later.
+  handle('library:commit', async (e, id) => {
+    if (!fromUi(e) || !isId(id) || !lib()) return false;
+    const it = lib().item(id);
+    if (!it || it.kind !== 'text') return false;
+    return Boolean(await lib().pseudonymised(id, 'txt'));
   });
   // Reading and editing a document here.
   handle('library:file', async (e, id, which) => {
@@ -744,21 +832,24 @@ function registerIpc(ctx) {
   handle('library:save-edit', async (e, id, which, doc) => {
     if (!fromUi(e) || !isId(id) || !isWhich(which) || !isDoc(doc) || !lib()) return null;
     const it = lib().item(id);
-    if (it && which === 'original' && it.outEdited) {
-      const ok = await confirm(t('Die bearbeitete pseudonymisierte Fassung ersetzen?'), t('Du hast die pseudonymisierte Fassung von Hand bearbeitet. Alias erstellt sie jetzt aus dem geänderten Original neu. Deine Änderungen an der pseudonymisierten Fassung gehen dabei verloren.'), t('Speichern und neu erstellen'), { icon: 'warning' });
-      if (!ok) return { cancelled: true };
-    }
-    try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: (err && err.message) || t('Das konnte nicht gespeichert werden.') }; }
+    if (it && which === 'original' && lib().handEdited(id) && !(await ctx.confirmRemake(t('Speichern und neu erstellen')))) return { cancelled: true };
+    if (!lib()) return null;
+    try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: (err && err.message) || t('Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.') }; }
   });
   handle('library:open-external', async (e, id, which) => {
     if (!fromUi(e) || !isId(id) || !isWhich(which) || !lib() || !ctx.opener) return null;
+    // An attachment that can start a program is never handed to Windows to open.
+    if (lib().runs(lib().item(id))) return { error: t('Diese Datei kann beim Öffnen ein Programm starten. Alias öffnet sie deshalb nicht. Wenn du die Datei brauchst, exportiere das Original und prüfe es, bevor du es öffnest.') };
     if (which === 'original') {
-      const it = lib().item(id);
-      const ok = !it || it.kind === 'text' || await confirm(t('Das Original mit einer anderen App öffnen?'), t('Zum Öffnen legt Alias eine Kopie mit allen echten Angaben in den Ordner für temporäre Dateien. Beim Beenden von Alias wird die Kopie gelöscht. Wenn du in der anderen App speicherst, übernimmt Alias die Änderung als neue Fassung.'), t('Öffnen'), { tone: 'primary', icon: 'external' });
+      // A text written here too: the same copy with all real values lies in the temp folder.
+      const ok = !lib().item(id) || await confirm(t('Das Original mit einem anderen Programm öffnen?'), t('Zum Öffnen legt Alias eine Kopie mit allen echten Angaben in den Ordner für temporäre Dateien. Alias löscht die Kopie, wenn du Alias beendest. Sperrt sich Alias vorher, bleibt die Kopie bis dahin liegen. Wenn du im anderen Programm speicherst, speichert Alias die Änderung in diesem Dokument. Das bisherige Original bleibt als frühere Fassung erhalten.'), t('Öffnen'), { tone: 'primary', icon: 'external' });
       if (!ok) return { cancelled: true };
+      if (!lib()) return null;
     }
     const r = await ctx.opener.start(id, which).catch((err) => ({ error: err && err.message }));
-    if (r && r.error) return { error: r.error === 'missing' ? t('Die pseudonymisierte Fassung ist noch nicht fertig.') : t('Windows konnte die Datei nicht öffnen: {reason}', { reason: r.error }) };
+    if (r && r.error === 'missing') return { error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
+    if (r && r.error === 'stale') return { error: t('Dieses Dokument ist in einem anderen Programm noch in einer älteren Fassung geöffnet. Schließe es dort. Öffne es danach hier noch einmal.') };
+    if (r && r.error) return { error: t('Windows konnte die Datei nicht öffnen: {reason}', { reason: r.error }) };
     return r;
   });
   // A link in a document (PDF reader): only after asking, in the default browser.
@@ -770,14 +861,21 @@ function registerIpc(ctx) {
   });
   handle('library:version-restore', async (e, id, index) => {
     if (!fromUi(e) || !isId(id) || !Number.isInteger(index) || index < 0 || index > 10 || !lib()) return null;
-    const ok = await confirm(t('Diese frühere Fassung wiederherstellen?'), t('Das jetzige Original wird als frühere Fassung aufbewahrt. Alias erstellt die pseudonymisierte Fassung neu.'), t('Wiederherstellen'), { tone: 'primary', icon: 'undo' });
-    return ok ? lib().restoreVersion(id, index) : { cancelled: true };
+    const it = lib().item(id);
+    const text = it && it.kind === 'text';
+    const edited = lib().handEdited(id);
+    const detail = text ? t('Der jetzige Text wird als frühere Fassung aufbewahrt.')
+      : edited ? t('Das jetzige Original wird als frühere Fassung aufbewahrt. Alias erstellt die pseudonymisierte Fassung neu. Du hast die pseudonymisierte Fassung von Hand bearbeitet. Deine Änderungen an der pseudonymisierten Fassung gehen dabei verloren.')
+        : t('Das jetzige Original wird als frühere Fassung aufbewahrt. Alias erstellt die pseudonymisierte Fassung neu.');
+    const ok = await confirm(t('Diese frühere Fassung wiederherstellen?'), detail, t('Wiederherstellen'), edited ? { icon: 'warning' } : { tone: 'primary', icon: 'undo' });
+    if (!ok) return { cancelled: true };
+    return lib() ? lib().restoreVersion(id, index) : null;
   });
   handle('library:version-export', async (e, id, index) => {
     if (!fromUi(e) || !isId(id) || !Number.isInteger(index) || index < 0 || index > 10 || !lib()) return null;
     const out = lib().versionFile(id, index);
     if (!out) return { ok: false, error: t('Diese Fassung gibt es nicht mehr.') };
-    return saveAs(t('Original mit allen echten Angaben speichern'), out.name, out.data);
+    return saveAs(t('Original mit allen echten Angaben speichern'), out.name, out.data, { web: lib().fromWeb(lib().item(id)) });
   });
   handle('library:answer-text', (e, id, text) => (fromUi(e) && isId(id) && isText(MAX_TEXT)(text) && lib() ? lib().addAnswerText(id, text) : null));
   handle('library:answer-pick', async (e, id) => {
@@ -791,8 +889,11 @@ function registerIpc(ctx) {
     if (res.canceled || !res.filePaths.length) return null;
     try { return await lib().addAnswerFile(id, res.filePaths[0]); } catch (_) { return { error: t('Die Datei ließ sich nicht lesen.') }; }
   });
-  handle('library:answer-delete', (e, id, aid) => {
-    if (!fromUi(e) || !isId(id) || !isId(aid) || !lib()) return false;
+  handle('library:answer-delete', async (e, id, aid) => {
+    if (!fromUi(e) || !isId(id) || !isId(aid) || !lib() || !lib().answer(id, aid).a) return false;
+    // Like a document or a folder: asked in Alias's own dialog, it cannot be undone.
+    const ok = await confirm(t('Diese Antwort löschen?'), t('Das Löschen lässt sich nicht rückgängig machen.'), t('Antwort löschen'));
+    if (!ok || !lib()) return false;
     lib().removeAnswer(id, aid);
     return true;
   });
@@ -812,23 +913,55 @@ function registerIpc(ctx) {
   // Backups: one file, encrypted with the user's password.
   handle('library:backup', async (e, password) => {
     if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
+    // Where to first: the dialog comes at once, and the button's "Sicherung
+    // wird erstellt …" then stands for exactly that. The day in the name as
+    // the PC shows it (not UTC).
+    const file = await saveWhere(t('Sicherung von „Dokumente“ speichern'), t('Alias-Dokumente {day}.aliasbackup', { day: localStamp(Date.now()) }));
+    if (!file) return { ok: false, cancelled: true };
+    if (!lib()) return null;
     let data;
-    try { data = lib().backup(password); } catch (err) { return { ok: false, error: err.message }; }
-    const day = new Date().toISOString().slice(0, 10);
-    return saveAs(t('Sicherung von „Dokumente“ speichern'), t('Alias-Dokumente {day}.aliasbackup', { day }), data);
+    try { data = await lib().backup(password); } catch (err) { return { ok: false, error: (err && err.message) || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.') }; }
+    try { await fs.promises.writeFile(file, data); } catch (_) { return NOT_SAVED(); }
+    return { ok: true, file, name: path.basename(file) };
   });
-  handle('library:restore', async (e, password) => {
-    if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
+  // "Sicherung laden…": the file first, then its password. The chosen file is
+  // kept here (never a path from our UI) until it is loaded or given up, so a
+  // wrong password does not mean choosing the file again.
+  let restoreFile = null;
+  handle('library:restore-pick', async (e) => {
+    if (!fromUi(e) || !lib()) return null;
     const res = await dialog.showOpenDialog(ctx.getWindow(), {
       title: t('Sicherung von „Dokumente“ laden'),
       properties: ['openFile'],
       filters: [{ name: t('Alias-Sicherung von „Dokumente“'), extensions: ['aliasbackup'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
     });
     if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
+    restoreFile = null;
     try {
-      if (fs.statSync(res.filePaths[0]).size > 2 * 1024 * 1024 * 1024) return { ok: false, error: t('Die Datei ist zu groß.') };
-      return { ok: true, ...lib().restoreBackup(fs.readFileSync(res.filePaths[0]), password) };
+      const file = res.filePaths[0];
+      if (fs.statSync(file).size > 2 * 1024 * 1024 * 1024) return { ok: false, error: t('Die Datei ist zu groß für eine Sicherung von „Dokumente“.') };
+      // Said now, not after the password: is it a backup of ours at all?
+      const head = Buffer.alloc(5);
+      const fd = fs.openSync(file, 'r');
+      try { fs.readSync(fd, head, 0, 5, 0); } finally { fs.closeSync(fd); }
+      if (head.toString('latin1') !== 'ADLB1') return { ok: false, error: t('Die gewählte Datei ist keine Sicherung von „Dokumente“.') };
+      restoreFile = file;
+      return { ok: true, name: path.basename(file) };
+    } catch (_) {
+      return { ok: false, error: t('Die Datei ließ sich nicht lesen.') };
+    }
+  });
+  on('library:restore-cancel', [], () => { restoreFile = null; });
+  handle('library:restore', async (e, password) => {
+    if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
+    if (!restoreFile) return { ok: false, noFile: true, error: t('Wähle zuerst die Datei mit der Sicherung.') };
+    const file = restoreFile;
+    try {
+      const r = await lib().restoreBackup(await fs.promises.readFile(file), password);
+      if (restoreFile === file) restoreFile = null;
+      return { ok: true, ...r };
     } catch (err) {
+      // The file stays chosen: the password can be typed again.
       return { ok: false, error: (err && err.message) || t('Die Sicherung ließ sich nicht laden.') };
     }
   });
@@ -841,16 +974,9 @@ function registerIpc(ctx) {
 
   // "Datei zurückholen": placeholders in a file back to real values,
   // saved next to it as a new file.
-  handle('files:restore-pick', async (e) => {
-    if (!fromUi(e)) return null;
-    const res = await dialog.showOpenDialog(ctx.getWindow(), {
-      title: t('Datei mit Platzhaltern wählen'),
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: t('Text und Office'), extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
-    });
-    if (res.canceled || !res.filePaths.length) return null;
+  const restoreFilesAt = async (paths) => {
     const results = [];
-    for (const file of res.filePaths.slice(0, 50)) {
+    for (const file of paths.slice(0, 50)) {
       try {
         const data = fs.readFileSync(file);
         const r = await ctx.guard.restore({ name: path.basename(file), data }, (token) => shieldStore.lookup(token));
@@ -869,6 +995,21 @@ function registerIpc(ctx) {
     const first = results.find((r) => r.file);
     if (first) ctx.files.show(first.file);
     return results;
+  };
+  handle('files:restore-pick', async (e) => {
+    if (!fromUi(e)) return null;
+    const res = await dialog.showOpenDialog(ctx.getWindow(), {
+      title: t('Datei mit Platzhaltern wählen'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: t('Text und Office'), extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm'] }, { name: t('Alle Dateien'), extensions: ['*'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    return restoreFilesAt(res.filePaths);
+  });
+  // Files dropped onto "Zurückholen" in Dokumente: the paths come from our own UI (webUtils).
+  handle('files:restore-paths', async (e, paths) => {
+    if (!fromUi(e) || !isPaths(paths)) return null;
+    return restoreFilesAt(paths.map((p) => path.resolve(p)));
   });
 
   // ---------------------------------------------------------- settings ---
@@ -944,11 +1085,12 @@ function registerIpc(ctx) {
   });
   on('settings:web', [isText(40), (v) => ['boolean', 'string'].includes(typeof v) && String(v).length <= 40],
     (key, value) => ctx.actions.setWebSetting(key, value));
+  // Lesemodus: text size, font, colours, pictures (checked in setReader).
+  on('settings:reader', [isObj], (data) => ctx.actions.setReader(data));
   on('settings:sidebar', [isObj], (data) => {
     if (typeof data.collapsed === 'boolean') store.setSetting('sidebarCollapsed', data.collapsed);
     if (typeof data.composerPanel === 'boolean') store.setSetting('composerPanel', data.composerPanel);
     if (typeof data.composerWide === 'boolean') store.setSetting('composerWide', data.composerWide);
-    if (Number.isInteger(data.readerSize) && data.readerSize >= 0 && data.readerSize <= 4) store.setSetting('readerSize', data.readerSize);
     if (Number.isFinite(data.width)) store.setSetting('sidebarWidth', Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, data.width))));
     if (data.sections && typeof data.sections === 'object') {
       const sections = {};

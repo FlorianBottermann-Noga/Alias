@@ -89,14 +89,14 @@ test('a trailing archive comment is allowed', () => {
 });
 
 test('garbage and truncated archives are refused', () => {
-  assert.throws(() => readZip(Buffer.from('das ist kein ZIP-Archiv, nur Text.')), /kein lesbares ZIP/);
-  assert.throws(() => readZip(Buffer.alloc(0)), /ZIP/);
+  assert.throws(() => readZip(Buffer.from('das ist kein ZIP-Archiv, nur Text.')), /kann diese Office-Datei nicht lesen/);
+  assert.throws(() => readZip(Buffer.alloc(0)), /Office-Datei/);
   const zip = writeZip(sample());
-  assert.throws(() => readZip(zip.subarray(0, zip.length - 30)), /ZIP/);
+  assert.throws(() => readZip(zip.subarray(0, zip.length - 30)), /Office-Datei/);
   // Central directory pointing past the data.
   const bad = Buffer.from(zip);
   bad.writeUInt32LE(cdOffset(zip) + 1000, zip.length - 22 + 16);
-  assert.throws(() => readZip(bad), /ZIP/);
+  assert.throws(() => readZip(bad), /Office-Datei/);
 });
 
 test('encrypted entries are refused', () => {
@@ -109,7 +109,7 @@ test('encrypted entries are refused', () => {
 test('a corrupted byte fails the CRC check', () => {
   const zip = Buffer.from(writeZip([{ name: 'a.txt', data: Buffer.from('Max Mustermann'), method: 0 }]));
   zip[30 + 'a.txt'.length + 2] ^= 0xff;
-  assert.throws(() => readZip(zip), (err) => err.code === 'ZIP_CRC' && /Prüfsumme/.test(err.message));
+  assert.throws(() => readZip(zip), (err) => err.code === 'ZIP_CRC' && /Office-Datei ist beschädigt/.test(err.message));
 });
 
 test('ZIP64 markers and unknown methods are refused', () => {

@@ -92,7 +92,7 @@ Verläufe, Passwörter von Webseiten (dafür ist dein Passwort-Manager da).
 | Integrität | Modelle und Wörterbücher gegen SHA-256 geprüft; Updates nur mit zwei gültigen Signaturen (Ed25519 und ML-DSA-65, quantensicher) und nie älter; Seiten in Sandbox-Prozessen; „Fail closed“ |
 | Aktualität | Tägliche Prüfung auf Updates, Installation beim Beenden; Electron und damit Chromium wird bei jeder neuen Version sofort übernommen |
 | Datenminimierung und Speicherbegrenzung (Art. 5 Abs. 1 lit. c, e) | Zuordnungen ohne Verwendung nach 365 Tagen gelöscht, „Hochgeladen“ nach 90 Tagen (einstellbar, auch „nie“); Platzhalter in Dokumenten bleiben erhalten |
-| Löschung | „Eine Person überall“ löscht alle Zuordnungen einer Person (auf Wunsch mit ihren Dokumenten); private Tabs und Sitzungen lassen sich löschen |
+| Löschung | „Auskunft und Löschen zu einer Person“ löscht alle Zuordnungen einer Person (auf Wunsch mit ihren Dokumenten); private Tabs und Sitzungen lassen sich löschen |
 | Transparenz | Jede Ersetzung ist vor dem Senden sichtbar („So kommt es an“) und lässt sich ändern |
 | Belastbarkeit | Fehler beim Schreiben führen nicht zum Absturz, sondern zu einer Meldung und neuen Versuchen |
 
@@ -107,9 +107,9 @@ Verschlüsselung von Windows allein nicht (dafür die App-Sperre).
 
 | Recht | Werkzeug |
 | --- | --- |
-| Auskunft (Art. 15) | Einstellungen › Pseudonymisierung › Zuordnungen › „Eine Person überall“: alle Zuordnungen und Dokumente zu einem Namen; „Als Datei speichern…“ schreibt eine Textdatei |
+| Auskunft (Art. 15) | Einstellungen › Pseudonymisierung › Zuordnungen › Erweitert › „Auskunft und Löschen zu einer Person“: alle Zuordnungen und Dokumente zu einem Namen; „Als Datei speichern…“ schreibt eine Textdatei |
 | Berichtigung (Art. 16) | Zuordnungen › „Korrigieren“ (falsche Schreibweise), „Zusammenführen“ (zwei Schreibweisen einer Person) |
-| Löschung (Art. 17) | „Eine Person überall“ › „Überall löschen“ |
+| Löschung (Art. 17) | „Auskunft und Löschen zu einer Person“ › „Überall löschen…“ |
 
 Was schon an einen Dienst gesendet wurde, liegt dort – mit Platzhaltern.
 Nach dem Löschen in Alias zeigen alte Chats an diesen Stellen nur noch den

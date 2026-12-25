@@ -120,6 +120,12 @@ test('values typed into a sign-in field pass, even the own e-mail; others stay p
   assert.equal(analyze(other, { mode: 'token', kinds: defaultKinds(), allow: [value] }).length, 1);
 });
 
+test('parseAccount drops a name that arrived garbled', () => {
+  // An umlaut in the wrong encoding: saved like this, the real name would never match.
+  assert.equal(parseAccount('{"name":"J\uFFFDrg M\uFFFDller","emails":[]}', 'jm').name, '');
+  assert.equal(parseAccount('{"name":"Jörg Müller","emails":[]}', 'jm').name, 'Jörg Müller');
+});
+
 test('parseAccount keeps only a real name and valid e-mails', () => {
   assert.deepEqual(parseAccount('{"name":"Max Mustermann","emails":["Max.Mustermann@Example.org","kein-mail"]}', 'max'),
     { name: 'Max Mustermann', emails: ['max.mustermann@example.org'] });

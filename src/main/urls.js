@@ -58,15 +58,19 @@ function safeFileName(name, fallback = 'datei', max = 180) {
 /** Turns user input into a full http(s) link or throws a message for the UI. */
 function normalizeUrl(input) {
   let text = String(input || '').trim();
-  if (!text) throw new Error(t('Bitte gib einen Link ein.'));
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  if (!text) throw new Error(t('Gib eine Adresse ein.'));
+  const explicit = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  if (!explicit) text = `https://${text}`;
   const url = parse(text);
-  if (!url) throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
+  if (!url) throw new Error(t('Das sieht nicht nach einer gültigen Adresse aus. Prüfe, ob sie richtig geschrieben ist.'));
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error(t('Möglich sind nur Links, die mit http:// oder https:// beginnen.'));
+    throw new Error(t('Möglich sind nur Adressen, die mit http:// oder https:// beginnen.'));
   }
-  if (!url.hostname.includes('.') && url.hostname !== 'localhost') {
-    throw new Error(t('Das sieht nicht nach einem gültigen Link aus.'));
+  // A single word is a typo more often than a host ("claude"). Written out
+  // with http:// it is a device in the own network ("http://nas/") or an
+  // IPv6 address ("http://[fe80::1]:8080/").
+  if (!explicit && !url.hostname.includes('.') && url.hostname !== 'localhost') {
+    throw new Error(t('Das sieht nicht nach einer gültigen Adresse aus. Prüfe, ob sie richtig geschrieben ist.'));
   }
   return url.toString();
 }
@@ -74,7 +78,7 @@ function normalizeUrl(input) {
 /** Address bar input: a link if it looks like one, otherwise a web search. */
 function addressToUrl(input, searchTemplate) {
   const text = String(input || '').trim();
-  if (!text) throw new Error(t('Bitte gib eine Adresse oder einen Suchbegriff ein.'));
+  if (!text) throw new Error(t('Gib eine Adresse oder einen Suchbegriff ein.'));
   const noSpace = !/\s/.test(text);
   // Bare IP addresses and localhost (routers, NAS, dev servers) usually
   // speak plain http; everything else defaults to https.
@@ -84,7 +88,11 @@ function addressToUrl(input, searchTemplate) {
     || (noSpace && /^[^\s/]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(text))
     || plainHttp;
   if (looksLikeUrl) {
-    try { return normalizeUrl(plainHttp ? `http://${text}` : text); } catch (_) { /* search instead */ }
+    try { return normalizeUrl(plainHttp ? `http://${text}` : text); } catch (err) {
+      // A full link that cannot be opened is never sent to the search
+      // engine: it may be an internal address with a key in it.
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) throw err;
+    }
   }
   return searchTemplate.replace('%s', encodeURIComponent(text));
 }
@@ -95,8 +103,8 @@ function addressToUrl(input, searchTemplate) {
  */
 function normalizeSearchTemplate(input) {
   let text = String(input || '').trim().replace(/\{searchTerms\}/gi, '%s');
-  if (!text) throw new Error(t('Bitte gib die Adresse der Suchmaschine ein.'));
-  if (!text.includes('%s')) throw new Error(t('Die Adresse braucht %s an der Stelle des Suchbegriffs, z. B. https://example.org/suche?q=%s'));
+  if (!text) throw new Error(t('Gib die Adresse der Suchmaschine ein.'));
+  if (!text.includes('%s')) throw new Error(t('Die Adresse braucht %s an der Stelle des Suchbegriffs, zum Beispiel https://example.org/suche?q=%s'));
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
   const u = parse(text.replace(/%s/g, 'test'));
   if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.')) {

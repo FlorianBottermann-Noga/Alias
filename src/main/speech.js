@@ -68,9 +68,9 @@ const path = require('path');
 const { Readable } = require('stream');
 const { app, BrowserWindow, session, ipcMain } = require('electron');
 const { loadManifest, checkedStream } = require('./integrity');
-const { SpeechModels, TIERS, codeError } = require('./speech-models');
+const { SpeechModels, TIERS, codeError, isHttps } = require('./speech-models');
 const { SCHEME, modelDir, isInside } = require('./recognizer');
-const { chooseTier, threadsFor, COMFORT } = require('./speech-tiers');
+const { chooseTier, threadsFor, loadFailureCounts, COMFORT } = require('./speech-tiers');
 const core = require('../renderer/speech-core');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
@@ -136,7 +136,7 @@ class Speech {
     this.models = new SpeechModels({
       root: this.root,
       manifest: manifest || SPEECH_MANIFEST,
-      fetchFn: (url, init) => session.fromPartition(DOWNLOAD_PARTITION).fetch(url, init),
+      fetchFn: (url, init) => this.downloadSession().fetch(url, init),
     });
     this.dev = this.devRoots.map((dir) => new SpeechModels({ root: dir, manifest: manifest || SPEECH_MANIFEST }));
     this.runtimeManifest = loadManifest(MODEL_MANIFEST);
@@ -150,6 +150,7 @@ class Speech {
     this.busy = 0;
     this.idleTimer = null;
     this.sessionReady = false;
+    this.downloadReady = false;
     this.error = null;
     this.tampered = null;
     this.installState = null;
@@ -258,6 +259,26 @@ class Speech {
   setError(code, detail = '') {
     this.error = { code, detail: String(detail).slice(0, 300) };
     this.emit();
+  }
+
+  // ---------------------------------------------------------- download
+
+  /**
+   * The session the model files are fetched with. Their host sends them from
+   * another one (a redirect), which is fine, but never over plain http.
+   * Electron's fetch does not tell where an answer came from, so every
+   * request of this session, each hop of a redirect included, is checked
+   * here before it leaves.
+   */
+  downloadSession() {
+    const ses = session.fromPartition(DOWNLOAD_PARTITION);
+    if (!this.downloadReady) {
+      this.downloadReady = true;
+      ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+        callback({ cancel: !isHttps(details.url) });
+      });
+    }
+    return ses;
   }
 
   // ----------------------------------------------------- hidden window
@@ -501,7 +522,12 @@ class Speech {
         hint: useHint || null,
         hintWeight: useHint ? HINT_WEIGHT : 0,
         calibrate,
-      }, STALL_MS);
+      }, STALL_MS).catch((err) => {
+        // The model threw (a lost graphics device, a broken session). Kept,
+        // it would throw at every utterance: closed, the next one loads it anew.
+        if (err.code === 'failed') this.stopHost();
+        throw err;
+      });
       // Only what Whisper detected is a hint for the next utterance (not a forced language, not calibration).
       if (result.language && language === 'auto' && !calibrate) this.lastLanguage = result.language;
       const text = this.clean(result, voiced);
@@ -586,9 +612,14 @@ class Speech {
     try {
       info = await this.ensureLoaded();
     } catch (err) {
-      this.calibration[tier] = { ms: -1, comfortable: false, failed: err.code || 'load-failed', at: new Date().toISOString() };
-      this.writeCalibration();
-      await this.recommend().catch(() => null);
+      // Only a load that really failed says "this tier does not run here".
+      // One that was interrupted (the app locked meanwhile) or met a changed
+      // file is not stored: it would rule the tier out for good.
+      if (!this.tampered && loadFailureCounts(err.code)) {
+        this.calibration[tier] = { ms: -1, comfortable: false, failed: err.code || 'load-failed', at: new Date().toISOString() };
+        this.writeCalibration();
+        await this.recommend().catch(() => null);
+      }
       throw err;
     }
     const audio = new Float32Array(COMFORT.seconds * 16000);

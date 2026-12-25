@@ -2,14 +2,21 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pickArticle, snapshotPage, SNAPSHOT_SOURCE } = require('../src/main/reader.js');
+const { pickArticle, snapshotPage, isoDate, SNAPSHOT_SOURCE } = require('../src/main/reader.js');
 
-// Snapshot nodes: el(tag, attrs, ...children); strings are text.
+// Snapshot nodes: el(tag, attrs, ...children); strings are text. Every page
+// here is made up.
 const el = (t, attrs = {}, ...k) => ({ t, ...attrs, ...(k.length ? { k } : {}) });
 const p = (...k) => el('p', {}, ...k);
+const img = (s, attrs = {}) => ({ t: 'img', s, w: 1200, hh: 800, rw: 640, rh: 427, ...attrs });
 const LONG = 'Elfriede Wunderlich eröffnete am Montag in Bregenz eine kleine Werkstatt für alte Uhren, in der sie Pendeluhren, Taschenuhren und Wecker repariert.';
 const LONG2 = 'Die Kundschaft kommt aus der ganzen Region, viele bringen Erbstücke mit, die seit Jahrzehnten still stehen, und manche warten dafür mehrere Wochen.';
 const LONG3 = 'Am Nachmittag zeigt sie Schulklassen, wie ein Uhrwerk aufgebaut ist, welche Teile sich abnutzen und warum Geduld wichtiger ist als Werkzeug.';
+const LONG4 = 'Kunigunde Ochsenknecht, Stammkundin seit vielen Jahren, sagt, ohne diese Werkstatt hätte sie die Uhr ihres Großvaters längst aufgegeben.';
+const LONG5 = 'Im Winter plant die Uhrmacherin einen Kurs für Anfänger, in dem jede und jeder einen einfachen Wecker zerlegt, reinigt und wieder zusammensetzt.';
+const LONG6 = 'Die Stadt unterstützt das Vorhaben mit einem kleinen Zuschuss, weil altes Handwerk im Ort sonst kaum noch zu finden ist und Lehrstellen fehlen.';
+const LONG7 = 'Hiltrud Pfannenstiel aus der Nachbarschaft hat sich schon angemeldet, sie möchte endlich die Kuckucksuhr ihrer Tante selbst wieder zum Laufen bringen.';
+const MANY = [LONG, LONG2, LONG3, LONG4, LONG5, LONG6, LONG7];
 
 const snap = (body, extra = {}) => ({ url: 'https://example.org/artikel', title: 'Die Uhrmacherin | Beispielzeitung', lang: 'de', ogTitle: '', site: 'Beispielzeitung', author: '', body, ...extra });
 
@@ -30,7 +37,8 @@ const page = () => el('body', {},
     el('aside', { c: 'sidebar' }, el('h3', {}, 'Meistgelesen'), el('a', { h: 'https://example.org/1' }, 'Ein anderer Artikel mit langem Titel, der eigentlich nicht hierher gehört'))),
   el('footer', {}, 'Impressum · Datenschutz · Kontakt'));
 
-const textOf = (a) => a.blocks.map((b) => (b.k === 'pre' ? b.x : b.r.map((r) => r.x).join(''))).join('\n');
+const runsOf = (b) => (b.r || []).map((r) => r.x).join('');
+const textOf = (a) => a.blocks.filter((b) => b.k !== 'img').map((b) => (b.k === 'pre' ? b.x : b.k === 't' ? b.rows.map((row) => row.map((c) => runsOf(c)).join(' | ')).join('\n') : runsOf(b))).join('\n');
 
 test('reader: the article without navigation, ads, sidebar and footer', () => {
   const a = pickArticle(snap(page()));
@@ -44,10 +52,12 @@ test('reader: title from the page heading, not repeated, byline and reading data
   const a = pickArticle(snap(page()));
   assert.equal(a.title, 'Die Uhrmacherin');
   assert.ok(!a.blocks.some((b) => b.k === 'h' && b.r[0].x === 'Die Uhrmacherin'));
-  assert.equal(a.byline, 'Von Max Mustermann');
-  assert.ok(!textOf(a).includes('Von Max Mustermann'), 'the byline is not repeated in the text');
+  assert.equal(a.byline, 'Max Mustermann', 'the name without "Von"');
+  assert.ok(!textOf(a).includes('Max Mustermann'), 'the byline is not repeated in the text');
   assert.equal(a.site, 'Beispielzeitung');
   assert.equal(a.lang, 'de');
+  assert.equal(a.partial, false);
+  assert.deepEqual(a.pictures, []);
   assert.ok(a.words > 60);
 });
 
@@ -59,20 +69,32 @@ test('reader: kinds of blocks, links kept as runs, pre keeps its lines', () => {
   assert.deepEqual(withLink.r.find((r) => r.h), { x: 'im Dossier', h: 'https://example.org/uhren' });
   assert.equal(a.blocks.find((b) => b.k === 'h').l, 2);
   assert.equal(a.blocks.find((b) => b.k === 'pre').x, 'Öffnungszeiten:\n  Mo–Fr 9–17 Uhr');
-  assert.equal(a.blocks.find((b) => b.k === 'li').o, false);
+  const item = a.blocks.find((b) => b.k === 'li');
+  assert.ok(!item.o && item.d === 1);
+});
+
+test('reader: bold, italics, code and raised text stay; nothing else of the markup', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'),
+    p('Das Wort ', el('strong', {}, 'Unruh'), ' meint ', el('em', {}, 'kein'), ' Gefühl, ', el('code', {}, 'f = 4 Hz'), ' und 10', el('sup', {}, '2'), ' Schwingungen. ', LONG),
+    p(LONG2), p(LONG3)));
+  const first = pickArticle(snap(body)).blocks[0];
+  assert.deepEqual(first.r.find((r) => r.x === 'Unruh'), { x: 'Unruh', b: 1 });
+  assert.deepEqual(first.r.find((r) => r.x === 'kein'), { x: 'kein', i: 1 });
+  assert.deepEqual(first.r.find((r) => r.x === 'f = 4 Hz'), { x: 'f = 4 Hz', c: 1 });
+  assert.deepEqual(first.r.find((r) => r.x === '2'), { x: '2', s: 'p' });
 });
 
 test('reader: only web links, never javascript: or data:', () => {
-  const body = el('body', {}, el('div', { c: 'content' }, p(LONG, ' ', el('a', { h: 'javascript:alert(1)' }, 'hier')), p(LONG2), p(LONG3)));
+  const body = el('body', {}, el('div', { c: 'content' }, el('h1', {}, 'Die Uhrmacherin'), p(LONG, ' ', el('a', { h: 'javascript:alert(1)' }, 'hier')), p(LONG2), p(LONG3)));
   const a = pickArticle(snap(body));
   assert.ok(a);
   assert.ok(a.blocks.every((b) => !b.r || b.r.every((r) => !r.h)));
 });
 
 test('reader: a line break stays, spaces collapse', () => {
-  const body = el('body', {}, el('div', { c: 'post' }, p('Erika Musterfrau', el('br'), 'Lindenweg   7', el('br'), '6900 Bregenz'), p(LONG), p(LONG2), p(LONG3)));
+  const body = el('body', {}, el('div', { c: 'post' }, el('h1', {}, 'Die Uhrmacherin'), p(LONG), p('Erika Musterfrau', el('br'), 'Lindenweg   7', el('br'), '6900 Bregenz, Österreich, gleich hinter dem alten Rathaus am Platz'), p(LONG2), p(LONG3)));
   const a = pickArticle(snap(body));
-  assert.equal(a.blocks[0].r.map((r) => r.x).join(''), 'Erika Musterfrau\nLindenweg 7\n6900 Bregenz');
+  assert.equal(runsOf(a.blocks[1]), 'Erika Musterfrau\nLindenweg 7\n6900 Bregenz, Österreich, gleich hinter dem alten Rathaus am Platz');
 });
 
 test('reader: a page of link lists has no article', () => {
@@ -83,35 +105,163 @@ test('reader: a page of link lists has no article', () => {
   assert.equal(pickArticle({ body: 'x' }), null);
 });
 
+test('reader: a start page and a page of teasers have no article', () => {
+  const teaser = (i) => el('article', { c: 'teaser' },
+    el('a', { h: `https://example.org/artikel-${i}` }, el('h3', {}, `Meldung Nummer ${i} aus der Region`)),
+    p(`Kurzer Anriss der Meldung Nummer ${i}, der zum Weiterlesen einladen soll und nicht mehr verrät.`));
+  const front = el('body', {}, el('main', {}, el('h1', {}, 'Nachrichten'), ...Array.from({ length: 14 }, (_, i) => teaser(i))));
+  assert.equal(pickArticle(snap(front, { url: 'https://example.org/nachrichten/' })), null, 'a page of teasers');
+  // The address of a site's start page never holds one article.
+  assert.equal(pickArticle(snap(page(), { url: 'https://example.org/' })), null);
+  assert.equal(pickArticle(snap(page(), { url: 'https://example.org/index.html' })), null);
+  assert.ok(pickArticle(snap(page(), { url: 'https://example.org/uhren/werkstatt' })));
+});
+
 test('reader: text split over sibling boxes is joined', () => {
-  const body = el('body', {}, el('main', {},
+  const body = el('body', {}, el('main', {}, el('h1', {}, 'Die Uhrmacherin'),
     el('div', { c: 'text' }, p(LONG), p(LONG2)),
     el('div', { c: 'social share' }, el('a', { h: 'https://example.org/teilen' }, 'Teilen')),
-    el('div', { c: 'text' }, p(LONG3), p('Kunigunde Ochsenknecht, Stammkundin seit vielen Jahren, sagt, ohne diese Werkstatt hätte sie die Uhr ihres Großvaters längst aufgegeben.'))));
+    el('div', { c: 'text' }, p(LONG3), p(LONG4))));
   const text = textOf(pickArticle(snap(body)));
   assert.ok(text.includes('Elfriede') && text.includes('Kunigunde Ochsenknecht'));
   assert.ok(!text.includes('Teilen'));
 });
 
 test('reader: title falls back to og:title and the longest part of the page title', () => {
-  const body = el('body', {}, el('div', { c: 'content' }, p(LONG), p(LONG2), p(LONG3)));
+  const body = el('body', {}, el('div', { c: 'content' }, ...MANY.map((x) => p(x))));
   assert.equal(pickArticle(snap(body, { ogTitle: 'Eine Werkstatt für alte Uhren' })).title, 'Eine Werkstatt für alte Uhren');
   assert.equal(pickArticle(snap(body, { title: 'Eine Werkstatt für alte Uhren – Beispielzeitung' })).title, 'Eine Werkstatt für alte Uhren');
+});
+
+test('reader: kicker, lead, authors, date and site as the page states them', () => {
+  const body = el('body', {}, el('article', {},
+    el('header', {},
+      el('h1', {}, el('span', { c: 'kicker' }, 'Altes Handwerk'), ' ', el('span', { c: 'headline' }, 'Die Uhrmacherin von Bregenz')),
+      el('p', { c: 'article-intro' }, 'In einer kleinen Werkstatt am See bringt eine Frau Uhren zum Laufen, die andere längst aufgegeben haben.'),
+      el('div', { c: 'meta' }, el('time', { d: '2026-03-14T08:30:00+01:00' }, '14. März 2026'), ' · 4 Min.')),
+    ...MANY.map((x) => p(x))));
+  const a = pickArticle(snap(body, {
+    site: 'Beispielzeitung',
+    ld: { headline: 'Die Uhrmacherin von Bregenz', authors: ['Max Mustermann', 'Erika Musterfrau'], published: '2026-03-14T08:30:00+01:00', modified: '2026-03-15T10:00:00+01:00', publisher: 'Beispielzeitung Verlag GmbH', free: true },
+  }));
+  assert.equal(a.kicker, 'Altes Handwerk');
+  assert.equal(a.title, 'Die Uhrmacherin von Bregenz');
+  assert.equal(a.byline, 'Max Mustermann, Erika Musterfrau');
+  assert.equal(a.date, '2026-03-14');
+  assert.equal(a.site, 'Beispielzeitung');
+  assert.equal(a.blocks[0].lead, 1, 'the intro is the lead');
+  assert.ok(runsOf(a.blocks[0]).startsWith('In einer kleinen Werkstatt'));
+  assert.ok(!a.blocks.slice(1).some((b) => b.lead), 'only the first paragraph');
+  assert.ok(!textOf(a).includes('4 Min.'), 'the line with date and reading time is not text');
+});
+
+test('reader: a summary line the page does not name, and a sign-off at the end', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'),
+    p('Eine Werkstatt am See zeigt, warum altes Handwerk wieder gefragt ist und wer davon lebt'),
+    p(LONG), p(LONG2), p(LONG3), p('(emu)')));
+  const a = pickArticle(snap(body));
+  assert.equal(a.blocks[0].lead, 1);
+  assert.ok(!a.blocks[1].lead);
+  assert.ok(runsOf(a.blocks[a.blocks.length - 1]).endsWith('als Werkzeug.'), 'the author’s short sign is gone');
+});
+
+test('reader: a date long overtaken by later changes is left out', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Unruh (Uhr)'), ...MANY.map((x) => p(x))));
+  const a = pickArticle(snap(body, { ld: { authors: [], published: '2009-05-02T10:00:00Z', modified: '2026-11-30T10:00:00Z', free: null } }));
+  assert.equal(a.date, '');
+  assert.equal(isoDate('2026-03-14T23:30:00-05:00'), '2026-03-14');
+  assert.equal(isoDate('14.03.2026'), '');
+  assert.equal(isoDate(''), '');
+});
+
+test('reader: pictures of the article with their captions, addresses kept apart', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'),
+    el('figure', {}, img('https://bilder.example.org/werkstatt.jpg', { a: 'Eine Werkbank mit Uhren' }), el('figcaption', {}, 'Die Werkbank von Elfriede Wunderlich. ', el('span', { c: 'credit' }, 'Foto: Erika Musterfrau'))),
+    p(LONG), p(LONG2),
+    img('https://bilder.example.org/zaehlpixel.gif', { w: 1, hh: 1, rw: 1, rh: 1 }),
+    el('div', { c: 'ad-banner' }, img('https://werbung.example.net/banner.jpg')),
+    p(LONG3),
+    el('figure', {}, img('https://bilder.example.org/pendel.jpg', { w: 900, hh: 1200 })),
+    p(LONG4)));
+  const a = pickArticle(snap(body));
+  assert.deepEqual(a.pictures, ['https://bilder.example.org/werkstatt.jpg', 'https://bilder.example.org/pendel.jpg']);
+  const pics = a.blocks.filter((b) => b.k === 'img');
+  assert.deepEqual(pics.map((b) => b.i), [0, 1]);
+  assert.equal(pics[0].a, 'Eine Werkbank mit Uhren');
+  assert.equal(runsOf(pics[0]), 'Die Werkbank von Elfriede Wunderlich. Foto: Erika Musterfrau');
+  assert.deepEqual([pics[1].w, pics[1].h], [900, 1200]);
+  assert.ok(!JSON.stringify(a.blocks).includes('example.org/werkstatt'), 'no address in the blocks');
+  assert.ok(!textOf(a).includes('Die Werkbank von'), 'a caption is not a paragraph');
+});
+
+test('reader: boxes inside the article that are not the article', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'),
+    p(LONG), p(LONG2),
+    el('div', { c: 'newsletter-signup' }, el('h3', {}, 'Unser Newsletter'), p('Jeden Morgen die wichtigsten Meldungen aus der Region in Ihrem Postfach, kostenlos und jederzeit kündbar.')),
+    p(LONG3),
+    el('div', { c: 'related-articles' }, el('h3', {}, 'Mehr zum Thema'),
+      el('ul', {}, el('li', {}, el('a', { h: 'https://example.org/a' }, 'Warum Kuckucksuhren wieder gefragt sind')), el('li', {}, el('a', { h: 'https://example.org/b' }, 'Der letzte Glockengießer im Tal hört auf')))),
+    p(LONG4),
+    el('section', { c: 'comments' }, el('h2', {}, 'Kommentare'), p('Schöner Bericht, da bringe ich meine alte Standuhr auch einmal hin, wenn ich wieder in der Gegend bin.'))));
+  const text = textOf(pickArticle(snap(body)));
+  for (const not of ['Newsletter', 'Postfach', 'Mehr zum Thema', 'Kuckucksuhren', 'Glockengießer', 'Kommentare', 'Standuhr']) assert.ok(!text.includes(not), not);
+  assert.ok(text.includes('Kunigunde Ochsenknecht'));
+});
+
+test('reader: a page that shows only the beginning says so', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'),
+    p(LONG), p(LONG2),
+    el('div', { c: 'paywall' }, el('h3', {}, 'Weiterlesen mit Abo'), p('Lesen Sie diesen und alle weiteren Artikel für 4,99 € im Monat, jederzeit kündbar und im ersten Monat kostenlos.'))));
+  const a = pickArticle(snap(body, { ld: { authors: [], published: '', free: false } }));
+  assert.ok(a, 'the beginning is still shown');
+  assert.equal(a.partial, true);
+  assert.ok(!textOf(a).includes('4,99') && !textOf(a).includes('Weiterlesen'));
+  // The same mark on a page that shows everything does not count.
+  const whole = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), ...MANY.map((x) => p(x))));
+  assert.equal(pickArticle(snap(whole, { ld: { authors: [], published: '', free: false } })).partial, false);
+});
+
+test('reader: tables and lists inside lists', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), p(LONG), p(LONG2),
+    el('table', {}, el('caption', {}, 'Preise der Werkstatt'),
+      el('tr', {}, el('th', {}, 'Arbeit'), el('th', {}, 'Preis')),
+      el('tr', {}, el('td', {}, 'Reinigung'), el('td', {}, '40 Euro')),
+      el('tr', {}, el('td', {}, 'Neue Feder'), el('td', {}, '65 Euro'))),
+    el('ol', { o: 1 }, el('li', {}, 'Uhr öffnen', el('ul', {}, el('li', {}, 'Rückdeckel lösen'), el('li', {}, 'Werk herausnehmen'))), el('li', {}, 'Werk reinigen')),
+    p(LONG3)));
+  const a = pickArticle(snap(body));
+  const table = a.blocks.find((b) => b.k === 't');
+  assert.ok(table);
+  assert.equal(runsOf(table), 'Preise der Werkstatt');
+  assert.equal(table.rows.length, 3);
+  assert.ok(table.rows[0].every((c) => c.h) && !table.rows[1].some((c) => c.h));
+  assert.equal(runsOf(table.rows[2][1]), '65 Euro');
+  const items = a.blocks.filter((b) => b.k === 'li');
+  assert.deepEqual(items.map((b) => [runsOf(b), b.d, Boolean(b.o)]), [['Uhr öffnen', 1, true], ['Rückdeckel lösen', 2, false], ['Werk herausnehmen', 2, false], ['Werk reinigen', 1, true]]);
+});
+
+test('reader: the reading direction of the page', () => {
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), ...MANY.map((x) => p(x))));
+  assert.equal(pickArticle(snap(body, { dir: 'rtl' })).dir, 'rtl');
+  assert.equal(pickArticle(snap(body, { dir: 'ltr' })).dir, '');
 });
 
 // A small stand-in for the DOM, enough for snapshotPage.
 function fakeDocument() {
   const elNode = (tagName, attrs = {}, children = [], extra = {}) => ({
-    nodeType: 1, tagName: tagName.toUpperCase(), id: attrs.id || '', hidden: false, ...extra,
+    nodeType: 1, tagName: tagName.toUpperCase(), id: attrs.id || '', hidden: false, parentElement: null, ...extra,
     getAttribute: (name) => (name in attrs ? attrs[name] : null),
     checkVisibility: () => !extra.invisible,
+    getBoundingClientRect: () => ({ width: extra.shown || 0, height: extra.shown ? Math.round(extra.shown * 2 / 3) : 0 }),
     childNodes: children,
   });
   const text = (value) => ({ nodeType: 3, nodeValue: value });
   const body = elNode('body', {}, [
     elNode('script', {}, [text('var secret = 1;')]),
     elNode('div', { class: 'content' }, [
+      elNode('h1', {}, [text('Die Uhrmacherin')]),
       elNode('p', {}, [text(LONG), elNode('a', {}, [text(' Link')], { href: 'https://example.org/x' })]),
+      elNode('img', { src: '/bilder/werkbank.jpg', alt: 'Werkbank', srcset: '/bilder/werkbank-640.jpg 640w, /bilder/werkbank-1280.jpg 1280w, /bilder/werkbank-2560.jpg 2560w' }, [], { currentSrc: '', naturalWidth: 0, naturalHeight: 0, shown: 640 }),
       elNode('p', {}, [text(LONG2)]),
       elNode('p', {}, [text(LONG3)]),
       elNode('div', { 'aria-hidden': 'true' }, [text('Versteckt per aria-hidden')]),
@@ -119,10 +269,12 @@ function fakeDocument() {
       elNode('div', {}, [text('Versteckt per hidden')], { hidden: true }),
     ]),
   ]);
+  const ld = { '@context': 'https://schema.org', '@graph': [{ '@type': 'NewsArticle', headline: 'Die Uhrmacherin', datePublished: '2026-03-14T08:30:00+01:00', author: [{ '@type': 'Person', name: 'Max Mustermann' }], isAccessibleForFree: true }] };
   return {
     document: {
-      title: 'Uhren', body, documentElement: { lang: 'de-AT' },
-      querySelector: (sel) => (sel === 'meta[name="author"]' ? { getAttribute: () => 'Max Mustermann' } : null),
+      title: 'Uhren', body, baseURI: 'https://example.org/uhren', documentElement: { lang: 'de-AT', dir: '' },
+      querySelector: (sel) => (sel === 'meta[name="author"]' ? { getAttribute: () => 'Erika Musterfrau' } : null),
+      querySelectorAll: (sel) => (sel === 'script[type="application/ld+json"]' ? [{ textContent: JSON.stringify(ld) }, { textContent: '{ not json' }] : []),
     },
     location: { href: 'https://example.org/uhren' },
   };
@@ -136,10 +288,14 @@ test('reader: the snapshot skips scripts and hidden parts, and is self-contained
     const shot = snapshotPage();
     const flat = JSON.stringify(shot);
     assert.ok(!flat.includes('secret') && !flat.includes('Versteckt') && !flat.includes('Unsichtbar'));
+    assert.deepEqual(shot.ld, { headline: 'Die Uhrmacherin', authors: ['Max Mustermann'], published: '2026-03-14T08:30:00+01:00', modified: '', publisher: '', free: true });
     const a = pickArticle(shot);
     assert.equal(a.lang, 'de-AT');
-    assert.equal(a.byline, 'Max Mustermann');
+    assert.equal(a.byline, 'Max Mustermann', 'the author the article data names comes first');
+    assert.equal(a.date, '2026-03-14');
     assert.ok(a.blocks[0].r.some((r) => r.h === 'https://example.org/x'));
+    // Of a set of sizes the smallest that is wide enough; a relative address made whole.
+    assert.deepEqual(a.pictures, ['https://example.org/bilder/werkbank-1280.jpg']);
     // The injected source runs on its own, without this module.
     const run = new Function('document', 'location', `return ${SNAPSHOT_SOURCE};`);
     assert.deepEqual(run(document, location), shot);

@@ -52,7 +52,7 @@ function applyStrings() {
   }
   for (const n of document.querySelectorAll('[data-text]')) n.textContent = s(n.dataset.text);
   for (const n of document.querySelectorAll('[data-placeholder]')) n.placeholder = s(n.dataset.placeholder);
-  $('#password-label').textContent = s('Dieses PDF ist mit einem Passwort geschützt.');
+  $('#password-label').textContent = s('Dieses PDF ist mit einem Passwort geschützt. Gib das Passwort ein.');
   $('#password-ok').textContent = s('Öffnen');
 }
 
@@ -99,7 +99,7 @@ function askPassword(update, wrong) {
   setState('');
   const form = $('#password');
   form.hidden = false;
-  $('#password-label').textContent = wrong ? s('Das Passwort stimmt nicht. Versuche es noch einmal.') : s('Dieses PDF ist mit einem Passwort geschützt.');
+  $('#password-label').textContent = wrong ? s('Das Passwort stimmt nicht. Versuche es noch einmal.') : s('Dieses PDF ist mit einem Passwort geschützt. Gib das Passwort ein.');
   const input = $('#password-input');
   input.value = '';
   input.focus();

@@ -8,9 +8,9 @@ test('normalizeUrl adds https and validates', () => {
   assert.equal(urls.normalizeUrl('claude.ai'), 'https://claude.ai/');
   assert.equal(urls.normalizeUrl('  https://web.whatsapp.com  '), 'https://web.whatsapp.com/');
   assert.equal(urls.normalizeUrl('http://localhost:3000/x'), 'http://localhost:3000/x');
-  assert.throws(() => urls.normalizeUrl(''), /Bitte gib einen Link ein/);
-  assert.throws(() => urls.normalizeUrl('kein link'), /gültigen Link/);
-  assert.throws(() => urls.normalizeUrl('nohost'), /gültigen Link/);
+  assert.throws(() => urls.normalizeUrl(''), /Gib eine Adresse ein/);
+  assert.throws(() => urls.normalizeUrl('kein link'), /gültigen Adresse/);
+  assert.throws(() => urls.normalizeUrl('nohost'), /gültigen Adresse/);
   assert.throws(() => urls.normalizeUrl('ftp://example.com'), /http:\/\/ oder https:\/\//);
   assert.throws(() => urls.normalizeUrl('javascript://alert(1)'), /http:\/\/ oder https:\/\//);
 });
@@ -182,4 +182,17 @@ test('shouldRetryCrash: once by itself, no loop, never for blocked or clean exit
   assert.equal(urls.shouldRetryCrash('crashed', 1000, 1000 + gap), true);
   assert.equal(urls.shouldRetryCrash('integrity-failure', 0, 1000), false);
   assert.equal(urls.shouldRetryCrash('clean-exit', 0, 1000), false);
+});
+
+test('a full link to a device in the own network is opened, never searched for', () => {
+  const s = 'https://duckduckgo.com/?q=%s';
+  assert.equal(urls.normalizeUrl('http://nas/admin?token=abc'), 'http://nas/admin?token=abc');
+  assert.equal(urls.addressToUrl('http://nas/admin?token=abc', s), 'http://nas/admin?token=abc');
+  assert.equal(urls.addressToUrl('http://[fe80::1]:8080/', s), 'http://[fe80::1]:8080/');
+  // A single word without http:// stays a search (or, as a link to add, a typo).
+  assert.equal(urls.addressToUrl('nas', s), 'https://duckduckgo.com/?q=nas');
+  assert.throws(() => urls.normalizeUrl('nas'), /gültigen Adresse/);
+  // A full link that cannot be opened is refused, not sent to the search engine.
+  assert.throws(() => urls.addressToUrl('ftp://intern.example/akte?schluessel=1', s), /http:\/\/ oder https:\/\//);
+  assert.throws(() => urls.addressToUrl('file:///C:/Akten/brief.txt', s), /http:\/\/ oder https:\/\//);
 });

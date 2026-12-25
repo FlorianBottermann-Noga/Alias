@@ -25,7 +25,7 @@ const path = require('path');
 const { kindOf } = require('../protect/files');
 const { tokensIn } = require('../protect/vault');
 const { DOCUMENTS } = require('./shield-store');
-const { t, tm } = require('./i18n');
+const { t, tm, known } = require('./i18n');
 
 const MAX_FILES = 20;
 const MAX_READ = 200 * 1024 * 1024;
@@ -100,7 +100,7 @@ function createUploads(deps) {
     let data = input.data;
     if (!data) {
       const st = fs.statSync(input.path);
-      if (st.size > MAX_READ) return { view: { state: 'unsupported', name: input.name, reason: t('Die Datei ist zu groß.') } };
+      if (st.size > MAX_READ) return { view: { state: 'unsupported', name: input.name, reason: t('Die Datei ist zu groß. Möglich sind höchstens 200 MB.') } };
       data = fs.readFileSync(input.path);
     }
     req.originals[i] = data;
@@ -124,7 +124,7 @@ function createUploads(deps) {
       const pr = p.result || {};
       const view = pr.kind
         ? { key, depth, state: 'ok', kind: pr.kind, name: p.name, newName: pr.name, replaced: pr.replaced || 0, removed: (pr.removed || []).map((x) => tm(x)), notes: (pr.notes || []).map((x) => tm(x)) }
-        : { key, depth, state: 'unsupported', name: p.name, reason: (pr.reason && tm(pr.reason)) || t('Diese Datei kann nicht pseudonymisiert werden.'), canRaw: Boolean(p.data && p.data.length) };
+        : { key, depth, state: 'unsupported', name: p.name, reason: (pr.reason && tm(pr.reason)) || t('Alias kann diese Datei nicht pseudonymisieren.'), canRaw: Boolean(p.data && p.data.length) };
       out.push({ key, original: p.data, data: pr.kind ? pr.data : null, name: pr.kind ? pr.name : p.name, view });
       if (pr.kind === 'mail') out.push(...partsOf(pr, key, depth + 1));
     });
@@ -158,7 +158,7 @@ function createUploads(deps) {
       try {
         req.prepared[i] = await prepareOne(req, i, list[i], vault, persist, partition);
       } catch (err) {
-        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: (err && err.message && tm(err.message)) || t('Unbekannter Fehler') } };
+        req.prepared[i] = { view: { state: 'error', name: list[i].name, reason: err && err.message && known(err.message) ? tm(err.message) : t('Alias kann diese Datei nicht pseudonymisieren.') } };
       }
       update(id, i, req.prepared[i].view);
     }
@@ -196,6 +196,7 @@ function createUploads(deps) {
         const p = req.prepared[i];
         if (!p) continue;
         if (p.view.state === 'ok') {
+          if (exclude.has(String(i))) continue;
           out.push({ name: p.name, data: p.data, type: mimeOf(p.name) });
           for (const part of p.parts || []) {
             if (exclude.has(part.key) || [...exclude].some((k) => part.key.startsWith(`${k}.`))) continue;
@@ -214,7 +215,7 @@ function createUploads(deps) {
       const lib = persist && a.keep === true ? library() : null;
       if (lib && lib.available) {
         for (let i = 0; i < list.length; i++) {
-          if (!req.results[i] || !req.originals[i]) continue;
+          if (!req.results[i] || !req.originals[i] || exclude.has(String(i))) continue;
           try { lib.addUpload({ name: list[i].name, data: req.originals[i], result: req.results[i], vault }); } catch (_) { /* the upload still goes */ }
         }
       }
@@ -254,7 +255,11 @@ function createUploads(deps) {
     return files ? files.map((f) => ({ name: f.name, type: f.type, data: f.data })) : null;
   }
 
-  /** The sheet's answer: { action: 'upload'|'cancel', include: [index | key], exclude: [key], keep }. */
+  /**
+   * The sheet's answer: { action: 'upload'|'cancel', include: [index | key], exclude: [key], keep }.
+   * exclude: keys of what the user unticked – "2" a whole finished file,
+   * "2.0" an attachment of a mail.
+   */
   function answer(id, a) {
     const req = requests.get(id);
     if (!req) return;

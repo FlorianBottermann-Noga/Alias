@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BLOCKED, blockedSwitches, blockedEnv } = require('../src/main/launch-guard');
+const { BLOCKED, blockedSwitches, blockedEnv, dropKeyLog } = require('../src/main/launch-guard');
 
 test('launch guard: switches that let other programs attach are found', () => {
   const on = new Set(['remote-debugging-port']);
@@ -22,4 +22,12 @@ test('launch guard: logging environment variables are refused, NODE_OPTIONS is l
   assert.deepEqual(blockedEnv({ ELECTRON_ENABLE_LOGGING: '1' }), ['ELECTRON_ENABLE_LOGGING']);
   assert.deepEqual(blockedEnv({ ELECTRON_ENABLE_LOGGING: '' }), []);
   assert.deepEqual(blockedEnv({ NODE_OPTIONS: '--max-old-space-size=4096' }), []);
+});
+
+test('launch guard: a key log of encrypted connections is never honoured', () => {
+  for (const name of ['ssl-key-log-file', 'log-net-log']) assert.ok(BLOCKED.includes(name), name);
+  const env = { SslKeyLogFile: 'C:/Daten/keys.log', PATH: 'x' };
+  assert.equal(dropKeyLog(env), true);
+  assert.deepEqual(env, { PATH: 'x' });
+  assert.equal(dropKeyLog(env), false);
 });

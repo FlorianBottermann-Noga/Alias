@@ -70,7 +70,7 @@ function createSandbox({
    */
   function open(file) {
     if (!available()) {
-      return { ok: false, error: t('Die Windows-Sandbox ist nicht eingeschaltet. Es gibt sie nur in Windows Pro, Enterprise und Education. So schaltest du sie ein: Öffne das Startmenü und suche nach „Windows-Features aktivieren oder deaktivieren“. Setze dort den Haken bei „Windows-Sandbox“ und starte den PC neu.') };
+      return { ok: false, error: t('Die Windows-Sandbox ist nicht eingeschaltet. Es gibt sie nur in Windows Pro, Enterprise und Education. So schaltest du sie ein: Öffne das Startmenü und suche nach „Windows-Features aktivieren oder deaktivieren“. Setze dort das Häkchen bei „Windows-Sandbox“ und starte den PC neu.') };
     }
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, error: t('Die Datei gibt es nicht mehr.') };
     try {

@@ -5,7 +5,7 @@
 // cannot read it. It answers "where does my typing go?" right where the
 // user looks:
 //
-//   ready  – green tag at the field: "Geschützte Eingabe – tipp einfach los"
+//   ready  – green tag at the field: "Geschützt: Tippe einfach los"
 //   mirror – the text being written in the panel, laid over the page's
 //            field, with caret and the findings underlined: typing looks
 //            like typing into the page, but the page gets nothing yet

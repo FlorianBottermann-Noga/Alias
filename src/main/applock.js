@@ -17,8 +17,9 @@
 // Alias included; a forgotten password means starting over (Alias then sets
 // the old files aside as unreadable, never deletes them).
 //
-// Crash safety: changing the password rewraps MK in lock.bin only (tmp +
-// rename: atomic). Setting it writes lock.bin first, then each file;
+// Crash safety: changing the password rewraps MK in lock.bin only (tmp,
+// flushed to the disk, then renamed: the old file or the new one, never half
+// of one). Setting it writes lock.bin first, then each file;
 // removing it writes each file without the layer first and deletes lock.bin
 // last. Every file is written as tmp + rename. A crash in between leaves
 // files of both forms: each is read either way (the password is needed
@@ -72,6 +73,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { writeDurable } = require('./disk');
 
 const FILE = 'lock.bin';
 const MAGIC = Buffer.from('ADPW1');
@@ -227,9 +229,9 @@ class AppLock {
     } finally {
       kek.fill(0);
     }
-    const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, this.crypt.encryptString(box.toString('base64')));
-    fs.renameSync(tmp, this.file);
+    // On the disk before it replaces the old file: lock.bin holds the only
+    // copy of the master key, and a power cut must not leave it empty.
+    writeDurable(this.file, this.crypt.encryptString(box.toString('base64')));
   }
 
   // ------------------------------------------------------------------ API ---

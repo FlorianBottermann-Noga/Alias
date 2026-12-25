@@ -1,5 +1,70 @@
 # Änderungen
 
+## 0.31.0 – 2026-12-25
+
+Ein Lesemodus wie eine Buchseite, eine ruhigere Oberfläche und viele behobene Fehler aus einer Durchsicht des ganzen Programms.
+
+- **Lesemodus neu gebaut:** Der Lesemodus zeigt einen Artikel jetzt wie eine Seite in einem Buch.
+  - Du siehst den Titel, den Vorspann, den Text und die Bilder des Artikels mit ihren Bildunterschriften. Werbung, Menüs, Seitenleisten und Skripte fehlen.
+  - Die Schrift ist die Leseschrift von Windows (Sitka). Der erste Absatz beginnt mit einem großen Anfangsbuchstaben.
+  - Unter „Aa“ stellst du die Schriftgröße, die Schrift (Buchschrift oder schlicht) und die Farben (hell, warm, dunkel) ein. Dort schaltest du auch die Bilder aus.
+  - „Inhalt“ springt zu einer Zwischenüberschrift. Ein dünner Strich am oberen Rand zeigt, wie weit du gelesen hast.
+  - Bilder lädt Alias erst, wenn du in ihre Nähe blätterst, ohne Cookies und ohne Absenderangabe.
+  - Der alte Lesemodus fand auf vielen Seiten den Artikel nicht oder zeigte nur Bruchstücke. Der neue erkennt den Artikel auf Nachrichtenseiten, in Blogs und in Lexika. Eine Startseite erkennt er als „kein Artikel“.
+  - Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, zeigt auch der Lesemodus nur den Anfang und sagt das dazu.
+- **Hinweise, die nichts verdecken:** Wichtige Hinweise stehen jetzt in einer eigenen Leiste unter der Adresszeile. Du kannst den ganzen Text lesen, und ein wichtiger Hinweis bleibt, bis du ihn mit dem Häkchen schließt. Hinweise aus einem anderen Tab nennen den Tab.
+- **Wie ein Browser:**
+  - Fenster, die eine Seite von selbst öffnet, blockiert Alias und sagt es dir. Mit „Trotzdem öffnen“ holst du so ein Fenster als Tab nach.
+  - Meldet eine Seite, dass Eingaben verloren gehen können, fragt Alias nach, bevor es die Seite neu lädt oder verlässt.
+  - Will eine Seite ein Zertifikat von deinem PC sehen, fragt Alias dich. Ohne deine Antwort sendet Alias keines.
+  - Reagiert eine Seite nicht mehr, meldet Alias das und bietet „Seite neu starten“ an.
+  - Schließt sich eine Seite selbst, schließt Alias ihren Tab, statt eine leere Fläche zu zeigen.
+- **Pseudonymisierung im Tab:**
+  - Die Anzeige oben zählt auch, was du in der rechten Leiste schreibst.
+  - Ein Klick auf „Tab ungeschützt“ fragt, ob Alias die Pseudonymisierung für diesen Tab einschalten soll.
+  - Die rechte Leiste trennt „Wird ersetzt“ und „Bleibt unverändert“. Der Hauptknopf heißt „Geschützt senden“, die Vorschau heißt überall „So kommt es an“.
+  - „Dateien hochladen“: Jede Datei hat ein Häkchen. Ohne Häkchen bleibt die Datei auf deinem PC.
+  - Nach dem Kopieren in einem geschützten Tab meldet Alias: „Kopiert. In der Zwischenablage stehen die echten Angaben.“
+  - Fehlt die Namenserkennung, steht oben „Eingeschränkt geschützt“.
+  - Ist ein Text für die rechte Leiste zu lang, sagt Alias das und sperrt das Senden.
+- **Dokumente:**
+  - Verlässt du „Bearbeiten“ mit ungespeicherten Änderungen, fragt Alias: „Änderungen speichern?“. Das gilt auch, wenn du Alias beendest.
+  - Die Knöpfe für den nächsten Schritt bleiben am unteren Rand der Seite sichtbar. Blau ist nur noch „An KI senden…“.
+  - Hast du die pseudonymisierte Fassung von Hand bearbeitet, steht das über ihr. Alias fragt immer, bevor es diese Fassung neu erstellt.
+  - „Antworten“ heißt jetzt „Antworten der KI“. Vor dem Löschen einer Antwort fragt Alias nach.
+  - „Sicherung laden…“ fragt zuerst nach der Datei und dann nach dem Passwort. Die Sicherung enthält jetzt auch frühere Fassungen.
+  - Über dem Original und der pseudonymisierten Fassung steht der Dateiname. Die Zeile zum Schützen von Hand ist immer zu sehen.
+  - Ein Dokument, das in einem anderen Programm geöffnet ist, bleibt nach dem Sperren verbunden. Alias öffnet nie eine veraltete Kopie.
+  - Hast du den Anhang einer E-Mail bearbeitet oder ersetzt, erstellt Alias die pseudonymisierte Fassung jetzt aus deiner Fassung. Bisher kam sie weiter aus dem alten Anhang.
+  - Fügst du viele Dateien auf einmal hinzu, zählt die Grenze nur, was Alias wirklich hinzugefügt hat. Leere Ordner entstehen nicht mehr.
+- **Einstellungen und Hilfe:** Die Einstellungen sind kürzer. Die Suchmaschine und das Ziel für Links stehen unter „Tabs“, Seltenes steht unter „Erweitert“. Die Hilfe beginnt mit einer Liste ihrer Abschnitte, und „Erste Schritte“ sind drei Schritte mit je einem Satz. Der Weg zu einem neuen Dienst heißt überall „Dienst hinzufügen“.
+- **Texte:** Alle Texte sind noch einmal durchgesehen: gleiche Wörter für gleiche Dinge, ganze Sätze, und Fehlermeldungen sagen, was du tun kannst. Einige Knöpfe heißen deshalb anders: „Menü“ statt „Optionen“ und „Aktionen“, „Speichern“ statt „Übernehmen“, „Adresse“ statt „Link“ und bei Freigaben „Verbieten“ statt „Blockieren“.
+- **Sicherheit:**
+  - Anhänge aus E-Mails, die ein Programm starten können (zum Beispiel „Rechnung.pdf.js“), öffnet Alias nicht in einem anderen Programm.
+  - Dateien aus dem Internet oder aus einer E-Mail behalten die Windows-Kennzeichnung „aus dem Internet“, wenn du sie aus „Dokumente“ öffnest oder exportierst. Office öffnet sie deshalb in der geschützten Ansicht.
+  - Der Titel eines geschützten Tabs wird nie mit echten Angaben gespeichert.
+  - Ein Link aus einem geschützten Tab geht nicht an den normalen Browser, wenn seine Adresse eine geschützte Angabe enthält.
+  - Der Titel eines Textes wird für den Dateinamen pseudonymisiert. Pseudonymisierte Word-Dateien enthalten keinen echten Titel mehr.
+  - Eine Datei eines geschützten Ordners, die beim Sperren gerade in Arbeit war, wird verworfen statt mit schwächeren Einstellungen fertiggeschrieben.
+  - Alias startet Programme von Windows nur noch mit vollem Pfad und schreibt nie ein Schlüsselprotokoll verschlüsselter Verbindungen.
+  - Updates und das Sprachmodell für das Diktat lädt Alias nie über eine unverschlüsselte Verbindung, auch nicht nach einer Weiterleitung.
+  - Den Schlüssel von „Dokumente“, die Dokumente selbst und die Datei der App-Sperre schreibt Alias erst vollständig auf die Festplatte und gibt ihnen dann ihren Namen. Nach einem Stromausfall liegt dort die alte oder die neue Datei, nie eine halbe.
+- **Fehler behoben:**
+  - Konnte Alias seine Daten beim Start nicht lesen, weil ein anderes Programm die Datei gerade benutzte, begann es leer und überschrieb sie später. Jetzt versucht Alias es mehrmals, überschreibt nichts und sagt, was los ist.
+  - Scheiterte das Speichern von „Dokumente“, weil das Laufwerk voll war, ging die Änderung still verloren. Jetzt versucht Alias es weiter und meldet es.
+  - Ein fertig geladenes Update ging verloren, wenn eine spätere Prüfung ohne Internet scheiterte.
+  - Scheiterte der Download eines Updates, lud Alias die ganze Datei jede Stunde neu. Jetzt wartet Alias eine Stunde, dann vier Stunden, dann einen Tag. „Jetzt prüfen“ versucht es sofort.
+  - Ein Download, der hängt, endet nach 60 Sekunden ohne Daten. Startet der Installer nicht, bleibt das Update bereit.
+  - Rechtschreibung: Fiel eine der beiden Prüfungen kurz aus, waren alle Wörter der anderen Sprache rot unterstrichen. Jetzt unterstreicht Alias in diesem Moment nichts.
+  - Diktat: Sperrte sich Alias, während das Sprachmodell lud, galt die gewählte Genauigkeit danach dauerhaft als zu langsam für diesen PC.
+  - Eine PDF-Datei, die sich nicht lesen lässt, hält andere Dateien nicht mehr auf.
+  - Sicherung laden: Was beim Sichern noch nicht fertig pseudonymisiert war, stellt Alias nach dem Laden fertig.
+  - Sperrt sich Alias, bleiben Wörter und Texte, die gerade geprüft wurden, nicht im Arbeitsspeicher.
+  - Ein Text mit mehr als 200.000 Zeichen wird klar abgelehnt. Alias sagt nicht mehr, der Text sei gespeichert, wenn das nicht stimmt.
+  - Geschützte Ordner: Ist ein Ordner kurz nicht erreichbar, löscht Alias die pseudonymisierten Kopien nicht mehr.
+  - Tastatur und Kontrast: Der Fokus bleibt erhalten, wenn sich eine Liste neu aufbaut. In den Kontrastdesigns von Windows bleiben Auswahl, Zähler und Ladepunkte erkennbar.
+  - Sperrt sich Alias, schließt es alle offenen Dialoge und leert die rechte Leiste und „Dokumente“.
+
 ## 0.30.1 – 2026-12-25
 
 Abgestürzte Seiten kommen von selbst zurück, und Alias sagt genau, was los ist.

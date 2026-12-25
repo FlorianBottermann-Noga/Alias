@@ -24,6 +24,8 @@
 
 const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, screen, session, safeStorage, desktopCapturer, webContents, powerMonitor, clipboard } = require('electron');
 const launchGuard = require('./launch-guard');
+// Never a file with the keys of encrypted connections (also in development).
+launchGuard.dropKeyLog(process.env);
 
 // Before anything else: the installed app refuses switches that would let
 // other programs attach to it (DevTools protocol, inspector, certificate
@@ -46,7 +48,7 @@ const { Store, sidebarOrder } = require('./store');
 const { TabManager } = require('./tabs');
 const { createPermissions } = require('./permissions');
 const account = require('./account'); // via the module object: tests replace lookupAccount
-const { createDownloads } = require('./downloads');
+const { createDownloads, markOfTheWeb } = require('./downloads');
 const { createFileOpener } = require('./file-open');
 const reader = require('./reader');
 const { createWebSecurity } = require('./websecurity');
@@ -63,6 +65,7 @@ const { Reauth } = require('./reauth');
 const { AppLock } = require('./applock');
 const { Speech } = require('./speech');
 const { Updater } = require('./updater');
+const { isHttps } = require('./speech-models');
 const updateTrust = require('./update-trust');
 const childProcess = require('child_process');
 const speechCore = require('../renderer/speech-core');
@@ -77,6 +80,8 @@ const { createUploads } = require('./uploads');
 const { registerIpc } = require('./ipc');
 const menus = require('./menus');
 const asker = require('./ask');
+const { createClientCerts } = require('./client-cert');
+const { readCapped } = require('./net');
 const i18n = require('./i18n');
 const { t, tk } = i18n;
 const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine, safeFileName } = require('./urls');
@@ -109,6 +114,14 @@ app.on('session-created', (ses) => {
   if (spelling) spelling.configureSession(ses); else earlySessions.push(ses);
 });
 
+// A site asking for a certificate of this PC gets none unless the user
+// picks one (src/main/client-cert.js); Electron would send the first.
+const clientCerts = createClientCerts({
+  ask: (options) => messageBox(options),
+  ready: () => Boolean(store) && termsAccepted() && !isLocked(),
+});
+app.on('select-client-certificate', (event, wc, url, list, callback) => clientCerts.handle(event, wc, url, list, callback));
+
 // Every renderer runs in Chromium's sandbox, also ones we do not create
 // ourselves (sign-in popups, DevTools); pages can never embed <webview>.
 app.enableSandbox();
@@ -138,6 +151,15 @@ let guard = null;
 let folders = null;
 let library = null;
 let opener = null; // "Mit Word öffnen" (src/main/doc-open.js)
+// What "Dokumente" in our UI holds unsaved (told by the UI, library:unsaved):
+// text: typed words of an open text that are saved a moment later – they are
+// saved before Alias locks; edit: changes in "Bearbeiten" – the UI asks
+// before Alias quits.
+const docsUnsaved = { text: false, edit: false };
+let lockTimer = null; // locking waits (at most LOCK_WAIT_MS) for the typed text
+let quitConfirmed = false; // the question about unsaved changes was answered
+let uiAlive = () => false; // our UI is loaded and running (set by createWindow)
+const LOCK_WAIT_MS = 500;
 let uploads = null;
 let share = null; // screen sharing picker (screenshare.js)
 
@@ -167,13 +189,63 @@ let programMissingShown = false;
 function programMissing() {
   if (programMissingShown) return;
   programMissingShown = true;
-  toast(t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'), 'error',
+  toast(t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Beende Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'), 'error',
     noticeAction(t('Alias beenden'), () => app.quit()), true);
 }
 
 /** A question in Alias's own dialog (src/main/ask.js), the Windows message box only as a fallback. */
 function messageBox(options) {
   return asker.ask(options);
+}
+
+/**
+ * A page asks before it is left (unsaved input) and the user reloads it,
+ * types a new address or clicks a link (tabs.js askLeave). true = leave.
+ */
+function askLeave() {
+  return messageBox({
+    type: 'question',
+    tone: 'plain',
+    buttons: [t('Seite verlassen'), t('Auf der Seite bleiben')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: t('Seite verlassen'),
+    message: t('Diese Seite verlassen?'),
+    detail: t('Die Seite meldet, dass dabei Eingaben verloren gehen können, die du noch nicht gespeichert oder gesendet hast.'),
+  }).then(({ response }) => response === 0);
+}
+
+// Folders of sessions whose service tab was removed ("Schließen und
+// löschen"): named in tabs.json when the tab goes, deleted at the next
+// start, before any session exists. Never a folder a tab still uses.
+const leftSessions = () => {
+  const list = store.getSetting('sessionsToDelete', []);
+  return Array.isArray(list) ? list.filter((name) => typeof name === 'string' && /^tab-[0-9a-f-]{36}$/.test(name)) : [];
+};
+function removeLeftSessions() {
+  const list = leftSessions();
+  if (!list.length || store.blocked) return;
+  const inUse = new Set(store.tabs.map((tab) => TabManager.partitionOf(tab)));
+  const root = path.join(app.getPath('userData'), 'Partitions');
+  const left = [];
+  for (const name of list) {
+    if (inUse.has(`persist:${name}`)) continue;
+    try { fs.rmSync(path.join(root, name), { recursive: true, force: true }); } catch (_) { left.push(name); }
+  }
+  store.setSetting('sessionsToDelete', left);
+}
+
+/**
+ * A data file was there at the start but could not be read (another
+ * program had it open): Alias writes nothing over it and says so once.
+ */
+let blockedDataTold = false;
+function warnBlockedData() {
+  if (blockedDataTold || !(store.blocked || shieldStore.blocked)) return;
+  blockedDataTold = true;
+  toast(t('Alias konnte seine gespeicherten Daten nicht lesen, weil ein anderes Programm die Datei gerade benutzt. Beende Alias und starte es neu. Bis dahin fehlen Tabs oder Zuordnungen, und Alias speichert nichts Neues.'), 'error',
+    noticeAction(t('Alias beenden'), () => app.quit()), true);
 }
 
 /** Every remembered value of every vault (saved accounts, documents, private tabs). */
@@ -200,7 +272,7 @@ function afterCorrection(oldWord, newWord) {
   const first = targets[0];
   toast(targets.length === 1
     ? t('„{old}“ hat schon einen Platzhalter. Soll er ab jetzt für „{new}“ stehen? Bisherige Texte mit diesem Platzhalter werden dann mit der neuen Schreibweise zurückgeholt.', { old: first.value, new: first.corrected })
-    : t('{n} gemerkte Angaben enthalten „{old}“. Sollen ihre Platzhalter ab jetzt für die Schreibweise „{new}“ stehen?', { n: targets.length, old: oldWord, new: newWord }),
+    : t('{n} bekannte Angaben enthalten „{old}“. Sollen ihre Platzhalter ab jetzt für die Schreibweise „{new}“ stehen?', { n: targets.length, old: oldWord, new: newWord }),
   'info', { id: `spell-relabel:${id}`, label: t('Platzhalter anpassen') });
 }
 function applyCorrection(id) {
@@ -216,6 +288,16 @@ function applyCorrection(id) {
 /** action: { id, label } (main runs it, see noticeAction), { run } in our UI, or a list of them. */
 function toast(text, level = 'info', action = null, sticky = false) {
   send('toast', { text, level, action, sticky });
+}
+
+/**
+ * A notice about one tab: tabs load and send in the background too, so a
+ * notice that belongs to another tab than the one in view names its tab.
+ */
+function forTab(tabId, text) {
+  const tab = tabId && tabId !== store.activeId ? store.find(tabId) : null;
+  const name = tab && (shownTitle(tab) || hostOf(tab.url));
+  return name ? t('Im Tab „{name}“: {text}', { name, text }) : text;
 }
 
 // Buttons in notices that act here in main ("Öffnen", "Im Ordner zeigen"):
@@ -252,8 +334,8 @@ const shownTitle = (tab) => {
   return shield.restore(TabManager.partitionOf({ ...tab, protect: true }), title);
 };
 
-/** Every time a browser tab becomes protected: it gets a session of its own. */
-const PROTECTED_TAB_NOTE = tk('Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich hier nicht mehr erkennt, melde dich neu an.');
+/** The first time a browser tab becomes protected: it gets a session of its own. */
+const PROTECTED_TAB_NOTE = tk('Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in diesem Tab nicht mehr erkennt, melde dich dort neu an.');
 const PROTECTED_SESSION_NOTE = tk('Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in einem Browser-Tab nicht mehr erkennt, melde dich neu an.');
 
 /**
@@ -324,6 +406,14 @@ const partitionInUse = (partition, exceptId) => store.tabs.some((tab) => tab.id 
 // Lesemodus: its own isolated world (tabs.js uses 1001), and how long a page may take.
 const READER_WORLD = 1002;
 const READER_TIMEOUT_MS = 8000;
+// The pictures of the article a tab's reading view shows: tab id → { page, list }.
+// The addresses stay here; the UI asks for a picture by its number.
+const readerPictures = new Map();
+const READER_PICTURE_BYTES = 8 * 1024 * 1024;
+const READER_PICTURE_MS = 20000;
+const READER_PICTURE_TYPES = /^image\/(jpeg|jpg|png|webp|gif|avif)$/;
+const READER_THEMES = ['auto', 'light', 'sepia', 'dark'];
+const READER_FONTS = ['serif', 'sans'];
 
 const actions = {
   afterCorrection,
@@ -348,12 +438,13 @@ const actions = {
   },
 
   /** New browser tab with a link or a search ('' = an empty tab). */
-  openWebTab(input, { from = null, background = false, privateKey = null, after = null } = {}) {
+  openWebTab(input, { from = null, background = false, privateKey = null, after = null, protect: wanted = false, typed = false } = {}) {
     let url;
     try { url = input ? addressToUrl(input, searchEngine().search) : BLANK_URL; } catch (_) { return; }
     const source = from && store.find(from);
-    // Links from a protected browser tab stay protected.
-    const protect = Boolean(source && source.kind === 'web' && source.protect);
+    // Links from a protected browser tab stay protected (`wanted`: so do
+    // links from a protected service tab, see openServiceLink).
+    const protect = wanted || Boolean(source && source.kind === 'web' && source.protect);
     const tab = store.add({
       url, kind: 'web', activate: !background, after: source ? source.id : after,
       protect,
@@ -361,13 +452,16 @@ const actions = {
       // Links from a private tab stay in its private session.
       private: privateKey || (source && source.private) || null,
     });
+    // typed: the user's own words (a search), sent now: the full check
+    // and preview once the tab is protected, as in the address bar.
+    if (typed && input && protectOf(tab)) shield.onSubmit(tab.id, String(input).slice(0, 200000));
     if (background) { tabs.ensureView(tab); broadcast(); } else tabs.activate(tab.id, { focus: false });
     if (!input && !background) command('focus-address');
   },
 
   /** Private browser tab: own in-memory session, nothing is saved. */
-  openPrivateTab(input = '') {
-    actions.openWebTab(input, { privateKey: newPrivateKey() });
+  openPrivateTab(input = '', { typed = false } = {}) {
+    actions.openWebTab(input, { privateKey: newPrivateKey(), typed });
   },
 
   /** After the HTTPS-First warning: load the plain http address after all. */
@@ -388,6 +482,8 @@ const actions = {
    * Lesemodus: on the user's click only, the visible text of a browser tab
    * is read in an isolated world (page scripts cannot see or change our
    * code) and the article picked in reader.js. The page stays as it is.
+   * The UI gets the text and the number of pictures; their addresses stay
+   * here (readerPicture).
    */
   async readArticle(id) {
     const tab = store.find(id);
@@ -401,12 +497,58 @@ const actions = {
         wc.executeJavaScriptInIsolatedWorld(READER_WORLD, [{ code: reader.SNAPSHOT_SOURCE }]),
         new Promise((resolve) => { timer = setTimeout(() => resolve(null), READER_TIMEOUT_MS); }),
       ]);
-      return reader.pickArticle(snap);
+      const article = reader.pickArticle(snap);
+      readerPictures.delete(id);
+      if (!article) return null;
+      const { pictures, ...rest } = article;
+      readerPictures.set(id, { page: wc.getURL(), list: pictures });
+      // A closed tab's list goes when the next ones come.
+      for (const key of readerPictures.keys()) if (!store.find(key)) readerPictures.delete(key);
+      return { ...rest, pictures: pictures.length };
     } catch (_) {
       return null;
     } finally {
       clearTimeout(timer);
     }
+  },
+
+  /**
+   * One picture of the article in the reading view, by its number. Fetched
+   * with the tab's own session, without cookies and without a Referer, and
+   * only while the tab still shows that page. In a protected tab main's
+   * fetch is not seen by the interception, so the shield checks the address
+   * first, as it would check the page's own request.
+   * Returns { type, bytes } or null.
+   */
+  async readerPicture(id, index) {
+    const held = readerPictures.get(id);
+    const tab = store.find(id);
+    const e = tabs.entry(id);
+    if (!held || !tab || !e || !e.view || !Number.isInteger(index) || index < 0 || index >= held.list.length) return null;
+    const wc = e.view.webContents;
+    if (!wc || wc.isDestroyed() || wc.getURL() !== held.page) return null;
+    const url = held.list[index];
+    if (!/^https:\/\//i.test(url)) return null;
+    if (TabManager.protectFn(tab) && !(shield && shield.pictureAllowed(id, url))) return null;
+    try {
+      const res = await wc.session.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(READER_PICTURE_MS) });
+      const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!res.ok || !READER_PICTURE_TYPES.test(type)) return null;
+      // The page picked the address: never read more than a picture's worth.
+      const bytes = await readCapped(res, READER_PICTURE_BYTES);
+      if (!bytes || !bytes.length) return null;
+      return { type: type === 'image/jpg' ? 'image/jpeg' : type, bytes };
+    } catch (_) {
+      return null;
+    }
+  },
+
+  /** The reading view's own settings: text size, font, colours, pictures. */
+  setReader(data) {
+    if (Number.isInteger(data.size) && data.size >= 0 && data.size <= 6) store.setSetting('readerSize', data.size);
+    if (READER_FONTS.includes(data.font)) store.setSetting('readerFont', data.font);
+    if (READER_THEMES.includes(data.theme)) store.setSetting('readerTheme', data.theme);
+    if (typeof data.pictures === 'boolean') store.setSetting('readerPictures', data.pictures);
   },
 
   async savePdf(id) {
@@ -425,7 +567,7 @@ const actions = {
     try {
       const data = await e.view.webContents.printToPDF({ printBackground: true });
       fs.writeFileSync(filePath, data);
-      toast(t('Als PDF gespeichert: {name}', { name: path.basename(filePath) }), 'info', [
+      toast(t('Als PDF gespeichert: „{name}“.', { name: path.basename(filePath) }), 'info', [
         noticeAction(t('Öffnen'), () => files.open(filePath)),
         noticeAction(t('Im Ordner zeigen'), () => files.show(filePath)),
       ]);
@@ -468,9 +610,14 @@ const actions = {
    */
   openServiceLink(url, fromId) {
     const target = linkTarget();
-    if (target === 'private') actions.openWebTab(url, { privateKey: newPrivateKey(), after: fromId });
-    else if (target === 'web') actions.openWebTab(url, { after: fromId });
-    else openExternal(url);
+    // A link from a tab with pseudonymisation keeps it in a tab of Alias.
+    // In the normal browser there is none: a link with a protected value
+    // in its address is not handed over (tabs.leavesClean says so).
+    const source = store.find(fromId);
+    const protect = Boolean(source && protectOf(source));
+    if (target === 'private') actions.openWebTab(url, { privateKey: newPrivateKey(), after: fromId, protect });
+    else if (target === 'web') actions.openWebTab(url, { after: fromId, protect });
+    else if (tabs.leavesClean(fromId, url)) openExternal(url);
   },
 
   async removeTab(id) {
@@ -487,27 +634,36 @@ const actions = {
         noLink: true,
         tone: 'danger', icon: 'trash',
         title: t('Tab schließen'),
-        message: t('„{name}“ schließen und aus der Liste löschen?', { name: shownTitle(tab) || hostOf(tab.url) }),
+        message: t('„{name}“ schließen und aus der Seitenleiste entfernen?', { name: shownTitle(tab) || hostOf(tab.url) }),
         detail: tab.kind === 'service'
-          ? t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Auch die Zuordnungen der Pseudonymisierung werden gelöscht. Alte Chats zeigen danach nur noch Platzhalter. Dein Konto beim Anbieter bleibt unverändert.')
-          : t('Das Artefakt selbst bleibt unverändert. Nur der Eintrag in Alias wird gelöscht.'),
+          ? t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Alias löscht auch die Zuordnungen der Pseudonymisierung. Alte Chats zeigen danach nur noch Platzhalter. Dein Konto beim Anbieter bleibt unverändert.')
+          : t('Das Artefakt selbst bleibt unverändert. Alias entfernt nur den Tab.'),
       });
       if (response !== 0) return;
     }
-    tabs.destroy(id);
+    // The session's data is deleted once the page is gone: a page still
+    // unloading could write some of it again.
+    const gone = tabs.destroy(id);
+    tabs.forget(id);
+    if (ctx.onTabRemoved) ctx.onTabRemoved(id);
+    const clear = () => gone.then(() => TabManager.clearPartition(partition)).catch(() => {});
     store.remove(id);
     uploadsAllowed.delete(id);
     // The last tab of a private session closes it: cookies, cache, storage,
     // permission decisions and placeholders are thrown away.
     if (tab.private && !partitionInUse(partition, id)) {
-      TabManager.clearPartition(partition).catch(() => {});
+      clear();
       shieldStore.deleteVault(partition);
       permissions.forget(partition);
     }
     // A service tab owns its session: removing the tab signs it out for good.
     if (ownsSession && tab.kind === 'service') {
-      TabManager.clearPartition(partition).catch(() => {});
+      clear();
       shieldStore.deleteVault(partition);
+      // What Chromium keeps besides (its own notes on visited hosts) goes
+      // with the session's folder at the next start (removeLeftSessions).
+      const name = partition.slice('persist:'.length);
+      store.setSetting('sessionsToDelete', [...new Set([...leftSessions(), name])]);
     }
     if (store.activeId) tabs.activate(store.activeId, { focus: false });
     else { tabs.applyVisibility(); broadcast(); }
@@ -535,7 +691,7 @@ const actions = {
   async clearAllSessions() {
     const { response } = await messageBox({
       type: 'warning',
-      buttons: [t('Löschen'), t('Abbrechen')],
+      buttons: [t('Anmeldedaten löschen'), t('Abbrechen')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
@@ -563,8 +719,12 @@ const actions = {
     uploadsAllowed.delete(id);
     tabs.syncProtection(); // the page reloads with or without pseudonymisation
     const name = shownTitle(tab) || hostOf(tab.url);
-    if (protect && tab.kind === 'web' && !tab.private) toast(t(PROTECTED_TAB_NOTE), 'info', null, true);
-    else if (name) toast(protect ? t('Pseudonymisierung für „{name}“ eingeschaltet.', { name }) : t('Pseudonymisierung für „{name}“ ausgeschaltet.', { name }));
+    // The first browser tab that becomes protected: its own sign-ins are
+    // explained once, in a notice that stays. Afterwards the short line.
+    if (protect && tab.kind === 'web' && !tab.private && store.getSetting('protectedTabNoteShown', false) !== true) {
+      store.setSetting('protectedTabNoteShown', true);
+      toast(t(PROTECTED_TAB_NOTE), 'info', null, true);
+    } else if (name) toast(protect ? t('Pseudonymisierung für „{name}“ eingeschaltet.', { name }) : t('Pseudonymisierung für „{name}“ ausgeschaltet.', { name }));
     else toast(protect ? t('Pseudonymisierung für diesen Tab eingeschaltet.') : t('Pseudonymisierung für diesen Tab ausgeschaltet.'));
     broadcast();
   },
@@ -594,9 +754,9 @@ const actions = {
     const tab = store.find(id);
     if (!tab) return;
     const title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    const entry = tabs.entry(id);
-    const pageTitle = entry ? entry.status.pageTitle : '';
-    store.update(id, title ? { title, customTitle: true } : { title: pageTitle || '', customTitle: false });
+    // Without a name of its own the tab shows the page's title again:
+    // saved as the page sent it (placeholders), never the restored one.
+    store.update(id, title ? { title, customTitle: true } : { title: tabs.titleToStore(id), customTitle: false });
     broadcast();
   },
 
@@ -608,6 +768,7 @@ const actions = {
   async clearVault(id) {
     const tab = store.find(id);
     if (!tab) return;
+    const partition = TabManager.partitionOf(tab);
     const { response } = await messageBox({
       type: 'warning',
       buttons: [t('Zuordnungen löschen'), t('Abbrechen')],
@@ -616,11 +777,13 @@ const actions = {
       noLink: true,
       tone: 'danger', icon: 'trash',
       title: t('Zuordnungen löschen'),
-      message: t('Alle Zuordnungen dieses Kontos löschen?'),
-      detail: t('Frühere Chats dieses Kontos zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Angaben. Das Löschen lässt sich nicht rückgängig machen.'),
+      // All protected browser tabs share one list (one partition).
+      message: partition === PROTECTED_BROWSER_PARTITION
+        ? t('Alle Zuordnungen der geschützten Browser-Tabs löschen?')
+        : t('Alle Zuordnungen von „{name}“ löschen?', { name: shownTitle(tab) || hostOf(tab.url) }),
+      detail: t('Frühere Chats dort zeigen danach nur noch Platzhalter wie [[PERSON_K7QM2X]] statt der echten Angaben. Das Löschen lässt sich nicht rückgängig machen.'),
     });
     if (response !== 0) return;
-    const partition = TabManager.partitionOf(tab);
     shieldStore.deleteVault(partition);
     shield.pushMap(partition);
     broadcast();
@@ -704,6 +867,11 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
   const ses = session.fromPartition(UPDATE_PARTITION);
   ses.setUserAgent('SlowAutomatics-Alias-Update');
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  // Never over plain http, each hop of a redirect included (a release's
+  // files come from a file store on another host): Electron's fetch does not
+  // say where an answer came from, so the session refuses such a request
+  // before it leaves.
+  ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => callback({ cancel: !isHttps(details.url) }));
   let lastStatus = null;
   return new Updater({
     trust: updateReason ? updateTrust.loadTrust(null) : pinned,
@@ -731,10 +899,11 @@ function updateSnapshot(snap = updater ? updater.snapshot() : null) {
 }
 
 /** Asks the feed now (the "check now" button, the daily timer). */
-async function checkForUpdates() {
+/** manual: the user asked with the button: a download that failed before is tried again at once. */
+async function checkForUpdates({ manual = false } = {}) {
   if (!updater || !updater.available) return updateSnapshot();
   try { await session.fromPartition(UPDATE_PARTITION).clearStorageData(); } catch (_) { /* nothing stored */ }
-  const snap = await updater.check();
+  const snap = await updater.check({ force: manual });
   if (snap.status === 'current' || snap.status === 'ready') store.setSetting('updateCheckedAt', snap.checkedAt);
   return updateSnapshot(snap);
 }
@@ -751,7 +920,7 @@ function startUpdates() {
 /** "Jetzt neu starten": installer started (it runs the new version), Alias quits. */
 function restartToUpdate() {
   if (!updater || !updater.install({ restart: true })) {
-    toast(t('Das Update konnte nicht gestartet werden.'), 'error');
+    toast(t('Alias konnte das Update nicht starten. Versuche es später noch einmal.'), 'error');
     return false;
   }
   installOnQuit = false;
@@ -780,6 +949,24 @@ function startRetention() {
  */
 function lockApp() {
   if (!appLock || !appLock.enabled || appLock.locked) return;
+  // The last typed words of a text in "Dokumente" first: once locked, the
+  // library takes nothing. Our UI saves them and reports back (setDocsUnsaved);
+  // the lock never waits longer than half a second for it.
+  if (docsUnsaved.text && getWindow()) {
+    if (!lockTimer) {
+      lockTimer = setTimeout(lockNow, LOCK_WAIT_MS);
+      send('library-flush');
+    }
+    return;
+  }
+  lockNow();
+}
+
+function lockNow() {
+  clearTimeout(lockTimer);
+  lockTimer = null;
+  if (!appLock || !appLock.enabled || appLock.locked) return;
+  docsUnsaved.text = false;
   shieldStore.stopRetention();
   cancelWaiting();
   appLock.lock();
@@ -787,7 +974,9 @@ function lockApp() {
   for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
   tabs.destroyAll();
   if (speech) speech.suspend();
-  if (opener) opener.stopAll();
+  // Documents open in another program stay known (only the watching stops):
+  // what is saved there meanwhile is taken after unlocking.
+  if (opener) opener.pause();
   if (guard) guard.cleanTemp(true);
   send('locked');
   broadcast();
@@ -802,8 +991,61 @@ function afterUnlock() {
     loadAllTabs();
   }
   if (spelling) spelling.changed();
+  if (opener) opener.resume();
   send('library-changed');
   broadcast();
+}
+
+/** Our UI says what "Dokumente" holds unsaved (see docsUnsaved). */
+function setDocsUnsaved(state) {
+  docsUnsaved.text = state.text === true;
+  docsUnsaved.edit = state.edit === true;
+  // The typed text is saved: a lock that waited for it goes on.
+  if (!docsUnsaved.text && lockTimer) lockNow();
+}
+
+/**
+ * Unsaved changes in "Bearbeiten" (Dokumente) when the window closes or Alias
+ * quits: true = not yet. Our UI asks first – save, discard or go on editing –
+ * and quits itself after the first two (quitAfterEdit). Not while locked or
+ * without a living UI: nobody could answer.
+ */
+function holdForUnsavedEdit() {
+  const w = getWindow();
+  if (!docsUnsaved.edit || quitConfirmed || !w || !uiAlive() || !termsAccepted() || isLocked()) return false;
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+  send('library-leave');
+  return true;
+}
+
+/** The UI asked about the unsaved changes and they are saved or discarded: quit now. */
+function quitAfterEdit() {
+  quitConfirmed = true;
+  docsUnsaved.edit = false;
+  app.quit();
+}
+
+/**
+ * Before the pseudonymised version of a document is made again although the
+ * user edited it by hand: the same question on every way there (a finding
+ * switched, a value protected by hand, an earlier version restored, the
+ * original saved in another program, "Neu erstellen").
+ */
+async function confirmRemake(yes = t('Neu erstellen')) {
+  const { response } = await messageBox({
+    type: 'warning',
+    tone: 'danger',
+    icon: 'warning',
+    message: t('Die bearbeitete pseudonymisierte Fassung ersetzen?'),
+    detail: t('Du hast die pseudonymisierte Fassung von Hand bearbeitet. Alias erstellt sie jetzt aus dem Original neu. Deine Änderungen an der pseudonymisierten Fassung gehen dabei verloren.'),
+    buttons: [yes, t('Abbrechen')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
 }
 
 function closePrivateTab(tab) {
@@ -895,7 +1137,10 @@ function snapshot() {
       sidebarWidth: store.getSetting('sidebarWidth', config.SIDEBAR_DEFAULT),
       composerPanel: store.getSetting('composerPanel', true) !== false,
       composerWide: store.getSetting('composerWide', false) === true,
-      readerSize: store.getSetting('readerSize', 1),
+      readerSize: store.getSetting('readerSize', 2),
+      readerFont: READER_FONTS.includes(store.getSetting('readerFont')) ? store.getSetting('readerFont') : 'serif',
+      readerTheme: READER_THEMES.includes(store.getSetting('readerTheme')) ? store.getSetting('readerTheme') : 'auto',
+      readerPictures: store.getSetting('readerPictures', true) !== false,
       sidebarSections: store.getSetting('sidebarSections', {}),
       httpsFirst: store.getSetting('httpsFirst', true) !== false,
       sandboxAvailable: Boolean(sandbox && sandbox.available()),
@@ -1001,7 +1246,7 @@ async function confirmIdentity(password) {
 
 /** Where a vault belongs, in words for our UI. */
 function partitionLabel(partition) {
-  if (partition === DOCUMENTS) return t('Dokumente und geschützte Ordner');
+  if (partition === DOCUMENTS) return t('„Dokumente“ und geschützte Ordner');
   const tabsThere = store.tabs.filter((tab) => TabManager.partitionOf(tab) === partition);
   if (tabsThere.length) return tabsThere.map((tab) => shownTitle(tab) || hostOf(tab.url)).join(', ');
   if (/^adk-private-/.test(partition)) return t('Privater Tab');
@@ -1203,6 +1448,8 @@ function shieldSnapshot() {
       title: shownTitle(active) || hostOf(active.url),
       protect: protectOf(active),
       own: Boolean(active.protect),
+      // One list for all protected browser tabs (they share a partition).
+      shared: partition === PROTECTED_BROWSER_PARTITION,
       status: shield.status(active.id),
       // Placeholders and kinds only: the values come with revealEntries.
       entries: protectOf(active) && partition && !shieldStore.locked ? shieldStore.vault(partition).list().map((e) => ({ token: e.token, kind: e.kind })) : [],
@@ -1249,9 +1496,21 @@ function broadcastSoon() {
   if (!broadcastTimer) broadcastTimer = setTimeout(broadcast, 120);
 }
 
+// Our page is loaded and listening (set in createWindow).
+let uiLoaded = false;
+// Sheets that wait for an answer of our UI.
+const WAITING_SHEETS = new Set(['review', 'files', 'share']);
+
 function command(name, arg) {
   const w = getWindow();
   if (!w || !termsAccepted() || isLocked()) return;
+  if (!uiLoaded) {
+    // Our page is loading again (after its crash, a language switch) and
+    // would never show this: a sheet that waits ends as "cancel" instead of
+    // holding up every later one. The caller registers its request first.
+    if (WAITING_SHEETS.has(name)) setImmediate(cancelWaiting);
+    return;
+  }
   // Commands open something in our UI (find bar, preview, …): give it the
   // keyboard focus, which may be inside a page view right now.
   w.webContents.focus();
@@ -1288,7 +1547,7 @@ function review(tabId, payload) {
       title: shownTitle(tab) || hostOf(tab.url),
       model: recognizer.state,
       items: payload.items,
-      kinds: KIND_IDS.map((k) => ({ id: k, one: t(KINDS[k].one) })),
+      kinds: kindList(),
     });
   });
 }
@@ -1313,16 +1572,30 @@ function askUpload(tabId, info) {
   if (uploadsAllowed.has(tabId)) return Promise.resolve(true);
   if (uploadPrompts.has(tabId)) return uploadPrompts.get(tabId);
   const tab = store.find(tabId);
+  const name = (tab && (shownTitle(tab) || hostOf(tab.url))) || t('Dieser Tab');
+  // info.files: the request carries a file. Without it the page sends data
+  // Alias cannot read, mostly by itself (packed measurements).
+  const texts = info.files ? {
+    buttons: [t('Hochladen'), t('Blockieren')],
+    title: t('Datei hochladen?'),
+    message: t('„{name}“ möchte eine Datei hochladen.', { name }),
+    detail: t('Die Pseudonymisierung kann den Inhalt dieser Datei nicht prüfen. Persönliche Angaben darin werden unverändert gesendet.'),
+  } : {
+    buttons: [t('Senden'), t('Blockieren')],
+    title: t('Unlesbare Daten senden?'),
+    message: t('„{name}“ möchte Daten senden, die Alias nicht lesen kann.', { name }),
+    detail: t('Das sind meist technische Messdaten der Seite. Alias hat darin keine bekannte geschützte Angabe gefunden, kann den Rest aber nicht prüfen.'),
+  };
   const prompt = messageBox({
     type: 'warning',
-    buttons: [t('Hochladen'), t('Blockieren')],
+    buttons: texts.buttons,
     defaultId: 1,
     cancelId: 1,
     noLink: true,
     tone: 'plain', icon: 'upload',
-    title: t('Datei hochladen?'),
-    message: t('„{name}“ möchte eine Datei hochladen.', { name: (tab && (shownTitle(tab) || hostOf(tab.url))) || t('Dieser Tab') }),
-    detail: t('Die Pseudonymisierung kann den Inhalt dieser Datei nicht prüfen. Persönliche Angaben darin werden unverändert gesendet.') + '\n\n' + hostOf(info.url),
+    title: texts.title,
+    message: texts.message,
+    detail: texts.detail + '\n\n' + hostOf(info.url),
     checkboxLabel: t('Für diesen Tab nicht mehr fragen, bis Alias neu startet'),
   }).then(({ response, checkboxChecked }) => {
     const ok = response === 0;
@@ -1443,17 +1716,19 @@ function createWindow() {
     if (saved && saved.maximized) win.maximize();
     win.show();
   });
-  win.on('close', () => {
+  win.on('close', (event) => {
     store.setWindowState({ ...win.getNormalBounds(), maximized: win.isMaximized() });
+    if (holdForUnsavedEdit()) event.preventDefault();
   });
   // Sheets that wait for an answer from our UI (preview, files, screen
   // sharing): if the UI crashes or reloads, the answer never comes. They
   // end as "cancel" (requests blocked, nothing uploaded) instead of every
   // later one waiting behind them.
   // Questions (ask.js) go to our UI only while it is loaded and listening.
-  let uiLoaded = false;
+  uiLoaded = false;
   let lastCrash = 0;
   asker.attach({ getWindow, send: (channel, payload) => send(channel, payload), ready: () => uiLoaded && termsAccepted() });
+  uiAlive = () => uiLoaded && !wc.isDestroyed() && !wc.isCrashed();
   wc.on('did-finish-load', () => { uiLoaded = true; applyUiZoom(); });
   // Only our page itself loading again counts: did-navigate fires for the
   // main frame once a new document is committed. A frame inside it (the PDF
@@ -1461,12 +1736,14 @@ function createWindow() {
   // will-navigate refused (a file dropped on our UI): did-start-loading and
   // did-start-navigation fire for both, so they must not end anything.
   wc.on('did-navigate', () => {
-    if (uiLoaded) cancelWaiting();
+    cancelWaiting();
     uiLoaded = false;
+    setDocsUnsaved({}); // a new page of ours holds nothing unsaved
   });
   wc.on('render-process-gone', (_e, details) => {
     uiLoaded = false;
     cancelWaiting();
+    setDocsUnsaved({});
     if (details && details.reason === 'clean-exit') return;
     if (!TabManager.programPresent()) {
       // Without its program files the window cannot come back: say why
@@ -1474,7 +1751,7 @@ function createWindow() {
       messageBox({
         type: 'error',
         message: t('Alias muss neu gestartet werden'),
-        detail: t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
+        detail: t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Beende Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
         buttons: [t('Alias beenden')],
       }).catch(() => {}).finally(() => app.quit());
       return;
@@ -1530,6 +1807,9 @@ const ctx = {
   confirmIdentity,
   transcribe,
   sendDocument,
+  setDocsUnsaved,
+  quitAfterEdit,
+  confirmRemake,
   uiZoom,
   getSpeech: () => speech,
   reportPerson,
@@ -1557,6 +1837,7 @@ const ctx = {
   termsAccepted,
   acceptTerms,
   declineTerms,
+  toast: (text, level) => toast(text, level),
   runToastAction: (id) => {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
     if (id === 'update-restart') { restartToUpdate(); return; }
@@ -1601,6 +1882,7 @@ if (!app.requestSingleInstanceLock()) {
 
     const dataDir = app.getPath('userData');
     store = new Store(dataDir);
+    removeLeftSessions();
     i18n.setLanguage(store.getSetting('language', 'auto'), i18n.systemLanguages(app));
     appLock = new AppLock(dataDir, { crypt: safeStorage });
     shieldStore = new ShieldStore(dataDir, { lock: appLock });
@@ -1615,7 +1897,9 @@ if (!app.requestSingleInstanceLock()) {
       entries: allVaultEntries,
       getSetting: (key, fallback) => store.getSetting(key, fallback),
       setSetting: (key, value) => store.setSetting(key, value),
-      onImported: (n) => toast(t('{n} eigene Wörter lagen bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat sie in das eigene Wörterbuch verschoben und speichert sie jetzt verschlüsselt.', { n }), 'info'),
+      onImported: (n) => toast(n === 1
+        ? t('1 eigenes Wort lag bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat es in das eigene Wörterbuch verschoben und speichert es jetzt verschlüsselt.')
+        : t('{n} eigene Wörter lagen bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat sie in das eigene Wörterbuch verschoben und speichert sie jetzt verschlüsselt.', { n }), 'info'),
     });
     spelling.onChange(() => send('spell-changed'));
     for (const ses of earlySessions.splice(0)) spelling.configureSession(ses);
@@ -1659,6 +1943,10 @@ if (!app.requestSingleInstanceLock()) {
       onChange: () => broadcastSoon(),
       confirm: (options) => messageBox(options).then(({ response }) => response === 1),
       afterDownload: restoreDownload,
+      isProtected: (wc) => {
+        const id = tabs ? tabs.idForWebContents(wc) : null;
+        return Boolean(id && shield && shield.isProtected(id));
+      },
     });
     websec = createWebSecurity({ getSetting: (key, fallback) => store.getSetting(key, fallback) });
     recognizer = new Recognizer({ onStatus: () => broadcastSoon() });
@@ -1682,10 +1970,10 @@ if (!app.requestSingleInstanceLock()) {
       review,
       askUpload,
       chooseFiles: (tabId, opts) => uploads.choose(tabId, opts),
-      notify: (_tabId, text, level) => toast(text, level),
+      notify: (tabId, text, level) => toast(forTab(tabId, text), level),
       onActivity: () => broadcastSoon(),
       onBroken: (id) => {
-        toast(t('Die Pseudonymisierung wurde unterbrochen. Der Tab wird zur Sicherheit neu geladen.'), 'error');
+        toast(forTab(id, t('Die Pseudonymisierung wurde unterbrochen. Der Tab wird zur Sicherheit neu geladen.')), 'error');
         if (store.find(id)) tabs.recreate(id);
       },
     });
@@ -1720,13 +2008,27 @@ if (!app.requestSingleInstanceLock()) {
       onChange: () => {
         if (!libraryTimer) libraryTimer = setTimeout(() => { libraryTimer = null; send('library-changed'); }, 120);
       },
+      // The list of documents could not be saved three times in a row (true),
+      // or it is saved again (false).
+      onSaveProblem: (failing) => toast(failing
+        ? t('Alias kann die Änderungen in „Dokumente“ gerade nicht speichern. Vielleicht ist das Laufwerk voll. Alias versucht es weiter. Beende Alias möglichst erst, wenn Alias meldet, dass „Dokumente“ wieder gespeichert ist.')
+        : t('„Dokumente“ ist wieder gespeichert.'), failing ? 'error' : 'info', null, failing),
     });
     // Documents opened with another app; saved there → back into the library.
     DocOpener.cleanStale(require('os').tmpdir());
     opener = new DocOpener({
       tempDir: require('os').tmpdir(),
       read: (id, which) => library.fileOf(id, which),
-      write: (id, which, data) => library.replaceFile(id, which, data),
+      write: async (id, which, data) => {
+        // A new original makes the pseudonymised version again: one the user
+        // edited by hand is not thrown away without asking.
+        if (which === 'original' && library.handEdited(id) && !(await confirmRemake())) {
+          return { error: t('Du hast abgebrochen. Deine bearbeitete pseudonymisierte Fassung ist unverändert. Wenn du im anderen Programm noch einmal etwas änderst und speicherst, fragt Alias wieder.') };
+        }
+        return library.replaceFile(id, which, data);
+      },
+      exists: (id) => Boolean(library.item(id)),
+      mark: markOfTheWeb,
       openPath: (file) => files.tryOpen(file),
       onEvent: (ev) => send('library-opened', ev),
     });
@@ -1775,6 +2077,21 @@ if (!app.requestSingleInstanceLock()) {
       onServiceLink: (url, fromId) => actions.openServiceLink(url, fromId),
       onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte für einen Tab nicht starten. Zur Sicherheit lädt Alias die Seite dort nicht. Grund: {reason}', { reason }), 'error'),
       onNotice: (text, level) => toast(text, level),
+      // A browser tab whose page closed itself, or that a link opened only for a download.
+      onPageClosed: (id) => { actions.removeTab(id); },
+      onLeaveQuestion: askLeave,
+      onHung: (id) => {
+        const tab = store.find(id);
+        if (!tab) return;
+        toast(t('„{name}“ reagiert nicht mehr. Du kannst warten oder die Seite neu starten.', { name: shownTitle(tab) || hostOf(tab.url) }), 'warning',
+          noticeAction(t('Seite neu starten'), () => tabs.restart(id)));
+      },
+      onBlockedPopup: (id, url, open) => {
+        const tab = store.find(id);
+        if (!tab) return;
+        toast(t('Alias hat ein Fenster blockiert, das „{name}“ von selbst öffnen wollte ({host}).', { name: shownTitle(tab) || hostOf(tab.url), host: hostOf(url) || t('unbekannt') }), 'info',
+          noticeAction(t('Trotzdem öffnen'), open));
+      },
       protectOf,
       unlocked: () => termsAccepted() && !isLocked(),
       httpsFallback: (webContentsId, url, code) => websec.fallbackFor(webContentsId, url, code),
@@ -1794,6 +2111,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerIpc(ctx);
     createWindow();
+    {
+      const w = getWindow();
+      if (w) w.webContents.once('did-finish-load', () => setTimeout(warnBlockedData, 800));
+    }
     startUsing();
     // With a password set, Alias locks with Windows (setting lockWithWindows).
     const lockWithWindows = () => { if (lockState().withWindows) lockApp(); };
@@ -1810,7 +2131,9 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    // Before anything is stopped: unsaved changes in "Bearbeiten" are asked about first.
+    if (holdForUnsavedEdit()) { event.preventDefault(); return; }
     if (shieldStore) shieldStore.stopRetention();
     if (speech) speech.dispose();
     if (spelling) spelling.dispose();

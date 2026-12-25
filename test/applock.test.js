@@ -224,3 +224,36 @@ test('guessing: after five wrong passwords every try waits, longer each time; ve
   assert.equal(lock.retryIn, 0);
   assert.equal(lock.failures, 0);
 });
+
+test('lock.bin is flushed to the disk before it replaces the old file; a failed write keeps the old one', async () => {
+  const { dir, lock } = make();
+  const steps = [];
+  const opened = new Map();
+  const { openSync, fsyncSync, renameSync } = fs;
+  let full = false;
+  fs.openSync = (file, ...rest) => { const fd = openSync(file, ...rest); opened.set(fd, path.basename(String(file))); return fd; };
+  fs.fsyncSync = (fd) => {
+    if (full) throw Object.assign(new Error('ENOSPC: made up'), { code: 'ENOSPC' });
+    steps.push(`flush ${opened.get(fd)}`);
+    return fsyncSync(fd);
+  };
+  fs.renameSync = (from, to) => { steps.push(`rename to ${path.basename(String(to))}`); return renameSync(from, to); };
+  try {
+    assert.deepEqual(await lock.setPassword(PW), { ok: true });
+    assert.deepEqual(await lock.changePassword(PW, 'Neues-Passwort-1'), { ok: true });
+    assert.deepEqual(steps, ['flush lock.bin.tmp', 'rename to lock.bin', 'flush lock.bin.tmp', 'rename to lock.bin']);
+    // The disk is full: the new file never takes the place of the old one.
+    full = true;
+    const before = fs.readFileSync(path.join(dir, 'lock.bin'));
+    assert.equal((await lock.changePassword('Neues-Passwort-1', 'Drittes-Passwort-2')).error, 'write');
+    assert.ok(fs.readFileSync(path.join(dir, 'lock.bin')).equals(before));
+    assert.equal(steps.length, 4);
+  } finally {
+    fs.openSync = openSync;
+    fs.fsyncSync = fsyncSync;
+    fs.renameSync = renameSync;
+  }
+  const again = new AppLock(dir, { crypt, scrypt: FAST });
+  assert.equal((await again.unlock('Drittes-Passwort-2')).error, 'wrong-password');
+  assert.deepEqual(await again.unlock('Neues-Passwort-1'), { ok: true });
+});

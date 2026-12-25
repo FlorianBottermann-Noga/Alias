@@ -80,44 +80,46 @@ const PRESET_GROUPS = [
     presets: [
       // No fixed link: the chip says what to paste (placeholder, hint).
       { key: 'artifact', name: 'Claude-Artefakt', url: '', placeholder: 'https://claude.ai/public/artifacts/…',
-        hint: tk('Füge den Link zu einem veröffentlichten Claude-Artefakt ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
-      { key: 'local-ai', name: 'Lokale KI', url: '', translated: true, ai: true, placeholder: tk('z. B. http://localhost:8080'),
-        hint: tk('Eine KI, die auf deinem PC oder in deinem eigenen Netzwerk läuft, z. B. Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet. Das gilt, solange die lokale KI selbst keine Online-Dienste nutzt.') },
+        hint: tk('Füge die Adresse eines veröffentlichten Claude-Artefakts ein. Alle Artefakte teilen sich eine Anmeldung bei Claude.'), translated: true },
+      { key: 'local-ai', name: 'Lokale KI', url: '', translated: true, ai: true, placeholder: tk('Zum Beispiel: http://localhost:8080'),
+        hint: tk('Eine KI, die auf deinem PC oder in deinem eigenen Netzwerk läuft, zum Beispiel Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet. Das gilt, solange die lokale KI selbst keine Online-Dienste nutzt.') },
     ],
   },
 ];
 const PRESETS = PRESET_GROUPS.flatMap((g) => g.presets);
 // Product names stay as they are; only names marked translated have an English one.
 const presetLabel = (preset) => (preset.translated ? t(preset.name) : preset.name);
-const URL_PLACEHOLDER = t('https://… (Web-App, Claude-Artefakt oder andere Adresse)');
+const URL_PLACEHOLDER = t('https://… (Dienst, Claude-Artefakt oder andere Adresse)');
 
 const ERROR_MESSAGES = {
-  '-105': t('Die Adresse wurde nicht gefunden. Stimmt der Link?'),
-  '-106': t('Keine Internetverbindung.'),
-  '-102': t('Die Verbindung wurde abgelehnt.'),
-  '-118': t('Die Seite hat zu lange nicht geantwortet.'),
-  '-109': t('Die Adresse ist nicht erreichbar.'),
-  '-137': t('Die Adresse wurde nicht gefunden.'),
-  '-20': t('Alias hat das Laden dieser Seite blockiert.'),
-  crashed: t('Die Seite ist abgestürzt.'),
-  'program-missing': t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Schließ Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
+  '-105': t('Alias hat die Adresse nicht gefunden. Prüfe, ob sie richtig geschrieben ist.'),
+  '-106': t('Dein PC hat gerade keine Internetverbindung. Prüfe WLAN oder Netzwerkkabel und klicke dann auf „Erneut versuchen“.'),
+  '-102': t('Die Seite hat die Verbindung abgelehnt. Versuche es später noch einmal.'),
+  '-118': t('Die Seite hat zu lange nicht geantwortet. Versuche es später noch einmal.'),
+  '-109': t('Die Adresse ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.'),
+  '-137': t('Alias hat die Adresse nicht gefunden. Prüfe, ob sie richtig geschrieben ist.'),
+  '-20': t('Die Pseudonymisierung hat das Laden dieser Seite blockiert, um deine Angaben zu schützen. Wenn Alias dazu einen Hinweis zeigt, nennt der Hinweis den Grund.'),
+  crashed: t('Die Seite ist abgestürzt. Klicke auf „Erneut versuchen“, um sie neu zu laden.'),
+  'program-missing': t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Beende Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
   shield: t('Die Pseudonymisierung konnte nicht starten. Zu deiner Sicherheit lädt Alias die Seite deshalb nicht.'),
 };
 
 // Why a page's process ended (Electron's render-process-gone reasons).
 const CRASH_REASONS = {
-  oom: t('Der Seite ist der Arbeitsspeicher ausgegangen. Schließ einige Tabs oder Programme und versuch es dann erneut.'),
-  killed: t('Die Seite wurde von außen beendet, zum Beispiel im Task-Manager.'),
-  'launch-failed': t('Alias konnte die Seite nicht starten. Versuch es erneut. Hilft das nicht, starte Alias neu.'),
-  'integrity-failure': t('Windows hat die Seite blockiert. Das passiert manchmal, wenn ein Virenschutz Alias stört.'),
+  oom: t('Die Seite hat mehr Arbeitsspeicher gebraucht, als frei war. Schließe einige Tabs oder Programme und versuche es dann noch einmal.'),
+  killed: t('Ein anderes Programm hat die Seite beendet, zum Beispiel der Task-Manager von Windows. Klicke auf „Erneut versuchen“, um sie neu zu laden.'),
+  'launch-failed': t('Alias konnte die Seite nicht starten. Versuche es noch einmal. Hilft das nicht, starte Alias neu.'),
+  'integrity-failure': t('Windows hat die Seite blockiert. Das passiert manchmal, wenn ein Virenschutzprogramm Alias stört. Versuche es noch einmal. Hilft das nicht, starte Alias neu.'),
 };
 
+/** What Alias still finds while the local name model is missing: said the same everywhere. */
+const NER_LIMIT = t('Alias erkennt deshalb nur Angaben mit festem Aufbau wie IBAN oder E-Mail-Adresse, Einträge aus deinen Listen und Angaben, die Alias schon kennt.');
 const MODEL_TEXT = {
   ready: t('Namenserkennung bereit. Sie läuft nur auf deinem PC.'),
   idle: t('Namenserkennung bereit. Sie läuft nur auf deinem PC.'),
   loading: t('Namenserkennung startet …'),
-  missing: t('Namenserkennung nicht installiert. Alias erkennt nur Angaben mit festem Aufbau wie E-Mail-Adressen und Einträge aus den Listen.'),
-  error: t('Namenserkennung gestört. Alias erkennt nur Angaben mit festem Aufbau wie E-Mail-Adressen und Einträge aus den Listen.'),
+  missing: [t('Die Namenserkennung ist nicht installiert.'), NER_LIMIT].join(' '),
+  error: [t('Die Namenserkennung ist gestört.'), NER_LIMIT].join(' '),
 };
 
 const els = {
@@ -144,6 +146,7 @@ const els = {
   duplicateActions: $('#duplicate-actions'),
   snapshot: $('#snapshot'),
   toast: $('#toast'),
+  noticeBar: $('#notice-bar'),
   address: $('#address-input'),
   addressForm: $('#address-form'),
   findbar: $('#findbar'),
@@ -165,23 +168,21 @@ let addressTabId = null; // tab whose address the field currently shows
 let findOpenFor = null;
 
 document.body.classList.add(`platform-${api.platform}`);
-$('#add-btn').title = t('Tab hinzufügen ({key})', { key: `${MOD}N` });
+$('#add-btn').title = t('Dienst hinzufügen ({key})', { key: `${MOD}N` });
 $('#web-btn').title = t('Neuer Browser-Tab ({key})', { key: `${MOD}T` });
 $('#reload-btn').title = t('Neu laden ({key})', { key: `${MOD}R` });
 $('#private-btn').title = t('Neuer privater Tab ({key}). Beim Schließen sind Verlauf und Anmeldungen weg.', { key: `${MOD}${SHIFT}N` });
 $('#tabsearch-btn').title = t('Tabs durchsuchen ({key})', { key: `${MOD}${SHIFT}A` });
-for (const node of document.querySelectorAll('.mod-key')) node.textContent = MOD;
 $('#collapse-btn').title = t('Seitenleiste einklappen ({key})', { key: `${MOD}${SHIFT}B` });
 $('#expand-btn').title = t('Seitenleiste ausklappen ({key})', { key: `${MOD}${SHIFT}B` });
 $('#menu-btn').title = t('Einstellungen und Hilfe');
-$('#composer-close').title = t('Pseudonymisierung einklappen');
-$('#composer-expand').title = t('Pseudonymisierung ausklappen');
+$('#composer-close').title = t('Rechte Leiste einklappen');
+$('#composer-expand').title = t('Rechte Leiste ausklappen');
 $('#pseudo-global').title = [
   t('Pseudonymisierung für alle Tabs'),
-  t('An: Alle Tabs werden pseudonymisiert. Die Schalter der einzelnen Tabs sind dann gesperrt.'),
+  t('An: Die Pseudonymisierung gilt für alle Tabs. Die Schalter der einzelnen Tabs sind dann gesperrt.'),
   t('Aus: Jeder Tab folgt seinem eigenen Schalter.'),
 ].join('\n');
-$('#shortcut-hint').textContent = t('{mod}N Tab hinzufügen · {mod}T neuer Browser-Tab · {mod}1–9 Tab wechseln · {mod}F auf der Seite suchen', { mod: MOD });
 
 // ---------------------------------------------------------------- helpers ---
 
@@ -242,10 +243,10 @@ function errorText(error) {
     return t('Das Sicherheitszertifikat dieser Seite ist ungültig oder nicht vertrauenswürdig. Jemand könnte die Verbindung abhören oder sich als diese Seite ausgeben. Zu deinem Schutz lädt Alias sie nicht. Fehlercode: {detail}.', { detail: error.description || code });
   }
   if (error.code === 'https-only') {
-    return t('„{host}“ bietet keine verschlüsselte Verbindung an. Ohne Verschlüsselung können andere im selben Netzwerk mitlesen, was du siehst und eingibst. Sie können auch Inhalte verändern. Lädst du die Seite trotzdem, gib dort keine Passwörter oder persönlichen Daten ein.', { host: hostOfInput(error.url) });
+    return t('„{host}“ bietet keine verschlüsselte Verbindung an. Ohne Verschlüsselung können andere im selben Netzwerk mitlesen, was du siehst und eingibst. Sie können auch Inhalte verändern. Lädst du die Seite trotzdem, gib dort keine Passwörter oder persönlichen Angaben ein.', { host: hostOfInput(error.url) });
   }
   if (error.code === 'crashed' && CRASH_REASONS[error.description]) return CRASH_REASONS[error.description];
-  return ERROR_MESSAGES[String(error.code)] || t('Fehler: {detail}', { detail: error.description || error.code });
+  return ERROR_MESSAGES[String(error.code)] || t('Unbekannter Fehler: {detail}. Klicke auf „Erneut versuchen“.', { detail: error.description || error.code });
 }
 
 function errorTitle(error) {
@@ -273,7 +274,7 @@ function tn(n, one, many, vars) {
 }
 
 /** Said wherever findings show while the local name model is missing. */
-const NER_MISSING = () => t('Die Namenserkennung auf deinem PC ist gerade nicht verfügbar. Alias erkennt deshalb nur feste Formate wie IBAN oder E-Mail-Adresse, Einträge aus deinen Listen und bekannte Angaben. Markiere fehlende Namen selbst.');
+const NER_MISSING = () => [t('Die Namenserkennung auf deinem PC ist gerade nicht verfügbar.'), NER_LIMIT, t('Markiere fehlende Namen selbst.')].join(' ');
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -294,12 +295,20 @@ function announce(text) {
 
 // ------------------------------------------------------------------ toast ---
 
-// Every notice is shown. They stack (at most TOAST_MAX, newest at the
-// bottom) instead of replacing each other; when there are too many, the
-// oldest of the least important goes first. The same text again only
-// restarts its time. Long texts stay longer; under the pointer a notice stays.
-// Sticky notices (toast.sticky) have no timer, are never pushed out and go
-// only when the user ticks them off as read.
+// Every notice is shown, in one of two places.
+// - Notices that must be read (sticky ones, warnings, errors) stand in the
+//   notice bar under the top bar and the find bar. The bar is part of the
+//   window's flow: the page moves down, nothing is covered, the text wraps
+//   in full. Each has a tick to close it.
+// - Notices that go by themselves (level "info") live in the right panel
+//   while it is shown; otherwise they float over the top bar, right of
+//   Back/Forward/Reload, one at a time.
+// In each place they stack (at most TOAST_MAX, newest at the bottom) instead
+// of replacing each other; when there are too many, the oldest of the least
+// important goes first. The same text again only restarts its time. Long
+// texts stay longer; under the pointer a notice stays. Sticky notices
+// (toast.sticky) have no timer, are never pushed out and go only when the
+// user ticks them off as read.
 const TOAST_RANK = { info: 0, warning: 1, error: 2 };
 const TOAST_MAX = 3;
 
@@ -308,16 +317,20 @@ function toastDuration(toast) {
   return Math.min(15000, Math.max(base, toast.text.length * 55));
 }
 
+const noticeNodes = () => [...els.noticeBar.children, ...els.toast.children];
+
 function hideToast(node) {
   if (!node || !node.isConnected) return;
   clearTimeout(node.timer);
+  const box = node.parentElement;
   node.remove();
-  els.toast.hidden = els.toast.childElementCount === 0;
+  box.hidden = box.childElementCount === 0;
+  armShownNotices();
 }
 
 /**
- * Notices live in the right panel (under its title) while it is shown;
- * otherwise they float over the top bar (newest only).
+ * Notices that go by themselves live in the right panel (under its title)
+ * while it is shown; otherwise they float over the top bar (newest only).
  */
 function placeNotices() {
   const box = $('#composer');
@@ -326,41 +339,53 @@ function placeNotices() {
   const slot = inPanel ? $('#composer-notices') : $('#main');
   if (els.toast.parentElement !== slot) slot.prepend(els.toast);
   els.toast.classList.toggle('floating', !inPanel);
+  armShownNotices();
 }
 
-function armToast(node, ms) {
+/** Floating shows only the newest notice: the ones under it wait. */
+const noticeWaits = (node) => node.parentElement === els.toast && els.toast.classList.contains('floating') && node !== els.toast.lastElementChild;
+
+function armToast(node, ms = node.ms) {
   clearTimeout(node.timer);
-  if (node.dataset.sticky) return;
+  node.timer = null;
+  if (node.dataset.sticky || noticeWaits(node)) return;
   node.timer = setTimeout(() => hideToast(node), ms);
+}
+
+/**
+ * A notice's time runs only while it can be seen: one that waits under a
+ * newer floating notice starts its full time when its turn comes.
+ */
+function armShownNotices() {
+  for (const node of els.toast.children) {
+    if (noticeWaits(node)) { clearTimeout(node.timer); node.timer = null; }
+    else if (!node.timer && !node.matches(':hover')) armToast(node);
+  }
 }
 
 function showToast(input) {
   const toast = typeof input === 'string' ? { text: input } : input || {};
   if (!toast.text) return;
   const level = TOAST_RANK[toast.level] === undefined ? 'info' : toast.level;
-  const same = [...els.toast.children].find((n) => n.dataset.text === toast.text);
-  if (same) { els.toast.append(same); armToast(same, toastDuration(toast)); return; }
+  const same = noticeNodes().find((n) => n.dataset.text === toast.text);
+  if (same) { same.ms = toastDuration(toast); same.parentElement.append(same); armToast(same); armShownNotices(); return; }
+  // Must be read: the bar. Goes by itself: the panel, or over the top bar.
+  const inBar = Boolean(toast.sticky) || level !== 'info';
+  const box = inBar ? els.noticeBar : els.toast;
   for (;;) {
-    const nodes = [...els.toast.children].filter((n) => !n.dataset.sticky);
-    if (!nodes.length || els.toast.childElementCount < TOAST_MAX) break;
+    const nodes = [...box.children].filter((n) => !n.dataset.sticky);
+    if (!nodes.length || box.childElementCount < TOAST_MAX) break;
     const low = Math.min(...nodes.map((n) => TOAST_RANK[n.dataset.level]));
     hideToast(nodes.find((n) => TOAST_RANK[n.dataset.level] === low));
   }
   const node = el('div', `toast level-${level}${toast.sticky ? ' sticky' : ''}`);
   node.dataset.text = toast.text;
   node.dataset.level = level;
+  node.ms = toastDuration(toast);
   if (toast.sticky) node.dataset.sticky = '1';
-  node.title = toast.text;
+  // Floating, a long text is cut after a few lines: the whole text on hover.
+  if (!inBar) node.title = toast.text;
   node.append(el('span', 'toast-text', toast.text));
-  if (toast.sticky) {
-    const read = el('button', 'toast-read');
-    read.type = 'button';
-    read.title = t('Gelesen');
-    read.setAttribute('aria-label', t('Hinweis als gelesen schließen'));
-    read.innerHTML = icon('check');
-    read.addEventListener('click', () => hideToast(node));
-    node.append(read);
-  }
   // One action or several ("Öffnen", "Im Ordner zeigen"): of main (id) or
   // of our UI (run, e.g. undo).
   const actions = [].concat(toast.action || []).filter((x) => x && x.label);
@@ -374,16 +399,33 @@ function showToast(input) {
     }
     node.append(row);
   }
-  node.addEventListener('mouseenter', () => clearTimeout(node.timer));
+  if (inBar) {
+    const read = el('button', 'toast-read');
+    read.type = 'button';
+    read.title = t('Gelesen');
+    read.setAttribute('aria-label', t('Hinweis als gelesen schließen'));
+    read.innerHTML = icon('check');
+    read.addEventListener('click', () => hideToast(node));
+    node.append(read);
+  }
+  node.addEventListener('mouseenter', () => { clearTimeout(node.timer); node.timer = null; });
   node.addEventListener('mouseleave', () => armToast(node, 2500));
-  // Floating over the top bar (no panel): a click dismisses one.
+  // Floating over the top bar (no panel): a click dismisses one. A notice in
+  // the bar goes only by its tick (or its time), never by a click on its text.
   node.addEventListener('click', (event) => {
-    if (els.toast.classList.contains('floating') && !node.dataset.sticky && !event.target.closest('.toast-action')) hideToast(node);
+    if (!inBar && els.toast.classList.contains('floating') && !event.target.closest('.toast-action')) hideToast(node);
   });
-  els.toast.append(node);
-  els.toast.hidden = false;
-  armToast(node, toastDuration(toast));
+  box.append(node);
+  box.hidden = false;
+  armToast(node);
+  armShownNotices();
 }
+
+// The settings and help page lies over the main area from the top bar down
+// (position: absolute): it starts under the notice bar while that is shown.
+new ResizeObserver(() => {
+  $('#main').style.setProperty('--notice-h', `${els.noticeBar.offsetHeight}px`);
+}).observe(els.noticeBar);
 
 // ----------------------------------------------------------------- render ---
 
@@ -448,6 +490,12 @@ function renderTabs() {
       badge.replaceChildren(shown, el('span', 'sr-only', t('{n} ungelesen', { n: unread })));
     }
     box.querySelector('.section-toggle').title = isFolded ? t('Bereich aufklappen') : t('Bereich zuklappen');
+  }
+  // One row is always reachable with the Tab key: the active one, or the
+  // first shown while the active tab is inside a folded section.
+  if (!els.tabList.querySelector('.tab[tabindex="0"]')) {
+    const first = els.tabList.querySelector('.tab');
+    if (first) first.tabIndex = 0;
   }
   if (focusedId) {
     const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(focusedId)}"]`);
@@ -580,8 +628,8 @@ function createTabElement(tab) {
 
   const more = el('button', 'icon-btn more');
   more.tabIndex = -1;
-  more.title = t('Optionen');
-  more.setAttribute('aria-label', t('Optionen für {title}', { title }));
+  more.title = t('Menü');
+  more.setAttribute('aria-label', t('Menü für {title}', { title }));
   more.innerHTML = MORE_SVG;
 
   node.append(badge, name, indicator, ...(live ? [live] : []), ...(audio ? [audio] : []), toggle, more);
@@ -632,9 +680,13 @@ function renderMain() {
 
   const zoom = Number(status.zoom) || 0;
   const zoomBadge = $('#zoom-badge');
+  const zoomFocused = document.activeElement === zoomBadge;
   zoomBadge.hidden = !tab || !zoom;
+  if (zoomFocused && zoomBadge.hidden) $('#reload-btn').focus();
   zoomBadge.textContent = `${Math.round(100 * 1.2 ** zoom)} %`;
   zoomBadge.title = t('Zoom zurücksetzen ({key})', { key: `${MOD}0` });
+  // Its name says what a click does, starting with what it shows.
+  zoomBadge.setAttribute('aria-label', `${zoomBadge.textContent}. ${zoomBadge.title}`);
 
   renderShieldPill(tab, status);
   renderFind(tab, status);
@@ -688,7 +740,7 @@ function renderSecurity(tab, status) {
     tab.private ? t('Privater Tab') : '',
     conn ? t('Verschlüsselt') : '',
     security === 'insecure' ? t('Unverschlüsselt und nicht sicher') : '',
-    security === 'local' ? t('Gerät im eigenen Netz') : '',
+    security === 'local' ? t('Gerät im eigenen Netzwerk') : '',
   ].filter(Boolean).join('\n');
   const placeholder = tab.private ? t('Privat suchen oder Adresse eingeben') : null;
   if (placeholder && document.activeElement !== els.address) els.address.placeholder = placeholder;
@@ -704,21 +756,25 @@ function renderShieldPill(tab, status) {
   pill.classList.toggle('on', on);
   pill.classList.toggle('alert', Boolean(on && shield && shield.live && shield.live.count));
   const model = (state.shield && state.shield.model) || 'missing';
-  pill.classList.toggle('degraded', on && (model === 'missing' || model === 'error'));
+  // Without the name recognition names are missed: the pill says so itself.
+  const degraded = on && (model === 'missing' || model === 'error');
+  pill.classList.toggle('degraded', degraded);
 
   if (!on) {
     label.textContent = t('Tab ungeschützt');
-    pill.title = t('Die Pseudonymisierung ist für diesen Tab aus. Klicke, um die Einstellungen zu öffnen.');
+    pill.title = t('Die Pseudonymisierung ist für diesen Tab aus. Klicke, um sie einzuschalten.');
     return;
   }
+  // live: what is being written, in the right panel or in the page's field.
   const live = shield && shield.live;
   const replaced = shield ? shield.replaced : 0;
-  if (live && live.count) label.textContent = live.count === 1 ? t('1 Angabe erkannt') : t('{n} Angaben erkannt', { n: live.count });
-  else if (replaced) label.textContent = t('{n} ersetzt', { n: replaced });
+  if (degraded) label.textContent = t('Eingeschränkt geschützt');
+  else if (live && live.count) label.textContent = live.count === 1 ? t('1 Angabe erkannt') : t('{n} Angaben erkannt', { n: live.count });
+  else if (replaced) label.textContent = tn(replaced, tk('1 Angabe ersetzt'), tk('{n} Angaben ersetzt'));
   else label.textContent = t('Geschützt');
   pill.title = [
     pseudoAll() && !tab.protect ? t('Pseudonymisierung in diesem Tab an, weil sie für alle Tabs eingeschaltet ist') : t('Pseudonymisierung in diesem Tab an'),
-    live && live.count ? (live.count === 1 ? t('Im Eingabefeld: 1 Angabe, die beim Senden ersetzt wird') : t('Im Eingabefeld: {n} Angaben, die beim Senden ersetzt werden', { n: live.count })) : '',
+    live && live.count ? (live.count === 1 ? t('In deinem Text: 1 Angabe, die beim Senden ersetzt wird') : t('In deinem Text: {n} Angaben, die beim Senden ersetzt werden', { n: live.count })) : '',
     replaced ? t('Seit dem Öffnen des Tabs ersetzt: {n}', { n: replaced }) : '',
     shield && shield.blocked ? t('Blockierte Anfragen: {n}', { n: shield.blocked }) : '',
     MODEL_TEXT[model] || '',
@@ -898,11 +954,18 @@ function showSheet(name) {
   els.overlay.hidden = false;
   if (!first) return Promise.resolve();
   return queueOverlay(async () => {
-    if (overlayEntered) return;
+    if (overlayEntered) {
+      // This sheet took the place of another one (a share request while the
+      // add dialog was open, …): the tab's view never came back, so the
+      // picture taken for the first sheet still stands for the page.
+      if (openSheet && els.snapshot.hidden && els.snapshot.getAttribute('src') && els.snapshot.dataset.tab === String(state.activeId)) els.snapshot.hidden = false;
+      return;
+    }
     overlayEntered = true;
     const snapshot = await api.enterOverlay().catch(() => null);
     if (snapshot && openSheet) {
       els.snapshot.src = snapshot;
+      els.snapshot.dataset.tab = String(state.activeId);
       els.snapshot.hidden = false;
     }
   });
@@ -929,7 +992,12 @@ function hideSheet({ keepSnapshot = true } = {}) {
   const hide = () => { els.snapshot.hidden = true; els.snapshot.removeAttribute('src'); };
   if (askOpen) return;
   if (keepSnapshot) setTimeout(() => { if (!openSheet && !askOpen) hide(); }, 200);
-  else hide();
+  else {
+    // Out of sight at once. The picture itself goes when the tab's view is
+    // back; if another sheet follows right away, that sheet shows it again.
+    els.snapshot.hidden = true;
+    queueOverlay(() => { if (!overlayEntered && els.snapshot.hidden) els.snapshot.removeAttribute('src'); });
+  }
 }
 
 // ------------------------------------------------------------- questions ---
@@ -1149,7 +1217,7 @@ document.addEventListener('keydown', (event) => {
     else if (docsOpen && lib.ask) { event.preventDefault(); closeLibAsk(); }
     else if (docsOpen && lib.view !== 'list') { event.preventDefault(); showLibView('list'); $('#lib-search').focus(); }
     else if (docsOpen) { event.preventDefault(); closeDocs(); }
-    else if (readerOpen) { event.preventDefault(); closeReader(); }
+    else if (readerOpen) { event.preventDefault(); if (!closeReaderPanels({ refocus: true })) closeReader(); }
     return;
   }
   event.preventDefault();
@@ -1223,7 +1291,7 @@ function setUrlHint(preset) {
 // marked as recommended, so nobody misses it.
 function markAiProtect() {
   const preset = presetForUrl(els.urlInput.value) || hintPreset;
-  const ai = Boolean(dialog && dialog.mode === 'add' && preset && preset.ai);
+  const ai = Boolean(dialog && dialog.mode === 'add' && preset && preset.ai) && !els.protectInput.disabled;
   $('#protect-recommend').hidden = !ai;
   els.protectInput.closest('.check-row').classList.toggle('recommended', ai);
 }
@@ -1256,7 +1324,9 @@ async function openDialog(mode, id) {
   if (!dialog) return;
 
   els.presets.hidden = mode !== 'add';
-  $('#dialog-title').textContent = mode === 'edit' ? t('Tab bearbeiten') : t('Tab hinzufügen');
+  // One name per thing: a service is added and edited as "Dienst"; only a
+  // browser tab is edited as "Tab".
+  $('#dialog-title').textContent = mode !== 'edit' ? t('Dienst hinzufügen') : tab.kind === 'web' ? t('Tab bearbeiten') : t('Dienst bearbeiten');
   $('#save-btn').textContent = mode === 'edit' ? t('Speichern') : t('Hinzufügen');
   els.urlInput.value = tab ? (tab.kind === 'web' ? statusOf(tab.id).url || tab.url : tab.url) : clipboardUrl;
   setUrlHint(null);
@@ -1266,7 +1336,12 @@ async function openDialog(mode, id) {
   const preset = mode === 'add' ? presetForUrl(els.urlInput.value) : null;
   // A new tab starts without pseudonymisation: the user switches it on
   // knowingly (the text under the box says what it can and cannot do).
-  els.protectInput.checked = tab ? Boolean(tab.protect) : false;
+  // While the global switch is on, it decides: the box shows that (ticked,
+  // not changeable) and says where to change it.
+  const all = pseudoAll();
+  els.protectInput.checked = all || (tab ? Boolean(tab.protect) : false);
+  els.protectInput.disabled = all;
+  $('#protect-all-note').hidden = !all;
   selectPreset(preset ? preset.key : null);
   markAiProtect();
   showDialogError('');
@@ -1313,22 +1388,30 @@ async function save({ allowDuplicate = false } = {}) {
   if (!dialog || saving) return;
   saving = true;
   const { mode, id } = dialog;
-  const protect = els.protectInput.checked;
+  const tab = mode === 'edit' ? state.tabs.find((entry) => entry.id === id) : null;
+  // The box is locked while the global switch is on: the tab's own choice
+  // stays as it was (a new tab: off).
+  const protect = els.protectInput.disabled ? Boolean(tab && tab.protect) : els.protectInput.checked;
   const data = { url: els.urlInput.value, title: els.titleInput.value, allowDuplicate, protect };
   const preset = presetForUrl(els.urlInput.value);
   if (mode === 'add' && preset) data.hue = preset.hue;
 
-  const result = mode === 'edit' ? await api.updateTab(id, data) : await api.addTab(data);
-  saving = false;
-  if (!result.ok) {
-    showDialogError(result.error || t('Das hat nicht geklappt.'), { duplicateOf: result.duplicateOf || null });
-    if (!result.duplicateOf) els.urlInput.focus();
+  let result = null;
+  try {
+    result = mode === 'edit' ? await api.updateTab(id, data) : await api.addTab(data);
+  } catch (_) {
+    result = null; // the call itself failed: the dialog stays usable
+  } finally {
+    saving = false;
+  }
+  if (!dialog) return; // closed meanwhile
+  if (!result || !result.ok) {
+    const duplicateOf = (result && result.duplicateOf) || null;
+    showDialogError((result && result.error) || t('Alias konnte den Tab nicht speichern. Prüfe die Adresse und versuche es noch einmal.'), { duplicateOf });
+    if (!duplicateOf) els.urlInput.focus();
     return;
   }
-  if (mode === 'edit') {
-    const tab = state.tabs.find((entry) => entry.id === id);
-    if (tab && Boolean(tab.protect) !== protect) api.setProtect(id, protect);
-  }
+  if (tab && Boolean(tab.protect) !== protect) api.setProtect(id, protect);
   // Editing keeps the active view; adding shows a new one that is still loading.
   closeDialog({ keepSnapshot: mode === 'edit' });
   if (result.switched) showToast(t('Dieses Artefakt ist schon in der Seitenleiste. Alias zeigt dir den vorhandenen Tab.'));
@@ -1357,7 +1440,7 @@ els.urlInput.addEventListener('input', () => {
 // Shown by the main process before a protected tab sends text. The user sees
 // what was found, can switch findings off, mark more text, and decides.
 
-let review = null; // { requestId, title, model, items, kinds, dictionary: [], selection }
+let review = null; // { requestId, title, model, items, kinds, selection }
 const reviewQueue = [];
 
 function kindName(kind) {
@@ -1383,7 +1466,6 @@ function startReview(payload) {
       modelMissing: Boolean(item.modelMissing),
       spans: (item.spans || []).map((s) => ({ ...s, off: false })),
     })),
-    dictionary: [],
     selection: null,
   };
 
@@ -1394,7 +1476,6 @@ function startReview(payload) {
     return option;
   }));
   select.value = review.kinds.some((k) => k.id === 'PERSON') ? 'PERSON' : (review.kinds[0] || {}).id;
-  $('#review-always').checked = false;
   $('#review-never').checked = false;
   $('#review-ai').open = false;
   $('#review-select').hidden = true;
@@ -1415,13 +1496,27 @@ function startReview(payload) {
 function renderReview() {
   if (!review) return;
   const on = review.items.reduce((n, item) => n + item.spans.filter((s) => !s.off).length, 0);
+  const off = review.items.reduce((n, item) => n + item.spans.filter((s) => s.off).length, 0);
+  // Something was found, and the user switched all of it off.
+  const allOff = on === 0 && off > 0;
   $('#review-title').textContent = on ? t('Vor dem Senden geschützt') : t('Vor dem Senden prüfen');
   $('#review-sub').textContent = on
     ? (on === 1
       ? t('„{title}“: 1 Angabe wird durch einen Platzhalter ersetzt. Klicke auf eine Markierung, wenn die Angabe so bleiben soll. Markiere weiteren Text, um ihn auch zu schützen.', { title: review.title })
       : t('„{title}“: {n} Angaben werden durch Platzhalter ersetzt. Klicke auf eine Markierung, wenn die Angabe so bleiben soll. Markiere weiteren Text, um ihn auch zu schützen.', { title: review.title, n: on }))
-    : t('„{title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.', { title: review.title });
-  $('#review-send').textContent = on ? t('Geschützt senden') : t('Senden');
+    : allOff
+      ? t('„{title}“: Du hast alle gefundenen Angaben ausgeschaltet. Der Text wird unverändert gesendet.', { title: review.title })
+      : t('„{title}“: Keine persönlichen Angaben erkannt. Markiere Text, den du schützen möchtest.', { title: review.title });
+  // One send button whenever nothing is replaced: with every mark off it
+  // says so ("Ohne Schutz senden", in the look of that button).
+  const send = $('#review-send');
+  send.textContent = on ? t('Geschützt senden') : allOff ? t('Ohne Schutz senden') : t('Senden');
+  send.classList.toggle('primary', !allOff);
+  send.classList.toggle('raw', allOff);
+  $('#review-raw').hidden = on === 0;
+  // "Künftig nie ersetzen" is about marks switched off: shown only with one.
+  $('#review-never-row').hidden = off === 0;
+  if (off === 0) $('#review-never').checked = false;
 
   $('#review-items').replaceChildren(...review.items.map((item) => {
     const box = el('div', 'review-item');
@@ -1477,7 +1572,6 @@ function toggleMark(mark) {
   if (!span) return;
   if (span.source === 'manual') {
     item.spans.splice(Number(mark.dataset.index), 1);
-    review.dictionary = review.dictionary.filter((d) => d.value !== span.value);
   } else {
     span.off = !span.off;
   }
@@ -1522,12 +1616,18 @@ function readSelection() {
   if (end - start < 1 || end - start > 300) { review.selection = null; bar.hidden = true; return; }
   review.selection = { itemId: item.id, start, end };
   bar.hidden = false;
-  bar.querySelector('span').textContent = t('„{text}“ schützen als', { text: `${item.text.slice(start, end).slice(0, 40)}${end - start > 40 ? '…' : ''}` });
+  $('#review-select-text').textContent = t('„{text}“ schützen als', { text: `${item.text.slice(start, end).slice(0, 40)}${end - start > 40 ? '…' : ''}` });
 }
 
 document.addEventListener('selectionchange', () => { if (openSheet === 'review') readSelection(); });
 
-$('#review-mark').addEventListener('click', () => {
+/**
+ * Marks the selected text by hand, as in the right panel: the button
+ * protects it here, "Immer schützen" in its menu also puts it on the list
+ * "Immer schützen" (at once, like there).
+ */
+function markReview(learn = false) {
+  closeMenus();
   if (!review || !review.selection) return;
   const { itemId, start, end } = review.selection;
   const item = review.items.find((i) => i.id === itemId);
@@ -1544,13 +1644,20 @@ $('#review-mark').addEventListener('click', () => {
     if (!item.spans.some((s) => s.start < stop && s.end > at)) item.spans.push({ start: at, end: stop, kind, source: 'manual', value, off: false });
     from = stop;
   }
-  if ($('#review-always').checked) review.dictionary.push({ value, kind });
   window.getSelection().removeAllRanges();
   review.selection = null;
   $('#review-select').hidden = true;
-  $('#review-always').checked = false;
   renderReview();
-});
+  if (!learn) return;
+  const name = kindName(kind); // the sheet may be gone when the answer comes
+  api.learnTerm(value, kind).then((ok) => ok, () => false).then((ok) => {
+    showToast(ok
+      ? t('„{value}“ wird ab jetzt in allen geschützten Tabs als {kind} ersetzt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: name })
+      : { text: t('Alias konnte „Immer schützen“ für diesen Text nicht speichern. Versuche es noch einmal.'), level: 'error' });
+  });
+}
+$('#review-mark').addEventListener('click', () => markReview(false));
+$('#review-mark-learn').addEventListener('click', () => markReview(true));
 
 function answerReview(action) {
   if (!review) return;
@@ -1563,7 +1670,7 @@ function answerReview(action) {
     const exceptions = $('#review-never').checked
       ? [...new Set(review.items.flatMap((item) => item.spans.filter((s) => s.off && s.source !== 'manual').map((s) => item.text.slice(s.start, s.end))))]
       : [];
-    answer.remember = { dictionary: review.dictionary, exceptions };
+    answer.remember = { dictionary: [], exceptions };
   }
   api.reviewResult(review.requestId, answer);
   review = null;
@@ -1606,7 +1713,7 @@ function startFiles(payload) {
     items: payload.items.map((x) => ({ ...x })),
     done: false,
     include: new Set(),
-    exclude: new Set(), // attachments of a mail the user leaves out
+    exclude: new Set(), // what the user leaves out: "2" a finished file, "2.0" an attachment of a mail
     keep: payload.keep === true,
   };
   $('#files-keep').hidden = payload.keep === null || payload.keep === undefined;
@@ -1615,20 +1722,26 @@ function startFiles(payload) {
   showSheet('files').then(() => { if (openSheet === 'files') $('#files-cancel').focus(); });
 }
 
+/** Left out by the user: the file or attachment itself, or the mail it belongs to. */
+const fileLeftOut = (key) => [...filesReq.exclude].some((k) => key === k || key.startsWith(`${k}.`));
+
 /** One attachment of a mail in the sheet: ticked unless left out. */
-function filePartRow(part) {
+function filePartRow(part, index) {
   const row = el('div', `file-row file-part ${part.state}`);
   row.style.setProperty('--depth', String(part.depth || 0));
   const head = el('label', 'file-head inline-check');
   const box = el('input');
   box.type = 'checkbox';
-  const off = () => [...filesReq.exclude].some((k) => part.key === k || part.key.startsWith(`${k}.`));
+  box.dataset.key = `part-${part.key}`;
+  // The mail it belongs to is left out: nothing to choose here.
+  const parentOut = [...filesReq.exclude].some((k) => part.key.startsWith(`${k}.`));
   if (part.state === 'ok') {
-    box.checked = !off();
-    box.addEventListener('change', () => { if (box.checked) filesReq.exclude.delete(part.key); else filesReq.exclude.add(part.key); renderFiles(); });
+    box.checked = !fileLeftOut(part.key);
+    box.disabled = parentOut;
+    box.addEventListener('change', () => { if (box.checked) filesReq.exclude.delete(part.key); else filesReq.exclude.add(part.key); refreshFileRow(index); renderFilesFoot(); });
   } else {
-    box.checked = filesReq.include.has(part.key);
-    box.disabled = !part.canRaw;
+    box.checked = filesReq.include.has(part.key) && !parentOut;
+    box.disabled = !part.canRaw || parentOut;
     box.addEventListener('change', () => { if (box.checked) filesReq.include.add(part.key); else filesReq.include.delete(part.key); renderFilesFoot(); });
   }
   head.append(box, el('strong', 'file-name', part.name));
@@ -1638,21 +1751,36 @@ function filePartRow(part) {
     const lines = [];
     if (part.kind !== 'image') {
       lines.push(!part.replaced ? t('Keine persönlichen Angaben gefunden')
-        : part.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: part.replaced }));
+        : part.replaced === 1 ? t('1 Angabe ersetzt') : t('{n} Angaben ersetzt', { n: part.replaced }));
     }
     if (part.removed && part.removed.length) lines.push(t('Entfernt: {list}', { list: part.removed.map(tm).join(', ') }));
     row.append(el('p', 'file-line', lines.join(' · ')));
     for (const n of part.notes || []) row.append(el('p', 'fine warn-text', tm(n)));
   } else {
-    row.append(el('p', 'warning', tm(part.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
-    if (part.canRaw) row.append(el('p', 'fine', t('Setzt du den Haken, geht dieser Anhang unverändert mit, also mit allen persönlichen Angaben.')));
+    row.append(el('p', 'warning', tm(part.reason) || t('Alias kann diese Datei nicht pseudonymisieren.')));
+    if (part.canRaw) row.append(el('p', 'fine', t('Setzt du das Häkchen, geht dieser Anhang unverändert mit, also mit allen persönlichen Angaben.')));
   }
   return row;
 }
 
 function fileRow(item, index) {
-  const row = el('div', `file-row ${item.state}`);
-  const head = el('div', 'file-head');
+  const ok = item.state === 'ok';
+  const key = String(index);
+  const row = el('div', `file-row ${item.state}${ok && filesReq.exclude.has(key) ? ' left-out' : ''}`);
+  // A finished file is ticked; without the tick it stays here.
+  const head = el(ok ? 'label' : 'div', ok ? 'file-head inline-check' : 'file-head');
+  if (ok) {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.dataset.key = `file-${key}`;
+    box.checked = !filesReq.exclude.has(key);
+    box.addEventListener('change', () => {
+      if (box.checked) filesReq.exclude.delete(key); else filesReq.exclude.add(key);
+      refreshFileRow(index);
+      renderFilesFoot();
+    });
+    head.append(box);
+  }
   head.append(el('strong', 'file-name', item.name));
   if (item.state === 'ok' && item.newName && item.newName !== item.name) {
     head.append(el('span', 'file-arrow', '→'), el('span', 'file-new', item.newName));
@@ -1669,7 +1797,7 @@ function fileRow(item, index) {
     const lines = [];
     if (item.kind !== 'image') {
       lines.push(!item.replaced ? t('Keine persönlichen Angaben gefunden')
-        : item.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: item.replaced }));
+        : item.replaced === 1 ? t('1 Angabe ersetzt') : t('{n} Angaben ersetzt', { n: item.replaced }));
     }
     if (item.removed && item.removed.length) {
       const list = item.removed.map(tm).join(', ');
@@ -1679,7 +1807,7 @@ function fileRow(item, index) {
     for (const n of item.notes || []) row.append(el('p', 'fine warn-text', tm(n)));
     if (item.excerpt) {
       const d = el('details', 'file-excerpt');
-      d.append(el('summary', '', t('So bekommt der Dienst den Text')), el('pre', '', item.excerpt));
+      d.append(el('summary', '', t('So kommt es an')), el('pre', '', item.excerpt));
       row.append(d);
     }
     if (item.kind === 'mail') {
@@ -1688,15 +1816,16 @@ function fileRow(item, index) {
         : t('Die E-Mail geht als Textdatei.')));
       if (item.parts && item.parts.length) {
         const box = el('div', 'file-parts');
-        box.append(...item.parts.map(filePartRow));
+        box.append(...item.parts.map((part) => filePartRow(part, index)));
         row.append(box);
       }
     }
   } else {
-    row.append(el('p', 'warning', tm(item.reason) || t('Diese Datei kann nicht pseudonymisiert werden.')));
+    row.append(el('p', 'warning', tm(item.reason) || t('Alias kann diese Datei nicht pseudonymisieren.')));
     const label = el('label', 'inline-check danger-check');
     const box = el('input');
     box.type = 'checkbox';
+    box.dataset.key = `raw-${key}`;
     box.checked = filesReq.include.has(index);
     box.addEventListener('change', () => {
       if (box.checked) filesReq.include.add(index); else filesReq.include.delete(index);
@@ -1716,21 +1845,44 @@ function renderFiles() {
   renderFilesFoot();
 }
 
+/**
+ * Rebuilds the row of one file only: what the user has open in the other
+ * rows (and in this one) stays open, and the keyboard focus stays where it is.
+ */
+function refreshFileRow(index) {
+  if (!filesReq) return;
+  const old = $('#files-list').children[index];
+  if (!old || !filesReq.items[index]) { renderFiles(); return; }
+  const open = [...old.querySelectorAll('details')].map((d) => d.open);
+  const focused = old.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const row = fileRow(filesReq.items[index], index);
+  [...row.querySelectorAll('details')].forEach((d, i) => { d.open = Boolean(open[i]); });
+  old.replaceWith(row);
+  const again = focused ? [...row.querySelectorAll('input')].find((box) => box.dataset.key === focused) : null;
+  if (again && !again.disabled) again.focus();
+}
+
 function renderFilesFoot() {
   if (!filesReq) return;
-  const excluded = (key) => [...filesReq.exclude].some((k) => key === k || key.startsWith(`${k}.`));
-  let n = 0;
-  for (const x of filesReq.items) {
-    if (x.state !== 'ok') continue;
-    n += 1;
-    for (const p of x.parts || []) if (p.state === 'ok' && !excluded(p.key)) n += 1;
-  }
-  n += [...filesReq.include].filter((k) => typeof k === 'number' || !excluded(k)).length;
+  let safe = 0; // pseudonymised copies that go
+  filesReq.items.forEach((x, i) => {
+    if (x.state !== 'ok' || fileLeftOut(String(i))) return;
+    safe += 1;
+    for (const p of x.parts || []) if (p.state === 'ok' && !fileLeftOut(p.key)) safe += 1;
+  });
+  // On the user's tick: files that go unchanged because Alias cannot pseudonymise them.
+  const raw = [...filesReq.include].filter((k) => typeof k === 'number' || !fileLeftOut(k)).length;
+  const n = safe + raw;
   const button = $('#files-upload');
+  const onlyRaw = filesReq.done && raw > 0 && safe === 0;
   button.disabled = !filesReq.done || n === 0;
-  button.textContent = filesReq.done ? (n > 1 ? t('{n} Dateien hochladen', { n }) : t('Hochladen')) : t('Wird vorbereitet …');
+  button.classList.toggle('primary', !onlyRaw);
+  button.classList.toggle('raw', onlyRaw);
+  button.textContent = !filesReq.done ? t('Wird vorbereitet …')
+    : onlyRaw ? (raw > 1 ? t('{n} Dateien unverändert hochladen', { n: raw }) : t('Unverändert hochladen'))
+      : n > 1 ? t('{n} Dateien hochladen', { n }) : t('Hochladen');
   const notes = [];
-  if (filesReq.dropped) notes.push(t('Alias hat {n} weitere Dateien weggelassen. Du kannst höchstens 20 Dateien auf einmal hochladen.', { n: filesReq.dropped }));
+  if (filesReq.dropped) notes.push(filesReq.dropped === 1 ? t('Alias hat 1 weitere Datei weggelassen. Du kannst höchstens 20 Dateien auf einmal hochladen.') : t('Alias hat {n} weitere Dateien weggelassen. Du kannst höchstens 20 Dateien auf einmal hochladen.', { n: filesReq.dropped }));
   $('#files-note').textContent = notes.join(' ');
 }
 
@@ -1744,7 +1896,9 @@ api.onFilesUpdate((requestId, index, item) => {
     const fill = row && row.querySelector('.file-progress span');
     if (fill) { fill.style.width = item.total ? `${Math.round((item.done / item.total) * 100)}%` : '8%'; return; }
   }
-  renderFiles();
+  // Only the row that changed is rebuilt (see refreshFileRow).
+  if (index >= 0) refreshFileRow(index);
+  renderFilesFoot();
 });
 
 function answerFiles(action) {
@@ -1812,6 +1966,8 @@ function startShare(payload) {
   group(t('Fenster'), payload.windows || [], 'window');
   group(t('Bildschirme'), payload.screens || [], 'screen');
   if (!list.children.length) list.append(el('p', 'fine', t('Gerade gibt es nichts, was sich teilen lässt.')));
+  // One Tab stop for all choices (the arrow keys move between them).
+  $$('#share-list .share-item').forEach((b, index) => { b.tabIndex = index ? -1 : 0; });
   pickShare(null, null);
   showSheet('share').then(() => {
     if (openSheet !== 'share') return;
@@ -1833,7 +1989,7 @@ function pickShare(kind, id) {
   const audioRow = $('#share-audio-row');
   const canAudio = shareReq.audio && (kind === 'tab' || kind === 'screen');
   audioRow.hidden = !canAudio;
-  $('#share-audio-label').textContent = kind === 'screen' ? t('Ton des Computers teilen') : t('Ton des Tabs teilen');
+  $('#share-audio-label').textContent = kind === 'screen' ? t('Ton des PCs teilen') : t('Ton des Tabs teilen');
   if (!canAudio) $('#share-audio').checked = false;
   else if (!audioRow.dataset.touched) $('#share-audio').checked = kind === 'tab';
   $('#share-ok').disabled = !kind;
@@ -1854,6 +2010,11 @@ function answerShare(ok) {
 $('#share-audio').addEventListener('change', () => { $('#share-audio-row').dataset.touched = '1'; });
 $('#share-ok').addEventListener('click', () => answerShare(true));
 $('#share-cancel').addEventListener('click', () => answerShare(false));
+// The Tab stop follows the focus: Tab leaves the list, Shift+Tab comes back to the same choice.
+$('#share-list').addEventListener('focusin', (event) => {
+  const item = event.target.closest('.share-item');
+  if (item) for (const b of $$('#share-list .share-item')) b.tabIndex = b === item ? 0 : -1;
+});
 // Arrow keys move through the choices.
 $('#share-list').addEventListener('keydown', (event) => {
   if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -1871,9 +2032,6 @@ $('#share-list').addEventListener('keydown', (event) => {
 // it is, only hidden (api.setPage), so nothing typed there is lost, and the
 // tab stays marked as active in the sidebar. Back: the path in the top bar,
 // a click on a tab, or Esc.
-
-/** A long title cut to `max` characters with an ellipsis. */
-const clip = (text, max) => { const s = String(text || ''); return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s; };
 
 const PAGES = {
   general: { title: tk('Allgemein') },
@@ -2086,18 +2244,9 @@ function renderPanel({ fill }) {
   if (!panel) return;
   const { settings, tab, model } = panel;
 
-  const tabRow = $('#shield-tab-row');
-  tabRow.hidden = !tab;
-  if (tab) {
-    // The tab the settings were opened from – not a setting of its own.
-    $('#shield-tab-label').textContent = t('Dieser Tab: {title}', { title: clip(tab.title, 48) });
-    $('#shield-toggle').checked = tab.protect;
-    $('#shield-toggle').disabled = Boolean(panel.pseudoAll);
-    tabRow.classList.toggle('locked', Boolean(panel.pseudoAll));
-    $('#shield-tab-hint').textContent = panel.pseudoAll
-      ? t('Die Pseudonymisierung ist gerade für alle Tabs an. Das regelt der Schalter oben links in der Seitenleiste.')
-      : t('Das ist der Tab, aus dem du die Einstellungen geöffnet hast. Jeder Tab hat in der Seitenleiste einen eigenen Schalter. Der Schalter oben links gilt für alle Tabs. Beim Umschalten lädt der Tab neu.');
-  }
+  // "Meine Angaben" and "Listen" only work in protected tabs: said while there is none.
+  const noneProtected = !panel.pseudoAll && !state.tabs.some((entry) => entry.protect);
+  for (const note of $$('.none-protected')) note.hidden = !noneProtected;
 
   const rows = [
     [t('Namenserkennung'), model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
@@ -2124,8 +2273,8 @@ function renderPanel({ fill }) {
     button.tabIndex = on ? 0 : -1;
   }
   $('#shield-view-note').replaceChildren(...(panel.showTokens
-    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', tokenSpan('[[PERSON_K7QM2X]]'), '. ' + t('Fahre mit der Maus darüber, um die echte Angabe zu sehen. Die Seite selbst erfährt sie nie.')]
-    : [t('Echte Angaben werden in die Seite eingesetzt und') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Gesendet werden weiterhin nur Platzhalter. Die Seite kann die eingesetzten Angaben aber lesen.')]));
+    ? [t('Die Seite zeigt, was der Dienst bekommen hat:') + ' ', tokenSpan('[[PERSON_K7QM2X]]'), '. ' + t('Zeige mit der Maus auf einen Platzhalter, um die echte Angabe zu sehen. Die Seite selbst erfährt sie nie.')]
+    : [t('Alias setzt die echten Angaben in die Seite ein. Sie sind dort') + ' ', el('span', 'real-mark', t('grün unterstrichen')), '. ' + t('Alias sendet weiterhin nur Platzhalter. Die Seite kann die eingesetzten Angaben aber lesen.')]));
 
   // Rebuilt on every change: the keyboard focus stays on its chip.
   const focusedKind = document.activeElement && document.activeElement.closest('#shield-kinds [data-kind]');
@@ -2162,7 +2311,7 @@ function renderPanel({ fill }) {
   $('#shield-level-note').textContent = level === 'strict'
     ? t('Streng: Alias ersetzt zusätzlich alle Orte, Datumsangaben und Webadressen. Das ist sicherer. Aber „Wetter in Berlin“ kommt dann nur mit einem Platzhalter beim Dienst an.')
     : level === 'balanced'
-      ? t('Ausgewogen: Alias ersetzt Namen von Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten. Orte ersetzt Alias, wenn sie zu jemandem gehören, etwa bei „ich wohne in …“. Andere Orte, Webadressen und Firmen schlägt die rechte Leiste nur vor. Ein Klick ersetzt sie.')
+      ? t('Ausgewogen: Alias ersetzt Namen von Personen, Kontakt- und Kontodaten, Kennnummern und Zugangsdaten. Orte ersetzt Alias, wenn sie zu jemandem gehören, etwa bei „ich wohne in …“. Andere Orte, Webadressen und Organisationen schlägt die rechte Leiste nur vor. Ein Klick ersetzt sie.')
       : t('Eigene: Du hast unter „Was ersetzt wird“ einzelne Arten selbst ein- oder ausgeschaltet. Ein Klick auf „Ausgewogen“ oder „Streng“ stellt alle Arten wieder auf diese Stufe.');
   $('#composer-toggle').checked = settings.composer !== false;
   $('#preview-section').hidden = settings.composer !== false;
@@ -2196,11 +2345,15 @@ function renderPanel({ fill }) {
 function renderEntries(tab) {
   const all = tab && tab.protect ? tab.entries : [];
   const entries = entryMatches ? all.filter((e) => entryMatches.has(e.token)) : all;
+  // tab.shared: all protected browser tabs share one list.
   $('#shield-entries-summary').textContent = !tab
     ? t('Kein Tab offen.')
-    : !tab.protect ? t('„{title}“ ist nicht pseudonymisiert.', { title: tab.title }) : tn(all.length, tk('„{title}“: 1 Zuordnung'), tk('„{title}“: {n} Zuordnungen'), { title: tab.title });
+    : !tab.protect ? t('„{title}“ ist nicht geschützt. Schalte die Pseudonymisierung für diesen Tab ein. Dann stehen hier seine Zuordnungen.', { title: tab.title })
+      : tab.shared ? tn(all.length, tk('Geschützte Browser-Tabs: 1 Zuordnung'), tk('Geschützte Browser-Tabs: {n} Zuordnungen'))
+        : tn(all.length, tk('„{title}“: 1 Zuordnung'), tk('„{title}“: {n} Zuordnungen'), { title: tab.title });
   $('#entries-tools').hidden = !all.length;
   const shown = entries.slice(-300).reverse();
+  $('#entries-more').hidden = entries.length <= shown.length;
   $('#entries-reveal-all').hidden = !shown.some((e) => !revealedValues.has(e.token));
   const list = $('#shield-entries');
   if (!all.length) {
@@ -2270,7 +2423,7 @@ function entryEditor(e, all) {
     }
   }
   field.name = 'value';
-  const ok = el('button', 'btn small primary', entryEdit.mode === 'relabel' ? t('Übernehmen') : t('Zusammenführen'));
+  const ok = el('button', 'btn small primary', entryEdit.mode === 'relabel' ? t('Speichern') : t('Zusammenführen'));
   ok.type = 'submit';
   const cancel = el('button', 'btn small subtle', t('Abbrechen'));
   cancel.type = 'button';
@@ -2281,7 +2434,7 @@ function entryEditor(e, all) {
 }
 
 const refusedText = (answer) => (answer === 'canceled' ? t('Nicht angezeigt: Du hast die Bestätigung abgebrochen.')
-  : answer === 'wait' ? t('Zu viele falsche Versuche. Bitte warte etwas.')
+  : answer === 'wait' ? t('Zu viele falsche Versuche. Warte einen Moment und versuche es dann noch einmal.')
     : t('Nicht angezeigt: Die Bestätigung mit Windows Hello hat nicht geklappt.'));
 
 // Real values need a confirmation (main: Windows Hello, else the app
@@ -2350,7 +2503,7 @@ $('#shield-entries').addEventListener('submit', async (event) => {
   const res = entryEdit.mode === 'relabel' ? await api.relabelEntry(token, value) : await api.mergeEntries([token], value);
   if (!res || !res.ok) {
     const expired = Boolean(res && res.error === 'refused');
-    showToast({ text: expired ? t('Deine Bestätigung gilt nur fünf Minuten und ist abgelaufen. Klicke noch einmal auf „Anzeigen“.') : t('Das hat nicht geklappt.'), level: 'error' });
+    showToast({ text: expired ? t('Deine Bestätigung gilt nur fünf Minuten und ist abgelaufen. Klicke noch einmal auf „Anzeigen“.') : t('Alias konnte die Änderung an der Zuordnung nicht speichern. Versuche es noch einmal.'), level: 'error' });
     if (expired) {
       // Hide the values again, so "Anzeigen" is there to confirm anew.
       revealedValues.clear();
@@ -2475,15 +2628,13 @@ $('#entries-search').addEventListener('input', (event) => {
   }, 200);
 });
 
-$('#shield-toggle').addEventListener('change', (event) => {
-  if (panel && panel.tab) api.setProtect(panel.tab.id, event.target.checked);
-});
-
 // "Geschützte Ordner": status of each folder (src/main/folders.js).
 function renderFolders(folders) {
   const list = $('#folder-list');
+  // "Erweitert: Geschützte Ordner" opens by itself when a folder is set up.
+  if (folders.length) $('#files-advanced').open = true;
   if (!folders.length) {
-    list.replaceChildren(el('p', 'fine', t('Noch kein geschützter Ordner. Füge den Ordner hinzu, aus dem du Dateien an KI-Dienste gibst.')));
+    list.replaceChildren(el('p', 'fine', t('Noch kein geschützter Ordner. Füge den Ordner hinzu, aus dem du Dateien an eine KI gibst.')));
     return;
   }
   list.replaceChildren(...folders.map((f) => {
@@ -2506,7 +2657,7 @@ function renderFolders(folders) {
       const d = el('details', 'folder-problems');
       d.append(el('summary', '', t('Dateien ohne Kopie')));
       const ul = el('ul');
-      for (const p of f.problems) ul.append(el('li', '', `${p.rel} – ${tm(p.reason)}`));
+      for (const p of f.problems) ul.append(el('li', '', `${p.rel}: ${tm(p.reason)}`));
       d.append(ul);
       info.append(d);
     }
@@ -2529,8 +2680,9 @@ $('#folder-add').addEventListener('click', async () => {
   refreshPanelSoon();
 });
 // "Datei zurückholen" (settings and "Dokumente"): copies with the real values.
-async function restoreFilesPicked() {
-  const results = await api.restoreFiles();
+// paths: files dropped onto "Zurückholen" in "Dokumente" instead of chosen in the dialog.
+async function restoreFilesPicked(paths = null) {
+  const results = await (paths ? api.restoreFilesAt(paths) : api.restoreFiles());
   if (!results || !results.length) return;
   const done = results.filter((r) => r.file);
   const sum = done.reduce((n, r) => n + r.restored, 0);
@@ -2687,7 +2839,7 @@ function renderListsNow() {
     const input = el('input');
     input.type = 'text';
     input.maxLength = 40;
-    input.placeholder = t('Name, z. B. Projekte');
+    input.placeholder = t('Name, zum Beispiel Projekte');
     input.setAttribute('aria-label', t('Name der neuen Kategorie'));
     form.append(input);
     if (lists.error) form.append(el('p', 'error', lists.error));
@@ -2697,7 +2849,7 @@ function renderListsNow() {
       if (!label) { lists.adding = false; lists.error = ''; renderLists(); return; }
       const r = await api.addCategory(label);
       if (r && r.id) { lists.adding = false; lists.error = ''; lists.cat = r.id; refreshLists(); }
-      else { lists.error = (r && r.error) || t('Das hat nicht geklappt.'); renderLists(); }
+      else { lists.error = (r && r.error) || t('Alias konnte die Kategorie nicht anlegen. Versuche es noch einmal.'); renderLists(); }
     });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); lists.adding = false; lists.error = ''; renderLists(); }
@@ -2852,7 +3004,7 @@ $('#cat-remove').addEventListener('click', async () => {
     : t('Die Kategorie „{name}“ löschen?', { name });
   const { response } = await askUser({
     type: 'warning', tone: 'danger', icon: 'trash', message: question,
-    detail: n ? t('Die Einträge dieser Kategorie verschwinden aus deinen Listen. Bereits vergebene Platzhalter holt Alias weiterhin zurück.') : '',
+    detail: n ? t('Alias ersetzt die Einträge dieser Kategorie dann nicht mehr. Bereits vergebene Platzhalter ersetzt Alias weiterhin durch die echten Angaben.') : '',
     buttons: [t('Kategorie löschen'), t('Abbrechen')], defaultId: 1, cancelId: 1,
   });
   if (response !== 0) return;
@@ -2886,21 +3038,21 @@ $('#preset-list').addEventListener('change', (event) => {
 
 const TAB_MENU_HELP = [
   [t('Neu laden'), t('Lädt die Seite neu.')],
-  [t('Stummschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
+  [t('Stummschalten, Ton wieder einschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
   [t('Drucken, Als PDF speichern'), t('Druckt die Seite oder speichert sie als PDF-Datei.')],
   [t('Im Standardbrowser öffnen'), t('Öffnet die Seite in deinem normalen Browser. Das hilft etwa bei Netflix, Disney+, Prime Video oder Spotify. Diese Dienste laufen in Alias wegen ihres Kopierschutzes nicht.')],
-  [t('Link kopieren'), t('Kopiert die Adresse der Seite.')],
+  [t('Adresse der Seite kopieren'), t('Kopiert die Adresse der Seite.')],
   [t('Pseudonymisierung'), t('Schaltet die Pseudonymisierung für diesen Tab ein oder aus. Ist sie oben links für alle Tabs an, ist dieser Schalter gesperrt.')],
-  [t('Anheften, Lösen'), t('Hält den Tab oben unter „Angeheftet“. „Nicht mehr anheften“ nimmt ihn dort wieder heraus.')],
+  [t('Anheften, Nicht mehr anheften'), t('Hält den Tab oben unter „Angeheftet“. „Nicht mehr anheften“ nimmt ihn dort wieder heraus.')],
   [t('Umbenennen'), t('Gibt dem Tab einen eigenen Namen. Das geht auch per Doppelklick auf den Tab oder mit F2.')],
   [t('Bearbeiten'), t('Ändert Adresse, Name und Pseudonymisierung des Tabs.')],
   [t('Freigaben zurücksetzen'), t('Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.')],
   [t('Abmelden'), t('Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.')],
-  [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Der Menüpunkt erscheint nur, wenn du sie unter Einstellungen › Tabs einschaltest.')],
+  [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Der Eintrag erscheint nur, wenn du die Entwicklerwerkzeuge unter Einstellungen › Tabs einschaltest.')],
   [t('Tab schließen'), t('Schließt den Tab und nimmt ihn aus der Seitenleiste. Bei Diensten und Artefakten fragt Alias vorher.')],
 ];
 const SHORTCUTS = [
-  [`${MOD}N`, t('Tab hinzufügen')],
+  [`${MOD}N`, t('Dienst hinzufügen')],
   [`${MOD}T`, t('Neuer Browser-Tab')],
   [`${MOD}${SHIFT}N`, t('Neuer privater Tab')],
   [`${MOD}1 … 9`, t('Zu einem Tab wechseln')],
@@ -2930,11 +3082,30 @@ function fillHelpList(node, rows) {
   node.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
 }
 
+/** The help starts with its headings as links: a click scrolls to the section. */
+function renderHelpToc() {
+  const toc = $('#help-toc');
+  if (toc.childElementCount) return;
+  for (const h of document.querySelectorAll('.page-sec[data-page="help"] > h2')) {
+    const b = el('button', 'link-btn', h.textContent);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      h.tabIndex = -1; // focusable by script: a screen reader continues from there
+      h.scrollIntoView({ block: 'start' });
+      h.focus({ preventScroll: true });
+    });
+    toc.append(b);
+  }
+}
+
 function renderHelp() {
+  renderHelpToc();
   fillHelpList($('#tabmenu-help'), TAB_MENU_HELP);
   fillHelpList($('#shortcut-help'), SHORTCUTS);
   $('#about-version').textContent = `SlowAutomatics Alias ${state.settings.version || ''} · ${state.settings.engines || ''}`;
   $('#setting-devtools').checked = state.settings.devTools === true;
+  // "Erweitert" opens by itself when something there differs from the default.
+  if (state.settings.devTools === true) $('#tabs-advanced').open = true;
 }
 
 const PERMISSION_NAMES = {
@@ -2947,7 +3118,7 @@ const PERMISSION_NAMES = {
   fullscreen: t('Vollbild'),
   midi: t('MIDI-Geräte'),
   midiSysex: t('MIDI-Geräte'),
-  pointerLock: t('Mauszeiger'),
+  pointerLock: t('Mauszeiger festhalten'),
   openExternal: t('Programme öffnen'),
   'idle-detection': t('Abwesenheit erkennen'),
   'window-management': t('Fenster verwalten'),
@@ -2968,7 +3139,20 @@ async function refreshPermissions() {
     text.append(el('strong', '', p.origin.replace(/^https:\/\//, '')), el('small', '', parts.join(' · ')));
     const reset = el('button', 'btn small', t('Zurücksetzen'));
     reset.type = 'button';
-    reset.addEventListener('click', () => { api.clearPermissions(p.origin); setTimeout(refreshPermissions, 100); });
+    reset.addEventListener('click', async () => {
+      const rows = [...box.querySelectorAll('.perm-row')];
+      const at = rows.indexOf(row);
+      api.clearPermissions(p.origin);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await refreshPermissions();
+      // Only when the focus fell to <body> with the removed button.
+      if (pageOpen !== 'tabs' || (document.activeElement && document.activeElement !== document.body)) return;
+      // The row is gone: on to the one that took its place, else to the note.
+      const left = [...box.querySelectorAll('.perm-row button')];
+      const next = left[Math.min(at, left.length - 1)];
+      if (next) next.focus();
+      else { box.tabIndex = -1; box.focus(); }
+    });
     row.append(text, reset);
     return row;
   }));
@@ -3040,12 +3224,12 @@ const UPDATE_ERRORS = {
   untrusted: UPDATE_UNSIGNED,
   size: UPDATE_DAMAGED,
   hash: UPDATE_DAMAGED,
-  write: tk('Das Update konnte nicht gespeichert werden.'),
+  write: tk('Alias konnte das Update nicht speichern. Vielleicht ist die Festplatte voll.'),
 };
 
 function updateStatusText(st) {
   const when = st.checkedAt ? t('Zuletzt geprüft: {date}.', { date: new Date(st.checkedAt).toLocaleString(I18N.locale, { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
-  if (st.reason === 'dev') return t('Updates gibt es nur in der installierten App. Dies ist Version {current}.', { current: st.current });
+  if (st.reason === 'dev') return t('Updates gibt es nur im installierten Programm. Dies ist Version {current}.', { current: st.current });
   if (!st.available) return t('Diese Ausgabe von Alias sucht nicht nach Updates. Dies ist Version {current}.', { current: st.current });
   if (st.status === 'checking') return t('Suche nach Updates …');
   if (st.status === 'downloading') return t('Version {version} wird geladen …', { version: st.version });
@@ -3068,9 +3252,13 @@ function renderUpdates() {
   $('#update-status').textContent = st ? updateStatusText({ ...st, auto: state.settings.autoUpdate !== false }) : '';
   const busy = Boolean(st) && ['checking', 'downloading'].includes(st.status);
   const check = $('#update-check');
-  check.hidden = !usable;
+  const restart = $('#update-restart');
+  const hadFocus = document.activeElement === check;
+  check.hidden = !usable || st.status === 'ready'; // a version is waiting: only "Jetzt neu starten"
   check.disabled = busy;
-  $('#update-restart').hidden = !st || st.status !== 'ready';
+  restart.hidden = !st || st.status !== 'ready';
+  // The check that was started with the keyboard ended in "ready": the focus goes on to the restart.
+  if (hadFocus && check.hidden && !restart.hidden) restart.focus();
   const progress = $('#update-progress');
   progress.hidden = !st || st.status !== 'downloading';
   if (!progress.hidden) progress.value = st.progress || 0;
@@ -3252,7 +3440,7 @@ $('#engine-list').addEventListener('change', (event) => {
 
 async function saveCustomSearch() {
   const result = await api.setCustomSearch({ name: $('#custom-name').value, url: $('#custom-url').value });
-  if (!result.ok) { showCustomError(result.error || t('Das hat nicht geklappt.')); return; }
+  if (!result.ok) { showCustomError(result.error || t('Alias konnte die Suchmaschine nicht speichern. Versuche es noch einmal.')); return; }
   showCustomError('');
   showToast(t('Eigene Suchmaschine gespeichert und ausgewählt.'));
 }
@@ -3280,11 +3468,15 @@ function renderTabSearch() {
   const matches = searchMatches();
   searchIndex = Math.max(0, Math.min(searchIndex, matches.length - 1));
   const list = $('#tab-search-list');
+  // Rebuilt with every state: a focused row keeps the keyboard focus
+  // (found again by its data-id), else the focus goes back to the field.
+  const inList = list.contains(document.activeElement);
   if (!matches.length) {
     list.replaceChildren(el('p', 'fine search-empty', t('Kein Tab gefunden.')));
+    if (inList) els.tabSearchInput.focus();
     return;
   }
-  list.replaceChildren(...matches.map((tab, index) => {
+  keepFocus(list, () => list.replaceChildren(...matches.map((tab, index) => {
     const row = el('button', 'search-row');
     row.type = 'button';
     row.dataset.id = tab.id;
@@ -3300,7 +3492,8 @@ function renderTabSearch() {
     const section = { pinned: t('Angeheftet'), services: t('Dienste'), web: t('Browser-Tabs') }[sectionOf(tab)];
     row.append(badge, text, el('span', 'search-section', tab.id === state.activeId ? t('Aktiv') : section));
     return row;
-  }));
+  })));
+  if (inList && !list.contains(document.activeElement)) els.tabSearchInput.focus();
   const selected = list.querySelector('.selected');
   if (selected) selected.scrollIntoView({ block: 'nearest' });
 }
@@ -3352,6 +3545,7 @@ const DOWNLOAD_STATE = {
   failed: t('Fehlgeschlagen'),
 };
 const isRunning = (d) => ['progressing', 'paused', 'held', 'interrupted'].includes(d.state);
+const SANDBOX_TITLE = t('Öffnet die Datei in der Windows-Sandbox. Das ist ein abgeschotteter Computer im Computer, ohne Netzwerk und ohne Zwischenablage. Wenn du die Sandbox schließt, ist alles darin weg.');
 
 function renderDownloadsButton() {
   const list = state.downloads || [];
@@ -3379,6 +3573,18 @@ function downloadButton(label, action, id, extra = '') {
   return b;
 }
 
+/** The same as a small icon: its name is the tooltip and the accessible name. */
+function downloadIconButton(label, action, id, name, extra = '') {
+  const b = el('button', `icon-btn ${extra}`.trim());
+  b.type = 'button';
+  b.dataset.action = action;
+  b.dataset.id = id;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.innerHTML = icon(name);
+  return b;
+}
+
 /** The list in the sheet; while it is shown, finished files count as seen. */
 function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
   const list = state.downloads || [];
@@ -3387,8 +3593,20 @@ function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
     api.markDownloadsSeen();
     renderDownloadsButton();
   }
+  // The note about program files only when the list holds one.
+  $('#downloads-safety').hidden = !list.some((d) => d.risky);
+  // The list is rebuilt with every state: the keyboard focus stays on the
+  // same button, else on the first of its row, else on "Fertig".
+  const at = box.contains(document.activeElement) ? document.activeElement.closest('button[data-action]') : null;
+  const focused = at ? { id: at.dataset.id, action: at.dataset.action } : null;
+  const refocus = () => {
+    if (!focused || box.contains(document.activeElement)) return;
+    const same = [...box.querySelectorAll('button[data-action]')].filter((b) => b.dataset.id === focused.id);
+    (same.find((b) => b.dataset.action === focused.action) || same[0] || $('#downloads-done')).focus({ preventScroll: true });
+  };
   if (!list.length) {
     box.replaceChildren(el('p', 'fine', t('Noch keine Downloads. Was du in einem Tab herunterlädst, erscheint hier.')));
+    refocus();
     return;
   }
   box.replaceChildren(...list.map((d) => {
@@ -3403,7 +3621,7 @@ function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
     }
     if (d.restored) {
       const tag = el('span', 'download-restored', t('echte Angaben eingesetzt'));
-      tag.title = t('{n} Platzhalter wurden auf deinem PC durch die echten Angaben ersetzt.', { n: d.restored });
+      tag.title = d.restored === 1 ? t('Alias hat auf deinem PC 1 Platzhalter durch die echte Angabe ersetzt.') : t('Alias hat auf deinem PC {n} Platzhalter durch die echten Angaben ersetzt.', { n: d.restored });
       head.append(tag);
     }
     const size = d.total ? t('{received} von {total}', { received: formatBytes(d.received), total: formatBytes(d.total) }) : formatBytes(d.received);
@@ -3423,21 +3641,24 @@ function renderDownloads({ shown = openSheet === 'downloads' } = {}) {
       if (d.canResume) actions.append(downloadButton(t('Fortsetzen'), 'resume', d.id, 'primary'));
       actions.append(downloadButton(t('Abbrechen'), 'cancel', d.id, 'subtle'));
     } else if (d.state === 'completed') {
-      if (d.exists && state.settings.sandboxAvailable) {
-        // Programs: the throwaway VM first; plain files: normal opening first.
-        const sandboxBtn = downloadButton(t('In Sandbox öffnen'), 'sandbox', d.id, d.risky ? 'primary' : '');
-        sandboxBtn.title = t('Öffnet die Datei in der Windows-Sandbox. Das ist ein abgeschotteter Computer im Computer, eine Wegwerf-VM ohne Netzwerk und Zwischenablage. Beim Schließen ist alles darin weg.');
-        const openBtn = downloadButton(t('Öffnen'), 'open', d.id, d.risky ? 'subtle' : '');
-        actions.append(...(d.risky ? [sandboxBtn, openBtn] : [openBtn, sandboxBtn]), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
-      } else if (d.exists) actions.append(downloadButton(t('Öffnen'), 'open', d.id), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
-      else actions.append(el('span', 'fine', t('Datei nicht mehr vorhanden')));
-      actions.append(downloadButton(t('Entfernen'), 'remove', d.id, 'subtle'));
-    } else if (d.state !== 'held') {
-      actions.append(downloadButton(t('Entfernen'), 'remove', d.id, 'subtle'));
+      const sandbox = d.exists && state.settings.sandboxAvailable;
+      if (sandbox && d.risky) {
+        // A program: the throwaway VM is the main button.
+        const sandboxBtn = downloadButton(t('In Sandbox öffnen'), 'sandbox', d.id, 'primary');
+        sandboxBtn.title = SANDBOX_TITLE;
+        actions.append(sandboxBtn, downloadButton(t('Öffnen'), 'open', d.id, 'subtle'), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
+      } else if (d.exists) {
+        actions.append(downloadButton(t('Öffnen'), 'open', d.id), downloadButton(t('Im Ordner zeigen'), 'show', d.id, 'subtle'));
+        // Any other file: the sandbox stays in reach as a small icon.
+        if (sandbox) actions.append(downloadIconButton(t('In Sandbox öffnen'), 'sandbox', d.id, 'window', 'download-sandbox'));
+      } else actions.append(el('span', 'fine', t('Datei nicht mehr vorhanden')));
     }
+    // Off the list (the file stays): everything that is not running.
+    if (!isRunning(d)) actions.append(downloadIconButton(t('Aus der Liste entfernen'), 'remove', d.id, 'close', 'download-remove'));
     row.append(actions);
     return row;
   }));
+  refocus();
 }
 
 async function openDownloads() {
@@ -3464,11 +3685,14 @@ $('#downloads-btn').addEventListener('click', openDownloads);
 const tabFromEvent = (event) => event.target.closest('.tab');
 const tabById = (id) => state.tabs.find((tab) => tab.id === id) || null;
 
+// The same text as the main process (actions.setProtect).
+const pseudoAllNotice = () => t('Die Pseudonymisierung ist gerade für alle Tabs eingeschaltet. Um Tabs einzeln einzustellen, schalte oben in der Seitenleiste den Schalter „Pseudonymisierung“ aus.');
+
 function toggleRowSwitch(id) {
   const tab = tabById(id);
   if (!tab) return;
   if (pseudoAll()) {
-    showToast({ text: t('Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um Tabs einzeln einzustellen.'), level: 'warning' });
+    showToast({ text: pseudoAllNotice(), level: 'warning' });
     return;
   }
   api.setProtect(id, !tab.protect);
@@ -3795,12 +4019,32 @@ $('#external-btn').addEventListener('click', withActive(api.openInBrowser));
 $('#retry-btn').addEventListener('click', withActive(api.reloadTab));
 $('#error-external-btn').addEventListener('click', withActive(api.openInBrowser));
 $('#zoom-badge').addEventListener('click', withActive((id) => api.zoom(id, 0)));
-$('#shield-btn').addEventListener('click', () => openPage('shield'));
+// The pill shows the tab's protection and acts on it. Unprotected: a click
+// asks and switches the pseudonymisation on for this tab. Protected: it
+// leads to the right panel (the settings if the panel is switched off).
+$('#shield-btn').addEventListener('click', async () => {
+  const tab = activeTab();
+  if (!tab) return;
+  if (!isProtected(tab)) {
+    const { response } = await askUser({
+      type: 'question', tone: 'primary', icon: 'shield-check',
+      message: t('Pseudonymisierung für „{name}“ einschalten?', { name: displayTitle(tab) }),
+      detail: t('Alias ersetzt dann persönliche Angaben durch Platzhalter, bevor sie deinen PC verlassen. Der Tab lädt dafür neu. Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.'),
+      buttons: [t('Einschalten'), t('Abbrechen')], defaultId: 0, cancelId: 1,
+    });
+    if (response === 0) api.setProtect(tab.id, true);
+    return;
+  }
+  if (!composerAvailable()) { openPage('shield'); return; }
+  showComposer();
+});
 $('#collapse-btn').addEventListener('click', () => setCollapsed(true));
 $('#expand-btn').addEventListener('click', () => setCollapsed(false));
 els.pseudoAll.addEventListener('change', () => {
   state.settings = { ...state.settings, pseudoAll: els.pseudoAll.checked };
   api.setPseudoAll(els.pseudoAll.checked);
+  // Switched off: the notice that it is on for all tabs is no longer true.
+  if (!els.pseudoAll.checked) hideToast(noticeNodes().find((n) => n.dataset.text === pseudoAllNotice()));
   render();
 });
 
@@ -3811,7 +4055,7 @@ document.addEventListener('keydown', (event) => {
   if (!mod || openSheet) return;
   const key = event.key.toLowerCase();
   if (key === 'f' && docsOpen) { event.preventDefault(); if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); $('#lib-search').select(); }
-  else if (key === 'f') { event.preventDefault(); closePage(); openFind(); }
+  else if (key === 'f') { event.preventDefault(); if (!pageOpen) openFind(); } // settings and help stay open (the help has its jump list)
   else if (key === 'l') { event.preventDefault(); closePage(); closeDocs(); focusAddress(); }
   else if (key === ',') { event.preventDefault(); openPage('general'); }
   else if (key === 'b' && event.shiftKey) { event.preventDefault(); setCollapsed(!state.settings.sidebarCollapsed); }
@@ -3824,9 +4068,9 @@ document.addEventListener('keydown', (event) => {
 // (src/main/ipc.js composer:*). Drafts stay in memory, never on disk.
 // Fallback names; the kinds (with the user's own) come with the state.
 const KIND_ONE = {
-  PERSON: t('Person'), ORG: t('Organisation'), LOCATION: t('Ort'), ADDRESS: t('Adresse'), EMAIL: t('E-Mail'), PHONE: t('Telefon'),
+  PERSON: t('Person'), ORG: t('Organisation'), LOCATION: t('Ort'), ADDRESS: t('Adresse'), EMAIL: t('E-Mail-Adresse'), PHONE: t('Telefonnummer'),
   IBAN: 'IBAN', CARD: t('Kartennummer'), DATE: t('Datum'), ID: t('Kennnummer'), IP: t('IP-Adresse'), URL: t('Webadresse'),
-  SECRET: t('Zugangsdaten'), OTHER: t('Angabe'),
+  SECRET: t('Passwort oder Schlüssel'), OTHER: t('Weitere Angabe'),
 };
 // A sidebar on the right of every protected tab, in one step: what was
 // found (click to switch it off or on), suggestions (click to replace),
@@ -3839,6 +4083,7 @@ const KIND_ONE = {
 const composer = { id: null, drafts: new Map(), fields: new Map(), field: null, found: [], timer: null, seq: 0, busy: false, off: new Set(), on: new Set(), manual: [], marks: new Map(), mark: null, kindsKey: '',
   mode: 'send',     // 'send' (Schützen) | 'back' (Zurückholen)
   foundOpen: null,  // "Wird ersetzt" unfolded: null = automatic (few findings), else the user's choice
+  tooLong: false,   // the text is too long to check: the send buttons are locked
   backSeq: 0, backTimer: null };
 const composerText = $('#composer-text');
 
@@ -3975,9 +4220,16 @@ function syncComposer() {
   const wide = state.settings.composerWide === true;
   box.classList.toggle('wide', available && visible && wide);
   $('#composer-wide').setAttribute('aria-pressed', String(wide));
-  $('#composer-wide').title = wide ? t('Leiste wieder schmaler machen') : t('Leiste verbreitern');
+  $('#composer-wide').title = wide ? t('Rechte Leiste wieder schmaler machen') : t('Rechte Leiste verbreitern');
   if (!visible) {
-    if (composer.id !== null) { stashComposer(); composer.id = null; }
+    if (composer.id !== null) {
+      stashComposer();
+      // Folded, nothing can be sent from here: the draft leaves Alias's mark
+      // over the page's field ("Enter sendet" would not be true). A click on
+      // the mark unfolds the panel again (showComposer).
+      api.composerMirror(composer.id, { text: '', start: 0, end: 0, marks: [] });
+      composer.id = null;
+    }
     clearTimeout(composer.timer);
   } else if (composer.id !== state.activeId) {
     stashComposer();
@@ -3994,6 +4246,20 @@ function setComposerUnfolded(open) {
   state.settings = { ...state.settings, composerPanel: open };
   api.setSidebar({ composerPanel: open });
   syncComposer();
+}
+
+/**
+ * Writing goes on in the right panel: unfolded, on "Schützen", with the
+ * focus in "Dein Text" (a click on Alias's mark at the page's field, or on
+ * the pill of a protected tab). False if the panel is not there.
+ */
+function showComposer() {
+  if (!composerAvailable()) return false;
+  if (!composerUnfolded()) setComposerUnfolded(true);
+  if (composer.id === null) return false;
+  setComposerMode('send', { focus: false });
+  if (!composerPaused()) composerText.focus();
+  return true;
 }
 
 /** The user started typing into a field of the page: it continues here. */
@@ -4086,35 +4352,52 @@ async function checkComposer() {
   if (id === null) return;
   const text = composerText.value;
   const seq = ++composer.seq;
-  const res = text.trim() ? await api.composerCheck(id, text, composerChoices()) : { found: [], preview: '' };
-  if (seq !== composer.seq || composer.id !== id || !res || res.cancelled) return;
+  // Asked for an empty text too: the count in the top bar ends with it.
+  const res = await api.composerCheck(id, text, composerChoices()).catch(() => null);
+  if (seq !== composer.seq || composer.id !== id || (res && res.cancelled)) return;
+  // No answer (the tab is being rebuilt) or a text too long to check:
+  // nothing of an older text stays on screen.
+  const checked = Boolean(res && Array.isArray(res.found)) && Boolean(text.trim());
+  composer.tooLong = Boolean(res && res.tooLong);
   const seen = new Set();
-  const unique = res.found.filter((x) => {
+  const unique = (checked ? res.found : []).filter((x) => {
     const key = `${x.kind}|${choiceKey(x.value)}`;
     return !seen.has(key) && seen.add(key);
   });
   composer.found = unique;
-  const offered = unique.filter((x) => x.suggest && x.off);
-  const shown = unique.filter((x) => !(x.suggest && x.off));
-  renderFound(shown, offered);
-  renderPreview(res.preview);
-  renderCopyButtons(Boolean(res.preview));
+  renderFound(unique, { checked });
+  renderPreview(checked ? res.preview : '');
+  renderCopyButtons(checked && Boolean(res.preview));
   const warning = $('#composer-warning');
-  warning.hidden = !res.modelMissing;
-  warning.textContent = res.modelMissing
-    ? NER_MISSING()
-    : '';
+  const note = composer.tooLong
+    ? t('Dieser Text ist zu lang für die rechte Leiste (mehr als {n} Zeichen). Lange Texte schützt du unter „Dokumente“. Speichere den Text dafür als Datei und füge die Datei dort hinzu.', { n: Number(res.max).toLocaleString(I18N.locale) })
+    : checked && res.modelMissing ? NER_MISSING() : '';
+  warning.hidden = !note;
+  warning.textContent = note;
+  renderComposerButtons();
   sendMirror();
 }
 
+/** The buttons that hand the text to the page: locked while one runs, and for a text too long to check. */
+function renderComposerButtons() {
+  for (const b of COMPOSER_BUTTONS) $(b).disabled = composer.busy || composer.tooLong;
+}
+
 /**
- * "Wird ersetzt": one fold. Closed it is one line ("37 · 18 Personen,
- * 9 Organisationen …"); open, the findings are grouped by kind, most
- * first. It opens by itself for a few findings; once the user opened or
- * closed it, that choice stays (until the app closes).
+ * "Wird ersetzt": one fold. Closed it is one line that sums up what is
+ * replaced ("18 Personen, 9 Organisationen · 2 bleiben unverändert"); open,
+ * the findings that are replaced, grouped by kind, most first, and below
+ * them "Bleibt unverändert": findings the user switched off and
+ * suggestions not taken (a click replaces them). With nothing replaced the
+ * fold is named after that second group. It opens by itself for a few
+ * findings; once the user opened or closed it, that choice stays (until
+ * the app closes).
+ * checked: the text was checked and is not empty ("nothing found" shows).
  */
-function renderFound(shown, offered) {
+function renderFound(found, { checked = true } = {}) {
   const box = $('#composer-found-box');
+  const shown = found.filter((x) => !x.off);
+  const kept = found.filter((x) => x.off);
   const groups = new Map();
   for (const x of shown) {
     if (!groups.has(x.kind)) groups.set(x.kind, []);
@@ -4128,16 +4411,19 @@ function renderFound(shown, offered) {
     group.append(el('span', 'composer-group-label', `${kindMany(kind)} · ${list.length}`), chips);
     return group;
   }));
-  $('#composer-suggest').replaceChildren(...offered.slice(0, 40).map((x) => composerChip(x)));
-  $('#composer-suggest-block').hidden = !offered.length;
-  const replaced = shown.filter((x) => !x.off).length;
+  $('#composer-suggest').replaceChildren(...kept.slice(0, 200).map((x) => composerChip(x)));
+  $('#composer-suggest-block').hidden = !kept.length;
   const parts = ordered.slice(0, 3).map(([kind, list]) => `${list.length} ${list.length === 1 ? kindOne(kind) : kindMany(kind)}`);
   if (ordered.length > 3) parts.push(`+${ordered.length - 3}`);
-  const extra = offered.length ? ' · ' + tn(offered.length, tk('1 Vorschlag'), tk('{n} Vorschläge')) : '';
-  $('#composer-found-sum').textContent = shown.length ? `${replaced} · ${parts.join(', ')}${extra}` : extra.replace(/^ · /, '');
-  box.hidden = !shown.length && !offered.length;
-  $('#composer-none').hidden = shown.length > 0;
-  box.open = composer.foundOpen === null ? shown.length + offered.length <= 8 : composer.foundOpen;
+  const onlyKept = !shown.length && kept.length > 0;
+  $('#composer-found-label').textContent = onlyKept ? t('Bleibt unverändert') : t('Wird ersetzt');
+  $('#composer-keep-name').hidden = onlyKept;
+  $('#composer-found-sum').textContent = onlyKept
+    ? tn(kept.length, tk('1 Angabe'), tk('{n} Angaben'))
+    : [parts.join(', '), kept.length ? tn(kept.length, tk('1 bleibt unverändert'), tk('{n} bleiben unverändert')) : ''].filter(Boolean).join(' · ');
+  box.hidden = !found.length;
+  $('#composer-none').hidden = found.length > 0 || !checked;
+  box.open = composer.foundOpen === null ? found.length <= 8 : composer.foundOpen;
 }
 
 $('#composer-found-box > summary').addEventListener('click', () => {
@@ -4185,21 +4471,23 @@ async function restoreBack() {
   const result = $('#composer-back-result');
   const count = $('#composer-back-count');
   const copy = $('#composer-back-copy');
+  const none = $('#composer-back-none');
   composer.backMatch = null;
   $('#composer-back-match').hidden = true;
   if (id === null || !text.trim()) {
     result.textContent = '–';
     count.textContent = '';
     copy.disabled = true;
+    none.hidden = true;
     return;
   }
   const res = await api.composerRestore(id, text).catch(() => null);
   if (seq !== composer.backSeq) return;
-  if (!res) { result.textContent = '–'; count.textContent = ''; copy.disabled = true; return; }
+  if (!res) { result.textContent = '–'; count.textContent = ''; copy.disabled = true; none.hidden = true; return; }
   // An answer to a document of the library: it can be filed there.
   composer.backMatch = res.match || null;
   $('#composer-back-match').hidden = !composer.backMatch;
-  if (composer.backMatch) $('#composer-back-match-text').textContent = t('Dieser Text gehört zum Dokument „{title}“ in Dokumente.', { title: composer.backMatch.title });
+  if (composer.backMatch) $('#composer-back-match-text').textContent = t('Dieser Text gehört zum Dokument „{title}“ in „Dokumente“.', { title: composer.backMatch.title });
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     if (p.value === null) {
@@ -4214,8 +4502,11 @@ async function restoreBack() {
   const bits = [];
   if (res.restored) bits.push(t('{n} zurückgeholt', { n: res.restored }));
   if (res.unknown) bits.push(t('{n} unbekannt', { n: res.unknown }));
-  count.textContent = bits.length ? `· ${bits.join(' · ')}` : '· ' + t('keine Platzhalter gefunden');
-  copy.disabled = false;
+  count.textContent = bits.length ? `· ${bits.join(' · ')}` : '';
+  // Without a placeholder there is nothing to get back, and nothing to copy
+  // "with the real values".
+  none.hidden = bits.length > 0;
+  copy.disabled = !res.restored;
 }
 
 $('#composer-back-text').addEventListener('input', () => restoreBackSoon());
@@ -4224,7 +4515,7 @@ $('#composer-back-file').addEventListener('click', async () => {
   const text = $('#composer-back-text').value;
   if (!m || !text.trim()) return;
   const id = await api.libraryAnswerText(m.id, text).catch(() => null);
-  showToast(id ? t('Die Antwort liegt jetzt in Dokumente beim Dokument „{title}“.', { title: m.title }) : { text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' });
+  showToast(id ? t('Die Antwort liegt jetzt in „Dokumente“ beim Dokument „{title}“.', { title: m.title }) : { text: t('Alias konnte die Antwort nicht ablegen. Versuche es noch einmal.'), level: 'error' });
 });
 
 // Copy icons in the heads of "Dein Text" and "So kommt es an": the
@@ -4240,7 +4531,7 @@ function renderCopyButtons(hasPreview) {
 async function copyFromPanel(button, text) {
   if (!text) return;
   const ok = await api.writeClipboard(text).catch(() => false);
-  if (!ok) { showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
+  if (!ok) { showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' }); return; }
   showCopied(button);
 }
 
@@ -4265,7 +4556,9 @@ $('#composer-copy-preview').addEventListener('click', (event) => {
 $('#composer-back-copy').addEventListener('click', async () => {
   if (composer.id === null) return;
   const res = await api.composerRestore(composer.id, $('#composer-back-text').value, true).catch(() => null);
-  showToast(res ? t('Mit den echten Angaben kopiert.') : { text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
+  showToast(!res ? { text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' }
+    : res.unknown ? tn(res.unknown, tk('Kopiert. 1 Platzhalter kennt Alias nicht. Er steht weiter im Text.'), tk('Kopiert. {n} Platzhalter kennt Alias nicht. Sie stehen weiter im Text.'))
+      : t('Mit den echten Angaben kopiert.'));
 });
 $('#composer-back-clear').addEventListener('click', () => {
   $('#composer-back-text').value = '';
@@ -4323,10 +4616,10 @@ async function markComposer(learn = false) {
   const kind = $('#composer-kind').value || 'PERSON';
   if (learn) {
     const ok = await api.learnTerm(value, kind);
-    if (!ok) { showToast({ text: t('Das konnte nicht gespeichert werden.'), level: 'error' }); return; }
+    if (!ok) { showToast({ text: t('Alias konnte „Immer schützen“ für diesen Text nicht speichern. Versuche es noch einmal.'), level: 'error' }); return; }
     setManual(composer.manual.filter((m) => m.value !== value));
     const name = kindOne(kind);
-    showToast(t('„{value}“ wird ab jetzt in allen Tabs als {kind} geschützt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: name }));
+    showToast(t('„{value}“ wird ab jetzt in allen geschützten Tabs als {kind} ersetzt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: name }));
   } else {
     setManual([...composer.manual.filter((m) => m.value !== value), { value, kind }]);
   }
@@ -4343,28 +4636,35 @@ const COMPOSER_BUTTONS = ['#composer-send', '#composer-send-more', '#composer-in
 /** mode: 'send' | 'insert' | 'raw' (once, unchanged). */
 async function submitComposer(mode) {
   const id = composer.id;
-  if (id === null || composer.busy || composerPaused()) return;
+  if (id === null || composer.busy || composer.tooLong || composerPaused()) return;
   const text = composerText.value;
   const send = mode === 'send';
   const raw = mode === 'raw';
   if (send && !text.trim()) return;
   composer.busy = true;
   closeMenus();
-  for (const b of COMPOSER_BUTTONS) $(b).disabled = true;
+  renderComposerButtons();
   try {
     const res = await api.composerSubmit(id, text, send, composerChoices(raw));
     if (res && res.ok) {
-      if (composer.id === id) { composer.drafts.delete(id); loadComposer(id); }
+      if (composer.id === id) {
+        // Only the text that was sent goes: what the user typed on in the
+        // meantime stays in the field.
+        const now = composerText.value;
+        const rest = now === text ? '' : now.startsWith(text) ? now.slice(text.length).replace(/^\s+/, '') : now;
+        composer.drafts.delete(id);
+        loadComposer(id, rest);
+      }
       if (raw && text.trim()) showToast(t('Ohne Schutz eingefügt. Das galt nur für diesen Text. Ab jetzt schützt die rechte Leiste wieder.'));
     } else if (res && res.cancelled) {
       if (composer.id === id) composerText.focus();
     } else {
-      showToast({ text: (res && res.error) || t('Der Text konnte nicht eingefügt werden.'), level: 'error' });
+      showToast({ text: (res && res.error) || t('Alias konnte den Text nicht einfügen. Klicke auf der Seite in das Eingabefeld und versuche es noch einmal.'), level: 'error' });
       if (composer.id === id) composerText.focus();
     }
   } finally {
     composer.busy = false;
-    for (const b of COMPOSER_BUTTONS) $(b).disabled = false;
+    renderComposerButtons();
   }
 }
 
@@ -4384,9 +4684,9 @@ composerText.addEventListener('keydown', (event) => {
 });
 $('#composer-mark-btn').addEventListener('click', () => markComposer(false));
 
-// The arrows next to "Schützen" and "Geschützt einfügen und senden": a
+// The arrows next to "Schützen" and "Geschützt senden": a
 // small menu each ("Immer schützen", "Nur geschützt einfügen").
-const SPLIT_MENUS = [['#composer-mark-more', '#composer-mark-menu'], ['#composer-send-more', '#composer-send-menu']];
+const SPLIT_MENUS = [['#composer-mark-more', '#composer-mark-menu'], ['#composer-send-more', '#composer-send-menu'], ['#review-mark-more', '#review-mark-menu']];
 function closeMenus() {
   for (const [button, menu] of SPLIT_MENUS) {
     $(menu).hidden = true;
@@ -4441,9 +4741,10 @@ $('#composer-guard').addEventListener('change', (event) => {
 });
 api.onComposer(openComposer);
 api.onComposerField(composerField);
+// A click on Alias's mark at the page's field: writing goes on in the panel,
+// also when it was folded or showed "Zurückholen".
 api.onComposerFocus((id) => {
-  if (id !== composer.id || composerPaused()) return;
-  composerText.focus();
+  if (id === state.activeId) showComposer();
 });
 
 // ---------------------------------------------------------------- "Dokumente" ---
@@ -4472,7 +4773,14 @@ const lib = {
   textNotes: [],     // notes of the text's check (kept across reloads)
   pstatus: { since: 0, timer: null }, // the status card on the right
   saveTimer: null, saving: Promise.resolve(), backSeq: 0, backTimer: null, backMatch: null,
+  textPending: false, // typed words of the open text wait to be saved
+  unsaved: { text: false, edit: false }, // what main was last told (reportUnsaved)
+  leaving: null,     // the question about unsaved changes in "Bearbeiten", while it is asked
+  restorePicked: false, // "Sicherung laden…": a file is chosen, its password is asked
+  locking: false,    // Alias is locking right now (the lock screen follows in a moment)
 };
+const LIB_MAX_TEXT = 200000; // a text's limit (MAX_TEXT in src/main/ipc.js)
+const TEXT_TOO_LONG = tk('Dieser Text ist zu lang. Möglich sind höchstens 200.000 Zeichen.');
 const DOC_KINDS = new Set(['note', 'word', 'excel', 'powerpoint', 'pdf', 'mail', 'textfile', 'photo', 'folder']);
 const docIcon = (type) => {
   const span = el('span', 'lib-icon');
@@ -4520,6 +4828,12 @@ function openDocs() {
   }
   renderCrumbs();
   syncComposer();
+  // "Bearbeiten" held unsaved changes when Alias locked: they are still here.
+  if (lib.docEdit && lib.docEdit.keep) {
+    const keep = lib.docEdit.keep;
+    lib.docEdit.keep = null;
+    if (JSON.stringify(libEditor.getDoc()) !== JSON.stringify(keep)) { libEditor.setDoc(keep); markEmpty(); }
+  }
   if (lib.view === 'list') $('#lib-search').focus();
 }
 
@@ -4666,7 +4980,7 @@ function renderLibList() {
     const full = libFolder(f.id);
     info.append(el('small', 'fine', full && full.count ? tn(full.count, tk('1 Dokument'), tk('{n} Dokumente')) : t('Leer')));
     b.append(docIcon('folder'), info);
-    const more = moreButton(t('Aktionen für den Ordner „{name}“', { name: f.name }));
+    const more = moreButton(t('Menü für den Ordner „{name}“', { name: f.name }));
     more.dataset.folderMenu = f.id;
     row.append(b, more);
     rows.push(row);
@@ -4716,7 +5030,7 @@ function libRow(it) {
     info.append(tags);
   }
   b.append(docIcon(it.type), info);
-  const more = moreButton(t('Aktionen für „{title}“', { title: it.title }));
+  const more = moreButton(t('Menü für „{title}“', { title: it.title }));
   more.dataset.menu = it.id;
   row.append(b, more);
   return row;
@@ -4726,29 +5040,41 @@ function libRow(it) {
 function moreButton(label) {
   const more = el('button', 'icon-btn lib-row-more');
   more.type = 'button';
-  more.title = t('Aktionen');
+  more.title = t('Menü');
   more.setAttribute('aria-label', label);
   more.setAttribute('aria-haspopup', 'menu');
   more.innerHTML = MORE_SVG;
   return more;
 }
 
+/**
+ * Shows one view of the page. Returns false when "Bearbeiten" holds unsaved
+ * changes: the user is asked first (leaveDocEdit) and the view follows after
+ * "Speichern" or "Verwerfen".
+ */
 function showLibView(view) {
+  if (view !== 'doc' && lib.docEdit && lib.docEdit.dirty) {
+    return afterDocEdit(() => { showLibView(view); if (view === 'list') $('#lib-search').focus(); });
+  }
   if (lib.view === 'item' && view !== 'item') saveItemNow();
   if (lib.view === 'doc' && view !== 'doc' && docView.mode) { resetDocBody(); docView.mode = null; docView.seq += 1; }
+  if (lib.view === 'backup' && view !== 'backup') resetRestoreForm();
   lib.view = view;
   for (const v of ['list', 'item', 'back', 'backup', 'doc']) $(`#lib-${v}-view`).hidden = v !== view;
   closeLibAsk();
-  if (view !== 'item' && view !== 'doc') { lib.item = null; lib.mark = null; $('#lib-mark').hidden = true; }
+  if (view !== 'item' && view !== 'doc') { lib.item = null; clearLibMark(); }
   if (lib.data && lib.data.available) { renderLibNav(); if (view === 'list') renderLibList(); }
   $('#lib-main').scrollTop = 0;
   renderCrumbs();
+  return true;
 }
 
 function setScope(scope) {
-  lib.scope = scope;
-  showLibView('list');
-  refreshLib(0);
+  afterDocEdit(() => {
+    lib.scope = scope;
+    showLibView('list');
+    refreshLib(0);
+  });
 }
 
 // ------------------------------------------------------- the navigation ---
@@ -4772,9 +5098,11 @@ $('#lib').addEventListener('click', (event) => {
   if (scope) { setScope(scope.dataset.scope); return; }
   const view = event.target.closest('[data-lib-view]');
   if (view) {
-    showLibView(view.dataset.libView);
-    if (view.dataset.libView === 'back') $('#lib-back-text').focus();
-    else if (view.dataset.libView === 'backup') $('#lib-backup-pw').focus();
+    afterDocEdit(() => {
+      showLibView(view.dataset.libView);
+      if (view.dataset.libView === 'back') $('#lib-back-text').focus();
+      else if (view.dataset.libView === 'backup') $('#lib-backup-pw').focus();
+    });
     return;
   }
   const row = event.target.closest('.lib-row-main[data-id]');
@@ -4837,7 +5165,7 @@ function openLibAsk(kind, target = {}) {
   const ask = $('#lib-ask');
   const input = $('#lib-ask-input');
   const select = $('#lib-ask-select');
-  if (lib.view !== 'list') showLibView('list');
+  if (lib.view !== 'list' && !showLibView('list')) return; // unsaved changes in "Bearbeiten" are asked about first
   lib.ask = { kind, id: folder, doc: doc && doc.id, back: target.back || null };
   const moving = kind === 'move' || kind === 'move-doc';
   input.hidden = moving;
@@ -4902,7 +5230,7 @@ function focusLibRow(back) {
 /** A document moved (menu, drag and drop, the form): the list follows, a notice says where it is. */
 async function moveDoc(id, folder) {
   const r = await api.libraryUpdate(id, { folder: folder || null }).catch(() => null);
-  if (!r || r.error) { showToast({ text: (r && r.error) || t('Das hat nicht geklappt.'), level: 'error' }); return; }
+  if (!r || r.error) { showToast({ text: (r && r.error) || t('Alias konnte das Dokument nicht verschieben. Versuche es noch einmal.'), level: 'error' }); return; }
   const f = libFolder(folder);
   showToast(f ? t('Das Dokument liegt jetzt im Ordner „{name}“.', { name: f.name }) : t('Das Dokument liegt jetzt in keinem Ordner mehr.'));
   refreshLib(0);
@@ -5058,24 +5386,36 @@ async function folderMenu(id, anchor) {
 
 async function copyDoc(id) {
   const r = await api.libraryCopy(id).catch(() => null);
-  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
-  showToast(t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort des Dienstes fügst du danach unten bei „Antworten“ ein.'));
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' }); return; }
+  // From the list: the place for the answer is not on screen here.
+  showToast({ text: t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort legst du später in diesem Dokument unter „Antworten der KI“ ab.'), sticky: true });
+}
+
+/** Said after an export: the original's file holds everything real, so that notice stays until it is ticked off. */
+function exportedNotice(which, name) {
+  if (which === 'pseudo') showToast(t('Gespeichert: „{name}“.', { name }));
+  else showToast({ text: t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name }), sticky: true });
 }
 
 async function exportDoc(id, which) {
   const r = await api.libraryExport(id, which).catch(() => null);
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || t('Das hat nicht geklappt.'), level: 'error' }); return; }
-  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
+  if (!r.ok) { showToast({ text: r.error || t('Alias konnte die Datei nicht speichern. Versuche es noch einmal.'), level: 'error' }); return; }
+  exportedNotice(which, r.name);
+}
+
+/** Said once a document is open in another program. */
+function openedNotice(which) {
+  showToast(which === 'pseudo'
+    ? t('Im anderen Programm geöffnet. Wenn du dort speicherst, prüft Alias die pseudonymisierte Fassung noch einmal und speichert sie.')
+    : t('Im anderen Programm geöffnet. Wenn du dort speicherst, speichert Alias deine Änderungen als neue Fassung des Originals.'));
 }
 
 async function openDocWithApp(id, which) {
   const r = await api.libraryOpenExternal(id, which).catch(() => null);
   if (!r || r.cancelled) return;
   if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
-  showToast(which === 'pseudo'
-    ? t('In der anderen App geöffnet. Wenn du dort speicherst, prüft Alias die pseudonymisierte Fassung noch einmal und übernimmt sie.')
-    : t('In der anderen App geöffnet. Wenn du dort speicherst, übernimmt Alias deine Änderungen als neue Fassung des Originals.'));
+  openedNotice(which);
 }
 
 async function duplicateDoc(id) {
@@ -5129,7 +5469,7 @@ $('#lib-folders').addEventListener('contextmenu', (event) => {
 function libImported(r) {
   if (!r) return;
   const bits = [];
-  if (r.added) bits.push(r.added === 1 ? t('Ein Dokument aufgenommen') : t('{n} Dokumente aufgenommen', { n: r.added }));
+  if (r.added) bits.push(r.added === 1 ? t('1 Dokument hinzugefügt') : t('{n} Dokumente hinzugefügt', { n: r.added }));
   if (r.answers.length === 1) bits.push(t('„{name}“ ist eine Antwort auf „{title}“ und liegt jetzt bei diesem Dokument', { name: r.answers[0].name, title: r.answers[0].title }));
   else if (r.answers.length) bits.push(t('{n} Antworten bei ihren Dokumenten abgelegt', { n: r.answers.length }));
   // Skipped files grouped by their reason, so each file is told its own.
@@ -5141,11 +5481,12 @@ function libImported(r) {
   }
   for (const [reason, list] of skipped) {
     const names = list.slice(0, 3).map((name) => t('„{name}“', { name })).join(', ');
-    if (list.length === 1) bits.push(t('„{name}“ nicht aufgenommen: {reason}', { name: list[0], reason }));
-    else if (list.length <= 3) bits.push(t('{names} nicht aufgenommen: {reason}', { names, reason }));
-    else bits.push(t('{n} Dateien nicht aufgenommen, zum Beispiel {names}: {reason}', { n: list.length, names, reason }));
+    if (list.length === 1) bits.push(t('„{name}“ nicht hinzugefügt: {reason}', { name: list[0], reason }));
+    else if (list.length <= 3) bits.push(t('{names} nicht hinzugefügt: {reason}', { names, reason }));
+    else bits.push(t('{n} Dateien nicht hinzugefügt, zum Beispiel {names}: {reason}', { n: list.length, names, reason }));
   }
-  if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning' });
+  // Reasons say what to do next: such a notice stays until it is ticked off.
+  if (bits.length) showToast({ text: `${bits.join('. ')}.`, level: r.added || r.answers.length ? 'info' : 'warning', sticky: skipped.size > 0 });
   if (r.added === 1 && !r.answers.length && r.ids && r.ids[0]) openLibItem(r.ids[0]);
   else refreshLib(0);
 }
@@ -5163,6 +5504,10 @@ $('#lib-import-folder').addEventListener('click', () => libImport(api.libraryImp
 $('#lib-new-text').addEventListener('click', () => openNewText());
 
 // Files and folders dragged from the Explorer anywhere onto the page.
+// The hint over the page comes from here (styles.css shows it with attr(data-drop-hint)).
+$('#docs').dataset.dropHint = t('Loslassen, um die Dateien zu „Dokumente“ hinzuzufügen');
+// The same for the hint in the empty text: the page translator does not know data-placeholder.
+$('#lib-original').dataset.placeholder = t('Schreibe hier oder füge einen Text ein, zum Beispiel einen Brief. Rechts siehst du sofort, wie er pseudonymisiert aussieht.');
 let docsDrag = 0;
 const isFileDrag = (event) => [...(event.dataTransfer ? event.dataTransfer.types : [])].includes('Files');
 $('#docs').addEventListener('dragenter', (event) => {
@@ -5190,7 +5535,14 @@ $('#docs').addEventListener('drop', (event) => {
   const files = [...(event.dataTransfer ? event.dataTransfer.files : [])];
   const paths = files.map((f) => api.pathOf(f)).filter(Boolean);
   if (!paths.length) {
-    if (files.length) showToast({ text: t('Alias kann diese Dateien nicht aufnehmen, weil sie nicht auf deinem PC gespeichert sind. Speichere sie zuerst auf dem PC. Ziehe sie dann aus dem Datei-Explorer hierher.'), level: 'error' });
+    if (files.length) showToast({ text: t('Alias kann diese Dateien nicht hinzufügen, weil sie nicht auf deinem PC gespeichert sind. Speichere sie zuerst auf dem PC. Ziehe sie dann aus dem Datei-Explorer hierher.'), level: 'error' });
+    return;
+  }
+  // "Zurückholen": a dropped file is what "Datei zurückholen…" there is for.
+  if (lib.view === 'back') { restoreFilesPicked(paths.slice(0, 50)); return; }
+  // "Sicherung": nothing is added from here; a backup is loaded with its button.
+  if (lib.view === 'backup') {
+    showToast({ text: t('Hier kannst du keine Dateien hinzufügen. Eine Sicherung lädst du mit dem Knopf „Sicherung laden…“. Dokumente fügst du in der Liste „Alle Dokumente“ hinzu.'), level: 'warning' });
     return;
   }
   // Dropped onto an open document: the files are taken in as usual; one
@@ -5209,6 +5561,7 @@ function renderLibKinds() {
 }
 
 async function openLibItem(id) {
+  if (!(await leaveDocEdit())) return; // unsaved changes in "Bearbeiten" stay open
   const seq = ++lib.itemSeq;
   const detail = await api.libraryGet(id).catch(() => null);
   if (seq !== lib.itemSeq || !docsOpen) return;
@@ -5260,6 +5613,8 @@ async function reloadItem() {
     // The editor is the truth while it is open.
     detail.original = lib.item.original; // last saved; the editor keeps what is typed
     detail.doc = lib.item.doc;
+    detail.unsaved = lib.item.unsaved;
+    detail.keepNext = lib.item.keepNext;
     detail.title = document.activeElement === $('#lib-item-title') ? lib.item.title : detail.title;
   }
   lib.item = detail;
@@ -5274,7 +5629,8 @@ function renderItem({ fill }) {
   const meta = [TYPE_ONE[it.type] || t('Dokument')];
   if (it.name && !text) meta.push(it.name);
   if (it.size && !text) meta.push(formatBytes(it.size));
-  meta.push(it.id ? t('aufgenommen {date}', { date: libDate(it.created) }) : t('noch nicht gespeichert'));
+  // A text was written here, a file was added.
+  meta.push(!it.id ? t('noch nicht gespeichert') : text ? t('erstellt {date}', { date: libDate(it.created) }) : t('hinzugefügt {date}', { date: libDate(it.created) }));
   if (it.id && it.updated - it.created > 60000) meta.push(t('geändert {date}', { date: libDate(it.updated) }));
   $('#lib-item-meta').textContent = meta.join(' · ');
   // Folder and tags.
@@ -5308,12 +5664,24 @@ function renderItem({ fill }) {
     notes.push(it.fileKind === 'office' ? t('In der pseudonymisierten Fassung ersetzt oder entfernt: {list}.', { list }) : t('In der pseudonymisierten Fassung entfernt: {list}.', { list }));
   }
   if (photo) notes.push(t('Bei Fotos entfernt Alias die Metadaten. Das sind versteckte Angaben wie Aufnahmeort und Kameramodell. Was auf dem Bild zu sehen ist, prüft Alias nicht.'));
+  if (it.can && it.can.runs) notes.push(t('Vorsicht: Diese Datei kann beim Öffnen ein Programm starten. Alias öffnet sie deshalb nicht. Öffne so eine Datei nur, wenn du sicher weißt, von wem sie kommt.'));
   $('#lib-item-notes').replaceChildren(...notes.map((n) => el('p', 'fine warn-text', n)));
   // The two columns.
   $('#lib-rt').hidden = !text;
   $('#lib-original-view').hidden = text;
   renderItemOpeners();
   $('#lib-item-view .lib-cols').hidden = photo;
+  // Protecting by hand: always offered for texts and ready files.
+  const markable = text || (!photo && it.status === 'ok');
+  if (!markable) clearLibMark();
+  $('#lib-mark').hidden = !markable;
+  // A version edited by hand is not made again unasked: said above it.
+  $('#lib-edited').hidden = text || !it.handEdited || it.status !== 'ok';
+  // A file's name above each column (findings can come from the name too).
+  const named = !text && Boolean(it.name);
+  $('#lib-name-original').hidden = !named;
+  $('#lib-name-pseudo').hidden = !named;
+  if (named) renderFileNames();
   if (text) {
     if (fill) { libEditor.setDoc(it.doc); markEmpty(); }
   } else {
@@ -5387,42 +5755,93 @@ $('#lib-item-title').addEventListener('change', (event) => {
 
 /**
  * Changes of the open document go out one after another; a new text is
- * made with its first change.
+ * made with its first change. Resolves with main's answer ({ ok }, { error }
+ * or { cancelled }; null: nothing to save yet). A change that was not saved
+ * is said, never swallowed; a text that was not saved is tried again with the
+ * next save (item.unsaved).
  */
 function saveItemPatch(patch) {
   const item = lib.item;
-  lib.saving = lib.saving.then(async () => {
+  const holdsText = 'text' in patch || 'doc' in patch;
+  // A reload makes a new object for the same document: the newest one is marked.
+  const shown = () => (lib.item && item.id && lib.item.id === item.id ? lib.item : item);
+  const failed = (text, why = 'retry') => {
+    if (holdsText) shown().unsaved = why;
+    showToast({ text, level: 'error' });
+    return { error: text };
+  };
+  const step = lib.saving.then(async () => {
     if (!item.id) {
       const hasText = typeof patch.text === 'string' ? patch.text.trim() : '';
-      if (!hasText) return;
-      item.id = await api.libraryNewText(item.folder || null);
-      if (!item.id) { showToast({ text: t('Der Text konnte nicht gespeichert werden.'), level: 'error' }); return; }
+      if (!hasText) return null;
+      item.id = await api.libraryNewText(item.folder || null).catch(() => null);
+      if (!item.id) return failed(t('Der Text konnte nicht gespeichert werden.'));
       patch = { ...patch, title: item.title, tags: item.tags, choices: lib.choices, folder: item.folder || null };
       if (lib.item === item) { renderCrumbs(); $('#lib-export-original').disabled = false; $('#lib-delete').disabled = false; }
-      refreshLib(0); // the list, the counts and the page ("aufgenommen …")
+      refreshLib(0); // the list, the counts and the page ("erstellt …")
     }
     const r = await api.libraryUpdate(item.id, patch).catch(() => null);
-    if (r && r.error) showToast({ text: r.error, level: 'error' });
+    if (!r) return failed(holdsText ? t('Der Text konnte nicht gespeichert werden.') : t('Alias konnte die Änderung am Dokument nicht speichern. Versuche es noch einmal.'));
+    if (r.error) return failed(r.error, r.tooLong ? 'long' : 'retry');
+    if (holdsText && !r.cancelled) shown().unsaved = false;
+    return r;
   });
-  return lib.saving;
+  lib.saving = step.then(() => {}, () => {});
+  textSettled();
+  return step;
+}
+
+/**
+ * Main knows what this page holds unsaved: the typed words of a text are
+ * saved before Alias locks (api.onLibraryFlush), changes in "Bearbeiten" are
+ * asked about before Alias quits (api.onLibraryLeave).
+ */
+function reportUnsaved() {
+  const next = { text: lib.textPending, edit: Boolean(lib.docEdit && lib.docEdit.dirty) };
+  if (next.text === lib.unsaved.text && next.edit === lib.unsaved.edit) return;
+  lib.unsaved = next;
+  api.libraryUnsaved(next);
+}
+/** Once no save waits or runs any more, the typed text counts as saved. */
+function textSettled() {
+  const chain = lib.saving;
+  chain.then(() => { if (lib.saving === chain && !lib.saveTimer) { lib.textPending = false; reportUnsaved(); } });
 }
 
 /** The text of the editor, saved shortly after typing stops (and on leaving). */
 function saveItemSoon() {
+  lib.textPending = true;
+  reportUnsaved();
   clearTimeout(lib.saveTimer);
   lib.saveTimer = setTimeout(saveItemNow, 700);
 }
 function saveItemNow() {
   clearTimeout(lib.saveTimer);
+  lib.saveTimer = null;
   const it = lib.item;
-  if (!it || it.kind !== 'text') return;
-  const doc = libEditor.getDoc();
-  const text = AliasEditor.plainText(doc);
-  if (text === it.original && JSON.stringify(doc) === JSON.stringify(it.doc)) return;
-  it.original = text;
-  it.doc = doc;
-  saveItemPatch({ text, doc });
+  if (it && it.kind === 'text') {
+    const doc = libEditor.getDoc();
+    const text = AliasEditor.plainText(doc);
+    if (it.unsaved || text !== it.original || JSON.stringify(doc) !== JSON.stringify(it.doc)) {
+      if (text.length > LIB_MAX_TEXT) {
+        // Said before anything is made or sent: main would refuse it.
+        it.unsaved = 'long';
+        showToast({ text: t('Dieser Text ist zu lang. Alias kann höchstens 200.000 Zeichen als Text speichern. Kürze den Text oder füge ihn als Datei hinzu: Klicke in der Liste auf „Dateien hinzufügen…“.'), level: 'error' });
+      } else {
+        it.original = text;
+        it.doc = doc;
+        const keep = it.keepNext ? { keep: true } : {};
+        it.keepNext = false;
+        saveItemPatch({ text, doc, ...keep });
+      }
+    }
+  }
+  textSettled();
 }
+// Alias is about to lock: the typed words are saved first (main waits a moment for it).
+api.onLibraryFlush(() => saveItemNow());
+// Back after a lock: a text that could not be saved then is saved now.
+api.onLibraryChanged(() => { if (lib.item && lib.item.kind === 'text' && lib.item.unsaved === 'retry') saveItemSoon(); });
 
 // The paragraph styles (a select is not translated with the page).
 for (const [value, label] of [['p', tk('Normaler Text')], ['h1', tk('Überschrift 1')], ['h2', tk('Überschrift 2')], ['h3', tk('Überschrift 3')]]) {
@@ -5486,6 +5905,17 @@ async function checkItem() {
     setTextButtons(false);
     return;
   }
+  if (text.length > LIB_MAX_TEXT) {
+    // Main would refuse it (and the save too): said here, where the version would show.
+    lib.checkDone = seq;
+    setTextButtons(false);
+    showPseudoStatus({
+      error: true,
+      title: t('Dieser Text ist zu lang.'),
+      detail: t('Alias kann höchstens 200.000 Zeichen als Text speichern. Deine letzten Änderungen sind deshalb nicht gespeichert. Kürze den Text oder füge ihn als Datei hinzu: Klicke in der Liste auf „Dateien hinzufügen…“.'),
+    });
+    return;
+  }
   setTextButtons(true);
   let settled = false;
   const full = api.composerCheck(DOCS_ID, text, lib.choices, { ticket: seq })
@@ -5508,10 +5938,15 @@ async function checkItem() {
   if (res && res.cancelled) return; // a newer check is running
   lib.checkDone = seq;
   if (err || !res) {
+    // "Dein Text bleibt gespeichert" only when that is true: saved first, then said.
+    saveItemNow();
+    await lib.saving;
+    if (!current()) return;
+    const saved = Boolean(lib.item && lib.item.id && !lib.item.unsaved);
     showPseudoStatus({
       error: true,
       title: t('Die pseudonymisierte Fassung konnte nicht erstellt werden.'),
-      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/[.\s]+$/, '')}. ` : ''}${t('Dein Text bleibt gespeichert. Versuche es noch einmal.')}`,
+      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/[.\s]+$/, '')}. ` : ''}${saved ? t('Dein Text bleibt gespeichert. Versuche es noch einmal.') : t('Dein Text ist noch nicht gespeichert. Versuche es noch einmal.')}`,
       retry: true,
     });
     return;
@@ -5655,9 +6090,15 @@ function renderOriginalView() {
   const pre = $('#lib-original-view');
   const text = it.original || '';
   if (!text) { pre.textContent = it.status === 'ok' ? '–' : t('Wird vorbereitet …'); return; }
+  pre.replaceChildren(...hitNodes(text));
+}
+
+/** A piece of the open file's original, with what gets replaced marked. */
+function hitNodes(text) {
+  const it = lib.item;
   const values = [...new Set(it.found.filter((x) => x.source === 'manual' || !lib.choices.off.includes(choiceKey(x.value))).map((x) => x.value))]
     .filter((v) => v && v.length <= 300).sort((a, b) => b.length - a.length).slice(0, 300);
-  if (!values.length) { pre.textContent = text; return; }
+  if (!values.length) return [document.createTextNode(text)];
   const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
   const nodes = [];
   let at = 0;
@@ -5667,7 +6108,25 @@ function renderOriginalView() {
     at = m.index + m[0].length;
   }
   if (at < text.length) nodes.push(document.createTextNode(text.slice(at)));
-  pre.replaceChildren(...nodes);
+  return nodes;
+}
+
+/**
+ * "Dateiname: …" as a first line above both columns: findings can come from
+ * the name too. Left what gets replaced in it is marked, right stand its
+ * placeholders.
+ */
+function renderFileNames() {
+  const it = lib.item;
+  const line = (node, name, nodes) => {
+    const value = el('span', 'lib-file-name-value');
+    value.append(...nodes);
+    node.replaceChildren(t('Dateiname:'), ' ', value);
+    node.title = name;
+  };
+  line($('#lib-name-original'), it.name, hitNodes(it.name));
+  const out = it.status === 'ok' ? it.outName : '';
+  line($('#lib-name-pseudo'), out || '', out ? tokenMarks(out) : [document.createTextNode('–')]);
 }
 
 function renderFoundChips(found) {
@@ -5709,24 +6168,51 @@ function libChip(x) {
       : x.off ? t('{kind}: {value}. Alias lässt die Angabe in diesem Dokument stehen. Klicke, damit Alias sie wieder ersetzt.', vars)
         : t('{kind}: {value}. Alias ersetzt die Angabe. Klicke, wenn sie in diesem Dokument stehen bleiben soll.', vars);
   chip.addEventListener('click', () => {
-    const c = lib.choices;
+    const before = lib.choices;
+    const c = { off: [...before.off], on: [...before.on], manual: before.manual.map((m) => ({ ...m })) };
     const key = choiceKey(x.value);
     const toggle = (list) => (list.includes(key) ? list.filter((v) => v !== key) : [...list, key]);
     if (x.source === 'manual') c.manual = c.manual.filter((m) => m.value !== x.value);
     else if (x.suggest) c.on = toggle(c.on);
     else c.off = toggle(c.off);
-    choicesChanged();
+    lib.choices = c;
+    choicesChanged(before);
   });
   return chip;
 }
 
-/** The user's choices: a text is checked again, a file made again. */
-function choicesChanged() {
+/**
+ * The user's choices changed (before: as they were): a text is checked
+ * again, a file made again. A version edited by hand is only replaced after
+ * main asked. Resolves false when the choices stay as they were.
+ */
+async function choicesChanged(before) {
   const it = lib.item;
-  saveItemPatch({ choices: lib.choices });
-  if (it.kind === 'text') { checkItemSoon(0); return; }
-  it.status = 'queued';
-  renderItem({ fill: false });
+  const saved = saveItemPatch({ choices: lib.choices });
+  if (it.kind === 'text') { checkItemSoon(0); return true; }
+  const same = () => lib.item && lib.item.id === it.id && lib.view === 'item';
+  if (!it.handEdited) {
+    it.status = 'queued';
+    renderItem({ fill: false });
+    return true;
+  }
+  const r = await saved;
+  if (r && r.ok) {
+    if (same()) { lib.item.status = 'queued'; lib.item.handEdited = false; renderItem({ fill: false }); }
+    return true;
+  }
+  // Declined (or not saved): the choices and the version stay as they were.
+  if (same()) { lib.choices = before; renderItem({ fill: false }); }
+  return false;
+}
+
+/** The bar for protecting by hand at rest: nothing is marked. */
+function clearLibMark() {
+  lib.mark = null;
+  $('#lib-mark').classList.remove('marked');
+  $('#lib-mark-text').textContent = '';
+  $('#lib-mark-kind').disabled = true;
+  $('#lib-mark-btn').disabled = true;
 }
 
 /** Text selected in the original can be protected by hand. */
@@ -5737,29 +6223,48 @@ function readLibSelection(selected = '') {
     value = selected;
   } else if (it) {
     const sel = window.getSelection();
-    if (sel && sel.rangeCount && $('#lib-original-view').contains(sel.anchorNode)) value = sel.toString();
+    // In the text of the original or in the file's name above it.
+    if (sel && sel.rangeCount && ($('#lib-original-view').contains(sel.anchorNode) || $('#lib-name-original').contains(sel.anchorNode))) value = sel.toString();
   }
   value = value.replace(/^\s+/, '').replace(/[\s.,;:!?)"“”]+$/, '');
   const bar = $('#lib-mark');
   if (!value || value.length > 300 || /\n/.test(value) || (it && it.kind === 'file' && it.status !== 'ok')) {
-    if (!bar.contains(document.activeElement)) { lib.mark = null; bar.hidden = true; }
+    // While the bar itself is used (the kind is chosen), what was marked stays.
+    if (!bar.contains(document.activeElement)) clearLibMark();
     return;
   }
+  // The bar is always there: it only changes its words and wakes its controls.
   lib.mark = value;
-  bar.hidden = false;
+  bar.classList.add('marked');
+  $('#lib-mark-kind').disabled = false;
+  $('#lib-mark-btn').disabled = false;
   $('#lib-mark-text').textContent = t('„{text}“ schützen als', { text: `${value.slice(0, 60)}${value.length > 60 ? '…' : ''}` });
 }
 
-$('#lib-mark-btn').addEventListener('click', () => {
+$('#lib-mark-btn').addEventListener('click', async () => {
   const value = lib.mark;
   if (!value) return;
   const kind = $('#lib-mark-kind').value || 'PERSON';
-  lib.choices.manual = [...lib.choices.manual.filter((m) => m.value !== value), { value, kind }];
-  lib.choices.off = lib.choices.off.filter((v) => v !== choiceKey(value));
-  lib.mark = null;
-  $('#lib-mark').hidden = true;
-  choicesChanged();
+  const before = lib.choices;
+  lib.choices = {
+    on: [...before.on],
+    manual: [...before.manual.filter((m) => m.value !== value), { value, kind }],
+    off: before.off.filter((v) => v !== choiceKey(value)),
+  };
+  clearLibMark();
+  if (!(await choicesChanged(before))) return;
   showToast(t('„{value}“ wird in diesem Dokument überall als {kind} ersetzt.', { value: `${value.slice(0, 40)}${value.length > 40 ? '…' : ''}`, kind: kindOne(kind) }));
+});
+$('#lib-name-original').addEventListener('mouseup', () => readLibSelection());
+
+// "Neu erstellen…" on a version edited by hand (main asks before it is replaced).
+$('#lib-remake').addEventListener('click', async () => {
+  const it = lib.item;
+  if (!it || !it.id) return;
+  const r = await api.libraryRemake(it.id).catch(() => null);
+  if (!r || r.cancelled) return;
+  if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
+  if (lib.item && lib.item.id === it.id && lib.view === 'item') { lib.item.status = 'queued'; lib.item.handEdited = false; renderItem({ fill: false }); }
 });
 
 // The pseudonymised version: copied or exported; its mappings are stored then.
@@ -5799,9 +6304,19 @@ $('#lib-copy').addEventListener('click', async (event) => {
   await lib.saving;
   if (!lib.item || !lib.item.id) return;
   const r = await libBusy(button, t('Wird pseudonymisiert …'), () => api.libraryCopy(lib.item.id).catch(() => null));
-  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' }); return; }
+  if (!r || !r.ok) { showToast({ text: (r && r.error) || t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' }); return; }
   libButtonDone(button, t('Kopiert'));
-  showToast(t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort des Dienstes fügst du danach unten bei „Antworten“ ein.'));
+  showToast({ text: t('Pseudonymisiert kopiert. Füge den Text mit Strg+V im Eingabefeld des Dienstes ein. Die Antwort fügst du danach weiter unten unter „Antworten der KI“ ein.'), sticky: true });
+});
+// A text's pseudonymised version copied with the mouse and Strg+C instead of
+// the button: its placeholders are stored like with the button. (The preview
+// is made on a copy of the mappings; without this an answer's placeholders
+// would be unknown later.)
+$('#lib-pseudo').addEventListener('copy', () => {
+  const it = lib.item;
+  if (!it || it.kind !== 'text' || !libEditor.plainText().trim()) return;
+  saveItemNow();
+  lib.saving.then(() => { if (it.id) api.libraryCommit(it.id).catch(() => {}); });
 });
 async function libExport(which) {
   saveItemNow();
@@ -5810,8 +6325,8 @@ async function libExport(which) {
   const button = which === 'pseudo' ? $('#lib-export') : $('#lib-export-original');
   const r = await libBusy(button, which === 'pseudo' ? t('Wird pseudonymisiert …') : t('Einen Moment …'), () => api.libraryExport(lib.item.id, which).catch(() => null));
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || t('Das hat nicht geklappt.'), level: 'error' }); return; }
-  showToast(which === 'pseudo' ? t('Gespeichert: „{name}“.', { name: r.name }) : t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
+  if (!r.ok) { showToast({ text: r.error || t('Alias konnte die Datei nicht speichern. Versuche es noch einmal.'), level: 'error' }); return; }
+  exportedNotice(which, r.name);
 }
 $('#lib-export').addEventListener('click', () => libExport('pseudo'));
 $('#lib-export-original').addEventListener('click', () => libExport('original'));
@@ -5827,15 +6342,15 @@ const PDF_STRINGS = [
   tk('Automatisch'), tk('Drehen'), tk('Drucken'), tk('Ganze Seite'), tk('Im Dokument suchen'), tk('Inhalt'), tk('Nächste Seite'),
   tk('Nächster Treffer'), tk('Seite'), tk('Seiten'), tk('Seitenbreite'), tk('Seitenübersicht'), tk('Suchen'), tk('Vergrößern'),
   tk('Verkleinern'), tk('Vorherige Seite'), tk('Vorheriger Treffer'), tk('Zoom'), tk('Das Passwort stimmt nicht. Versuche es noch einmal.'),
-  tk('Die PDF-Datei ist beschädigt oder gar kein PDF.'), tk('Dieses PDF hat kein Inhaltsverzeichnis.'), tk('Dieses PDF ist mit einem Passwort geschützt.'),
+  tk('Die PDF-Datei ist beschädigt oder gar kein PDF.'), tk('Dieses PDF hat kein Inhaltsverzeichnis.'), tk('Dieses PDF ist mit einem Passwort geschützt. Gib das Passwort ein.'),
   tk('Druck wird vorbereitet …'), tk('PDF wird geöffnet …'), tk('Seite {n}'), tk('keine'), tk('von {n}'), tk('{n} von {m}'), tk('Öffnen'),
 ];
 const PDF_TOKENS = ['--accent', '--active-bg', '--border', '--font', '--hover', '--icon-stroke', '--input-bg', '--main-bg', '--muted',
   '--on-accent', '--page-bg', '--radius-s', '--surface', '--text'];
 const PDF_ORIGIN = 'adk-pdf://local';
 const PDF_VIEWER = `${PDF_ORIGIN}/app/viewer.html`;
-const docView = { id: null, which: null, mode: null, seq: 0, url: null, pdf: null, leave: 0 };
-lib.docEdit = null; // { id, which, dirty } while a file is in the editor
+const docView = { id: null, which: null, mode: null, seq: 0, url: null, pdf: null };
+lib.docEdit = null; // { id, which, title, dirty, keep } while a file is in the editor ("Bearbeiten")
 const extOfName = (name) => (String(name || '').match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
 const isWordName = (name) => /^do[ct][xm]$/.test(extOfName(name));
 
@@ -5845,7 +6360,7 @@ function openLabel(it) {
   const ext = extOfName(it.name);
   if (/^xl/.test(ext)) return t('Mit Excel öffnen');
   if (/^p[po]t/.test(ext)) return t('Mit PowerPoint öffnen');
-  return t('Mit Standard-App öffnen');
+  return t('Mit Standardprogramm öffnen');
 }
 
 /** The buttons above the columns, the photo, attachments, earlier versions. */
@@ -5900,7 +6415,7 @@ function renderItemParts() {
     const state = p.status === 'error' ? t('nicht pseudonymisiert: {reason}', { reason: p.reason || t('unbekannter Fehler') })
       : p.status !== 'ok' ? t('wird vorbereitet …')
         : p.fileKind === 'image' ? t('Metadaten entfernt')
-          : !p.replaced ? t('nichts ersetzt') : p.replaced === 1 ? t('eine Angabe ersetzt') : t('{n} Angaben ersetzt', { n: p.replaced });
+          : !p.replaced ? t('nichts ersetzt') : p.replaced === 1 ? t('1 Angabe ersetzt') : t('{n} Angaben ersetzt', { n: p.replaced });
     const open = el('button', 'btn small subtle', t('Öffnen'));
     open.type = 'button';
     open.addEventListener('click', () => openLibItem(p.id));
@@ -5926,7 +6441,7 @@ function renderItemVersions() {
     save.type = 'button';
     save.addEventListener('click', async () => {
       const r = await api.libraryVersionExport(lib.item.id, v.index).catch(() => null);
-      if (r && r.ok) showToast(t('Original gespeichert: „{name}“. Die Datei enthält alle echten Angaben.', { name: r.name }));
+      if (r && r.ok) exportedNotice('original', r.name);
       else if (r && r.error) showToast({ text: r.error, level: 'error' });
     });
     li.append(el('span', 'lib-part-name', libDate(v.at)), el('span', 'fine', formatBytes(v.size)), back, save);
@@ -5951,15 +6466,39 @@ async function openWithApp(which) {
   const r = await api.libraryOpenExternal(id, which).catch(() => null);
   if (!r || r.cancelled) return;
   if (r.error) { showToast({ text: r.error, level: 'error' }); return; }
-  showToast(which === 'pseudo'
-    ? t('In der anderen App geöffnet. Wenn du dort speicherst, prüft Alias die pseudonymisierte Fassung noch einmal und übernimmt sie.')
-    : t('In der anderen App geöffnet. Wenn du dort speicherst, übernimmt Alias deine Änderungen als neue Fassung des Originals.'));
+  openedNotice(which);
 }
 
-api.onLibraryOpened((ev) => {
+// Another program saved a document that was opened from here ("Mit Word öffnen").
+api.onLibraryOpened(async (ev) => {
   if (!ev) return;
-  if (ev.type === 'saved') showToast(t('Alias hat die Änderung aus der anderen App übernommen.'));
-  else showToast({ text: t('Die Änderung aus der anderen App konnte nicht übernommen werden: {reason}', { reason: tm(ev.error) || t('unbekannter Fehler') }), level: 'error' });
+  if (ev.type !== 'saved') {
+    showToast({ text: t('Alias konnte die Änderung aus dem anderen Programm nicht speichern: {reason}', { reason: tm(ev.error) || t('unbekannter Fehler') }), level: 'error' });
+    return;
+  }
+  // The text is open here too: its editor shows what the other program
+  // saved, unless words typed here are not saved yet. Then this side wins,
+  // and what the other program saved is kept as an earlier version.
+  const open = () => (lib.view === 'item' && lib.item && lib.item.id === ev.id && lib.item.kind === 'text' ? lib.item : null);
+  if (ev.which === 'original' && open()) {
+    const typing = () => lib.textPending || Boolean(lib.item.unsaved);
+    const detail = typing() ? null : await api.libraryGet(ev.id).catch(() => null);
+    const it = open();
+    if (it && typing()) {
+      it.keepNext = true;
+      it.unsaved = it.unsaved || 'retry'; // saved again even if nothing changed since
+      saveItemNow();
+      await lib.saving;
+      showToast({ text: t('Du hast den Text gleichzeitig hier und im anderen Programm geändert. Alias behält den Text von hier. Was du im anderen Programm gespeichert hast, findest du unter „Frühere Fassungen des Originals“.'), level: 'warning', sticky: true });
+      return;
+    }
+    if (it && detail) {
+      lib.item = detail;
+      renderItem({ fill: true });
+      checkItemSoon(0);
+    }
+  }
+  showToast(t('Alias hat die Änderung aus dem anderen Programm gespeichert.'));
 });
 
 /** The document on its own, to read ('view') or to change ('edit'). */
@@ -5970,7 +6509,7 @@ async function openDocView(which, mode) {
   await lib.saving;
   const seq = ++docView.seq;
   resetDocBody();
-  Object.assign(docView, { id: it.id, which, mode, leave: 0 });
+  Object.assign(docView, { id: it.id, which, mode });
   showLibView('doc');
   $('#lib-doc-title').textContent = it.title;
   $('#lib-doc-which').textContent = which === 'pseudo' ? t('Pseudonymisierte Fassung') : t('Original mit allen echten Angaben');
@@ -6010,7 +6549,7 @@ async function openDocView(which, mode) {
     box.hidden = false;
     $('#lib-doc-state').textContent = '';
     $('#lib-doc-note').hidden = false;
-    $('#lib-doc-note').textContent = t('Du siehst nur den Text, so wie Alias ihn aus der Datei gelesen hat. Die Datei selbst öffnest du mit der passenden App.');
+    $('#lib-doc-note').textContent = t('Du siehst nur den Text, so wie Alias ihn aus der Datei gelesen hat. Die Datei selbst öffnest du mit dem passenden Programm.');
     return;
   }
   // Word and text files: the document model, read or edited.
@@ -6031,7 +6570,7 @@ async function openDocView(which, mode) {
     return;
   }
   // Edit: the editor of "Dokumente" moves here for the time being.
-  lib.docEdit = { id: it.id, which, dirty: false };
+  lib.docEdit = { id: it.id, which, title: it.title, dirty: false };
   $('#lib-doc-editor').append($('#lib-rt'));
   $('#lib-rt').hidden = false;
   libEditor.setDoc(res.doc);
@@ -6060,6 +6599,7 @@ function resetDocBody() {
   if (lib.docEdit) {
     $('#lib-rt-host').append($('#lib-rt'));
     lib.docEdit = null;
+    reportUnsaved();
   }
   if (docView.url) { URL.revokeObjectURL(docView.url); docView.url = null; }
   docView.pdf = null;
@@ -6073,13 +6613,50 @@ function resetDocBody() {
   $('#lib-doc-state').textContent = '';
 }
 
-/** Back to the document. Unsaved changes: a second click discards them. */
-function closeDocView({ force = false } = {}) {
-  if (!force && lib.docEdit && lib.docEdit.dirty && Date.now() - docView.leave > 4000) {
-    docView.leave = Date.now();
-    $('#lib-doc-state').textContent = t('Nicht gespeichert. Klicke noch einmal, um deine Änderungen zu verwerfen. Zum Behalten klicke auf „Speichern“.');
-    return false;
-  }
+/**
+ * Leaving "Bearbeiten" with unsaved changes: one question on every way out
+ * (‹ Zurück, Esc, the navigation, the breadcrumb, the search, a dropped file,
+ * quitting Alias). Resolves true once the way is free: nothing was unsaved,
+ * or it is saved or discarded now. "Weiter bearbeiten" (and Esc, and Alias
+ * locking meanwhile) resolves false. Asked once, however many ways ask.
+ */
+function leaveDocEdit() {
+  const ed = lib.docEdit;
+  if (!ed || !ed.dirty) return Promise.resolve(true);
+  if (appLocked || lib.locking) return Promise.resolve(false); // no question under the lock screen: the changes wait
+  if (lib.leaving) return lib.leaving;
+  const asked = (async () => {
+    const { response } = await askUser({
+      message: t('Änderungen speichern?'),
+      detail: t('Du hast „{title}“ bearbeitet. Die Änderungen sind noch nicht gespeichert.', { title: ed.title }),
+      buttons: [t('Speichern'), t('Verwerfen'), t('Weiter bearbeiten')],
+      defaultId: 0,
+      cancelId: 2,
+      tone: 'primary',
+    });
+    if (lib.docEdit !== ed) return true; // closed meanwhile
+    if (response === 0) return saveDocEdit({ stay: true });
+    if (response !== 1) return false;
+    ed.dirty = false;
+    reportUnsaved();
+    return true;
+  })();
+  lib.leaving = asked;
+  asked.then(() => { if (lib.leaving === asked) lib.leaving = null; }, () => { if (lib.leaving === asked) lib.leaving = null; });
+  return asked;
+}
+
+/** Runs `go` once "Bearbeiten" holds nothing unsaved (the user is asked first). False: not yet, perhaps never. */
+function afterDocEdit(go) {
+  if (!lib.docEdit || !lib.docEdit.dirty) { go(); return true; }
+  leaveDocEdit().then((free) => { if (free) go(); });
+  return false;
+}
+
+/** Back to the document. Unsaved changes are asked about first (discard: without asking, "Verwerfen" was clicked). */
+async function closeDocView({ discard = false } = {}) {
+  if (discard && lib.docEdit) lib.docEdit.dirty = false;
+  else if (!(await leaveDocEdit())) return false;
   const id = docView.id;
   resetDocBody();
   docView.mode = null;
@@ -6095,24 +6672,47 @@ function closeDocView({ force = false } = {}) {
 function docEditChanged() {
   if (!lib.docEdit) return;
   lib.docEdit.dirty = true;
+  reportUnsaved();
   $('#lib-doc-state').textContent = t('Nicht gespeichert');
 }
 
-async function saveDocEdit() {
+/** Saves what "Bearbeiten" holds. Resolves true when it is saved. stay: the editor stays open (the caller goes on from there). */
+async function saveDocEdit({ stay = false } = {}) {
   const ed = lib.docEdit;
-  if (!ed) return;
+  if (!ed) return false;
   const r = await libBusy($('#lib-doc-save'), t('Wird gespeichert …'), () => api.librarySaveEdit(ed.id, ed.which, libEditor.getDoc()).catch(() => null));
-  if (!r || r.cancelled) return;
-  if (r.error) { showToast({ text: tm(r.error), level: 'error' }); return; }
+  if (!r || r.cancelled) return false;
+  if (r.error) { showToast({ text: tm(r.error), level: 'error' }); return false; }
   ed.dirty = false;
+  reportUnsaved();
   showToast(ed.which === 'pseudo'
     ? t('Gespeichert. Alias hat die pseudonymisierte Fassung noch einmal geprüft.')
     : t('Gespeichert. Alias erstellt die pseudonymisierte Fassung jetzt neu.'));
-  closeDocView({ force: true });
+  if (!stay && lib.docEdit === ed) closeDocView();
+  else if (lib.docEdit === ed) $('#lib-doc-state').textContent = '';
+  return true;
 }
 
+// Alias is about to quit (or its window to close) with unsaved changes in
+// "Bearbeiten": the page shows them and asks; main quits once they are saved
+// or discarded (api.libraryQuit).
+api.onLibraryLeave(async () => {
+  openDocs();
+  if (await leaveDocEdit()) api.libraryQuit();
+});
+// Alias locks: unsaved changes in "Bearbeiten" are neither saved nor thrown
+// away unasked. They wait (also if the page's fields are emptied) and are
+// back in the editor once "Dokumente" is opened again.
+api.onLocked(() => {
+  // "locked" comes just before the state that raises the lock screen (appLocked).
+  lib.locking = true;
+  setTimeout(() => { lib.locking = false; }, 1000);
+  if (lib.docEdit && lib.docEdit.dirty) lib.docEdit.keep = libEditor.getDoc();
+  resetRestoreForm(); // the password of a backup does not wait behind the lock
+});
+
 $('#lib-doc-back').addEventListener('click', () => closeDocView());
-$('#lib-doc-cancel').addEventListener('click', () => closeDocView({ force: true }));
+$('#lib-doc-cancel').addEventListener('click', () => closeDocView({ discard: true }));
 $('#lib-doc-save').addEventListener('click', () => saveDocEdit());
 $('#lib-doc-edit').addEventListener('click', () => openDocView(docView.which, 'edit'));
 $('#lib-doc-external').addEventListener('click', () => openWithApp(docView.which));
@@ -6162,10 +6762,10 @@ const SEND_HINTS = [
   tk('Übersetze den Text ins Englische.'),
 ];
 const SEND_ERRORS = {
-  tab: tk('Dieser Tab ist nicht pseudonymisiert.'),
+  tab: tk('Die Pseudonymisierung ist für diesen Tab aus.'),
   'not-ready': tk('Die pseudonymisierte Fassung ist noch nicht fertig.'),
-  'no-text': tk('Diese Datei hat keinen Text zum Kopieren. Speichere sie stattdessen mit „Exportieren…“.'),
-  clipboard: tk('Der Text konnte nicht in die Zwischenablage kopiert werden.'),
+  'no-text': tk('Diese Datei hat keinen Text zum Kopieren. Speichere sie stattdessen mit „Pseudonymisiert exportieren…“.'),
+  clipboard: tk('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'),
 };
 
 function sendTargets() {
@@ -6188,6 +6788,8 @@ function openSendForm() {
   $('#lib-send-form').hidden = false;
   $('#lib-send').setAttribute('aria-expanded', 'true');
   (targets.length ? select : $('#lib-send-cancel')).focus();
+  // The form stands under the row of actions: all of it in sight.
+  $('#lib-send-form').scrollIntoView({ block: 'nearest' });
 }
 
 function closeSendForm({ focus = false } = {}) {
@@ -6209,13 +6811,22 @@ $('#lib-send-form').addEventListener('submit', async (event) => {
   const res = await api.sendDocument(it.id, tabId, $('#lib-send-instruction').value.trim()).catch(() => null);
   $('#lib-send-submit').disabled = false;
   if (!res || !res.ok) {
-    showToast({ text: t(SEND_ERRORS[res && res.error] || tk('Das hat nicht geklappt.')), level: 'error' });
+    showToast({ text: t(SEND_ERRORS[res && res.error] || tk('Alias konnte das Dokument nicht an den Tab senden. Versuche es noch einmal.')), level: 'error' });
     return;
   }
   $('#lib-send-instruction').value = '';
   closeSendForm();
   closeDocs();
-  showToast(t('Kopiert. Klicke im Tab in das Eingabefeld und füge den Text mit Strg+V ein. Die rechte Leiste zeigt dir, was gesendet wird.'));
+  // What to do now, in the tab: it stays until it is ticked off.
+  showToast({ text: t('Die pseudonymisierte Fassung ist kopiert. Klicke jetzt in das Eingabefeld der Seite und drücke Strg+V. Danach sendest du wie gewohnt.'), sticky: true });
+  // A placeholder of the document already stands for something else in that tab: the answer may show a wrong value.
+  if (res.conflicts) {
+    showToast({
+      text: tn(res.conflicts, tk('Ein Platzhalter steht in diesem Tab schon für eine andere Angabe. Prüfe die Antwort besonders genau.'), tk('{n} Platzhalter stehen in diesem Tab schon für andere Angaben. Prüfe die Antwort besonders genau.')),
+      level: 'warning',
+      sticky: true,
+    });
+  }
 });
 
 function renderSent() {
@@ -6266,11 +6877,11 @@ function renderAnswers() {
     }
     const actions = el('div', 'lib-answer-actions');
     if (a.kind === 'text') {
-      const copy = el('button', 'btn small primary', t('Mit echten Angaben kopieren'));
+      const copy = el('button', 'btn small lib-answer-copy', t('Mit echten Angaben kopieren'));
       copy.type = 'button';
       copy.addEventListener('click', async () => {
         const r = await api.libraryAnswerCopy(it.id, a.id).catch(() => null);
-        if (r && r.ok) libButtonDone(copy, t('Kopiert')); else showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
+        if (r && r.ok) libButtonDone(copy, t('Kopiert')); else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
       });
       actions.append(copy);
     }
@@ -6279,15 +6890,12 @@ function renderAnswers() {
     exp.addEventListener('click', async () => {
       const r = await api.libraryAnswerExport(it.id, a.id).catch(() => null);
       if (!r || r.cancelled) return;
-      showToast(r.ok ? t('Gespeichert: „{name}“. Die Datei enthält die echten Angaben.', { name: r.name }) : { text: r.error || t('Das hat nicht geklappt.'), level: 'error' });
+      showToast(r.ok ? t('Gespeichert: „{name}“. Die Datei enthält die echten Angaben.', { name: r.name }) : { text: r.error || t('Alias konnte die Datei nicht speichern. Versuche es noch einmal.'), level: 'error' });
     });
-    const del = el('button', 'btn small subtle danger', t('Entfernen'));
+    const del = el('button', 'btn small subtle danger lib-answer-delete', t('Löschen…'));
     del.type = 'button';
-    del.addEventListener('click', async () => {
-      // Two steps instead of a dialog: the first click asks.
-      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = t('Wirklich entfernen?'); setTimeout(() => { delete del.dataset.sure; del.textContent = t('Entfernen'); }, 3000); return; }
-      await api.libraryAnswerDelete(it.id, a.id);
-    });
+    // Main asks in Alias's own dialog, like for a document: it cannot be undone.
+    del.addEventListener('click', () => api.libraryAnswerDelete(it.id, a.id).catch(() => false));
     actions.append(exp, el('span', 'spacer'), del);
     li.append(actions);
     return li;
@@ -6301,18 +6909,19 @@ $('#lib-answer-add').addEventListener('click', async () => {
   saveItemNow();
   await lib.saving;
   if (!lib.item || !lib.item.id) { showToast({ text: t('Schreibe zuerst den Text, zu dem die Antwort gehört.'), level: 'error' }); return; }
+  if (text.length > LIB_MAX_TEXT) { showToast({ text: t(TEXT_TOO_LONG), level: 'error' }); return; }
   const id = await api.libraryAnswerText(lib.item.id, text).catch(() => null);
-  if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
+  if (!id) { showToast({ text: t('Alias konnte die Antwort nicht ablegen. Versuche es noch einmal.'), level: 'error' }); return; }
   $('#lib-answer-text').value = '';
   $('#lib-answer-add').disabled = true;
-  showToast(t('Antwort abgelegt. Unten siehst du sie mit den echten Angaben.'));
+  showToast(t('Zurückgeholt. Darunter steht die Antwort mit den echten Angaben.'));
 });
 $('#lib-answer-pick').addEventListener('click', async () => {
   if (!lib.item || !lib.item.id) return;
   const r = await api.libraryAnswerPick(lib.item.id).catch(() => null);
   if (!r) return;
   if (r.error) showToast({ text: r.error, level: 'error' });
-  else showToast(t('Datei als Antwort abgelegt.'));
+  else showToast(t('Die Datei liegt jetzt bei diesem Dokument unter „Antworten der KI“. Klicke dort auf „Mit echten Angaben exportieren…“. Dann speichert Alias sie mit den echten Angaben.'));
 });
 
 // --------------------------------------------------------- "Zurückholen" ---
@@ -6335,8 +6944,17 @@ async function restoreLibBack() {
     lib.backMatch = null;
     return;
   }
-  const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
-  if (seq !== lib.backSeq || !res) return;
+  const res = text.length > LIB_MAX_TEXT ? null : await api.composerRestore(DOCS_ID, text).catch(() => null);
+  if (seq !== lib.backSeq) return;
+  if (!res) {
+    // Nothing of an earlier text stays on the right: it would pass for this one's result.
+    result.textContent = text.length > LIB_MAX_TEXT ? t(TEXT_TOO_LONG) : t('Das hat nicht geklappt. Versuche es noch einmal.');
+    $('#lib-back-count').textContent = '';
+    $('#lib-back-copy').disabled = true;
+    match.hidden = true;
+    lib.backMatch = null;
+    return;
+  }
   result.replaceChildren(...res.parts.map((p) => {
     if (typeof p === 'string') return document.createTextNode(p);
     if (p.value === null) { const s = tokenSpan(p.token); s.title = t('Unbekannter Platzhalter. Alias kennt ihn nicht oder nicht mehr.'); return s; }
@@ -6357,17 +6975,17 @@ async function restoreLibBack() {
 $('#lib-back-text').addEventListener('input', () => restoreLibBackSoon());
 $('#lib-back-copy').addEventListener('click', async (event) => {
   const r = await api.composerRestore(DOCS_ID, $('#lib-back-text').value, true).catch(() => null);
-  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Der Text konnte nicht in die Zwischenablage kopiert werden.'), level: 'error' });
+  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
 });
 $('#lib-back-file').addEventListener('click', async () => {
   const m = lib.backMatch;
   const text = $('#lib-back-text').value;
   if (!m || !text.trim()) return;
   const id = await api.libraryAnswerText(m.id, text).catch(() => null);
-  if (!id) { showToast({ text: t('Die Antwort konnte nicht abgelegt werden.'), level: 'error' }); return; }
+  if (!id) { showToast({ text: t('Alias konnte die Antwort nicht ablegen. Versuche es noch einmal.'), level: 'error' }); return; }
   $('#lib-back-text').value = '';
   restoreLibBackSoon(0);
-  showToast(t('Als Antwort bei „{title}“ abgelegt.', { title: m.title }));
+  showToast(t('Die Antwort liegt jetzt bei „{title}“ unter „Antworten der KI“.', { title: m.title }));
   openLibItem(m.id);
 });
 $('#lib-back-open').addEventListener('click', () => { if (lib.backMatch) openLibItem(lib.backMatch.id); });
@@ -6379,32 +6997,66 @@ $('#lib-backup-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const pw = $('#lib-backup-pw').value;
   if (pw.length < 8) { showToast({ text: t('Das Passwort braucht mindestens 8 Zeichen.'), level: 'error' }); $('#lib-backup-pw').focus(); return; }
-  if (pw !== $('#lib-backup-pw2').value) { showToast({ text: t('Die beiden Passwörter sind nicht gleich.'), level: 'error' }); $('#lib-backup-pw2').focus(); return; }
-  const button = $('#lib-backup-save');
-  button.disabled = true;
-  let r = null;
-  try { r = await api.libraryBackup(pw).catch(() => null); } finally { button.disabled = false; }
+  if (pw !== $('#lib-backup-pw2').value) { showToast({ text: t('Die beiden Passwörter stimmen nicht überein. Gib sie noch einmal ein.'), level: 'error' }); $('#lib-backup-pw2').focus(); return; }
+  // The backup is made in the background (reading, packing, encrypting): the button says so meanwhile.
+  const r = await libBusy($('#lib-backup-save'), t('Sicherung wird erstellt …'), () => api.libraryBackup(pw).catch(() => null));
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || t('Die Sicherung hat nicht geklappt.'), level: 'error' }); return; }
+  if (!r.ok) { showToast({ text: r.error || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.'), level: 'error' }); return; }
   $('#lib-backup-pw').value = '';
   $('#lib-backup-pw2').value = '';
   showToast(t('Sicherung gespeichert: „{name}“.', { name: r.name }));
 });
+
+// "Sicherung laden…": the file first, then its password. Main keeps the chosen
+// file until it is loaded or given up; a wrong password keeps it.
+function resetRestoreForm() {
+  if (lib.restorePicked) api.libraryRestoreCancel();
+  lib.restorePicked = false;
+  $('#lib-restore-pw').value = '';
+  $('#lib-restore-file').textContent = '';
+  $('#lib-restore-step').hidden = true;
+  $('#lib-restore-start').hidden = false;
+}
+$('#lib-backup-load').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (button.dataset.busy) return;
+  button.dataset.busy = '1';
+  let r = null;
+  try { r = await api.libraryRestorePick().catch(() => null); } finally { delete button.dataset.busy; }
+  if (!r || r.cancelled) return;
+  if (!r.ok) { showToast({ text: r.error || t('Die Datei ließ sich nicht lesen.'), level: 'error' }); return; }
+  if (lib.view !== 'backup') { api.libraryRestoreCancel(); return; } // left meanwhile
+  lib.restorePicked = true;
+  $('#lib-restore-file').textContent = t('Gewählte Datei: {name}', { name: r.name });
+  $('#lib-restore-start').hidden = true;
+  $('#lib-restore-step').hidden = false;
+  $('#lib-restore-pw').value = '';
+  $('#lib-restore-pw').focus();
+});
+$('#lib-restore-cancel').addEventListener('click', () => { resetRestoreForm(); $('#lib-backup-load').focus(); });
 $('#lib-restore-form').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (!lib.restorePicked) return;
   const pw = $('#lib-restore-pw').value;
   if (!pw) { $('#lib-restore-pw').focus(); return; }
-  const button = $('#lib-backup-load');
-  button.disabled = true;
-  let r = null;
-  try { r = await api.libraryRestore(pw).catch(() => null); } finally { button.disabled = false; }
+  const r = await libBusy($('#lib-restore-go'), t('Sicherung wird geladen …'), () => api.libraryRestore(pw).catch(() => null));
   if (!r || r.cancelled) return;
-  if (!r.ok) { showToast({ text: r.error || t('Die Sicherung ließ sich nicht laden.'), level: 'error' }); return; }
-  $('#lib-restore-pw').value = '';
+  if (!r.ok) {
+    showToast({ text: r.error || t('Die Sicherung ließ sich nicht laden.'), level: 'error' });
+    // Main holds no file (any more): back to the start, the file is chosen again.
+    if (r.noFile) { lib.restorePicked = false; resetRestoreForm(); return; }
+    // Else the file stays chosen: only the password is typed again.
+    $('#lib-restore-pw').focus();
+    $('#lib-restore-pw').select();
+    return;
+  }
+  lib.restorePicked = false; // main forgot the file with the loading
+  resetRestoreForm();
   const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen')) : t('Nichts Neues, alle Dokumente waren schon vorhanden')];
   if (r.skipped) bits.push(t('{n} schon vorhanden', { n: r.skipped }));
   if (r.conflicts) bits.push(tn(r.conflicts, tk('1 Platzhalter stand auf diesem PC schon für eine andere Angabe und wurde übersprungen'), tk('{n} Platzhalter standen auf diesem PC schon für andere Angaben und wurden übersprungen')));
-  showToast(`${bits.join(' · ')}.`);
+  // What came of it is worth reading in peace: it stays until it is ticked off.
+  showToast({ text: `${bits.join(' · ')}.`, sticky: true });
   refreshLib(0);
 });
 $('#lib-reset').addEventListener('click', async () => {
@@ -6415,16 +7067,26 @@ $('#lib-reset').addEventListener('click', async () => {
 $('#docs-btn').addEventListener('click', () => openDocs());
 
 // ------------------------------------------------------------ Lesemodus ---
-// The article of a browser tab, read on the user's click (main: reader.js),
-// shown here as text: no pictures, scripts or styles of the page.
+// The article of a browser tab, read on the user's click (main: reader.js)
+// and set here like a book page: its text, and its pictures, which main
+// fetches one by one and only while they are wanted. No scripts or styles
+// of the page come here.
 
-const READER_SIZES = [16, 18, 20, 22, 25]; // px; setting readerSize = index
+const READER_SIZES = [15, 17, 19, 21, 23, 26, 30]; // px; setting readerSize = index
+const READER_SIZE_DEFAULT = 2;
+const READER_THEMES = ['auto', 'light', 'sepia', 'dark'];
+const READER_PANELS = [['#reader-toc-btn', '#reader-toc'], ['#reader-look-btn', '#reader-look']];
+const READER_PICTURES_AT_ONCE = 3;
+const READER_DROP_CAP = /^[„“"»«‚‘'(]?[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
 const noHash = (url) => String(url || '').split('#')[0];
 let readerSeq = 0;
+let readerLastY = 0;
+// Pictures on their way: figures that came into view wait in the queue.
+const readerPics = { seq: 0, tab: null, urls: new Set(), queue: [], busy: 0, watch: null };
 
 const readerSize = () => {
   const i = Number(state.settings.readerSize);
-  return Number.isInteger(i) && i >= 0 && i < READER_SIZES.length ? i : 1;
+  return Number.isInteger(i) && i >= 0 && i < READER_SIZES.length ? i : READER_SIZE_DEFAULT;
 };
 
 /** Text with placeholders marked like everywhere in our UI. */
@@ -6440,44 +7102,263 @@ function readerText(text) {
   return parts;
 }
 
-function readerRuns(node, runs) {
-  for (const run of runs) {
-    if (run.h && /^https?:\/\//i.test(run.h)) {
-      const a = el('a', 'reader-link');
-      a.href = run.h;
-      a.title = run.h;
-      a.append(...readerText(run.x));
-      node.append(a);
-    } else node.append(...readerText(run.x));
+/** One run of text with its marks: link, bold, italic, code, raised or lowered. */
+function readerRun(run) {
+  let node = document.createDocumentFragment();
+  node.append(...readerText(String(run.x || '')));
+  const wrap = (inside) => { inside.append(node); node = inside; };
+  if (run.c) wrap(el('code'));
+  if (run.s === 'p') wrap(el('sup'));
+  else if (run.s === 'b') wrap(el('sub'));
+  if (run.i) wrap(el('em'));
+  if (run.b) wrap(el('strong'));
+  if (run.h && /^https?:\/\//i.test(run.h)) {
+    const a = el('a', 'reader-link');
+    a.href = run.h;
+    a.title = run.h;
+    wrap(a);
   }
   return node;
+}
+
+function readerRuns(node, runs) {
+  for (const run of runs || []) node.append(readerRun(run));
+  return node;
+}
+
+const readerPlain = (runs) => (runs || []).map((run) => String(run.x || '')).join('');
+
+/** A picture's place: its room is kept from the start, the picture comes later. */
+function readerFigure(block) {
+  const figure = el('figure');
+  figure.dataset.pic = String(block.i);
+  figure.hidden = true;
+  const box = el('span', 'reader-pic');
+  const w = Number(block.w) || 0;
+  const h = Number(block.h) || 0;
+  box.style.aspectRatio = w > 0 && h > 0 ? `${w} / ${h}` : '3 / 2';
+  const img = el('img');
+  img.alt = String(block.a || '');
+  img.decoding = 'async';
+  img.draggable = false;
+  box.append(img);
+  figure.append(box);
+  if (block.r && block.r.length) figure.append(readerRuns(el('figcaption'), block.r));
+  return figure;
+}
+
+function readerTable(block) {
+  const box = el('div', 'reader-table');
+  const table = el('table');
+  if (block.r && block.r.length) table.append(readerRuns(el('caption'), block.r));
+  const body = el('tbody');
+  for (const row of block.rows || []) {
+    const tr = el('tr');
+    for (const cell of row) tr.append(readerRuns(el(cell.h ? 'th' : 'td'), cell.r));
+    body.append(tr);
+  }
+  table.append(body);
+  box.append(table);
+  box.tabIndex = 0; // a wide table scrolls sideways, also with the keyboard
+  return box;
+}
+
+/** The blocks as a page; returns its headings for "Inhalt". */
+function renderReaderBody(article) {
+  const body = $('#reader-body');
+  body.replaceChildren();
+  const heads = [];
+  let lists = []; // the open lists, outermost first
+  let begun = false;
+  for (const b of article.blocks || []) {
+    if (b.k !== 'li') lists = [];
+    if (b.k === 'h') {
+      const level = Math.min(4, Math.max(2, Number(b.l) || 2));
+      const h = readerRuns(el(`h${level}`), b.r);
+      h.tabIndex = -1;
+      if (level <= 3) heads.push({ node: h, level, text: readerPlain(b.r).trim() });
+      body.append(h);
+    } else if (b.k === 'pre') body.append(el('pre', '', String(b.x || '')));
+    else if (b.k === 'q') body.append(readerRuns(el('blockquote'), b.r));
+    else if (b.k === 'hr') body.append(el('hr'));
+    else if (b.k === 'img') body.append(readerFigure(b));
+    else if (b.k === 't') body.append(readerTable(b));
+    else if (b.k === 'li') {
+      const tag = b.o ? 'OL' : 'UL';
+      const depth = Math.min(lists.length + 1, Math.max(1, Number(b.d) || 1));
+      lists.length = Math.min(lists.length, depth);
+      if (lists.length === depth && lists[depth - 1].tagName !== tag) lists.length = depth - 1;
+      if (lists.length < depth) {
+        const list = el(tag.toLowerCase());
+        (lists.length ? lists[lists.length - 1].lastElementChild : body).append(list);
+        lists.push(list);
+      }
+      lists[depth - 1].append(readerRuns(el('li'), b.r));
+    } else {
+      const p = readerRuns(el('p', b.lead ? 'lead' : ''), b.r);
+      if (!b.lead && !begun) {
+        // The text begins: no indent, and an initial where the paragraph carries one.
+        begun = true;
+        p.classList.add('first');
+        const text = readerPlain(b.r);
+        if (article.dir !== 'rtl' && text.length >= 240 && READER_DROP_CAP.test(text)) p.classList.add('drop');
+      }
+      body.append(p);
+    }
+  }
+  return heads;
+}
+
+function fillReaderToc(heads) {
+  const list = $('#reader-toc-list');
+  list.replaceChildren();
+  const show = heads.length >= 3;
+  $('#reader-toc-btn').hidden = !show;
+  if (!show) return;
+  const top = Math.min(...heads.map((h) => h.level));
+  for (const head of heads) {
+    const item = el('li', head.level > top ? 'sub' : '');
+    const go = el('button', '', head.text);
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      closeReaderPanels();
+      head.node.scrollIntoView({ block: 'start' });
+      head.node.focus({ preventScroll: true });
+    });
+    item.append(go);
+    list.append(item);
+  }
+}
+
+function readerDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  try {
+    return new Intl.DateTimeFormat(I18N.locale || 'de', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))));
+  } catch (_) {
+    return '';
+  }
 }
 
 function renderReader(article) {
   const doc = $('#reader-doc');
   doc.lang = article.lang || '';
-  doc.style.setProperty('--reader-size', `${READER_SIZES[readerSize()]}px`);
+  doc.dir = article.dir === 'rtl' ? 'rtl' : 'ltr';
   $('#reader-title').replaceChildren(...readerText(article.title || ''));
   let host = '';
   try { host = new URL(article.url).hostname.replace(/^www\./, ''); } catch (_) { /* no address */ }
   $('#reader-site').textContent = article.site || host;
+  const kicker = $('#reader-kicker');
+  kicker.hidden = !article.kicker;
+  kicker.replaceChildren(...readerText(article.kicker || ''));
   const minutes = Math.max(1, Math.round((article.words || 0) / 200));
-  const meta = [article.byline, t('{n} Min. Lesezeit', { n: minutes })].filter(Boolean);
+  const meta = [article.byline, readerDate(article.date), t('{n} Min. Lesezeit', { n: minutes })].filter(Boolean);
   $('#reader-meta').replaceChildren(...readerText(meta.join(' · ')));
-  const body = $('#reader-body');
-  body.replaceChildren();
-  let list = null;
-  for (const b of article.blocks || []) {
-    if (b.k !== 'li') list = null;
-    if (b.k === 'h') body.append(readerRuns(el(`h${Math.min(4, Math.max(2, Number(b.l) || 2))}`), b.r || []));
-    else if (b.k === 'pre') body.append(el('pre', '', String(b.x || '')));
-    else if (b.k === 'q') body.append(readerRuns(el('blockquote'), b.r || []));
-    else if (b.k === 'li') {
-      const tag = b.o ? 'ol' : 'ul';
-      if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag); body.append(list); }
-      list.append(readerRuns(el('li'), b.r || []));
-    } else body.append(readerRuns(el('p'), b.r || []));
+  fillReaderToc(renderReaderBody(article));
+  $('#reader-partial').hidden = !article.partial;
+}
+
+/** Size, font, colours and the switch for pictures, as the settings say. */
+function applyReaderLook() {
+  const box = $('#reader');
+  const settings = state.settings;
+  const size = readerSize();
+  box.dataset.theme = READER_THEMES.includes(settings.readerTheme) ? settings.readerTheme : 'auto';
+  box.dataset.font = settings.readerFont === 'sans' ? 'sans' : 'serif';
+  $('#reader-doc').style.setProperty('--reader-size', `${READER_SIZES[size]}px`);
+  $('#reader-smaller').disabled = size === 0;
+  $('#reader-larger').disabled = size === READER_SIZES.length - 1;
+  const choose = (group, key, value) => {
+    for (const button of $(group).querySelectorAll('button')) {
+      const on = button.dataset[key] === value;
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+  };
+  choose('#reader-font', 'readerFont', box.dataset.font);
+  choose('#reader-theme', 'readerTheme', box.dataset.theme);
+  $('#reader-pictures').checked = settings.readerPictures !== false;
+}
+
+function setReaderLook(change) {
+  const names = { size: 'readerSize', font: 'readerFont', theme: 'readerTheme', pictures: 'readerPictures' };
+  const next = { ...state.settings };
+  for (const [key, value] of Object.entries(change)) next[names[key]] = value;
+  state.settings = next;
+  api.setReader(change);
+  applyReaderLook();
+}
+
+/** Stops fetching; the pictures already shown stay. */
+function stopReaderPictures() {
+  readerPics.seq += 1;
+  readerPics.busy = 0;
+  readerPics.queue = [];
+  if (readerPics.watch) readerPics.watch.disconnect();
+  readerPics.watch = null;
+}
+
+function pumpReaderPictures() {
+  while (readerPics.busy < READER_PICTURES_AT_ONCE && readerPics.queue.length) {
+    const figure = readerPics.queue.shift();
+    const seq = readerPics.seq;
+    readerPics.busy += 1;
+    api.readerPicture(readerPics.tab, Number(figure.dataset.pic)).catch(() => null).then((got) => {
+      if (seq !== readerPics.seq) return; // the view closed or reads another page
+      readerPics.busy -= 1;
+      const fail = () => { figure.dataset.pic = ''; figure.hidden = true; };
+      if (!got || !got.bytes) fail();
+      else {
+        const url = URL.createObjectURL(new Blob([got.bytes], { type: got.type }));
+        readerPics.urls.add(url);
+        const box = figure.firstElementChild;
+        const img = box.firstElementChild;
+        img.addEventListener('load', () => {
+          // Counting pixels and icons are no pictures of the article.
+          if (img.naturalWidth < 120 || img.naturalHeight < 60) { fail(); return; }
+          box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+          // A small picture keeps its size; any other fills the column.
+          if (img.naturalWidth < figure.clientWidth * 0.7) box.style.width = `${img.naturalWidth}px`;
+          box.classList.add('ready');
+        }, { once: true });
+        img.addEventListener('error', fail, { once: true });
+        img.src = url;
+        figure.dataset.done = '1';
+      }
+      pumpReaderPictures();
+    });
   }
+}
+
+/** Shows the figures (or hides them) and fetches each picture as it comes near. */
+function watchReaderPictures() {
+  stopReaderPictures();
+  const show = state.settings.readerPictures !== false;
+  const figures = [...$('#reader-body').querySelectorAll('figure')].filter((figure) => figure.dataset.pic !== '');
+  for (const figure of figures) figure.hidden = !show;
+  if (!show || !figures.length || !readerOpen) return;
+  readerPics.watch = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      readerPics.watch.unobserve(entry.target);
+      readerPics.queue.push(entry.target);
+    }
+    pumpReaderPictures();
+  }, { root: $('#reader'), rootMargin: '900px 0px' });
+  for (const figure of figures) if (!figure.dataset.done) readerPics.watch.observe(figure);
+}
+
+/** Closes the two panels of the tools; true if one was open. */
+function closeReaderPanels({ refocus = false } = {}) {
+  let was = null;
+  for (const [button, panel] of READER_PANELS) {
+    if (!$(panel).hidden) was = $(button);
+    $(panel).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+  if (was && refocus) was.focus();
+  return Boolean(was);
 }
 
 async function openReader() {
@@ -6488,13 +7369,19 @@ async function openReader() {
   const article = await api.readArticle(tab.id).catch(() => null);
   $('#reader-btn').removeAttribute('aria-busy');
   if (seq !== readerSeq || state.activeId !== tab.id || isModal()) return;
-  if (!article) { showToast({ text: t('Auf dieser Seite hat Alias keinen Artikel gefunden.') }); return; }
+  if (!article) {
+    showToast({ text: t('Auf dieser Seite hat Alias keinen Artikel gefunden. Der Lesemodus ist für einzelne Artikel gedacht, nicht für Startseiten und Übersichten.') });
+    return;
+  }
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
   else if (openSheet) hideSheet({ keepSnapshot: false });
   if (findOpenFor) closeFind({ refocus: false });
   if (pageOpen) closePage({ stayHidden: true });
   if (docsOpen) closeDocs({ stayHidden: true });
+  dropReaderPictures();
+  closeReaderPanels();
   renderReader(article);
+  applyReaderLook();
   readerTab = tab.id;
   readerUrl = (statusOf(tab.id) || {}).url || tab.url;
   if (!readerOpen) {
@@ -6505,9 +7392,22 @@ async function openReader() {
     cover('reader', [$('#viewport'), $('#composer')]);
   }
   $('#reader').scrollTop = 0;
+  readerLastY = 0;
+  $('#reader-tools').classList.remove('away');
+  $('#reader-progress').style.transform = 'scaleX(0)';
+  readerPics.tab = tab.id;
+  watchReaderPictures();
   syncComposer();
   renderMain();
   $('#reader-title').focus();
+}
+
+/** Forgets every picture of the view. */
+function dropReaderPictures() {
+  stopReaderPictures();
+  for (const url of readerPics.urls) URL.revokeObjectURL(url);
+  readerPics.urls.clear();
+  readerPics.tab = null;
 }
 
 /** stayHidden: settings or Dokumente follow; the tab stays hidden. */
@@ -6519,7 +7419,10 @@ function closeReader({ stayHidden = false } = {}) {
   readerUrl = null;
   document.body.classList.remove('reader-open');
   $('#reader').hidden = true;
+  closeReaderPanels();
+  dropReaderPictures();
   $('#reader-body').replaceChildren();
+  $('#reader-toc-list').replaceChildren();
   uncover('reader');
   syncComposer();
   if (stayHidden) return;
@@ -6531,14 +7434,52 @@ const toggleReader = () => (readerOpen ? closeReader() : openReader());
 
 $('#reader-btn').addEventListener('click', () => toggleReader());
 $('#reader-close').addEventListener('click', () => closeReader());
-for (const [id, step] of [['#reader-smaller', -1], ['#reader-larger', 1]]) {
-  $(id).addEventListener('click', () => {
-    const size = Math.min(READER_SIZES.length - 1, Math.max(0, readerSize() + step));
-    state.settings = { ...state.settings, readerSize: size };
-    $('#reader-doc').style.setProperty('--reader-size', `${READER_SIZES[size]}px`);
-    api.setSidebar({ readerSize: size });
+for (const [button, panel] of READER_PANELS) {
+  $(button).addEventListener('click', () => {
+    const open = $(panel).hidden;
+    closeReaderPanels();
+    if (!open) return;
+    $(panel).hidden = false;
+    $(button).setAttribute('aria-expanded', 'true');
+    const first = $(panel).querySelector('button:not(:disabled):not([tabindex="-1"]), input');
+    if (first) first.focus();
   });
 }
+// A click beside an open panel closes it.
+$('#reader').addEventListener('mousedown', (event) => { if (!event.target.closest('#reader-tools')) closeReaderPanels(); });
+for (const [id, step] of [['#reader-smaller', -1], ['#reader-larger', 1]]) {
+  $(id).addEventListener('click', () => {
+    setReaderLook({ size: Math.min(READER_SIZES.length - 1, Math.max(0, readerSize() + step)) });
+    // At the end of the scale the button goes grey: the focus moves to the other one.
+    if ($(id).disabled) $(step < 0 ? '#reader-larger' : '#reader-smaller').focus();
+  });
+}
+$('#reader-font').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-reader-font]');
+  if (button) setReaderLook({ font: button.dataset.readerFont });
+});
+$('#reader-theme').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-reader-theme]');
+  if (button) setReaderLook({ theme: button.dataset.readerTheme });
+});
+$('#reader-pictures').addEventListener('change', (event) => {
+  setReaderLook({ pictures: event.target.checked });
+  watchReaderPictures();
+});
+// The hairline at the top shows how far the reader has come; the tools step
+// aside on the way down and come back on the way up or with the pointer.
+$('#reader').addEventListener('scroll', () => {
+  const box = $('#reader');
+  const y = box.scrollTop;
+  const room = box.scrollHeight - box.clientHeight;
+  $('#reader-progress').style.transform = `scaleX(${room > 0 ? Math.min(1, y / room) : 0})`;
+  if (Math.abs(y - readerLastY) < 8) return;
+  if (READER_PANELS.every(([, panel]) => $(panel).hidden)) $('#reader-tools').classList.toggle('away', y > readerLastY && y > 160);
+  readerLastY = y;
+}, { passive: true });
+$('#reader').addEventListener('mousemove', (event) => {
+  if (event.clientY - $('#reader').getBoundingClientRect().top < 96) $('#reader-tools').classList.remove('away');
+});
 // Links: this tab goes there (never our own window, never a new one).
 const readerLink = (event) => {
   const a = event.target.closest('a');
@@ -6575,16 +7516,26 @@ const lockGate = $('#lock-gate');
 
 function lockErrorText(res) {
   const wait = res && res.retryIn ? Math.ceil(res.retryIn / 1000) : 0;
-  const later = wait > 90 ? t('Nächster Versuch in {n} Minuten.', { n: Math.ceil(wait / 60) }) : wait ? t('Nächster Versuch in {n} Sekunden.', { n: wait }) : '';
+  const later = wait > 90 ? t('Nächster Versuch in {n} Minuten.', { n: Math.ceil(wait / 60) }) : wait === 1 ? t('Nächster Versuch in 1 Sekunde.') : wait ? t('Nächster Versuch in {n} Sekunden.', { n: wait }) : '';
   const error = res && res.error;
   if (error === 'wrong-password') return [t('Das Passwort stimmt nicht.'), later].filter(Boolean).join(' ');
   if (error === 'wait') return [t('Zu viele falsche Versuche.'), later].filter(Boolean).join(' ');
   if (error === 'weak') return t('Das Passwort braucht mindestens 8 Zeichen.');
   if (error === 'damaged') return t('Die Datei mit deinem Passwort ist beschädigt. Klicke auf „Passwort vergessen?“, um neu zu beginnen.');
   if (error === 'write') return t('Die Änderung an der App-Sperre konnte nicht gespeichert werden. Vielleicht ist eine Datei gesperrt oder die Festplatte voll.');
-  if (error === 'unavailable') return t('Auf diesem PC nicht verfügbar: Die Verschlüsselung von Windows fehlt.');
-  if (error === 'busy') return t('Einen Moment bitte. Alias ist noch beschäftigt.');
-  return t('Das hat nicht geklappt.');
+  if (error === 'unavailable') return t('Die App-Sperre ist auf diesem PC nicht verfügbar, weil die Verschlüsselung von Windows fehlt.');
+  if (error === 'busy') return t('Alias ist noch beschäftigt. Versuche es gleich noch einmal.');
+  return t('Das hat nicht geklappt. Versuche es noch einmal.');
+}
+
+/**
+ * The line under a password form. An error is red and read out at once
+ * (role="alert"); progress ("Wird geprüft …") is grey and only a status.
+ */
+function formNote(node, text, { pending = false } = {}) {
+  node.classList.toggle('pending', pending);
+  node.setAttribute('role', pending ? 'status' : 'alert');
+  node.textContent = text;
 }
 
 $('#lock-form').addEventListener('submit', async (event) => {
@@ -6592,22 +7543,45 @@ $('#lock-form').addEventListener('submit', async (event) => {
   const input = $('#lock-password');
   if (!input.value) { input.focus(); return; }
   $('#lock-submit').disabled = true;
-  $('#lock-error').textContent = t('Wird geprüft …');
+  formNote($('#lock-error'), t('Wird geprüft …'), { pending: true });
   const res = await api.unlockApp(input.value).catch(() => null);
   input.value = '';
   $('#lock-submit').disabled = false;
-  if (res && res.ok) { $('#lock-error').textContent = ''; return; } // the state hides the screen
-  $('#lock-error').textContent = lockErrorText(res);
+  if (res && res.ok) { formNote($('#lock-error'), ''); return; } // the state hides the screen
+  formNote($('#lock-error'), lockErrorText(res));
   input.focus();
 });
 $('#lock-forgot').addEventListener('click', async () => {
   const res = await api.forgetPassword().catch(() => null);
-  if (res && !res.ok && res.error !== 'canceled') $('#lock-error').textContent = lockErrorText(res);
+  if (res && !res.ok && res.error !== 'canceled') formNote($('#lock-error'), lockErrorText(res));
 });
 
-// Locked: what this page holds of the protected data goes too.
+// Locked: what this page holds of the protected data goes too, and nothing
+// stays open behind the lock screen. Main has cancelled its side of every
+// open sheet already (lockApp, cancelWaiting): nothing is answered from here.
 api.onLocked(() => {
   stopDictation();
+  // Sheets with their state: the add dialog, "Vor dem Senden prüfen", files,
+  // screen sharing, tab search, downloads.
+  review = null;
+  reviewQueue.length = 0;
+  filesReq = null;
+  filesQueue.length = 0;
+  shareReq = null;
+  delete $('#share-audio-row').dataset.touched;
+  closeDialog({ keepSnapshot: false });
+  if (openSheet) hideSheet({ keepSnapshot: false });
+  for (const id of ['#review-items', '#files-list', '#share-list', '#tab-search-list']) $(id).replaceChildren();
+  $('#review-ai-text').textContent = '';
+  $('#review-select').hidden = true;
+  $('#tab-search-input').value = '';
+  els.urlInput.value = '';
+  els.titleInput.value = '';
+  // The picture of the page that stood behind a sheet: that page is gone.
+  els.snapshot.hidden = true;
+  els.snapshot.removeAttribute('src');
+  if (findOpenFor) closeFind({ refocus: false });
+  // Einstellungen › Zuordnungen.
   revealedValues.clear();
   entryMatches = null;
   entryEdit = null;
@@ -6615,11 +7589,43 @@ api.onLocked(() => {
   $('#entries-password').hidden = true;
   renderPerson(null);
   $('#person-input').value = '';
+  // The right panel: the text, what was marked or switched off in it, the
+  // chips under "Wird ersetzt", "So kommt es an", and "Zurückholen". Answers
+  // still on their way are dropped (seq), then the panel works itself out anew.
   composer.drafts.clear();
+  composer.marks.clear();
+  composer.manual = [];
+  composer.off = new Set();
+  composer.on = new Set();
+  composer.found = [];
+  composer.mark = null;
+  $('#composer-mark').hidden = true;
+  composer.seq += 1;
+  composer.backSeq += 1;
   composerText.value = '';
+  $('#composer-back-text').value = '';
+  renderFound([], []);
+  renderPreview('');
+  renderCopyButtons(false);
+  checkComposerSoon(0);
+  restoreBackSoon(0);
   closeApplockForm();
   if (pageOpen) closePage();
   if (docsOpen) closeDocs();
+  closeReader();
+  // "Dokumente": back to the list; the open document, its answers and
+  // "Zurückholen" are emptied.
+  showLibView('list');
+  libEditor.setDoc(null);
+  markEmpty();
+  $('#lib-original-view').textContent = '';
+  $('#lib-answers').replaceChildren();
+  $('#lib-answers-count').textContent = '';
+  $('#lib-answer-text').value = '';
+  $('#lib-answer-add').disabled = true;
+  $('#lib-back-text').value = '';
+  lib.backSeq += 1;
+  restoreLibBackSoon(0);
 });
 
 let applockMode = null; // 'set' | 'change' | 'clear' while the form is open
@@ -6647,7 +7653,7 @@ function openApplockForm(mode) {
   submit.classList.toggle('danger', mode === 'clear');
   for (const id of ['#applock-old', '#applock-new', '#applock-repeat']) $(id).value = '';
   $('#applock-ack').checked = false;
-  $('#applock-error').textContent = '';
+  formNote($('#applock-error'), '');
   (mode === 'set' ? $('#applock-new') : $('#applock-old')).focus();
 }
 
@@ -6671,17 +7677,17 @@ $('#applock-form').addEventListener('submit', async (event) => {
   const error = $('#applock-error');
   const old = $('#applock-old').value;
   const next = $('#applock-new').value;
+  if (mode !== 'set' && !old) { formNote(error, mode === 'clear' ? t('Gib dein Passwort ein.') : t('Gib dein bisheriges Passwort ein.')); $('#applock-old').focus(); return; }
   if (mode !== 'clear') {
-    if ([...next].length < 8) { error.textContent = lockErrorText({ error: 'weak' }); $('#applock-new').focus(); return; }
-    if (next !== $('#applock-repeat').value) { error.textContent = t('Die beiden neuen Passwörter sind verschieden.'); $('#applock-repeat').focus(); return; }
+    if ([...next].length < 8) { formNote(error, lockErrorText({ error: 'weak' })); $('#applock-new').focus(); return; }
+    if (next !== $('#applock-repeat').value) { formNote(error, t('Die beiden neuen Passwörter stimmen nicht überein. Gib sie noch einmal ein.')); $('#applock-repeat').focus(); return; }
   }
-  if (mode !== 'set' && !old) { $('#applock-old').focus(); return; }
-  if (mode === 'set' && !$('#applock-ack').checked) { error.textContent = t('Setze bitte den Haken bei „Ich weiß: Es gibt keine Wiederherstellung.“'); $('#applock-ack').focus(); return; }
+  if (mode === 'set' && !$('#applock-ack').checked) { formNote(error, t('Setze das Häkchen bei „Ich weiß: Es gibt keine Wiederherstellung.“')); $('#applock-ack').focus(); return; }
   $('#applock-submit').disabled = true;
-  error.textContent = t('Wird geprüft …');
+  formNote(error, t('Wird geprüft …'), { pending: true });
   const res = await (mode === 'set' ? api.setPassword(next) : mode === 'change' ? api.changePassword(old, next) : api.clearPassword(old)).catch(() => null);
   $('#applock-submit').disabled = false;
-  if (!res || !res.ok) { error.textContent = lockErrorText(res); return; }
+  if (!res || !res.ok) { formNote(error, lockErrorText(res)); return; }
   closeApplockForm();
   if (mode === 'set') showToast(t('Die App-Sperre ist eingerichtet. Alias fragt ab jetzt beim Start nach dem Passwort.') + (res.incomplete ? ' ' + t('Einige Dateien bekommen den Schutz erst beim nächsten Speichern.') : ''));
   else if (mode === 'change') showToast(t('Passwort geändert.'));
@@ -6719,7 +7725,7 @@ function renderTerms() {
     // Nothing of an open question stays above the lock screen (main ends
     // its own with ask:cancel; these are this page's).
     dropAsks((entry) => entry.own);
-    $('#lock-error').textContent = '';
+    formNote($('#lock-error'), '');
     $('#lock-password').value = '';
     $('#lock-password').focus();
   }
@@ -6757,26 +7763,26 @@ buildPresets();
 // caret is. Nothing is sent anywhere.
 
 const TIER_INFO = {
-  large: [tk('Beste Qualität'), tk('Braucht eine starke Grafikkarte und 16 GB Arbeitsspeicher.')],
-  small: [tk('Mittel'), tk('Genau, aber etwas langsamer. Läuft ohne Grafikkarte.')],
+  large: [tk('Sehr genau'), tk('Braucht eine starke Grafikkarte und 16 GB Arbeitsspeicher.')],
+  small: [tk('Genau'), tk('Etwas langsamer als „Schnell und klein“. Läuft ohne Grafikkarte.')],
   base: [tk('Schnell und klein'), tk('Läuft auf jedem PC, schreibt Namen aber seltener richtig.')],
 };
 const SPEECH_ERRORS = {
-  'disk-space': tk('Nicht genug Speicherplatz für das Sprachmodell.'),
-  network: tk('Der Download hat nicht geklappt. Prüfe bitte die Internetverbindung.'),
-  http: tk('Der Download hat nicht geklappt. Prüfe bitte die Internetverbindung.'),
+  'disk-space': tk('Auf dem PC ist nicht genug Speicherplatz für das Sprachmodell. Lösche Dateien, die du nicht mehr brauchst, und versuche es noch einmal.'),
+  network: tk('Der Download hat nicht geklappt. Prüfe die Internetverbindung.'),
+  http: tk('Der Download hat nicht geklappt. Prüfe die Internetverbindung.'),
   size: tk('Eine heruntergeladene Datei war fehlerhaft. Alias hat sie verworfen. Versuche es noch einmal.'),
   hash: tk('Eine heruntergeladene Datei war fehlerhaft. Alias hat sie verworfen. Versuche es noch einmal.'),
-  tampered: tk('Eine Datei des Sprachmodells wurde verändert. Klicke auf „Sprachmodell löschen“ und richte das Diktat danach neu ein.'),
-  'load-failed': tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
-  'host-gone': tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
-  timeout: tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
-  failed: tk('Die Spracherkennung ist ausgefallen. Versuche es bitte noch einmal.'),
+  tampered: tk('Eine Datei des Sprachmodells wurde verändert. Klicke auf „Diktat entfernen…“ und richte das Diktat danach neu ein.'),
+  'load-failed': tk('Die Spracherkennung ist ausgefallen. Versuche es noch einmal.'),
+  'host-gone': tk('Die Spracherkennung ist ausgefallen. Versuche es noch einmal.'),
+  timeout: tk('Die Spracherkennung ist ausgefallen. Versuche es noch einmal.'),
+  failed: tk('Die Spracherkennung ist ausgefallen. Versuche es noch einmal.'),
   'not-installed': tk('Das Diktat ist nicht eingerichtet.'),
   busy: tk('Das Sprachmodell wird gerade heruntergeladen.'),
-  write: tk('Das Sprachmodell konnte nicht gespeichert werden.'),
+  write: tk('Alias konnte das Sprachmodell nicht speichern. Vielleicht ist die Festplatte voll.'),
 };
-const speechError = (code) => t(SPEECH_ERRORS[code] || tk('Das Diktat hat nicht geklappt.'));
+const speechError = (code) => t(SPEECH_ERRORS[code] || tk('Das Diktat hat nicht geklappt. Versuche es noch einmal.'));
 
 const dictation = { status: null, stream: null, reader: null, starting: false, seg: null, rs: null, target: null, button: null, pending: 0, chain: Promise.resolve(), chosen: null };
 const speechInstalled = (st) => Boolean(st && st.installedTiers && st.installedTiers.length && st.state !== 'downloading');
@@ -6790,11 +7796,12 @@ function renderDictation() {
   const rec = st.recommended && st.recommended.tier;
   const sizes = (st.recommended && st.recommended.sizes) || {};
   if (!dictation.chosen) dictation.chosen = installed[0] || rec || 'base';
-  tiers.replaceChildren(...['large', 'small', 'base'].map((tier) => {
+  keepFocus(tiers, () => tiers.replaceChildren(...['large', 'small', 'base'].map((tier) => {
     const row = el('label', 'check-row');
     const input = el('input');
     input.type = 'radio';
     input.name = 'dictation-tier';
+    input.dataset.tier = tier; // keepFocus finds the radio again by it
     input.value = tier;
     input.checked = dictation.chosen === tier;
     input.disabled = st.state === 'downloading';
@@ -6804,7 +7811,7 @@ function renderDictation() {
       el('small', '', [t(note), tier === rec ? t('Empfohlen für diesen PC.') : '', installed.includes(tier) ? t('Eingerichtet.') : ''].filter(Boolean).join(' ')));
     row.append(input, text);
     return row;
-  }));
+  })));
   const progress = $('#dictation-progress');
   progress.hidden = st.state !== 'downloading';
   if (st.installing) {
@@ -6850,11 +7857,24 @@ $('#dictation-install').addEventListener('click', async () => {
 });
 $('#dictation-cancel').addEventListener('click', () => api.speechCancel());
 $('#dictation-remove').addEventListener('click', async () => {
+  const answer = await askUser({
+    type: 'warning',
+    icon: 'trash',
+    message: t('Diktat entfernen?'),
+    detail: t('Alias löscht das Sprachmodell. Du kannst es später neu herunterladen.'),
+    buttons: [t('Diktat entfernen'), t('Abbrechen')],
+    defaultId: 1,
+    cancelId: 1,
+    tone: 'danger',
+  });
+  if (!answer || answer.response !== 0) return;
   const st = dictation.status;
   for (const tier of (st && st.installedTiers) || []) await api.speechRemove(tier).catch(() => null);
   dictation.chosen = null;
-  refreshDictation();
-  $('#dictation-install').focus();
+  await refreshDictation();
+  // The removed button is hidden now: the focus goes to what comes next.
+  const install = $('#dictation-install');
+  if (pageOpen === 'general' && !install.hidden) install.focus();
 });
 
 /** Text of one utterance into the field: at the caret, joined to what is before it. */
@@ -6919,8 +7939,14 @@ async function startDictation(target, button) {
   dictation.status = st;
   if (!speechInstalled(st)) {
     showToast(t('Richte zuerst das Diktat ein: Alias lädt dafür einmal ein Sprachmodell herunter.'));
-    openPage('general');
-    setTimeout(() => { const h = $('#dictation'); if (h) h.scrollIntoView({ block: 'start' }); $('#dictation-install').focus(); }, 0);
+    // openPage shows the page late (it loads its data first), then scrolls
+    // to the top and focuses the topic: go to "Diktat" only after that.
+    await openPage('general');
+    if (pageOpen !== 'general') return;
+    renderDictation();
+    $('#dictation').scrollIntoView({ block: 'start' });
+    const install = $('#dictation-install');
+    if (!install.hidden) install.focus({ preventScroll: true });
     return;
   }
   if (dictation.starting) return;
@@ -7074,10 +8100,11 @@ const REGIONS = [
 ];
 
 function moveRegion({ back = false, fromTab = false } = {}) {
-  if (openSheet || findOpenFor || !document.querySelector('#terms-gate').hidden) return;
+  if (openSheet || !document.querySelector('#terms-gate').hidden) return;
   const active = document.activeElement;
-  let at = fromTab ? REGIONS.findIndex((r) => r.id === 'content')
-    : REGIONS.findIndex((r) => { const root = r.root(); return root && active && root.contains(active); });
+  // The find bar lies under the top bar and counts to it.
+  const holds = (r) => { const root = r.root(); return Boolean(root && active && (root.contains(active) || (r.id === 'topbar' && els.findbar.contains(active)))); };
+  let at = fromTab ? REGIONS.findIndex((r) => r.id === 'content') : REGIONS.findIndex(holds);
   if (at < 0) at = back ? 0 : REGIONS.length - 1;
   for (let step = 1; step <= REGIONS.length; step += 1) {
     const next = REGIONS[(at + (back ? -step : step) + REGIONS.length * 2) % REGIONS.length];
@@ -7089,7 +8116,7 @@ api.onCommand((name, arg) => {
   if (name === 'add') openDialog('add');
   else if (name === 'edit') openDialog('edit', arg);
   else if (name === 'find' && docsOpen) { if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); }
-  else if (name === 'find') { closePage(); closeReader(); openFind(); }
+  else if (name === 'find') { if (!pageOpen) { closeReader(); openFind(); } }
   else if (name === 'reader') toggleReader();
   else if (name === 'focus-address') { closePage(); closeDocs(); focusAddress(); }
   else if (name === 'review') startReview(arg);

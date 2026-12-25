@@ -54,7 +54,7 @@ Dann schreibst du im geschützten Tab in der rechten Leiste und siehst unter „
 - **Lokale KI:** Eine KI auf deinem PC oder in deinem Netz (z. B. Open WebUI unter `http://localhost:8080`) als Dienst-Tab. Was du eingibst, geht dann an keinen Anbieter im Internet, sofern die lokale KI selbst keine Online-Dienste nutzt.
 - **Dienst oder Browser-Tab?** Ein Dienst ist eine feste Web-App mit eigener Anmeldung je Tab. Ein Browser-Tab (`Strg+T`) ist zum freien Surfen, mit Adressleiste; alle Browser-Tabs teilen sich ihre Anmeldungen und bekommen HTTPS zuerst und den Tracking-Schutz. Im Fenster „Tab hinzufügen“ stehen Browser- und privater Tab deshalb als Links unter der Schnellauswahl, nicht als Dienst.
 - **Tabs durchsuchen** (Lupe oben in der Seitenleiste oder `Strg+Umschalt+A`): nach Name, Adresse oder Bereich, mit ↑/↓ und Enter.
-- **Lesemodus** für Browser-Tabs (Buch-Symbol oben rechts oder `F9`): zeigt nur den Text eines Artikels, ohne Werbung, Navigation, Seitenleisten, Bilder und Skripte. Die Schrift ist ruhig, die Größe einstellbar. Alias liest die Seite erst bei deinem Klick und verändert sie nicht; Links im Text öffnen im selben Tab, `Esc` führt zurück zur Seite.
+- **Lesemodus** für Browser-Tabs (Buch-Symbol oben rechts oder `F9`): zeigt einen Artikel wie eine Buchseite. Du siehst nur den Text und die Bilder des Artikels, ohne Werbung, Navigation, Seitenleisten und Skripte. Unter **Aa** stellst du Schriftgröße, Schrift (Buchschrift oder schlicht) und Farben (hell, warm, dunkel) ein und schaltest die Bilder aus. **Inhalt** springt zu einer Zwischenüberschrift. Alias liest die Seite erst bei deinem Klick und verändert sie nicht. Bilder lädt Alias erst, wenn du in ihre Nähe blätterst, ohne Cookies und ohne Absenderangabe. Links im Text öffnen im selben Tab, `Esc` führt zurück zur Seite.
 - Beim Start laden alle Tabs nacheinander im Hintergrund, damit die Ungelesen-Zähler sofort stimmen.
 - Suchen auf der Seite (`Strg+F`), Zoom, Vor/Zurück, Laden stoppen (`Esc`), Drucken (`Strg+P`), **Als PDF speichern**, Ton aus/an pro Tab (Lautsprecher-Symbol erscheint, sobald ein Tab Ton abspielt), Entwicklerwerkzeuge (`F12`, erst nach Einschalten unter *Einstellungen → Tabs*), Site-Icons in der Seitenleiste.
 - **Downloads** mit Fortschritt (Symbol unten in der Seitenleiste neben dem Zahnrad, immer da, oder `Strg+Umschalt+J`): anhalten, fortsetzen, abbrechen, öffnen, im Ordner zeigen, den Ordner „Downloads“ öffnen. Ein Punkt am Symbol zeigt eine fertige Datei. Die Liste gilt nur bis zum Beenden.
@@ -70,6 +70,9 @@ Browser-Tabs sind für beliebige Seiten gedacht und deshalb zusätzlich abgesich
 - **Anzeige in der Adressleiste:** Schloss bei verschlüsselten Seiten, rotes **Nicht sicher** bei unverschlüsselten Seiten im Internet.
 - **Quantensicher verschlüsselt:** Ein grünes **PQ** am Schloss heißt, die Seite nutzt den hybriden Schlüsselaustausch X25519MLKEM768, so wie das BSI es empfiehlt. Am Schloss selbst steht nur „Verschlüsselt“; was dahinter steckt, erklärt die Hilfe. Ohne PQ ist die Verbindung klassisch verschlüsselt: heute sicher, aber mitgeschnittene Daten könnten mit einem künftigen Quantencomputer lesbar werden („Store now, decrypt later“). Ob eine Seite das anbietet, entscheidet ihr Server. Bei Diensten, KI und Artefakten steht das Schloss neben dem Titel; die Pseudonymisierung zeigt die Verbindung auch an.
 - **Ungültige Zertifikate** (abgelaufen, falscher Name, selbst ausgestellt) werden blockiert. Ein „Trotzdem fortfahren“ gibt es nicht.
+- **Fenster, die eine Seite von selbst öffnet,** blockiert Alias und sagt es dir. Mit **Trotzdem öffnen** holst du so ein Fenster als Tab nach. Fenster, die du mit einem Klick selbst öffnest, kommen wie gewohnt.
+- **Seite verlassen?** Meldet eine Seite, dass Eingaben verloren gehen können, fragt Alias nach, bevor es die Seite neu lädt oder verlässt.
+- **Zertifikate von deinem PC:** Will eine Seite ein Zertifikat aus dem Windows-Zertifikatsspeicher sehen (Anmeldung im Unternehmen, elektronischer Ausweis), fragt Alias dich. Ohne deine Antwort sendet Alias keines. So ein Zertifikat enthält meist deinen Namen.
 - **Tracking-Schutz:** Andere Seiten als die, auf der du bist (Werbe- und Analyse-Dienste, eingebettete Inhalte), bekommen und setzen keine Cookies. Jede Anfrage sendet „Bitte nicht verkaufen/teilen“ (Global Privacy Control, `Sec-GPC: 1`).
 - **Private Tabs** (Masken-Symbol im Bereich *Browser-Tabs*, `Strg+Umschalt+N` oder Rechtsklick auf einen Link → *Link in privatem Tab öffnen*): eigene Sitzung nur im Arbeitsspeicher. Cookies, Anmeldungen, Cache, Berechtigungen und Zuordnungen der Pseudonymisierung landen nicht auf der Festplatte, der Tab selbst wird nicht gespeichert. Schließt du den letzten privaten Tab einer Sitzung, ist alles weg. Links aus einem privaten Tab öffnen sich wieder privat.
 - **Downloads:** Dateien, die Programme ausführen können (`.exe`, `.msi`, `.ps1`, `.bat`, Office mit Makros …), werden angehalten, bis du **Behalten** wählst. Jede heruntergeladene Datei bekommt die Windows-Kennzeichnung „aus dem Internet“, damit SmartScreen und die geschützte Ansicht von Office sie beim Öffnen prüfen.
@@ -248,7 +251,7 @@ Sprechen statt tippen: Der Mikrofon-Knopf in der rechten Leiste und im Editor un
 
 - **Einrichten:** *Einstellungen › Allgemein › Diktat*. Alias misst, was dein PC kann, und schlägt eine von drei Stufen vor (mit tauglicher Grafikkarte die genaueste, sonst eine kleinere, die den PC nicht ausbremst). Das Sprachmodell lädt Alias einmal von Hugging Face herunter, nennt vorher die Größe und prüft jede Datei (SHA-256); danach arbeitet das Diktat offline. Entfernen gibt den Platz wieder frei.
 - **Diktieren:** Knopf drücken, in ganzen Sätzen sprechen, nach einer kurzen Pause erscheint der Text; noch einmal klicken oder `Esc` beendet.
-- **Will eine Seite in einem geschützten Tab das Mikrofon**, bietet Alias neben „Nur dieses Mal erlauben“ und „Blockieren“ auch **Lokal in Alias diktieren** an: Die Seite bekommt kein Mikrofon, die rechte Leiste hört zu.
+- **Will eine Seite in einem geschützten Tab das Mikrofon**, bietet Alias neben „Nur dieses Mal erlauben“ und „Verbieten“ auch **Lokal in Alias diktieren** an: Die Seite bekommt kein Mikrofon, die rechte Leiste hört zu.
 - Das Windows-Diktat (Win+H) schreibt in die Seite; Alias holt den Text dort heraus (siehe *Ehrliche Grenzen*). Das eigene Diktat ist der sichere Weg.
 
 ### Barrierefreiheit
@@ -267,7 +270,7 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | --- | --- |
 | `Strg+T` | Neuer Browser-Tab |
 | `Strg+Umschalt+N` | Neuer privater Tab |
-| `Strg+N` | Tab hinzufügen |
+| `Strg+N` | Dienst hinzufügen |
 | `Strg+Umschalt+A` | Tabs durchsuchen |
 | `Strg+Umschalt+J` | Downloads |
 | `Strg+P` | Drucken |
@@ -389,7 +392,7 @@ src/main/          Hauptprozess
   useragent.js     Kennung der Dienst-Tabs: die von Chrome mit der eingebauten Chromium-Version (nicht für Google und KI)
   crypto-policy.js Bewertung der Verfahren und Krypto-Inventar (Quelle für docs/CRYPTO.md, CBOM)
   integrity.js     Prüfsummen der Modelldateien beim Laden
-  reader.js        Lesemodus: liest den sichtbaren Text eines Browser-Tabs und wählt den Artikel aus
+  reader.js        Lesemodus: liest den sichtbaren Inhalt eines Browser-Tabs und wählt den Artikel mit seinen Bildern aus
   store.js, urls.js, config.js, permissions.js, menus.js, ipc.js
   …                Alle weiteren Module (App-Sperre, Diktat, Rechtschreibung, PDF, Updates …): siehe CLAUDE.md › Layout
 src/protect/       Reine Logik der Pseudonymisierung (ohne Electron, getestet):
@@ -418,7 +421,8 @@ Mehr zu Aufbau und Regeln: [CLAUDE.md](CLAUDE.md). Mitmachen: [CONTRIBUTING.md](
 - Benachrichtigungen, die ein Dienst über einen Service Worker anzeigt, öffnen beim Anklicken nicht automatisch den Tab.
 - Videokonferenzen und Streaming: kein Kopierschutz (Netflix & Co.), Teams besser als Dienst, rotes Symbol nur für die Seite selbst. Siehe *Videokonferenzen und Streaming → Was nicht geht*.
 - Google lässt eingebettete Browser bei der Anmeldung teils nicht zu. Alias umgeht diese Prüfung absichtlich nicht: Google bekommt immer die unveränderte Kennung; dann hilft *Im Standardbrowser öffnen*.
-- Der Lesemodus zeigt nur Text: keine Bilder, Tabellen nur als Zeilen. Seiten, die ihren Text erst beim Scrollen nachladen, zeigt er so weit, wie sie geladen sind.
+- Der Lesemodus zeigt Text, Bilder und Tabellen eines Artikels, aber keine Videos und keine eingebetteten Inhalte anderer Seiten. Seiten, die ihren Text erst beim Scrollen nachladen, zeigt er so weit, wie sie geladen sind. Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, zeigt auch der Lesemodus nur den Anfang.
+- Seiten, die Name und Passwort über ein Fenster des Browsers abfragen (HTTP-Authentifizierung, zum Beispiel manche Router und Netzlaufwerke), lassen sich in Alias nicht öffnen: Dieses Fenster gibt es in Alias noch nicht.
 
 ## Lizenz
 

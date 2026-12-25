@@ -21,7 +21,10 @@
 //
 // Storage (<data>/library): key.bin – a random 256-bit key, wrapped with the
 // Windows account (Electron safeStorage, DPAPI); index.bin and blobs/*.bin –
-// AES-256-GCM with that key. Without safeStorage nothing is stored: the
+// AES-256-GCM with that key. Each file is written under a temporary name,
+// flushed to the disk and only then given its name (writeDurable): a power
+// cut leaves the old file or the new one, never half of one. Without
+// safeStorage nothing is stored: the
 // library is unavailable (fail closed). The key is bound to the Windows
 // account, so a backup ("Sicherung") is one file encrypted with a password
 // of the user's (scrypt + AES-256-GCM), together with the mappings needed to
@@ -31,12 +34,15 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const buffer = require('buffer');
 const { kindOf, unsupportedReason, decodeText } = require('../protect/files');
 const richdoc = require('../protect/richdoc');
 const { plainText, pseudonymisedDoc } = require('../renderer/editor');
 const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
+const { isRiskyFile } = require('./urls');
+const { writeDurable } = require('./disk');
 const { t, tk, tm } = require('./i18n');
 const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
 
@@ -54,6 +60,9 @@ const MAX_DEPTH = 10;
 const MAX_TAGS = 30;
 // The backup is one JSON string (base64 blobs): far below V8's largest string.
 const MAX_BACKUP = 300 * 1024 * 1024;
+// A backup is read as one JSON text. What is longer than the longest text
+// the engine can hold could not be read anyway: unpacking stops there.
+const MAX_UNPACKED = buffer.constants.MAX_STRING_LENGTH;
 const MAX_VERSIONS = 5; // earlier originals kept per document (edits, Word)
 const MAX_SENT = 20; // "An KI senden": the latest sendings kept per document
 const EDIT_TEXT = /^(txt|text|md|markdown|log)$/;
@@ -80,6 +89,17 @@ const withSuffix = (name, suffix) => {
   const ext = path.extname(name);
   return `${name.slice(0, name.length - ext.length)} (${suffix})${ext}`;
 };
+/**
+ * A moment for a file name, in the PC's own time like the list shows it
+ * (not UTC: half past midnight is today): "2026-03-01", with the time
+ * "2026-03-01 14-05".
+ */
+function localStamp(at, { time = false } = {}) {
+  const d = new Date(at);
+  const two = (n) => String(n).padStart(2, '0');
+  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return time ? `${day} ${two(d.getHours())}-${two(d.getMinutes())}` : day;
+}
 
 /** What the list calls a document. */
 function typeOf(item) {
@@ -133,9 +153,40 @@ function sealBackup(password, payload) {
 function unsealBackup(password, buf) {
   const m = BACKUP_MAGIC.length;
   if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
-    throw new Error(t('Das ist keine Sicherung von „Dokumente“.'));
+    throw new Error(t('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
   }
   const key = crypto.scryptSync(String(password), buf.subarray(m, m + 16), 32, SCRYPT);
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', key, buf.subarray(m + 16, m + 28));
+    d.setAuthTag(buf.subarray(m + 28, m + 44));
+    return Buffer.concat([d.update(buf.subarray(m + 44)), d.final()]);
+  } catch (_) {
+    throw new Error(t('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
+  }
+}
+
+/** scrypt without blocking the main process (the window stays alive). */
+const scryptAsync = (password, salt) => new Promise((resolve, reject) => {
+  crypto.scrypt(String(password), salt, 32, SCRYPT, (err, key) => (err ? reject(err) : resolve(key)));
+});
+
+/** sealBackup, the key derived off the main thread. */
+async function sealBackupAsync(password, payload) {
+  const salt = crypto.randomBytes(16);
+  const key = await scryptAsync(password, salt);
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const body = Buffer.concat([c.update(payload), c.final()]);
+  return Buffer.concat([BACKUP_MAGIC, salt, iv, c.getAuthTag(), body]);
+}
+
+/** unsealBackup, the key derived off the main thread. */
+async function unsealBackupAsync(password, buf) {
+  const m = BACKUP_MAGIC.length;
+  if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
+    throw new Error(t('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
+  }
+  const key = await scryptAsync(password, buf.subarray(m, m + 16));
   try {
     const d = crypto.createDecipheriv('aes-256-gcm', key, buf.subarray(m + 16, m + 28));
     d.setAuthTag(buf.subarray(m + 28, m + 44));
@@ -153,6 +204,18 @@ function cleanSent(list) {
     .filter((x) => x && Number.isFinite(x.at) && typeof x.tab === 'string' && x.tab)
     .map((x) => ({ at: x.at, tab: x.tab.slice(0, 80), host: oneLine(String(x.host || ''), 120) }))
     .slice(-MAX_SENT);
+}
+
+// A list of documents that could not be saved is said after this many tries.
+const SAVE_TOLD_AFTER = 3;
+
+// Office files that carry macros: Alias reads them like the others.
+const MACRO_OFFICE = /^(docm|xlsm|pptm)$/;
+
+/** Windows marked this file as coming from the internet (an alternate data stream on NTFS). */
+function markedFromWeb(file) {
+  if (process.platform !== 'win32') return false;
+  try { return fs.existsSync(`${file}:Zone.Identifier`); } catch (_) { return false; }
 }
 
 class Library {
@@ -200,10 +263,9 @@ class Library {
     return { key, plain: !isSealed(text) };
   }
 
+  /** Flushed to the disk before it replaces the old one: without this key no file here can be read. */
   writeKey(key) {
-    const tmp = `${this.keyFile}.tmp`;
-    fs.writeFileSync(tmp, this.crypt.encryptString(sealWith(this.lock, 'library-key', key.toString('base64'))));
-    fs.renameSync(tmp, this.keyFile);
+    writeDurable(this.keyFile, this.crypt.encryptString(sealWith(this.lock, 'library-key', key.toString('base64'))));
   }
 
   load() {
@@ -243,9 +305,24 @@ class Library {
       this.problem = tk('„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst „Dokumente“ neu anlegen und eine Sicherung hineinladen. Die alten Inhalte bleiben dabei unangetastet liegen.');
       return;
     }
-    // Interrupted when Alias closed: again.
+    this.sweepTemp();
+    // Interrupted when Alias closed: again (enqueue knows whose job an attachment is).
     for (const it of this.data.items) {
-      if (it.kind === 'file' && (it.status === 'queued' || it.status === 'working')) { it.status = 'queued'; this.enqueue(it.parent || it.id); }
+      if (it.kind === 'file' && (it.status === 'queued' || it.status === 'working')) { it.status = 'queued'; this.enqueue(it.id); }
+    }
+  }
+
+  /**
+   * Half-written files in the blobs folder (a write that failed or was cut
+   * off): deleted. Only files ending in ".tmp" – a finished file is named
+   * "<id>.bin", so nothing a document refers to can be meant.
+   */
+  sweepTemp() {
+    let entries = [];
+    try { entries = fs.readdirSync(this.blobDir, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of entries) {
+      if (!e.isFile() || !e.name.endsWith('.tmp')) continue;
+      try { fs.rmSync(path.join(this.blobDir, e.name), { force: true }); } catch (_) { /* at the next start */ }
     }
   }
 
@@ -274,7 +351,17 @@ class Library {
       }));
     // Attachments whose mail is gone are documents of their own again.
     const known = new Set(items.map((it) => it.id));
-    for (const it of items) if (it.parent && !known.has(it.parent)) { delete it.parent; delete it.part; }
+    for (const it of items) {
+      if (it.parent && !known.has(it.parent)) { it.web = true; delete it.parent; delete it.part; }
+      // Written before an attachment could have a file of its own (jobOf):
+      // one with earlier versions was edited or replaced, but its
+      // pseudonymised version still came from the mail. It is made again
+      // from its own file – not over a version the user edited by hand.
+      const lagging = Boolean(it.parent) && it.kind === 'file' && it.detached !== true && it.versions.length > 0;
+      if (it.parent && (it.detached === true || lagging)) it.detached = true;
+      else delete it.detached;
+      if (lagging && !it.outEdited) it.status = 'queued';
+    }
     return { version: 1, folders, items };
   }
 
@@ -282,17 +369,37 @@ class Library {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     if (!this.available) return;
-    const file = path.join(this.root, 'index.bin');
-    fs.writeFileSync(`${file}.tmp`, seal(this.key, Buffer.from(JSON.stringify(this.data), 'utf8')));
-    fs.renameSync(`${file}.tmp`, file);
+    writeDurable(path.join(this.root, 'index.bin'), seal(this.key, Buffer.from(JSON.stringify(this.data), 'utf8')));
+    this.dirty = false;
+    if (this.saveFails >= SAVE_TOLD_AFTER && this.onSaveProblem) this.onSaveProblem(false);
+    this.saveFails = 0;
   }
 
-  saveSoon() {
-    if (!this.saveTimer) this.saveTimer = setTimeout(() => { try { this.save(); } catch (_) { /* next time */ } }, 600);
+  /**
+   * Saves the list of documents a moment later. A save that fails (the disk
+   * is full, another program holds the file) is tried again – after 1 s, 2 s,
+   * 4 s … at most every 30 s – and said after the third time
+   * (onSaveProblem), so imported documents are not silently missing after
+   * the next start.
+   */
+  saveSoon(wait = 600) {
+    this.dirty = true;
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      try {
+        this.save();
+      } catch (_) {
+        this.saveTimer = null;
+        this.saveFails = (this.saveFails || 0) + 1;
+        if (this.saveFails === SAVE_TOLD_AFTER && this.onSaveProblem) this.onSaveProblem(true);
+        if (!this.stopped && !this.locked) this.saveSoon(Math.min(30000, 1000 * 2 ** (this.saveFails - 1)));
+      }
+    }, wait);
+    if (this.saveTimer.unref && wait > 600) this.saveTimer.unref();
   }
 
   flush() {
-    if (this.saveTimer) { try { this.save(); } catch (_) { /* nothing more to do */ } }
+    if (this.dirty || this.saveTimer) { try { this.save(); } catch (_) { /* nothing more to do */ } }
   }
 
   stop() {
@@ -307,6 +414,7 @@ class Library {
       dropSecrets: () => {
         clearTimeout(this.saveTimer);
         this.saveTimer = null;
+        this.dirty = false; // the emptied list below is never written
         // Not zeroed: work still running would seal with a zero key.
         this.key = null;
         this.data = { version: 1, folders: [], items: [] };
@@ -401,17 +509,27 @@ class Library {
     return this.available;
   }
 
+  /** A new file in the blobs folder, on the disk before it gets its name. Returns its id. */
   writeBlob(data) {
     const id = newId();
     const file = path.join(this.blobDir, `${id}.bin`);
-    fs.writeFileSync(`${file}.tmp`, seal(this.key, data));
-    fs.renameSync(`${file}.tmp`, file);
+    try {
+      writeDurable(file, seal(this.key, data));
+    } catch (err) {
+      // The name is new every time: nobody would ever write over this half.
+      try { fs.rmSync(`${file}.tmp`, { force: true }); } catch (_) { /* swept at the next start */ }
+      throw err;
+    }
     return id;
   }
 
   readBlob(id) {
     if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('bad blob');
     return unseal(this.key, fs.readFileSync(path.join(this.blobDir, `${id}.bin`)));
+  }
+
+  hasBlob(id) {
+    return typeof id === 'string' && /^[\w-]+$/.test(id) && fs.existsSync(path.join(this.blobDir, `${id}.bin`));
   }
 
   removeBlob(id) {
@@ -466,7 +584,7 @@ class Library {
     if (!f) return { error: t('Diesen Ordner gibt es nicht mehr.') };
     if (!n) return { error: t('Gib dem Ordner einen Namen.') };
     if (this.data.folders.some((x) => x !== f && x.parent === f.parent && x.name.toLowerCase() === n.toLowerCase())) {
-      return { error: t('Einen Ordner mit diesem Namen gibt es hier schon.') };
+      return { error: t('Einen Ordner mit diesem Namen gibt es an dieser Stelle schon.') };
     }
     f.name = n;
     this.changed();
@@ -499,6 +617,23 @@ class Library {
 
   item(id) { return this.data.items.find((it) => it.id === id) || null; }
 
+  /**
+   * Whose job makes this document's pseudonymised version: an attachment is
+   * made with its mail. Not one with an original of its own (`detached`: the
+   * user edited or replaced it, or took an earlier version back) – the mail
+   * still holds the old attachment, so that one is made from its own file.
+   */
+  jobOf(it) {
+    let job = it;
+    // Upwards (a mail inside a mail); the count only guards against a list gone wrong.
+    for (let i = 0; i < 20 && job.parent && !job.detached; i += 1) {
+      const up = this.item(job.parent);
+      if (!up) break;
+      job = up;
+    }
+    return job.id;
+  }
+
   view(it) {
     return {
       id: it.id,
@@ -517,13 +652,33 @@ class Library {
       replaced: it.replaced || 0,
       answers: it.answers.length,
       sent: (it.sent || []).length,
-      busy: this.busy && this.busy.id === (it.parent || it.id) ? { done: this.busy.done, total: this.busy.total } : null,
+      busy: this.busy && this.busy.id === this.jobOf(it) ? { done: this.busy.done, total: this.busy.total } : null,
       fileKind: it.fileKind || 'text',
       parent: it.parent || null,
       parts: it.kind === 'file' ? this.data.items.filter((x) => x.parent === it.id).length : 0,
       edited: it.outEdited || 0,
       can: this.abilities(it),
     };
+  }
+
+  /**
+   * The file came from outside this PC: an attachment of a mail, a mail, or a
+   * file that carried Windows' mark "from the internet" when it was added.
+   * A copy Alias hands out again (another program, an export) gets that mark
+   * back, so SmartScreen and Office's protected view look at it.
+   */
+  fromWeb(it) {
+    return Boolean(it && (it.web || it.parent || it.fileKind === 'mail'));
+  }
+
+  /**
+   * The file can start a program when Windows opens it (an attachment such as
+   * "Rechnung.pdf.js", a link, an installer). Alias never opens such a file
+   * in another program. Office files with macros are not meant: Alias reads
+   * them, and Office itself asks before a macro runs.
+   */
+  runs(it) {
+    return Boolean(it && it.kind === 'file' && isRiskyFile(it.name) && !MACRO_OFFICE.test(extOf(it.name)));
   }
 
   /** What the page may offer for a document. */
@@ -538,7 +693,8 @@ class Library {
       viewPseudo: ready && it.fileKind !== 'mail',
       edit: word || text,
       editPseudo: ready && (word || text),
-      open: !/^(msg|eml)$/.test(ext) || Boolean(it.blob),
+      open: (!/^(msg|eml)$/.test(ext) || Boolean(it.blob)) && !this.runs(it),
+      runs: this.runs(it),
       openPseudo: ready,
     };
   }
@@ -564,6 +720,8 @@ class Library {
       parentTitle: it.parent && this.item(it.parent) ? this.item(it.parent).title : '',
       versions: (it.versions || []).map((v, i) => ({ index: i, at: v.at, size: v.size || 0 })),
       sent: (it.sent || []).map((x) => ({ ...x })).reverse(),
+      // A pseudonymised version edited by hand (its own, its mail's, an attachment's) is not made again unasked.
+      handEdited: this.handEdited(it.id),
     };
   }
 
@@ -631,37 +789,70 @@ class Library {
 
   /**
    * Files and folders from the PC. Folders become folders here (with their
-   * subfolders). Files with a document's placeholders are filed as its
-   * answers. Returns { added, answers: [{ title, name }], skipped: [{ name, reason }] }.
+   * subfolders), each one when its first file is filed in it. Files with a
+   * document's placeholders are filed as its answers. At most `limit` files
+   * are taken at once: what counts is what was added, not what was looked at
+   * (a file that is here already or cannot be read does not use the limit
+   * up, so the next import of the same folder goes on where this one ended).
+   * Returns { added, answers: [{ title, name }], skipped: [{ name, reason }], ids }.
    */
-  async importPaths(paths, folder = null) {
+  async importPaths(paths, folder = null, { limit = MAX_IMPORT } = {}) {
     const report = { added: 0, answers: [], skipped: [], ids: [] };
     if (!this.available) { report.skipped.push({ name: '', reason: this.problem && t(this.problem) }); return report; }
     const target = folder && this.folder(folder) ? folder : null;
-    const files = [];
-    const walk = (p, into, depth) => {
+    // The library folder for a folder of the PC ({ name, up }), made on first
+    // use: { id } or { error } (said once, where it could not be made).
+    const folderOf = (dir) => {
+      if (!dir) return { id: target };
+      if (!dir.made) {
+        const up = folderOf(dir.up);
+        if (up.error) dir.made = up;
+        else {
+          dir.made = this.addFolder(dir.name, up.id);
+          if (dir.made.error) report.skipped.push({ name: dir.name, reason: dir.made.error });
+        }
+      }
+      return dir.made;
+    };
+    // The files in the order of the list, found one by one: nothing is read
+    // ahead, so the walk ends where the import ends.
+    const walk = function* walk(p, dir, depth) {
       let st;
-      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Nicht mehr vorhanden.') }); return; }
+      try { st = fs.statSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Die Datei oder den Ordner gibt es nicht mehr.') }); return; }
       if (st.isDirectory()) {
         if (depth >= MAX_DEPTH || SKIP_DIR.test(path.basename(p))) return;
-        const r = this.addFolder(path.basename(p) || 'Ordner', into); // i18n-ignore: as above (drive root)
-        if (r.error) { report.skipped.push({ name: path.basename(p), reason: r.error }); return; }
+        const here = { name: path.basename(p) || 'Ordner', up: dir, made: null }; // i18n-ignore: as above (drive root)
         let names = [];
         try { names = fs.readdirSync(p); } catch (_) { report.skipped.push({ name: path.basename(p), reason: t('Der Ordner lässt sich nicht lesen.') }); }
-        for (const n of names.sort((a, b) => a.localeCompare(b, 'de'))) walk(path.join(p, n), r.id, depth + 1);
+        for (const n of names.sort((a, b) => a.localeCompare(b, 'de'))) {
+          if (here.made && here.made.error) return; // no place for what lies in it
+          yield* walk(path.join(p, n), here, depth + 1);
+        }
       } else if (st.isFile()) {
         if (SKIP_FILE.test(path.basename(p))) return;
-        if (files.length >= MAX_IMPORT) { if (files.length === MAX_IMPORT) report.skipped.push({ name: '…', reason: t('Alias übernimmt höchstens {n} Dateien auf einmal. Füge die übrigen danach hinzu.', { n: MAX_IMPORT }) }); files.push(null); return; }
-        files.push({ path: p, folder: into, size: st.size });
+        yield { path: p, dir, size: st.size };
       }
     };
-    for (const p of paths) walk(p, target, 0);
-    for (const f of files.filter(Boolean)) {
+    const all = function* all() { for (const p of paths) yield* walk(p, null, 0); };
+    let taken = 0; // documents added and answers filed
+    let seen = 0;
+    for (const f of all()) {
+      if (taken >= limit) {
+        report.skipped.push({ name: '…', reason: t('Alias kann höchstens {n} Dateien auf einmal hinzufügen. Füge die übrigen danach hinzu.', { n: limit }) });
+        break;
+      }
+      // A long row of files that are not taken (all here already) is read
+      // and compared in one go: let the window breathe in between.
+      seen += 1;
+      if (seen % 20 === 0) {
+        await new Promise((resolve) => { setImmediate(resolve); });
+        if (!this.available) break; // locked or closed meanwhile
+      }
       const name = path.basename(f.path);
       try {
         const fileKind = kindOf(name);
         if (!fileKind) { report.skipped.push({ name, reason: unsupportedReason(name) }); continue; }
-        if (f.size > MAX_READ) { report.skipped.push({ name, reason: t('Die Datei ist zu groß.') }); continue; }
+        if (f.size > MAX_READ) { report.skipped.push({ name, reason: t('Die Datei ist zu groß. Möglich sind höchstens 200 MB.') }); continue; }
         const data = fs.readFileSync(f.path);
         const hash = crypto.createHash('sha256').update(data).digest('hex');
         const twin = this.data.items.find((it) => it.hash === hash);
@@ -671,18 +862,25 @@ class Library {
         if (owner) {
           this.addAnswerData(owner.id, { name, data, tokens });
           report.answers.push({ title: owner.title, name });
+          taken += 1;
           continue;
         }
+        // The file first (that can fail), then its folder: no folder is made for nothing.
+        const blob = this.writeBlob(data);
+        const into = folderOf(f.dir);
+        if (into.error) { this.removeBlob(blob); continue; }
         const now = Date.now();
         const it = {
-          id: newId(), kind: 'file', fileKind, title: baseOf(name), name, folder: f.folder, tags: [], created: now, updated: now,
-          size: data.length, hash, blob: this.writeBlob(data), out: null, outName: '', text: '', pseudo: '',
+          id: newId(), kind: 'file', fileKind, title: baseOf(name), name, folder: into.id, tags: [], created: now, updated: now,
+          size: data.length, hash, blob, out: null, outName: '', text: '', pseudo: '',
           found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'queued', reason: '', fp: '', answers: [],
+          ...(markedFromWeb(f.path) ? { web: true } : {}),
         };
         this.data.items.push(it);
         this.enqueue(it.id);
         report.added += 1;
         report.ids.push(it.id);
+        taken += 1;
       } catch (err) {
         report.skipped.push({ name, reason: (err && err.message) || t('Die Datei ließ sich nicht lesen.') });
       }
@@ -698,7 +896,7 @@ class Library {
     const d = doc ? richdoc.cleanDoc(doc) : linesDoc(clean(text, MAX_TEXT));
     const it = {
       id: newId(), kind: 'text', fileKind: 'text', title: oneLine(title, 200) || t('Neuer Text'), name: '', folder: this.folder(folder) ? folder : null,
-      tags: [], created: now, updated: now, size: 0, doc: d, text: clean(plainText(d), MAX_TEXT), pseudo: '', pseudoStale: true,
+      tags: [], created: now, updated: now, size: 0, doc: d, text: clean(plainText(d), MAX_TEXT), pseudo: '',
       found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'ok', reason: '', answers: [],
     };
     it.size = Buffer.byteLength(it.text);
@@ -717,16 +915,17 @@ class Library {
       const seen = new Set();
       it.tags = patch.tags.map(cleanTag).filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase())).slice(0, MAX_TAGS);
     }
+    // Another program saved this text while our editor held newer words: the
+    // editor's text wins, what the other program saved stays as an earlier version.
+    if (patch.keep === true && it.kind === 'text' && ((patch.doc && typeof patch.doc === 'object') || typeof patch.text === 'string')) this.keepTextVersion(it);
     if (patch.doc && typeof patch.doc === 'object' && it.kind === 'text') {
       it.doc = richdoc.cleanDoc(patch.doc);
       it.text = clean(plainText(it.doc), MAX_TEXT);
       it.size = Buffer.byteLength(it.text);
-      it.pseudoStale = true;
     } else if (typeof patch.text === 'string' && it.kind === 'text') {
       it.text = clean(patch.text, MAX_TEXT);
       it.doc = linesDoc(it.text);
       it.size = Buffer.byteLength(it.text);
-      it.pseudoStale = true;
     }
     if (patch.choices) {
       // An attachment's findings are decided for its whole mail.
@@ -741,7 +940,10 @@ class Library {
         owner.choices = merged;
         it.choices = merged;
       } else it.choices = cleanChoices(patch.choices);
-      if (owner.kind === 'file') { owner.status = 'queued'; this.enqueue(owner.id); } else owner.pseudoStale = true;
+      // A text's version is made on use (commitText): nothing to redo here.
+      if (owner.kind === 'file') { owner.status = 'queued'; this.enqueue(owner.id); }
+      // An attachment with a file of its own has its own job, after its mail's.
+      if (owner !== it && it.detached) { it.status = 'queued'; this.enqueue(it.id); }
     }
     this.touch(it);
     this.changed();
@@ -766,13 +968,14 @@ class Library {
   /**
    * "Kopie erstellen": a new document with the same content, folder, tags
    * and choices, without answers, earlier versions or sends. A mail is
-   * pseudonymised again (its attachments come with it); an attachment on
-   * its own is not copied. Returns { id, title } or { error }.
+   * pseudonymised again (its attachments come with it, those the user edited
+   * as they were left); an attachment on its own is not copied. Returns
+   * { id, title } or { error }.
    */
   duplicate(id) {
     const it = this.item(id);
     if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
-    if (!this.available) return { error: this.problem ? t(this.problem) : t('Das hat nicht geklappt.') };
+    if (!this.available) return { error: this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.') };
     if (it.parent) return { error: t('Ein Anhang lässt sich nicht einzeln kopieren. Kopiere die ganze E-Mail.') };
     const now = Date.now();
     const copy = JSON.parse(JSON.stringify({
@@ -786,7 +989,7 @@ class Library {
     copy.choices = cleanChoices(copy.choices || {});
     if (it.kind === 'text') {
       const doc = it.doc ? richdoc.cleanDoc(JSON.parse(JSON.stringify(it.doc))) : linesDoc(it.text || '');
-      Object.assign(copy, { doc, text: clean(plainText(doc), MAX_TEXT), pseudo: '', pseudoStale: true });
+      Object.assign(copy, { doc, text: clean(plainText(doc), MAX_TEXT), pseudo: '' });
       copy.size = Buffer.byteLength(copy.text);
       this.data.items.push(copy);
       this.changed();
@@ -794,6 +997,7 @@ class Library {
     }
     let blob = null;
     let out = null;
+    const own = [];
     try {
       if (!it.blob) return { error: t('Von diesem Dokument ist keine Datei gespeichert, die Alias kopieren könnte.') };
       blob = this.writeBlob(this.readBlob(it.blob));
@@ -807,13 +1011,25 @@ class Library {
           notes: it.notes || [], removed: it.removed || [], outEdited: it.outEdited || 0,
         })));
       } else Object.assign(copy, { text: '', pseudo: '', status: 'queued' });
+      // An attachment with a file of its own (jobOf) is not in the mail's
+      // file: it is copied as the user left it, and stays that in the copy.
+      for (const child of this.data.items.filter((x) => x.parent === it.id && x.detached && x.blob)) {
+        own.push({
+          id: newId(), kind: 'file', fileKind: child.fileKind, title: child.title, name: child.name, folder: copy.folder, tags: [], created: now, updated: now,
+          size: child.size || 0, hash: child.hash || '', blob: this.writeBlob(this.readBlob(child.blob)), out: null, outName: '', text: '', pseudo: '',
+          found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: copy.choices, status: 'queued', reason: '', fp: '', answers: [],
+          parent: copy.id, part: child.part, web: true, detached: true,
+        });
+      }
     } catch (_) {
       this.removeBlob(blob);
       this.removeBlob(out);
+      for (const child of own) this.removeBlob(child.blob);
       return { error: t('Die Kopie konnte nicht erstellt werden.') };
     }
-    this.data.items.push(copy);
+    this.data.items.push(copy, ...own);
     if (copy.status === 'queued') this.enqueue(copy.id);
+    for (const child of own) this.enqueue(child.id);
     this.changed();
     return { id: copy.id, title: copy.title };
   }
@@ -821,9 +1037,9 @@ class Library {
   // ------------------------------------------------------ pseudonymising ---
 
   enqueue(id) {
-    // An attachment is done with its mail.
+    // An attachment is done with its mail (jobOf: unless it has an original of its own).
     const it = this.item(id);
-    if (it && it.parent && this.item(it.parent)) id = it.parent;
+    if (it) id = this.jobOf(it);
     // Changed while being done: once more afterwards.
     if (this.busy && this.busy.id === id) this.busy.again = true;
     else if (!this.queue.includes(id)) this.queue.push(id);
@@ -836,8 +1052,33 @@ class Library {
     const fp = this.fingerprint();
     for (const it of this.data.items) {
       // A version the user edited stays as it is.
-      if (it.kind === 'file' && !it.parent && !it.outEdited && it.status === 'ok' && it.fp !== fp && !this.queue.includes(it.id)) { it.status = 'queued'; this.enqueue(it.id); }
+      if (it.kind === 'file' && !it.parent && it.status === 'ok' && it.fp !== fp && !this.queue.includes(it.id) && !this.handEdited(it.id)) { it.status = 'queued'; this.enqueue(it.id); }
     }
+  }
+
+  /**
+   * Would making the pseudonymised version again throw away one the user
+   * edited by hand? (The document's own, its mail's or an attachment's:
+   * a mail and its attachments are made together.)
+   */
+  handEdited(id) {
+    const it = this.item(id);
+    if (!it || it.kind !== 'file') return false;
+    const owner = it.parent && this.item(it.parent) ? this.item(it.parent) : it;
+    return Boolean(owner.outEdited) || this.data.items.some((x) => x.parent === owner.id && x.outEdited);
+  }
+
+  /** "Neu erstellen": the pseudonymised version made again from the original. What the user edited in it by hand goes. */
+  remake(id) {
+    const it = this.item(id);
+    if (!it || it.kind !== 'file') return { error: t('Dieses Dokument gibt es nicht mehr.') };
+    const owner = it.parent && this.item(it.parent) ? this.item(it.parent) : it;
+    owner.status = 'queued';
+    this.enqueue(owner.id);
+    // An attachment with a file of its own has its own job, after its mail's.
+    if (owner !== it && it.detached) { it.status = 'queued'; this.enqueue(it.id); }
+    this.changed();
+    return { ok: true };
   }
 
   async pump() {
@@ -872,10 +1113,13 @@ class Library {
           if (this.busy && this.busy.id === it.id) { this.busy.done = done; this.busy.total = total; if (this.onChange) this.onChange(); }
         },
       });
-      if (!this.item(it.id)) return; // deleted meanwhile
+      // Deleted meanwhile, or read anew from the disk (locked and unlocked):
+      // then this result belongs to nothing, and the files of the document
+      // that has this id now are not ours to replace.
+      if (this.item(it.id) !== it) return;
       this.applyResult(it, r, fp);
     } catch (err) {
-      if (this.item(it.id)) { it.status = 'error'; it.reason = (err && err.message) || tk('Unbekannter Fehler'); }
+      if (this.item(it.id) === it) { it.status = 'error'; it.reason = (err && err.message) || tk('Unbekannter Fehler'); }
     } finally {
       if (vault.size !== before) this.store.saveSoon();
     }
@@ -887,7 +1131,7 @@ class Library {
    */
   applyResult(it, r, fp) {
     if (!r.kind) {
-      Object.assign(it, { status: 'error', reason: r.reason || tk('Diese Datei kann nicht pseudonymisiert werden.'), text: '', pseudo: '', found: [], replaced: 0 });
+      Object.assign(it, { status: 'error', reason: r.reason || tk('Alias kann diese Datei nicht pseudonymisieren.'), text: '', pseudo: '', found: [], replaced: 0 });
       if (it.out) { this.removeBlob(it.out); it.out = null; }
       this.hay.delete(it.id);
       return;
@@ -907,13 +1151,22 @@ class Library {
     this.hay.delete(it.id);
   }
 
-  /** A mail's attachments as documents of their own, kept by position. */
+  /**
+   * A mail's attachments as documents of their own, kept by position. An
+   * attachment with an original of its own (`detached`, see jobOf) is the
+   * user's work: the mail's result is not written into it, and it is never
+   * deleted because the mail's list reads differently now. It stands for the
+   * attachment of its place and name, and is made again from its own file.
+   */
   syncParts(mail, parts, fp) {
-    const old = new Map(this.data.items.filter((x) => x.parent === mail.id).map((x) => [x.part, x]));
+    const children = this.data.items.filter((x) => x.parent === mail.id);
+    const own = children.filter((x) => x.detached);
+    const old = new Map(children.filter((x) => !x.detached).map((x) => [x.part, x]));
     parts.forEach((p, i) => {
+      const name = safeName(p.name);
+      if (own.some((x) => x.part === i && x.name === name)) return;
       let child = old.get(i);
       old.delete(i);
-      const name = safeName(p.name);
       if (child && child.name !== name) { this.remove(child.id); child = null; }
       if (!child) {
         const now = Date.now();
@@ -922,7 +1175,7 @@ class Library {
           id: newId(), kind: 'file', fileKind: kindOf(name) || 'other', title: baseOf(name), name, folder: mail.folder, tags: [], created: now, updated: now,
           size: data ? data.length : 0, hash: data ? crypto.createHash('sha256').update(data).digest('hex') : '', blob: data ? this.writeBlob(data) : null,
           out: null, outName: '', text: '', pseudo: '', found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: mail.choices,
-          status: 'ok', reason: '', fp: '', answers: [], parent: mail.id, part: i,
+          status: 'ok', reason: '', fp: '', answers: [], parent: mail.id, part: i, web: true,
         };
         this.data.items.push(child);
       }
@@ -931,6 +1184,13 @@ class Library {
       this.applyResult(child, p.result || { kind: null }, fp);
     });
     for (const gone of old.values()) this.remove(gone.id);
+    // What was decided for the mail (choices, folder, the lists) holds for these too.
+    for (const child of own) {
+      child.choices = mail.choices;
+      child.folder = mail.folder;
+      child.status = 'queued';
+      this.enqueue(child.id);
+    }
   }
 
   /** The folder "Hochgeladen" (made once; the user may rename or move it). */
@@ -981,8 +1241,8 @@ class Library {
   async fileOf(id, which) {
     const it = this.item(id);
     if (!it) return null;
-    if (which === 'pseudo') return this.pseudonymised(id);
-    return this.original(id);
+    const file = which === 'pseudo' ? await this.pseudonymised(id) : this.original(id);
+    return file ? { ...file, web: this.fromWeb(it) } : file;
   }
 
   /** A document in the editor: { doc, lost, format } or { error }. */
@@ -1005,7 +1265,7 @@ class Library {
       const { text } = decodeText(data);
       return { doc: linesDoc(text.replace(/\r\n?/g, '\n')), lost: [], format: 'text' };
     }
-    return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit der passenden App.') };
+    return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit dem passenden Programm.') };
   }
 
   /** The editor's doc saved back into a document (Word or text file). */
@@ -1016,9 +1276,9 @@ class Library {
     if (it.kind === 'text') return this.update(id, { doc: clean2 });
     const ext = extOf(it.name);
     let data;
-    if (EDIT_WORD.test(ext)) data = richdoc.docToDocx(clean2, { title: it.title });
+    if (EDIT_WORD.test(ext)) data = richdoc.docToDocx(clean2, which === 'pseudo' ? {} : { title: it.title });
     else if (EDIT_TEXT.test(ext)) data = Buffer.from(richdoc.docToText(clean2), 'utf8');
-    else return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit der passenden App.') };
+    else return { error: t('Diese Art von Datei kann Alias nicht bearbeiten. Öffne die Datei mit dem passenden Programm.') };
     return this.replaceFile(id, which, data);
   }
 
@@ -1034,20 +1294,26 @@ class Library {
     if (it.kind === 'text') {
       if (which !== 'original') return { error: t('Bei einem Text kannst du nur das Original bearbeiten. Die pseudonymisierte Fassung entsteht daraus von selbst.') };
       try {
-        const r = richdoc.docxToDoc(data);
-        return this.update(id, { doc: r.doc });
+        const next = richdoc.cleanDoc(richdoc.docxToDoc(data).doc);
+        // Like a file: what stood here before the other program saved is kept.
+        if (JSON.stringify(next) !== JSON.stringify(it.doc || linesDoc(it.text))) this.keepTextVersion(it);
+        return this.update(id, { doc: next });
       } catch (err) {
         return { error: (err && err.message) || t('Das Word-Dokument ist beschädigt.') };
       }
     }
     if (which === 'original') {
+      // The new file first: if it cannot be written, nothing has changed.
+      const blob = this.writeBlob(data);
       if (it.blob) it.versions = [{ blob: it.blob, at: it.updated, size: it.size }, ...(it.versions || [])];
-      while (it.versions && it.versions.length > MAX_VERSIONS) this.removeBlob(it.versions.pop().blob);
-      it.blob = this.writeBlob(data);
+      it.blob = blob;
+      this.trimVersions(it);
       it.size = data.length;
       it.hash = crypto.createHash('sha256').update(data).digest('hex');
       it.outEdited = 0;
       it.status = 'queued';
+      // An attachment: from now on made from this file, not from its mail (jobOf).
+      if (it.parent) it.detached = true;
       this.touch(it);
       this.enqueue(it.id);
       this.changed();
@@ -1057,8 +1323,10 @@ class Library {
     const before = vault.size;
     const r = await this.guard.process({ name: it.outName || it.name, data }, vault, { choices: it.choices });
     if (vault.size !== before) this.store.saveSoon();
-    if (!this.item(id)) return { error: t('Dieses Dokument gibt es nicht mehr.') };
-    if (!r.kind) return { error: r.reason || t('Diese Datei kann nicht pseudonymisiert werden.') };
+    // Deleted meanwhile, or read anew from the disk (locked and unlocked):
+    // the document that has this id now keeps its files.
+    if (this.item(id) !== it) return { error: this.item(id) ? t('Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.') : t('Dieses Dokument gibt es nicht mehr.') };
+    if (!r.kind) return { error: r.reason || t('Alias kann diese Datei nicht pseudonymisieren.') };
     const out = this.writeBlob(r.data);
     if (it.out) this.removeBlob(it.out);
     it.out = out;
@@ -1070,11 +1338,60 @@ class Library {
     return { ok: true, replaced: r.replaced || 0 };
   }
 
+  /**
+   * Earlier versions beyond MAX_VERSIONS go, the oldest first. A file is
+   * deleted only if the document does not refer to it elsewhere (a list
+   * from before may name one file twice, or the current original).
+   */
+  trimVersions(it) {
+    while (it.versions && it.versions.length > MAX_VERSIONS) {
+      const gone = it.versions.pop();
+      if (gone.blob !== it.blob && !it.versions.some((v) => v.blob === gone.blob)) this.removeBlob(gone.blob);
+    }
+  }
+
+  /**
+   * A text as it is now, kept as an earlier version (its doc, sealed like a
+   * file). instead: the version at this index leaves the list in the same
+   * step (it is taken back; its file is the caller's to delete).
+   */
+  keepTextVersion(it, { instead = -1 } = {}) {
+    const doc = it.doc || linesDoc(it.text);
+    // Written before the list changes: if that fails, the list is as it was.
+    const blob = this.writeBlob(Buffer.from(JSON.stringify(doc), 'utf8'));
+    it.versions = [{ blob, at: it.updated, size: it.size }, ...(it.versions || []).filter((_, i) => i !== instead)];
+    this.trimVersions(it);
+  }
+
+  /** An earlier version of a text: its doc, or null when it cannot be read. */
+  textVersion(v) {
+    try { return richdoc.cleanDoc(JSON.parse(this.readBlob(v.blob).toString('utf8'))); } catch (_) { return null; }
+  }
+
+  /** An earlier version whose file is gone (an old backup, a broken disk): off the list. */
+  dropVersion(it, index) {
+    const [gone] = it.versions.splice(index, 1);
+    if (gone) this.removeBlob(gone.blob);
+    this.changed();
+    return { error: t('Diese Fassung gibt es nicht mehr.') };
+  }
+
   /** An earlier original back: the current one becomes an earlier version. */
   restoreVersion(id, index) {
     const it = this.item(id);
     const v = it && it.versions && it.versions[index];
     if (!v) return { error: t('Diese Fassung gibt es nicht mehr.') };
+    if (it.kind === 'text') {
+      const doc = this.textVersion(v);
+      if (!doc) return this.dropVersion(it, index);
+      // The current text becomes a version and the one taken back leaves the
+      // list in one step, after the step that can fail (it has been read
+      // above, so its file can go).
+      this.keepTextVersion(it, { instead: index });
+      this.removeBlob(v.blob);
+      return this.update(id, { doc });
+    }
+    if (!this.hasBlob(v.blob)) return this.dropVersion(it, index);
     it.versions.splice(index, 1);
     it.versions.unshift({ blob: it.blob, at: it.updated, size: it.size });
     it.blob = v.blob;
@@ -1082,6 +1399,8 @@ class Library {
     it.hash = '';
     it.outEdited = 0;
     it.status = 'queued';
+    // An attachment: from now on made from this file, not from its mail (jobOf).
+    if (it.parent) it.detached = true;
     this.touch(it);
     this.enqueue(it.id);
     this.changed();
@@ -1092,23 +1411,43 @@ class Library {
     const it = this.item(id);
     const v = it && it.versions && it.versions[index];
     if (!v) return null;
-    const stamp = new Date(v.at).toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    const stamp = localStamp(v.at, { time: true });
+    if (it.kind === 'text') {
+      const doc = this.textVersion(v);
+      if (!doc) { this.dropVersion(it, index); return null; }
+      return { name: `${safeName(it.title)} (${stamp}).docx`, data: richdoc.docToDocx(doc, { title: it.title }) };
+    }
+    if (!this.hasBlob(v.blob)) { this.dropVersion(it, index); return null; }
     return { name: withSuffix(it.name, stamp), data: this.readBlob(v.blob) };
   }
 
-  /** A text's pseudonymised version, its mappings stored (on use). */
+  /**
+   * A text's pseudonymised version, its mappings stored (on use). Made anew
+   * on every use, never taken from an earlier one: the lists, the level, the
+   * name model or what Alias learned may have changed since, and an old
+   * version would hand out a value that is protected by now.
+   * Returns { text, doc }: the version of the text as it was when asked for.
+   */
   async commitText(it) {
-    if (!it.pseudoStale && it.pseudo && it.pseudoDoc) return it.pseudo;
+    const was = { doc: it.doc, text: it.text, choices: it.choices };
     const doc = it.doc || linesDoc(it.text);
     const r = await this.composeText(plainText(doc), it.choices);
-    it.pseudo = clean(r.text, MAX_TEXT);
-    // The formatting kept: each placeholder in the run its value was in.
-    it.pseudoDoc = pseudonymisedDoc(doc, r.text, (token) => this.store.lookup(token)) || linesDoc(r.text);
-    it.tokens = tokensIn(r.text);
-    it.replaced = r.replaced || 0;
-    it.pseudoStale = false;
-    this.saveSoon();
-    return it.pseudo;
+    const made = {
+      text: clean(r.text, MAX_TEXT),
+      // The formatting kept: each placeholder in the run its value was in.
+      doc: pseudonymisedDoc(doc, r.text, (token) => this.store.lookup(token)) || linesDoc(r.text),
+    };
+    // Kept with the document only if this is still the document and its
+    // text as asked: the text may have been saved anew meanwhile (a later
+    // call has its version, or will), or the list read again after a lock.
+    if (this.item(it.id) === it && it.doc === was.doc && it.text === was.text && it.choices === was.choices) {
+      it.pseudo = made.text;
+      it.pseudoDoc = made.doc;
+      it.tokens = tokensIn(r.text);
+      it.replaced = r.replaced || 0;
+      this.saveSoon();
+    }
+    return made;
   }
 
   /**
@@ -1120,13 +1459,16 @@ class Library {
     const it = this.item(id);
     if (!it) return null;
     if (it.kind === 'text') {
-      const text = await this.commitText(it);
-      const doc = it.pseudoDoc || linesDoc(text);
-      const base = t('{name} (pseudonymisiert)', { name: safeName(it.title) });
+      const { text, doc } = await this.commitText(it);
+      // The title is the user's own words ("Kündigung Max Mustermann"): it
+      // goes through the same pseudonymisation before it names the file.
+      const title = await this.composeText(oneLine(it.title, 200), it.choices);
+      const base = t('{name} (pseudonymisiert)', { name: safeName(oneLine(title.text, 200)) });
       const html = richdoc.docToHtml(doc);
       if (format === 'txt') return { name: `${base}.txt`, data: Buffer.from(richdoc.docToText(doc), 'utf8'), text, html };
       if (format === 'md') return { name: `${base}.md`, data: Buffer.from(richdoc.docToMarkdown(doc), 'utf8'), text, html };
-      return { name: `${base}.docx`, data: richdoc.docToDocx(doc, { title: base }), text, html };
+      // No title inside the file (dc:title): a hidden property nobody checks.
+      return { name: `${base}.docx`, data: richdoc.docToDocx(doc), text, html };
     }
     if (it.status !== 'ok' || !it.out) return null;
     const data = this.readBlob(it.out);
@@ -1178,7 +1520,7 @@ class Library {
     const kind = kindOf(name);
     if (kind !== 'text' && kind !== 'office') return { error: kind ? t('Als Antwort mit Platzhaltern eignen sich nur Text- und Office-Dateien, keine Fotos.') : unsupportedReason(name) };
     const st = fs.statSync(file);
-    if (st.size > MAX_READ) return { error: t('Die Datei ist zu groß.') };
+    if (st.size > MAX_READ) return { error: t('Die Datei ist zu groß. Möglich sind höchstens 200 MB.') };
     const data = fs.readFileSync(file);
     return { id: this.addAnswerData(id, { name, data, tokens: await this.tokensOfFile(name, data) }) };
   }
@@ -1204,7 +1546,7 @@ class Library {
     const lookup = (token) => this.store.lookup(token);
     if (a.kind === 'text') {
       const text = restoreParts(a.text, lookup).text;
-      return { name: t('{name} – Antwort (mit echten Angaben).txt', { name: safeName(it.title) }), data: Buffer.from(text, 'utf8'), text };
+      return { name: t('Antwort auf {name} (mit echten Angaben).txt', { name: safeName(it.title) }), data: Buffer.from(text, 'utf8'), text };
     }
     const r = await this.guard.restore({ name: a.name, data: this.readBlob(a.blob) }, lookup);
     if (!r) return null;
@@ -1242,7 +1584,8 @@ class Library {
   list({ scope = 'all', query = '', sort = 'new' } = {}) {
     const base = {
       available: this.available, problem: this.problem && t(this.problem), unreadable: this.unreadable, locked: this.locked,
-      total: this.data.items.length, folders: [], tags: [], types: [], items: [], subfolders: [], busy: null, pending: 0,
+      // Like the list: a mail's attachments are part of their mail.
+      total: this.data.items.filter((it) => !it.parent).length, folders: [], tags: [], types: [], items: [], subfolders: [], busy: null, pending: 0,
     };
     if (!this.available) return base;
     this.refreshStale();
@@ -1298,31 +1641,60 @@ class Library {
 
   // ------------------------------------------------------------ backups ---
 
-  /** Everything, in one file encrypted with the user's password. */
-  backup(password) {
+  /**
+   * Everything, in one file encrypted with the user's password: the
+   * documents, their pseudonymised versions, the earlier versions of the
+   * originals, the answers and the mappings. Asynchronous (files read one by
+   * one, packed as a stream, the key derived off the main thread): a large
+   * library takes a while, and the window stays alive meanwhile.
+   */
+  async backup(password) {
     if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
     if (typeof password !== 'string' || password.length < 8) throw new Error(t('Das Passwort braucht mindestens 8 Zeichen.'));
     this.flush();
-    const blobs = {};
-    let size = 0;
-    const take = (id) => {
-      if (!id || blobs[id]) return;
-      const data = this.readBlob(id);
-      size += data.length;
-      if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß. Möglich sind höchstens 300 MB.'));
-      blobs[id] = data.toString('base64');
-    };
+    // The state of this moment: the library may change (or lock) while we read.
+    const key = this.key;
+    const dir = this.blobDir;
+    const data = JSON.parse(JSON.stringify(this.data));
     const tokens = new Set();
-    for (const it of this.data.items) {
-      take(it.blob);
-      take(it.out);
+    const wanted = new Set();
+    for (const it of data.items) {
+      wanted.add(it.blob);
+      wanted.add(it.out);
+      // An earlier version whose file is gone is left out, not carried along as a dead entry.
+      it.versions = (it.versions || []).filter((v) => this.hasBlob(v.blob));
+      for (const v of it.versions) wanted.add(v.blob);
       for (const token of it.tokens || []) tokens.add(token);
-      for (const a of it.answers) { take(a.blob); for (const token of a.tokens || []) tokens.add(token); }
+      for (const a of it.answers) { wanted.add(a.blob); for (const token of a.tokens || []) tokens.add(token); }
     }
     // The mappings of the placeholders in documents and answers.
     const entries = [...tokens].map((token) => this.store.documents().entryOf(token) || this.lookupEntry(token)).filter(Boolean);
-    const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ version: 1, at: Date.now(), data: this.data, blobs, entries }), 'utf8'));
-    return sealBackup(password, payload);
+    // One JSON text ({ version, at, data, entries, blobs }), written piece by piece into the packer.
+    const gz = zlib.createGzip();
+    const packed = [];
+    gz.on('data', (chunk) => packed.push(chunk));
+    const done = new Promise((resolve, reject) => { gz.on('end', resolve); gz.on('error', reject); });
+    done.catch(() => {}); // reported by the awaits below
+    const write = (text) => new Promise((resolve) => { if (gz.write(text)) resolve(); else gz.once('drain', resolve); });
+    try {
+      await write(`{"version":1,"at":${Date.now()},"data":${JSON.stringify(data)},"entries":${JSON.stringify(entries)},"blobs":{`);
+      let size = 0;
+      let first = true;
+      for (const id of wanted) {
+        if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) continue;
+        const blob = unseal(key, await fs.promises.readFile(path.join(dir, `${id}.bin`)));
+        size += blob.length;
+        if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß. Möglich sind höchstens 300 MB.'));
+        await write(`${first ? '' : ','}"${id}":"${blob.toString('base64')}"`);
+        first = false;
+      }
+      gz.end('}}');
+      await done;
+    } catch (err) {
+      gz.destroy();
+      throw err;
+    }
+    return sealBackupAsync(password, Buffer.concat(packed));
   }
 
   /** A placeholder from a chat's vault (an answer may hold those too). */
@@ -1336,9 +1708,19 @@ class Library {
    * Loads a backup into this library: what is not here yet is added, what
    * is here stays. Returns { added, skipped, conflicts }.
    */
-  restoreBackup(buf, password) {
+  async restoreBackup(buf, password, { maxUnpacked = MAX_UNPACKED } = {}) {
     if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
-    const raw = JSON.parse(zlib.gunzipSync(unsealBackup(password, buf)).toString('utf8'));
+    const opened = await unsealBackupAsync(password, buf);
+    // Unpacked only up to a size: a small file must not fill the memory.
+    const json = await new Promise((resolve, reject) => {
+      zlib.gunzip(opened, { maxOutputLength: maxUnpacked }, (err, out) => {
+        if (!err) resolve(out);
+        else reject(err.code === 'ERR_BUFFER_TOO_LARGE' ? new Error(t('Diese Sicherung kann Alias nicht lesen.')) : err);
+      });
+    });
+    // Locked or closed while the password was checked: nothing is written.
+    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
+    const raw = JSON.parse(json.toString('utf8'));
     if (!raw || raw.version !== 1 || !raw.data) throw new Error(t('Diese Sicherung kann Alias nicht lesen.'));
     const data = Library.cleanData(raw.data);
     const blobs = raw.blobs && typeof raw.blobs === 'object' ? raw.blobs : {};
@@ -1350,18 +1732,41 @@ class Library {
     const hashes = new Set(this.data.items.map((it) => it.hash).filter(Boolean));
     let added = 0;
     let skipped = 0;
+    const fresh = [];
     const copy = (id) => (id && blobs[id] ? this.writeBlob(Buffer.from(blobs[id], 'base64')) : null);
     for (const it of data.items) {
       if (known.has(it.id) || (it.hash && hashes.has(it.hash))) { skipped += 1; continue; }
-      const next = { ...it, blob: copy(it.blob), out: copy(it.out), answers: it.answers.map((a) => ({ ...a, blob: a.kind === 'file' ? copy(a.blob) : undefined })) };
+      const next = {
+        ...it,
+        blob: copy(it.blob),
+        out: copy(it.out),
+        answers: it.answers.map((a) => ({ ...a, blob: a.kind === 'file' ? copy(a.blob) : undefined })),
+        // Earlier versions come along. An older backup has none of their
+        // files: such entries are dropped, so the page offers nothing that
+        // is not there.
+        versions: (it.versions || []).map((v) => ({ ...v, blob: copy(v.blob) })).filter((v) => v.blob),
+      };
       if (next.kind === 'file' && !next.blob) { skipped += 1; continue; }
-      if (next.kind === 'file' && !next.out) { next.status = 'queued'; this.enqueue(next.id); }
       this.data.items.push(next);
+      fresh.push(next);
       added += 1;
+    }
+    // Not finished when the backup was made (waiting, being made, failed) or
+    // without its pseudonymised file: made again here. Only now, with all of
+    // them in the list, so that an attachment is made with its mail.
+    for (const it of fresh) {
+      if (it.kind !== 'file' || (it.status === 'ok' && it.out)) continue;
+      const job = this.item(this.jobOf(it)) || it;
+      // An attachment that could not be pseudonymised is a finished result of
+      // its mail's job: trying again would make the whole mail again.
+      if (it.status === 'error' && job !== it) continue;
+      it.status = 'queued';
+      job.status = 'queued';
+      this.enqueue(it.id);
     }
     this.changed();
     return { added, skipped, conflicts: conflicts.length };
   }
 }
 
-module.exports = { Library, seal, unseal, sealBackup, unsealBackup, typeOf, TYPES, SORTS };
+module.exports = { Library, seal, unseal, sealBackup, unsealBackup, typeOf, localStamp, TYPES, SORTS };

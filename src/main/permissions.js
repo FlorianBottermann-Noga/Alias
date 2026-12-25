@@ -67,12 +67,12 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
     const name = (tab && tab.title && !tab.title.includes('[[') ? tab.title : '') || hostOf(origin);
     const options = {
       type: 'question',
-      buttons: [t('Erlauben'), t('Blockieren')],
+      buttons: [t('Erlauben'), t('Verbieten')],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
       icon: PERMISSION_ICONS[permission] || 'info',
-      title: t('Berechtigung'),
+      title: t('Freigabe'),
       message: t('„{name}“ möchte {what}.', { name, what: t(ASKABLE_PERMISSIONS[permission]) }),
       detail: origin + '\n\n' + t('Du kannst diese Entscheidung später ändern. Klicke dazu mit der rechten Maustaste auf den Tab in der Seitenleiste und wähle „Freigaben zurücksetzen“.'),
     };
@@ -101,13 +101,13 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
       : t(ASKABLE_PERMISSIONS[permission]);
     const options = {
       type: 'warning',
-      buttons: local ? [t('Nur dieses Mal erlauben'), t('Blockieren'), t('Lokal in Alias diktieren')] : [t('Nur dieses Mal erlauben'), t('Blockieren')],
+      buttons: local ? [t('Nur dieses Mal erlauben'), t('Verbieten'), t('Lokal in Alias diktieren')] : [t('Nur dieses Mal erlauben'), t('Verbieten')],
       defaultId: 1,
       cancelId: 1,
       noLink: true,
       tone: 'plain',
       icon: permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.includes('video') ? 'camera' : PERMISSION_ICONS[permission] || 'shield',
-      title: t('Berechtigung im geschützten Tab'),
+      title: t('Freigabe im geschützten Tab'),
       message: t('„{name}“ möchte {what}.', { name: hostOf(origin), what }),
       detail: [
         t(BYPASSING[permission]),

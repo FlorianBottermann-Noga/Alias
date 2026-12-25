@@ -64,6 +64,20 @@ const SOFTWARE_GPU = /swiftshader|llvmpipe|basic render|microsoft basic|warp|sof
 // take half of a 16-thread CPU.
 const MAX_THREADS = 4;
 
+// How a load can end without saying anything about this PC: the app locked
+// or the hidden window went away while the model loaded, or one of its files
+// was changed on disk.
+const NOT_MEASURED = Object.freeze(['cancelled', 'host-gone', 'tampered']);
+
+/**
+ * Does a load that failed with this error code count as a measurement
+ * ("this tier does not run here")? What is stored as one lasts: it survives
+ * restarts and makes chooseTier pass the tier over ('slow-large').
+ */
+function loadFailureCounts(code) {
+  return !NOT_MEASURED.includes(code);
+}
+
 /** Threads for WebAssembly: leave cores for Alias and the rest of the PC. */
 function threadsFor(cores, isolated) {
   if (!isolated) return 1;
@@ -130,4 +144,4 @@ function chooseTier(probe, machine = {}, calibration = {}, available = TIERS) {
   return { tier, reason: reasons.join(','), predictedMs };
 }
 
-module.exports = { COMFORT, NEEDS, REFERENCE, MAX_THREADS, SOFTWARE_GPU, threadsFor, predictLargeMs, chooseTier };
+module.exports = { COMFORT, NEEDS, REFERENCE, MAX_THREADS, SOFTWARE_GPU, threadsFor, predictLargeMs, chooseTier, loadFailureCounts };

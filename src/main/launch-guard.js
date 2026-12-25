@@ -38,6 +38,10 @@ const BLOCKED = Object.freeze([
   'proxy-bypass-list',
   'enable-logging',
   'log-file',
+  // A log of every connection, or the keys of every encrypted one.
+  'log-net-log',
+  'net-log-capture-mode',
+  'ssl-key-log-file',
   'v',
   'vmodule',
   'remote-debugging-io-pipes',
@@ -73,4 +77,22 @@ function blockedEnv(env = {}) {
   return BLOCKED_ENV.filter((name) => env[name] !== undefined && env[name] !== '');
 }
 
-module.exports = { BLOCKED, BLOCKED_ENV, blockedSwitches, blockedEnv };
+/**
+ * SSLKEYLOGFILE makes Chromium write the keys of every encrypted connection
+ * into a file: whoever has that file and a recording of the traffic reads
+ * everything, sign-ins included. People who analyse networks set it for
+ * their whole account, so it is no reason to refuse the start; Alias just
+ * never honours it. Must run before the app is ready (the network part of
+ * Chromium reads the variable when it starts). Returns whether it was set.
+ */
+function dropKeyLog(env = process.env) {
+  let had = false;
+  for (const name of Object.keys(env)) {
+    if (name.toUpperCase() !== 'SSLKEYLOGFILE') continue;
+    had = had || Boolean(env[name]);
+    delete env[name];
+  }
+  return had;
+}
+
+module.exports = { BLOCKED, BLOCKED_ENV, blockedSwitches, blockedEnv, dropKeyLog };

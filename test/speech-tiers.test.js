@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { chooseTier, threadsFor, predictLargeMs, COMFORT, REFERENCE } = require('../src/main/speech-tiers');
+const { chooseTier, threadsFor, predictLargeMs, loadFailureCounts, COMFORT, REFERENCE } = require('../src/main/speech-tiers');
 
 const GiB = 1024 ** 3;
 const limits = { maxBufferSize: 2 * GiB, maxStorageBufferBindingSize: 2 * GiB - 4 };
@@ -69,4 +69,15 @@ test('predictLargeMs scales the reference by the benchmark', () => {
   assert.equal(predictLargeMs(null), null);
   assert.equal(predictLargeMs({ gflops: 0 }), null);
   assert.equal(predictLargeMs({ gflops: REFERENCE.large.gflops * 2 }), Math.round(REFERENCE.large.ms / 2));
+});
+
+test('a load that was interrupted is no measurement, one that failed is', () => {
+  // The app locked, the hidden window went away, a file was changed: nothing about this PC.
+  for (const code of ['cancelled', 'host-gone', 'tampered']) assert.equal(loadFailureCounts(code), false, code);
+  // The model could not be loaded, or took too long: that is this PC.
+  for (const code of ['load-failed', 'timeout', undefined]) assert.equal(loadFailureCounts(code), true, String(code));
+  // Why it matters: a stored failure rules the tier out until the next install.
+  const stored = { large: { ms: -1, comfortable: false, failed: 'load-failed' } };
+  assert.equal(first(chooseTier({ webgpu: gpu() }, laptop, stored)), 'slow-large');
+  assert.equal(chooseTier({ webgpu: gpu() }, laptop, {}).tier, 'large');
 });

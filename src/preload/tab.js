@@ -53,6 +53,13 @@ try {
   // If this ever fails, the page keeps working; only the tab switch is lost.
 }
 
+// A form being sent. Alias asks before a page with unsaved input is left
+// (src/main/tabs.js askLeave) and loads the new address after a yes; a form
+// is let through without the question, because what it sends would be lost.
+if (TOP) {
+  try { window.addEventListener('submit', () => ipcRenderer.send('tab:submitting'), true); } catch (_) { /* the page keeps working */ }
+}
+
 // ------------------------------------------- camera, microphone, screen ---
 // Which of them the page has in use right now, for the sidebar (like the
 // recording dot of a browser tab). Only watched: the page gets its streams
@@ -130,7 +137,10 @@ const restore = (s) => s.replace(TOKEN, (t) => (map.has(t) ? map.get(t) : t));
 if (SHIELD && TOP) {
   // ------------------------------------------------- show real values ---
 
-  const SKIP = 'script,style,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
+  // title: the main process restores a tab's title for the sidebar itself;
+  // rewritten here, the real values would come back as the page's title
+  // and be saved with the tab.
+  const SKIP = 'title,script,style,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
 
   // Placeholders (::highlight(adk-token)) and, in the "real values" view,
   // restored values (::highlight(adk-real)) are marked with CSS highlights,
@@ -263,13 +273,18 @@ if (SHIELD && TOP) {
     if (!c || !c.node || c.node.nodeType !== Node.TEXT_NODE) return null;
     const node = c.node;
     const candidates = [];
-    if (showTokens) {
-      for (const m of (node.nodeValue || '').matchAll(TOKEN)) {
-        if (map.has(m[0]) && c.offset >= m.index && c.offset <= m.index + m[0].length) candidates.push([m.index, m.index + m[0].length, m[0]]);
-      }
-    } else {
+    const text = node.nodeValue || '';
+    if (!showTokens) {
       const r = restored.get(node);
-      if (r && node.nodeValue === r.shown) for (const sp of r.spans) if (c.offset >= sp[0] && c.offset <= sp[1]) candidates.push(sp);
+      if (r && text === r.shown) for (const sp of r.spans) if (c.offset >= sp[0] && c.offset <= sp[1]) candidates.push(sp);
+    }
+    // Placeholders as written: every one in the placeholder view; in the real
+    // view the ones Alias does not know (they stay as they are). For an
+    // unknown one the tip says so (the main process decides, see shield:tip).
+    if (text.includes('[[')) {
+      for (const m of text.matchAll(TOKEN)) {
+        if ((showTokens || !map.has(m[0])) && c.offset >= m.index && c.offset <= m.index + m[0].length) candidates.push([m.index, m.index + m[0].length, m[0]]);
+      }
     }
     for (const [a, b, token] of candidates) {
       const range = new Range();
@@ -283,7 +298,7 @@ if (SHIELD && TOP) {
 
   function updateTip() {
     tipFrame = 0;
-    if (!lastPointer || !map.size) { hideTip(); return; }
+    if (!lastPointer) { hideTip(); return; }
     const t = tipAt(lastPointer.x, lastPointer.y);
     if (!t) { hideTip(); return; }
     const key = `${t.token}@${Math.round(t.rect.left)},${Math.round(t.rect.top)}`;
@@ -716,6 +731,10 @@ if (SHIELD) {
         for (const k of ['showOpenFilePicker', 'showDirectoryPicker']) {
           try { delete window[k]; } catch (_) { /* stays; uploads are still asked about */ }
         }
+        // WebTransport sends data past the interception (like a WebSocket,
+        // but nothing watches it). Hardly any page needs it: without it,
+        // pages fall back to requests Alias can check.
+        try { delete window.WebTransport; } catch (_) { /* stays: a known limit */ }
       },
     });
   } catch (_) { /* uploads are still asked about */ }

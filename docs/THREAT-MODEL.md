@@ -39,8 +39,9 @@ default for every new tab; you switch it on per tab or for all tabs.
   style can identify a person without a name ("the only paediatrician in a
   small town"). Data protection law still applies to pseudonymised data.
 - **Live connections (WebSocket)** cannot be rewritten; Alias warns when one
-  carries protected data. With Alias' input panel (on by default) the page
-  never holds the real text to send there.
+  carries protected values. Direct connections between two browsers (WebRTC
+  data channels, as video calls use them) are not checked. With the right
+  panel, which is on by default, the page never has the real text.
 - **Data a page packs itself** (compressed or binary telemetry) cannot be
   read. Alias blocks it if a known value shows up in the readable parts and
   lets it pass otherwise; an opt-in setting asks first.

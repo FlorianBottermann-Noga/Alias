@@ -222,3 +222,26 @@ test('a failed write does not throw and is tried again', () => {
   assert.equal(read(dir).tabs.length, 1);
   assert.equal(calls, 1);
 });
+
+test('a file that is there but cannot be read is never overwritten', () => {
+  const dir = tempDir();
+  // A folder in the file's place: reading fails, and it is not "missing".
+  fs.mkdirSync(path.join(dir, FILE_NAME));
+  const store = new Store(dir);
+  assert.equal(store.blocked, true);
+  assert.equal(store.tabs.length, 0);
+  store.add({ url: 'https://example.org/' });
+  store.setSetting('sidebarWidth', 300);
+  assert.ok(fs.statSync(path.join(dir, FILE_NAME)).isDirectory(), 'still what it was');
+  assert.deepEqual(fs.readdirSync(dir), [FILE_NAME]);
+});
+
+test('a readable file loads as before and is written in one step', () => {
+  const dir = tempDir();
+  const first = new Store(dir);
+  first.add({ url: 'https://example.org/' });
+  assert.deepEqual(fs.readdirSync(dir), [FILE_NAME]);
+  const again = new Store(dir);
+  assert.equal(again.blocked, false);
+  assert.equal(again.tabs.length, 1);
+});

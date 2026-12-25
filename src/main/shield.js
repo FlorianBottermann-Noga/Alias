@@ -128,7 +128,7 @@ class Shield {
     const tab = {
       id: tabId, wc, partition,
       typed: [], submits: [], decisions: new Map(), pendingReviews: new Map(), renavigated: new Set(), mainFrameId: null,
-      replaced: 0, blocked: 0, live: null, uploadsAllowed: false, closing: false, released: new Map(), allowed: new Map(), signInHint, warned: new Map(),
+      replaced: 0, blocked: 0, live: null, draft: null, uploadsAllowed: false, closing: false, released: new Map(), allowed: new Map(), signInHint, warned: new Map(),
       approved: [], approvedUntil: 0,
       contextId: null, shared: new Map(), sharedPending: new Set(),
     };
@@ -460,6 +460,27 @@ class Shield {
     tab.live = null;
   }
 
+  /**
+   * The same count for a text written in the right panel: the page's field
+   * gets no keystroke then, so onTyped never counts. all: the findings of
+   * composeSpans; counted is what gets replaced, each value once (as the
+   * panel lists them). null ends it (text emptied, sent, too long).
+   */
+  setDraft(tab, all) {
+    tab.draftSeq = (tab.draftSeq || 0) + 1;
+    const on = (all || []).filter((x) => !x.off);
+    const count = new Set(on.map((x) => `${x.kind}|${normalize(x.value).toLowerCase()}`)).size;
+    const before = tab.draft ? tab.draft.count : 0;
+    tab.draft = count ? { count, kinds: [...new Set(on.map((x) => x.kind))] } : null;
+    if (count !== before) this.onActivity(tab.id);
+  }
+
+  /** The text in the right panel is gone without a check (too long to check). */
+  endDraft(tabId) {
+    const tab = this.tabs.get(tabId);
+    if (tab) this.setDraft(tab, null);
+  }
+
   static matches(n, list) {
     return list.some((x) => {
       const other = x.text;
@@ -753,10 +774,28 @@ class Shield {
     this.notify(tab.id, text, level);
   }
 
-  /** Blocks a request that still holds a guarded value, and says so. */
+  /** How a notice names a value found by leaks(): by its placeholder, not by the value. */
+  labelOf(tab, value) {
+    const entry = this.store.vault(tab.partition).list().find((e) => e.value === value);
+    return entry ? entry.token : t('eine Angabe aus „Immer schützen“');
+  }
+
+  /**
+   * Blocks a request that still holds a guarded value, and says so.
+   * leaked: labels as guardedIn gives them (the value's placeholder, or
+   * words for a value without one). The request is failed before it is
+   * sent (handlePaused), so the notice may say it did not leave the PC.
+   */
   blockPlain(tab, leaked) {
-    const what = [...new Set(leaked)].slice(0, 3).join(', ');
-    this.warn(tab, 'plain', t('Alias hat eine Anfrage der Seite blockiert. Die Seite wollte {what} unverändert senden. An dieser Stelle kann die Pseudonymisierung nichts ersetzen. Das ist zum Beispiel ein Teil der Webadresse oder eine technische Kopfzeile.', { what }));
+    const labels = [...new Set(leaked)];
+    const isToken = (x) => /^\[\[[^\]]+\]\]$/.test(x);
+    const tokens = labels.filter(isToken).slice(0, 3);
+    const what = [
+      tokens.length === 1 ? t('die echte Angabe hinter dem Platzhalter {token}', { token: tokens[0] }) : '',
+      tokens.length > 1 ? t('die echten Angaben hinter den Platzhaltern {tokens}', { tokens: tokens.join(', ') }) : '',
+      ...labels.filter((x) => !isToken(x)),
+    ].filter(Boolean).join(', ');
+    this.warn(tab, 'plain', t('Alias hat eine Anfrage der Seite blockiert. Die Anfrage enthielt {what} an einer Stelle, an der Alias nichts ersetzen kann, zum Beispiel in der Webadresse. Diese Anfrage hat deinen PC nicht verlassen. Zeigt die Seite jetzt einen Fehler, dann liegt das wahrscheinlich an dieser Sperre.', { what }));
     return { block: true };
   }
 
@@ -784,6 +823,54 @@ class Shield {
     if (u.protocol !== 'https:' || u.search || u.hash || u.username || u.password) return false;
     if (!siteOf(pageUrl) || siteOf(pageUrl) !== siteOf(url)) return false;
     return !this.plainLeaks(tab, u.pathname).length && !this.hiddenLeaks(tab, u.pathname).length;
+  }
+
+  /**
+   * A picture of the article in the reading view, fetched by main on the
+   * user's click (main.js readerPicture) and so not seen by the
+   * interception: only an address the page could load itself after the
+   * quick check – no protected value in path or query. No cookies and no
+   * Referer go with it.
+   */
+  pictureAllowed(tabId, url) {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return false;
+    let u;
+    try { u = new URL(url); } catch (_) { return false; }
+    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    const where = u.pathname + u.search;
+    return !this.plainLeaks(tab, where).length && !this.hiddenLeaks(tab, where).length;
+  }
+
+  /**
+   * A link a protected tab hands to the normal browser or another program
+   * (window.open, target=_blank, mailto:): there is no pseudonymisation
+   * there, and the interception never sees it. Returns what its address
+   * gives away, as labels for a notice; [] when it is clean.
+   */
+  linkLeaks(tabId, url) {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return [];
+    let where = String(url || '');
+    try {
+      const u = new URL(where);
+      if (u.protocol === 'http:' || u.protocol === 'https:') where = u.pathname + u.search + u.hash;
+    } catch (_) { /* checked as plain text */ }
+    const plain = this.plainLeaks(tab, where);
+    if (plain.length) return plain;
+    return this.hiddenLeaks(tab, where).length ? [t('eine geschützte Angabe')] : [];
+  }
+
+  /**
+   * Whether a page title of a protected tab holds a real value Alias
+   * protects. Such a title is never saved with the tab (tabs.json is plain
+   * text); titles normally carry placeholders, which main restores for display.
+   */
+  titleLeaks(tabId, title) {
+    const tab = this.tabs.get(tabId);
+    const text = String(title || '');
+    if (!tab || !text || this.store.locked) return false;
+    return this.leaks(tab, text).length > 0 || this.guardedIn(tab, text).length > 0;
   }
 
   /** The address of the tab's page (to tell its own requests from others'). */
@@ -826,7 +913,11 @@ class Shield {
 
     // URL: query values (searches, prompts in links) are text like any other.
     let url;
-    try { url = new URL(request.url); } catch (_) { return {}; }
+    try { url = new URL(request.url); } catch (_) {
+      // An address the parser cannot read is still checked as plain text.
+      const leaked = this.plainLeaks(tab, String(request.url || ''));
+      return leaked.length ? this.blockPlain(tab, leaked) : {};
+    }
     const query = queryOf(url);
     const queryValues = query.values;
     // The Referer carries the address of the page, query included
@@ -847,7 +938,7 @@ class Shield {
     const partial = hasBody && Array.isArray(request.postDataEntries) && request.postDataEntries.some((e) => !e || !e.bytes);
     if (hasBody && (body === null || partial)) {
       const readable = Shield.outgoingText(request.url, request.headers, body ? bodyText(body) : '');
-      const leaked = [...this.plainLeaks(tab, readable), ...this.leaks(tab, body ? bodyText(body) : '')];
+      const leaked = [...this.plainLeaks(tab, readable), ...this.leaks(tab, body ? bodyText(body) : '').map((v) => this.labelOf(tab, v))];
       if (leaked.length) return this.blockPlain(tab, leaked);
       // Right after the user let checked files go, that is them. Files the
       // user picks always come through Alias's dialog, so anything else
@@ -886,7 +977,7 @@ class Shield {
     // Name recognition failed or is still loading: say so, the request
     // was only checked with patterns and lists (the preview says it too).
     if ([...plans.values()].some((x) => x && x.modelMissing && !x.needsReview)) {
-      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar. Was du gesendet hast, hat Alias nur mit Mustern und Listen geprüft. Dabei können Namen übersehen werden.'));
+      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar. Was du gesendet hast, hat Alias nur auf Angaben mit festem Aufbau und auf Einträge aus den Listen geprüft. Namen kann Alias dabei übersehen haben.'));
     }
 
     // Files the user checked in Alias and let go pass as they are.
@@ -1080,7 +1171,7 @@ class Shield {
     if (typeof payload !== 'string' || !payload) return;
     if (!this.leaks(tab, payload).length) return;
     // WebSocket frames cannot be changed through the protocol; warn instead.
-    this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung gesendet. Solche WebSocket-Verbindungen kann die Pseudonymisierung nicht verändern.'));
+    this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung gesendet, einen sogenannten WebSocket. Was über eine solche Verbindung läuft, kann die Pseudonymisierung nicht ersetzen. Die Angaben haben deinen PC unverändert verlassen.'));
   }
 
   /**
@@ -1190,6 +1281,8 @@ class Shield {
   async composeCheck(tabId, text, choices, { quick = false, onProgress } = {}) {
     const tab = this.composeTab(tabId);
     if (!tab || typeof text !== 'string') return null;
+    // The newest check of a tab sets its count; an older one that ends later does not.
+    const seq = (tab.draftSeq = (tab.draftSeq || 0) + 1);
     let plan;
     try {
       plan = await this.plan(tab, text, { forceUser: true, suggest: true, model: !quick, onProgress, key: quick ? null : `check:${tabId}` });
@@ -1198,6 +1291,7 @@ class Shield {
       throw err;
     }
     const { all, on } = this.composeSpans(text, plan, choices);
+    if (tab !== this.docs && seq === tab.draftSeq) this.setDraft(tab, all);
     // A copy of the vault: the placeholders the text will get, unstored.
     const r = apply(text, on, this.store.vault(tab.partition).clone());
     return {
@@ -1224,6 +1318,7 @@ class Shield {
       this.release(tab, plan ? plan.spans.map((x) => x.value) : []);
       this.release(tab, this.guardedIn(tab, text).map((x) => x.value));
       Shield.endLive(tab);
+      this.setDraft(tab, null);
       this.onActivity(tab.id);
       return { text, replaced: 0, raw: true };
     }
@@ -1235,6 +1330,7 @@ class Shield {
     // The page will send exactly this text: already checked.
     this.decide(tab, r.text, []);
     Shield.endLive(tab);
+    this.setDraft(tab, null);
     if (r.replaced.length) tab.replaced += r.replaced.length;
     // Placeholders pasted from elsewhere (a document's, another chat's):
     // this tab gets to know them (hover tip, restoring).
@@ -1278,6 +1374,8 @@ class Shield {
       tab.released.clear();
       tab.allowed.clear();
       Shield.endLive(tab);
+      tab.draft = null;
+      tab.draftSeq = (tab.draftSeq || 0) + 1;
       // The pages' placeholder tables go too (main still reloads or hides them).
       if (tab.wc && !tab.wc.isDestroyed()) tab.wc.send('shield:map', []);
     }
@@ -1316,7 +1414,8 @@ class Shield {
     return {
       replaced: tab.replaced,
       blocked: tab.blocked,
-      live: tab.live,
+      // What is being written: in the right panel (draft) or in the page's field.
+      live: tab.draft || tab.live,
       // Locked (src/main/applock.js): no vault in memory.
       known: this.store.locked ? 0 : this.store.vault(tab.partition).size,
     };

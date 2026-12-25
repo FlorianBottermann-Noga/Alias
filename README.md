@@ -54,7 +54,7 @@ Then you write in the right panel of the protected tab and see under "What the p
 - **Local AI:** an AI on your PC or in your network (for example Open WebUI at `http://localhost:8080`) as a service tab. What you enter then goes to no provider on the internet, as long as the local AI itself does not use online services.
 - **Service or browser tab?** A service is a fixed web app with its own sign-in per tab. A browser tab (`Ctrl+T`) is for free browsing, with an address bar; all browser tabs share their sign-ins and get HTTPS first and tracking protection. That is why the "Add tab" window lists browser and private tabs as links below the quick picks, not as services.
 - **Search tabs** (magnifier at the top of the sidebar or `Ctrl+Shift+A`): by name, address or section, with ↑/↓ and Enter.
-- **Reading mode** for browser tabs (book icon at the top right or `F9`): shows only an article's text, without ads, navigation, sidebars, images and scripts, in a calm typeface with adjustable size. Alias reads the page only when you click and does not change it; links in the text open in the same tab, and `Esc` takes you back to the page.
+- **Reading mode** for browser tabs (book icon at the top right or `F9`): shows an article like a page in a book. You see only the article's text and pictures, without ads, navigation, sidebars and scripts. Under **Aa** you set the text size, the typeface (book type or plain) and the colours (light, warm, dark), and switch the pictures off. **Contents** jumps to a subheading. Alias reads the page only when you click and does not change it. It loads a picture only when you scroll near it, without cookies and without a referrer. Links in the text open in the same tab, and `Esc` takes you back to the page.
 - At start, all tabs load one after another in the background so that the unread counters are right straight away.
 - Find on page (`Ctrl+F`), zoom, back/forward, stop loading (`Esc`), print (`Ctrl+P`), **Save as PDF**, sound off/on per tab (a speaker icon appears as soon as a tab plays sound), developer tools (`F12`, only after switching them on under *Settings → Tabs*), site icons in the sidebar.
 - **Downloads** with progress (icon at the bottom of the sidebar next to the gear, always there, or `Ctrl+Shift+J`): pause, resume, cancel, open, show in folder, open the Downloads folder. A dot on the icon shows a finished file. The list only lasts until you quit.
@@ -70,6 +70,9 @@ Browser tabs are meant for any site and are therefore secured further. Service, 
 - **Address bar indicator:** a padlock for encrypted pages, a red **Not secure** for unencrypted pages on the internet.
 - **Quantum-safe encryption:** a green **PQ** at the padlock means the site uses the hybrid key exchange X25519MLKEM768, as the BSI recommends. The padlock itself only says "Encrypted"; the help explains what is behind it. Without PQ the connection uses classical encryption: secure today, but recorded data could become readable with a future quantum computer ("store now, decrypt later"). Whether a site offers it is up to its server. For services, AI and artifacts the padlock sits next to the title; the pseudonymisation also shows the connection.
 - **Invalid certificates** (expired, wrong name, self-signed) are blocked, without "Continue anyway".
+- **Windows a page opens by itself** are blocked, and Alias tells you. **Open anyway** brings such a window back as a tab. Windows you open yourself with a click arrive as usual.
+- **Leave this page?** When a page says that input may be lost, Alias asks before it reloads or leaves the page.
+- **Certificates from your PC:** when a site wants to see a certificate from the Windows certificate store (a company sign-in, an electronic ID), Alias asks you. Without your answer it sends none. Such a certificate usually contains your name.
 - **Tracking protection:** sites other than the one you are on (advertising and analytics services, embedded content) neither get nor set cookies. Every request sends "Please don't sell/share" (Global Privacy Control, `Sec-GPC: 1`).
 - **Private tabs** (mask icon in the *Browser tabs* section, `Ctrl+Shift+N` or right-click on a link → *Open link in private tab*): a session of their own, in memory only. Cookies, sign-ins, cache, permissions and pseudonymisation mappings never reach the disk, and the tab itself is not saved. When you close the last private tab of a session, everything is gone. Links from a private tab open privately again.
 - **Downloads:** files that can run programs (`.exe`, `.msi`, `.ps1`, `.bat`, Office with macros …) are paused until you choose **Keep**. Every downloaded file gets the Windows "from the internet" mark, so that SmartScreen and Office's Protected View check it when it is opened.
@@ -248,7 +251,7 @@ Speak instead of typing: the microphone button in the right panel and in the edi
 
 - **Setting up:** *Settings › General › Dictation*. Alias measures what your PC can do and suggests one of three levels (with a suitable graphics card the most accurate one, otherwise a smaller one that won't slow the PC down). Alias downloads the speech model once from Hugging Face, states the size beforehand and checks every file (SHA-256); after that, dictation works offline. Removing it frees the space again.
 - **Dictating:** press the button and speak in whole sentences; after a short pause the text appears. Click again or press `Esc` to stop.
-- **If a page in a protected tab wants the microphone**, Alias offers **Dictate locally in Alias** besides "Allow this time only" and "Block": the page gets no microphone, and the right panel listens.
+- **If a page in a protected tab wants the microphone**, Alias offers **Dictate locally in Alias** besides "Allow this time only" and "Don't allow": the page gets no microphone, and the right panel listens.
 - Windows dictation (Win+H) writes into the page; Alias takes the text out of there (see *Honest limits*). Alias's own dictation is the safe way.
 
 ### Accessibility
@@ -267,7 +270,7 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | --- | --- |
 | `Ctrl+T` | New browser tab |
 | `Ctrl+Shift+N` | New private tab |
-| `Ctrl+N` | Add tab |
+| `Ctrl+N` | Add service |
 | `Ctrl+Shift+A` | Search tabs |
 | `Ctrl+Shift+J` | Downloads |
 | `Ctrl+P` | Print |
@@ -389,7 +392,7 @@ src/main/          Main process
   useragent.js     Identifier of service tabs: Chrome's, with the built-in Chromium version (not for Google and AI)
   crypto-policy.js Rating of the algorithms and crypto inventory (source for docs/CRYPTO.md, CBOM)
   integrity.js     Checksums of the model files when loading
-  reader.js        Reading mode: reads the visible text of a browser tab and picks out the article
+  reader.js        Reading mode: reads the visible content of a browser tab and picks out the article with its pictures
   store.js, urls.js, config.js, permissions.js, menus.js, ipc.js
   …                All other modules (app lock, dictation, spelling, PDF, updates …): see CLAUDE.md › Layout
 src/protect/       Pure pseudonymisation logic (without Electron, tested):
@@ -418,7 +421,8 @@ More on structure and rules: [CLAUDE.md](CLAUDE.md). Contributing: [CONTRIBUTING
 - Notifications that a service shows through a service worker do not open the tab automatically when clicked.
 - Video conferences and streaming: no copy protection (Netflix and others), Teams better as a service, the red icon only for the site itself. See *Video conferences and streaming → What doesn't work*.
 - Google sometimes refuses embedded browsers when you sign in. Alias deliberately does not get around this check: Google always gets the unchanged identifier; in that case *Open in default browser* helps.
-- Reading mode shows text only: no images, and tables only as lines. Pages that load their text only while you scroll are shown as far as they have loaded.
+- Reading mode shows an article's text, pictures and tables, but no videos and no content embedded from other sites. Pages that load their text only while you scroll are shown as far as they have loaded. When a page shows only the beginning of an article because the rest needs a subscription, reading mode shows only that beginning too.
+- Pages that ask for a name and password through a window of the browser (HTTP authentication, for example some routers and network drives) cannot be opened in Alias: it has no such window yet.
 
 ## Licence
 

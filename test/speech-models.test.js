@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { SpeechModels, loadSpeechManifest, downloadFile, TIERS, PART } = require('../src/main/speech-models');
+const { SpeechModels, loadSpeechManifest, downloadFile, isHttps, TIERS, PART } = require('../src/main/speech-models');
 const { checkedStream } = require('../src/main/integrity');
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -237,4 +237,103 @@ test('checkedStream: serves a pinned file whole, refuses changed bytes after the
   assert.deepEqual(problems, ['hash']);
   // The last chunk is held back until the hash is known: never the whole file.
   assert.ok(got.length < bad.length);
+});
+
+/** Timers in the test's hand: nothing runs out unless fire() says so. */
+function handTimers() {
+  const waiting = new Map();
+  let next = 1;
+  let started = 0;
+  return {
+    waiting,
+    get started() { return started; },
+    setTimeout: (fn, ms) => { const id = next++; started += 1; waiting.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => { waiting.delete(id); },
+    fire() { const all = [...waiting.values()]; waiting.clear(); for (const w of all) w.fn(); return all.length; },
+  };
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+async function until(ok, what) {
+  for (let i = 0; i < 2000; i++) { if (ok()) return; await turn(); }
+  throw new Error(`never happened: ${what}`);
+}
+
+test('downloadFile: stallMs ends a download that goes silent, and only that', async () => {
+  const fx = fixture({ sizes: [100000] });
+  const entry = fx.files[0];
+  const bytes = fx.blobs.get(entry.url);
+  const dir = tmpDir();
+  const dest = path.join(dir, 'file.bin');
+
+  // Bytes that keep coming restart the wait each time; it never runs out.
+  let timers = handTimers();
+  await downloadFile(entry, dest, { fetchFn: fx.fetchFn, stallMs: 5000, timers });
+  assert.equal(sha(fs.readFileSync(dest)), entry.sha256);
+  assert.ok(timers.started >= 1 + Math.ceil(bytes.length / 16384), String(timers.started)); // the request, then every chunk
+  assert.equal(timers.waiting.size, 0); // and no clock is left running
+
+  // The first bytes, then silence on an open connection.
+  timers = handTimers();
+  let got = 0;
+  const silent = async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(bytes.subarray(0, 1000))); } }), { status: 200 });
+  let run = downloadFile(entry, path.join(dir, 'silent.bin'), { fetchFn: silent, stallMs: 5000, timers, onBytes: (n) => { got += n; } });
+  run.catch(() => {});
+  await until(() => got === 1000, 'the first bytes');
+  assert.deepEqual([...timers.waiting.values()].map((w) => w.ms), [5000]);
+  timers.fire();
+  await assert.rejects(run, (err) => err.code === 'network' && /stalled/.test(err.message));
+  assert.equal(fs.existsSync(path.join(dir, 'silent.bin')), false);
+  assert.equal(fs.existsSync(path.join(dir, `silent.bin${PART}`)), false);
+
+  // No answer at all: the wait covers the request too.
+  timers = handTimers();
+  const mute = (_url, init) => new Promise((_resolve, reject) => { init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+  run = downloadFile(entry, path.join(dir, 'mute.bin'), { fetchFn: mute, stallMs: 5000, timers });
+  run.catch(() => {});
+  await until(() => timers.waiting.size === 1, 'the request');
+  timers.fire();
+  await assert.rejects(run, (err) => err.code === 'network' && /stalled/.test(err.message));
+
+  // The user's own cancel is still a cancel, with the stall clock stopped.
+  timers = handTimers();
+  const user = new AbortController();
+  run = downloadFile(entry, path.join(dir, 'cancelled.bin'), { fetchFn: mute, stallMs: 5000, timers, signal: user.signal });
+  run.catch(() => {});
+  await until(() => timers.waiting.size === 1, 'the request');
+  user.abort();
+  await assert.rejects(run, (err) => err.code === 'aborted');
+  assert.equal(timers.waiting.size, 0);
+
+  // Without stallMs nothing is timed (the model downloads: the user cancels them).
+  timers = handTimers();
+  await downloadFile(entry, path.join(dir, 'plain.bin'), { fetchFn: fx.fetchFn, timers });
+  assert.equal(timers.started, 0);
+});
+
+test('downloadFile: an answer that came from an address without https is refused', async () => {
+  const fx = fixture({ sizes: [5000] });
+  const entry = fx.files[0];
+  const dir = tmpDir();
+  const from = (url) => async () => {
+    const res = new Response(fx.blobs.get(entry.url), { status: 200 });
+    Object.defineProperty(res, 'url', { value: url });
+    return res;
+  };
+  // Another host is fine (the files come from a CDN), plain http is not.
+  await downloadFile(entry, path.join(dir, 'cdn.bin'), { fetchFn: from('https://cdn.example.net/blobs/1f') });
+  assert.equal(sha(fs.readFileSync(path.join(dir, 'cdn.bin'))), entry.sha256);
+  for (const url of ['http://cdn.example.net/blobs/1f', 'http://models.example.org/base/file0.bin', 'ftp://cdn.example.net/x']) {
+    const dest = path.join(dir, 'plain.bin');
+    await assert.rejects(downloadFile(entry, dest, { fetchFn: from(url) }), (err) => err.code === 'source', url);
+    assert.equal(fs.existsSync(dest), false);
+    assert.equal(fs.existsSync(dest + PART), false);
+  }
+  // A fetch that does not say where the answer came from is taken as before.
+  await downloadFile(entry, path.join(dir, 'untold.bin'), { fetchFn: fx.fetchFn });
+  assert.equal(isHttps('https://example.org/a'), true);
+  assert.equal(isHttps('HTTPS://example.org/a'), true);
+  assert.equal(isHttps('http://example.org/https://x'), false);
+  assert.equal(isHttps('not an address'), false);
+  assert.equal(isHttps(''), false);
 });

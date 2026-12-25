@@ -19,7 +19,6 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { BrowserWindow, session, ipcMain } = require('electron');
 const { tk } = require('./i18n');
 const { printHtml } = require('./pdf-html');
 
@@ -29,7 +28,9 @@ const PRINT_PARTITION = 'adk-pdf-print';
 const APP_DIR = path.join(__dirname, '..', 'pdf');
 const PDFJS_DIR = path.join(__dirname, '..', '..', 'vendor', 'pdfjs');
 const IDLE_MS = 2 * 60 * 1000;
-const TIMEOUT_MS = 90 * 1000;
+const TIMEOUT_MS = 90 * 1000; // reading one PDF
+const READY_MS = 60 * 1000; // the hidden page loading pdf.js
+const PRINT_MS = 3 * 60 * 1000; // loading our HTML and printing it
 const MAX_PAGES = 2000;
 
 const MIME = {
@@ -93,21 +94,34 @@ function lockDown(ses) {
 }
 
 class PdfService {
-  constructor() {
-    this.win = null;
-    this.ready = null;
-    this.pending = new Map();
+  /**
+   * main passes nothing. For tests (test/pdf.test.js):
+   * @param {object} [deps]
+   * @param {{ BrowserWindow, session, ipcMain }} [deps.electron]  a stand-in for Electron
+   * @param {() => boolean} [deps.installed]  whether pdf.js is there
+   * @param {{ extract?, ready?, print?, idle? }} [deps.timeouts]  milliseconds
+   */
+  constructor(deps = {}) {
+    // Electron is asked for here, not when this file loads: tests run without it.
+    this.electron = deps.electron || require('electron');
+    this.installed = deps.installed || installed;
+    this.timeouts = { extract: TIMEOUT_MS, ready: READY_MS, print: PRINT_MS, idle: IDLE_MS, ...deps.timeouts };
+    // A host: the hidden page that reads PDFs, { win, wc, pending, ready, up,
+    // readyTimer, retired }. `host` takes new work; `hosts` also holds pages
+    // that only finish what they have (retire).
+    this.host = null;
+    this.hosts = new Set();
     this.nextId = 1;
     this.idleTimer = null;
     this.hostSession = false;
     this.printSession = false;
     this.prints = new Map();
 
-    ipcMain.on('pdf-host:result', (e, id, result) => {
-      if (!this.win || e.sender !== this.win.webContents) return;
-      const p = this.pending.get(id);
+    this.electron.ipcMain.on('pdf-host:result', (e, id, result) => {
+      const host = this.hostOf(e.sender);
+      const p = host && host.pending.get(id);
       if (!p) return;
-      this.pending.delete(id);
+      host.pending.delete(id);
       clearTimeout(p.timer);
       if (result && Array.isArray(result.pages)) p.resolve(result);
       else {
@@ -115,29 +129,42 @@ class PdfService {
         err.code = (result && result.code) || 'pdf-unreadable';
         p.reject(err);
       }
+      if (host.retired && !host.pending.size) this.end(host);
     });
-    ipcMain.on('pdf-host:ready', (e) => {
-      if (this.win && e.sender === this.win.webContents && this.readyResolve) this.readyResolve();
+    this.electron.ipcMain.on('pdf-host:ready', (e) => {
+      const host = this.hostOf(e.sender);
+      if (!host) return;
+      clearTimeout(host.readyTimer);
+      host.up(true);
     });
   }
 
-  get available() { return installed(); }
+  get available() { return this.installed(); }
 
   /** The reader's files for our UI (default session). Call once after "ready". */
-  serveViewer(ses = session.defaultSession) {
+  serveViewer(ses = this.electron.session.defaultSession) {
     ses.protocol.handle(SCHEME, (request) => serveFiles(request, { csp: CSP_VIEWER }));
   }
 
+  hostOf(sender) {
+    for (const host of this.hosts) if (host.wc === sender) return host;
+    return null;
+  }
+
+  /** The page new work goes to, started if there is none. */
   startHost() {
-    if (this.win) return this.ready;
+    if (this.host) return this.host;
+    const { BrowserWindow, session } = this.electron;
     if (!this.hostSession) {
       this.hostSession = true;
       const ses = session.fromPartition(HOST_PARTITION);
       lockDown(ses);
       ses.protocol.handle(SCHEME, (request) => serveFiles(request, { csp: CSP_HOST }));
     }
-    this.ready = new Promise((resolve) => { this.readyResolve = resolve; });
-    this.win = new BrowserWindow({
+    const host = { win: null, wc: null, pending: new Map(), ready: null, up: null, readyTimer: null, retired: false };
+    // true once the page says it is ready, false if it ended before that.
+    host.ready = new Promise((resolve) => { host.up = resolve; });
+    host.win = new BrowserWindow({
       show: false,
       width: 320,
       height: 200,
@@ -152,66 +179,101 @@ class PdfService {
         backgroundThrottling: false,
       },
     });
-    const fail = (why) => this.stop(why);
-    this.win.webContents.on('render-process-gone', () => fail(tk('Der PDF-Leser wurde beendet.')));
-    this.win.webContents.on('will-navigate', (e) => e.preventDefault());
-    this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    this.win.on('closed', () => { this.win = null; });
+    // Kept by itself: after the window is gone, asking it for this throws.
+    host.wc = host.win.webContents;
+    this.hosts.add(host);
+    this.host = host;
+    const fail = (why) => this.end(host, why);
+    host.wc.on('render-process-gone', () => fail(tk('Der PDF-Leser wurde beendet.')));
+    host.wc.on('will-navigate', (e) => e.preventDefault());
+    host.wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    host.win.on('closed', () => fail());
     // Debugging only, and never the message itself: it can hold the PDF's text.
-    this.win.webContents.on('console-message', (e) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', e.level, e.lineNumber); });
-    this.win.loadURL(`${SCHEME}://local/app/host.html`).catch((err) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', err.message); fail(tk('Der PDF-Leser konnte nicht starten.')); });
-    return this.ready;
+    host.wc.on('console-message', (e) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', e.level, e.lineNumber); });
+    // A page that never says "ready" (pdf.js does not load) must not hold
+    // its requests for ever.
+    host.readyTimer = setTimeout(() => fail(tk('Der PDF-Leser konnte nicht starten.')), this.timeouts.ready);
+    host.win.loadURL(`${SCHEME}://local/app/host.html`).catch((err) => { if (process.env.ADK_PDF_DEBUG) console.log('[pdf-host]', err.message); fail(tk('Der PDF-Leser konnte nicht starten.')); });
+    return host;
   }
 
-  stop(why) {
-    clearTimeout(this.idleTimer);
-    for (const p of this.pending.values()) {
+  /** One page ends: what still waits on it fails, its window goes. */
+  end(host, why) {
+    if (!this.hosts.delete(host)) return; // ended before
+    if (this.host === host) this.host = null;
+    clearTimeout(host.readyTimer);
+    const waiting = [...host.pending.values()];
+    host.pending.clear();
+    for (const p of waiting) {
       clearTimeout(p.timer);
       const err = new Error(why || tk('Der PDF-Leser wurde beendet.'));
       err.code = 'pdf-stopped';
       p.reject(err);
     }
-    this.pending.clear();
-    if (this.win && !this.win.isDestroyed()) this.win.destroy();
-    this.win = null;
-    if (this.readyResolve) this.readyResolve();
+    if (host.win && !host.win.isDestroyed()) host.win.destroy();
+    host.up(false);
+  }
+
+  /**
+   * A page with a PDF that did not come back in time gets no new work: it
+   * may hang for good. What else it is reading may still finish (those
+   * requests have their own time limit); then the page goes.
+   */
+  retire(host) {
+    if (!this.hosts.has(host)) return;
+    host.retired = true;
+    if (this.host === host) this.host = null;
+    if (!host.pending.size) this.end(host);
+  }
+
+  stop(why) {
+    clearTimeout(this.idleTimer);
+    for (const host of [...this.hosts]) this.end(host, why);
   }
 
   idle() {
     clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => { if (!this.pending.size) this.stop(); }, IDLE_MS);
+    this.idleTimer = setTimeout(() => { if (this.host && !this.host.pending.size) this.end(this.host); }, this.timeouts.idle);
   }
 
   /**
    * The text of a PDF, as pages of paragraphs:
    * { pages: [{ paras: [{ text, heading?, pre? }] }], title, fields }
-   * Throws with err.code 'pdf-password' | 'pdf-unreadable' | 'pdf-missing' | 'pdf-timeout'.
+   * Throws with err.code 'pdf-password' | 'pdf-unreadable' | 'pdf-missing' |
+   * 'pdf-timeout' (this PDF took too long; others being read go on) |
+   * 'pdf-stopped' (the page ended or never started).
    */
   async extract(data) {
-    if (!installed()) {
+    if (!this.installed()) {
       const err = new Error(tk('Der PDF-Leser fehlt in dieser Installation.'));
       err.code = 'pdf-missing';
       throw err;
     }
-    await this.startHost();
-    if (!this.win) {
-      const err = new Error(tk('Der PDF-Leser konnte nicht starten.'));
-      err.code = 'pdf-stopped';
-      throw err;
-    }
+    const host = this.startHost();
     clearTimeout(this.idleTimer);
     const id = this.nextId++;
     try {
       return await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          this.pending.delete(id);
-          const err = new Error(tk('Das Lesen der PDF-Datei dauert zu lange.'));
-          err.code = 'pdf-timeout';
-          reject(err);
-          this.stop(); // a stuck page is not reused
-        }, TIMEOUT_MS);
-        this.pending.set(id, { resolve, reject, timer });
-        this.win.webContents.send('pdf-host:extract', id, new Uint8Array(data), MAX_PAGES);
+        const p = { resolve, reject, timer: null };
+        // Listed before the page is ready: if it never gets there, or ends,
+        // end() fails this request with the others.
+        host.pending.set(id, p);
+        host.ready.then((up) => {
+          if (!up || host.pending.get(id) !== p) return; // ended meanwhile
+          p.timer = setTimeout(() => {
+            // Only this request fails; a stuck page is not given new work.
+            host.pending.delete(id);
+            const err = new Error(tk('Das Lesen der PDF-Datei dauert zu lange.'));
+            err.code = 'pdf-timeout';
+            reject(err);
+            this.retire(host);
+          }, this.timeouts.extract);
+          try {
+            host.wc.send('pdf-host:extract', id, new Uint8Array(data), MAX_PAGES);
+          } catch (_) {
+            this.end(host);
+          }
+        });
       });
     } finally {
       this.idle();
@@ -220,6 +282,7 @@ class PdfService {
 
   /** A new PDF from pages of paragraphs (see printHtml). Returns a Buffer. */
   async write({ title, pages, lang }) {
+    const { BrowserWindow, session } = this.electron;
     if (!this.printSession) {
       this.printSession = true;
       const ses = session.fromPartition(PRINT_PARTITION);
@@ -244,13 +307,29 @@ class PdfService {
         partition: PRINT_PARTITION, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, images: false,
       },
     });
+    let timer = null;
     try {
       win.webContents.on('will-navigate', (e) => e.preventDefault());
-      await win.loadURL(`${SCHEME}://print/${key}`);
-      return await win.webContents.printToPDF({
-        pageSize: 'A4', printBackground: false, preferCSSPageSize: true, generateTaggedPDF: true, generateDocumentOutline: false,
+      const print = (async () => {
+        await win.loadURL(`${SCHEME}://print/${key}`);
+        return win.webContents.printToPDF({
+          pageSize: 'A4', printBackground: false, preferCSSPageSize: true, generateTaggedPDF: true, generateDocumentOutline: false,
+        });
+      })();
+      // Given up below, the window is destroyed: what loading or printing
+      // says after that is nobody's error any more.
+      print.catch(() => {});
+      // Loading or printing that never ends must not hold the caller for ever.
+      const late = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(tk('Das Erstellen der PDF-Datei dauert zu lange.'));
+          err.code = 'pdf-timeout';
+          reject(err);
+        }, this.timeouts.print);
       });
+      return await Promise.race([print, late]);
     } finally {
+      clearTimeout(timer);
       this.prints.delete(key);
       if (!win.isDestroyed()) win.destroy();
     }

@@ -63,6 +63,19 @@ test('the composer notice sits right under "So kommt es an", above the buttons',
   assert.ok(preview > 0 && notice > preview && send > notice);
 });
 
+test('the question of the pill (pseudonymisation for this tab) carries the notice too', () => {
+  const js = read('src/renderer/renderer.js');
+  const from = js.indexOf("$('#shield-btn').addEventListener('click'");
+  assert.ok(from > 0, 'the click handler of the pill was not found');
+  const handler = js.slice(from, js.indexOf('});', js.indexOf('api.setProtect(tab.id, true)', from)));
+  assert.ok(handler.includes("message: t('Pseudonymisierung für „{name}“ einschalten?'"), 'the question is gone');
+  assert.ok(handler.includes(NOTICE), 'notice missing');
+  assert.match(handler, CHECK);
+  // Nothing is switched on before the answer.
+  assert.ok(handler.indexOf('await askUser(') < handler.indexOf('api.setProtect(tab.id, true)'));
+  assert.match(handler, /if \(response === 0\) api\.setProtect\(tab\.id, true\)/);
+});
+
 test('terms in the app and in docs say the same', () => {
   // The notes shown only in the translations (the German version is binding) are not part of the German terms.
   const app = text(part('<div class="page-sec help terms" data-page="terms"', '</section>')

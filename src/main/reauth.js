@@ -12,6 +12,7 @@
 // several entries asks once.
 
 const { execFile } = require('child_process');
+const { powershell } = require('./winpaths');
 
 const GRACE_MS = 5 * 60 * 1000;
 const TIMEOUT_MS = 2 * 60 * 1000;
@@ -31,9 +32,11 @@ const VERIFY = `${PRELUDE}; Wait-Op ([Windows.Security.Credentials.UI.UserConsen
 
 function run(script, env = {}, timeout = TIMEOUT_MS) {
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+    execFile(powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
       { timeout, windowsHide: false, maxBuffer: 16 * 1024, env: { ...process.env, ...env } },
-      (err, stdout) => resolve(err ? '' : String(stdout || '').trim()));
+      // 'TimedOut': no answer in time (a slow start of PowerShell) is not
+      // the same as "Windows Hello does not exist here".
+      (err, stdout) => resolve(err ? (err.killed ? 'TimedOut' : '') : String(stdout || '').trim()));
   });
 }
 
@@ -47,7 +50,7 @@ class Reauth {
     this.busy = null;
   }
 
-  /** 'Available', 'DeviceNotPresent', 'NotConfiguredForUser', 'DisabledByPolicy', 'DeviceBusy' or 'unavailable'. */
+  /** 'Available', 'DeviceNotPresent', 'NotConfiguredForUser', 'DisabledByPolicy', 'DeviceBusy', 'TimedOut' or 'unavailable'. */
   check() {
     if (process.platform !== 'win32') return Promise.resolve('unavailable');
     if (!this.availability) {
@@ -77,7 +80,12 @@ class Reauth {
     if (this.fresh) return 'verified';
     if (this.busy) return this.busy;
     this.busy = (async () => {
-      if (!(await this.available())) return 'unavailable';
+      const state = await this.check();
+      // No answer yet, or the sensor is in use: that is not "there is no
+      // Windows Hello", which would count as confirmed without an app
+      // password. Nothing is confirmed, and the next try asks again.
+      if (state === 'TimedOut' || state === 'DeviceBusy') { this.availability = null; return 'failed'; }
+      if (state !== 'Available') return 'unavailable';
       const out = await this.runFn(VERIFY, { ADK_REAUTH_MESSAGE: String(message || '').slice(0, 200) });
       if (out === 'Verified') { this.until = this.now() + GRACE_MS; return 'verified'; }
       if (out === 'Canceled') return 'canceled';

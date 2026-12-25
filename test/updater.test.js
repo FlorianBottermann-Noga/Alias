@@ -6,8 +6,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { EventEmitter } = require('events');
 const trustLib = require('../src/main/update-trust');
-const { Updater, INSTALL_ARGS, RESTART_ARGS, PENDING, readLimited, matchesSync } = require('../src/main/updater');
+const { Updater, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, RETRY_AFTER_MS, readLimited, matchesSync, started } = require('../src/main/updater');
 
 const PRODUCT = 'SlowAutomatics Alias';
 const FEED = 'https://updates.example.org/alias-update.json';
@@ -63,8 +64,34 @@ function updater(envelope, { installer, calls, spawned = [], dir = tmp(), versio
     product: PRODUCT,
     dir,
     fetchFn: fakeFetch(envelope, installer, calls),
-    spawnFn: (file, args, opts) => { spawned.push({ file, args, opts }); return { unref() {} }; },
+    spawnFn: (file, args, opts) => { spawned.push({ file, args, opts }); return { pid: 4711, unref() {}, on() {} }; },
   });
+}
+
+/** A Response that names the address it came from, as a real fetch does after a redirect. */
+function answerFrom(url, body, init = { status: 200 }) {
+  const res = new Response(body, init);
+  Object.defineProperty(res, 'url', { value: url });
+  return res;
+}
+
+/** Timers in the test's hand: nothing runs out unless fire() says so. */
+function handTimers() {
+  const waiting = new Map();
+  let next = 1;
+  return {
+    waiting,
+    setTimeout: (fn, ms) => { const id = next++; waiting.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => { waiting.delete(id); },
+    fire() { const all = [...waiting.values()]; waiting.clear(); for (const w of all) w.fn(); return all.length; },
+  };
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+/** Waits (in turns of the event loop, not in time) until ok() holds. */
+async function until(ok, what) {
+  for (let i = 0; i < 2000; i++) { if (ok()) return; await turn(); }
+  throw new Error(`never happened: ${what}`);
 }
 
 test('trust is ready only with an https feed and a key for every required algorithm', () => {
@@ -221,6 +248,26 @@ test('a downloaded update is ready again after a restart, a changed one is dropp
   assert.deepStrictEqual(fs.readdirSync(dir2), []);
 });
 
+test('an update that is ready stays ready when a later check fails', async () => {
+  const dir = tmp();
+  const spawned = [];
+  let online = true;
+  const serve = fakeFetch(trustLib.sealEnvelope(manifest(), PRIVATE));
+  const u = new Updater({
+    trust: TRUST, version: '0.24.0', product: PRODUCT, dir,
+    fetchFn: async (url) => { if (!online) throw new Error('offline'); return serve(url); },
+    spawnFn: (file, args) => { spawned.push({ file, args }); return { unref() {} }; },
+  });
+  assert.strictEqual((await u.check()).status, 'ready');
+  online = false;
+  const snap = await u.check();
+  assert.strictEqual(snap.status, 'ready');
+  assert.strictEqual(snap.version, '0.25.0');
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), [PENDING, manifest().file.name].sort());
+  assert.strictEqual(u.install(), true);
+  assert.strictEqual(spawned.length, 1);
+});
+
 test('concurrent checks share one run', async () => {
   const calls = [];
   const u = updater(trustLib.sealEnvelope(manifest({ version: '0.24.0' }), PRIVATE), { calls });
@@ -237,4 +284,202 @@ test('readLimited and matchesSync', async () => {
   assert.strictEqual(matchesSync(f, manifest().file), true);
   assert.strictEqual(matchesSync(f, { ...manifest().file, sha256: '0'.repeat(64) }), false);
   assert.strictEqual(matchesSync(path.join(dir, 'missing.exe'), manifest().file), false);
+});
+
+test('install: an installer that does not start is not reported as started', async () => {
+  const dir = tmp();
+  const children = [];
+  // As Node does it for a program it cannot start (deleted, or refused by
+  // security software): no exception, a child without pid, 'error' a moment later.
+  const refused = () => {
+    const child = new EventEmitter();
+    child.pid = undefined;
+    child.unref = () => {};
+    setImmediate(() => child.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' })));
+    children.push(child);
+    return child;
+  };
+  const u = new Updater({ trust: TRUST, version: '0.24.0', product: PRODUCT, dir, fetchFn: fakeFetch(trustLib.sealEnvelope(manifest(), PRIVATE)), spawnFn: refused });
+  assert.strictEqual((await u.check()).status, 'ready');
+  assert.strictEqual(u.install({ restart: true }), false);
+  // The late 'error' is heard; unheard it would end the process (and this test).
+  await turn();
+  assert.strictEqual(children[0].listenerCount('error'), 1);
+  // The update stays ready, so quitting or another click can try again.
+  assert.strictEqual(u.status, 'ready');
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), [PENDING, manifest().file.name].sort());
+  // One that starts has a pid, and its errors are heard as well.
+  u.spawnFn = () => { const child = new EventEmitter(); child.pid = 4711; child.unref = () => {}; children.push(child); return child; };
+  assert.strictEqual(u.install(), true);
+  assert.strictEqual(children[1].listenerCount('error'), 1);
+  // spawn returning nothing is no start either.
+  u.spawnFn = () => null;
+  assert.strictEqual(u.install(), false);
+  assert.strictEqual(started({ pid: 0 }), false);
+  assert.strictEqual(started({ pid: 4711 }), true);
+});
+
+test('a failed download waits before the next try: an hour, four hours, then a day', async () => {
+  const HOUR = 60 * 60 * 1000;
+  assert.deepStrictEqual([...RETRY_AFTER_MS], [HOUR, 4 * HOUR, 24 * HOUR]);
+  let clock = Date.UTC(2026, 11, 9, 10);
+  let broken = true;
+  const calls = [];
+  const envelope = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const dir = tmp();
+  const u = new Updater({
+    trust: TRUST, version: '0.24.0', product: PRODUCT, dir, now: () => clock,
+    fetchFn: async (url) => {
+      calls.push(url);
+      if (url === FEED) return new Response(envelope, { status: 200 });
+      return broken ? new Response('not now', { status: 503 }) : new Response(INSTALLER, { status: 200 });
+    },
+  });
+  const downloads = () => calls.filter((url) => url !== FEED).length;
+  const later = (hours, options) => { clock += hours * HOUR; return u.check(options); };
+
+  let snap = await u.check(); // the first failure
+  assert.strictEqual(snap.status, 'error');
+  assert.strictEqual(snap.error, 'http');
+  assert.strictEqual(downloads(), 1);
+  // Main asks every hour. Within the hour the feed is asked, the installer is not.
+  snap = await later(0.5);
+  assert.strictEqual(downloads(), 1);
+  assert.strictEqual(snap.status, 'error');
+  assert.strictEqual(snap.error, 'http'); // it still says what went wrong
+  assert.strictEqual(calls.filter((url) => url === FEED).length, 2);
+  await later(0.5); // an hour after the first failure: the second
+  assert.strictEqual(downloads(), 2);
+  await later(3.9);
+  assert.strictEqual(downloads(), 2);
+  await later(0.1); // four hours after the second: the third
+  assert.strictEqual(downloads(), 3);
+  await later(23.9);
+  assert.strictEqual(downloads(), 3);
+  await later(0.1); // a day after the third: the fourth
+  assert.strictEqual(downloads(), 4);
+  await later(23.9); // and it stays a day
+  assert.strictEqual(downloads(), 4);
+  // The user asks: now, whatever the wait.
+  await later(0, { force: true });
+  assert.strictEqual(downloads(), 5);
+  // A clock that was set back does not lock the download out.
+  clock -= 365 * 24 * HOUR;
+  await u.check();
+  assert.strictEqual(downloads(), 6);
+  // Once it works the count is gone.
+  broken = false;
+  snap = await later(24);
+  assert.strictEqual(snap.status, 'ready');
+  assert.strictEqual(u.failure, null);
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), [PENDING, manifest().file.name].sort());
+});
+
+test('the wait belongs to one release file: another one is fetched at once', async () => {
+  let clock = Date.UTC(2026, 11, 9, 10);
+  let envelope = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const calls = [];
+  const next = manifest({ version: '0.26.0', file: { name: 'SlowAutomatics-Alias-Setup-0.26.0.exe', url: 'https://updates.example.org/v0.26.0/SlowAutomatics-Alias-Setup-0.26.0.exe' } });
+  const u = new Updater({
+    trust: TRUST, version: '0.24.0', product: PRODUCT, dir: tmp(), now: () => clock,
+    fetchFn: async (url) => {
+      calls.push(url);
+      if (url === FEED) return new Response(envelope, { status: 200 });
+      return url === next.file.url ? new Response(INSTALLER, { status: 200 }) : new Response('a damaged upload', { status: 200 });
+    },
+  });
+  const first = await u.check();
+  assert.strictEqual(first.status, 'error');
+  assert.ok(['hash', 'size'].includes(first.error), first.error);
+  clock += 60 * 1000;
+  await u.check();
+  assert.deepStrictEqual(calls, [FEED, manifest().file.url, FEED]);
+  // The release is published again under another name: no waiting for that one.
+  envelope = trustLib.sealEnvelope(next, PRIVATE);
+  clock += 60 * 1000;
+  const snap = await u.check();
+  assert.strictEqual(snap.status, 'ready');
+  assert.strictEqual(snap.version, '0.26.0');
+  assert.strictEqual(calls.at(-1), next.file.url);
+});
+
+test('a download that goes silent is given up, and later checks can run', async () => {
+  const envelope = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const timers = handTimers();
+  let mode = 'silent body';
+  const u = new Updater({
+    trust: TRUST, version: '0.24.0', product: PRODUCT, dir: tmp(), timers,
+    fetchFn: async (url, init) => {
+      if (url === FEED) return new Response(envelope, { status: 200 });
+      if (mode === 'ok') return new Response(INSTALLER, { status: 200 });
+      // No answer at all: a real fetch ends when its signal says so.
+      if (mode === 'no answer') return new Promise((_resolve, reject) => { init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+      // The first bytes, then the connection stays open and nothing comes.
+      return new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(INSTALLER.subarray(0, 8))); } }), { status: 200 });
+    },
+  });
+  assert.strictEqual(u.stallMs, STALL_MS);
+
+  let run = u.check();
+  await until(() => u.received === 8, 'the first bytes');
+  assert.strictEqual(u.status, 'downloading');
+  // Every byte starts the wait anew: exactly one clock runs, for the whole time allowed.
+  assert.deepStrictEqual([...timers.waiting.values()].map((w) => w.ms), [STALL_MS]);
+  assert.strictEqual(timers.fire(), 1);
+  let snap = await run;
+  assert.strictEqual(snap.status, 'error');
+  assert.strictEqual(snap.error, 'network');
+  assert.strictEqual(u.busy, null);
+  assert.deepStrictEqual(fs.readdirSync(u.dir), []);
+  assert.strictEqual(timers.waiting.size, 0);
+
+  mode = 'no answer';
+  run = u.check({ force: true });
+  await until(() => u.status === 'downloading' && timers.waiting.size === 1, 'the request for the installer');
+  timers.fire();
+  snap = await run;
+  assert.strictEqual(snap.status, 'error');
+  assert.strictEqual(snap.error, 'network');
+
+  mode = 'ok';
+  snap = await u.check({ force: true });
+  assert.strictEqual(snap.status, 'ready');
+  assert.strictEqual(timers.waiting.size, 0); // no clock left behind
+});
+
+test('the feed and the installer may be redirected, but never over plain http', async () => {
+  const envelope = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const check = async (feedAnswer, installerAnswer = () => new Response(INSTALLER, { status: 200 })) => {
+    const calls = [];
+    const inits = [];
+    const dir = tmp();
+    const u = new Updater({
+      trust: TRUST, version: '0.24.0', product: PRODUCT, dir,
+      fetchFn: async (url, init) => { calls.push(url); inits.push(init); return url === FEED ? feedAnswer() : installerAnswer(); },
+    });
+    return { snap: await u.check(), calls, inits, dir };
+  };
+  // A fetch that tells nothing about where the answer came from (Electron's):
+  // there the filter on the session stops a hop over plain http (main.js).
+  const plain = await check(() => new Response(envelope, { status: 200 }));
+  assert.strictEqual(plain.snap.status, 'ready');
+  assert.strictEqual(plain.inits[0].redirect, 'follow');
+  assert.strictEqual(plain.inits[0].credentials, 'omit');
+  // One that does tell: another host is fine (a release's file store), plain http is not.
+  for (const from of [FEED, 'https://files.example.net/store/alias-update.json']) {
+    assert.strictEqual((await check(() => answerFrom(from, envelope))).snap.status, 'ready', from);
+  }
+  const moved = await check(() => answerFrom('http://updates.example.org/alias-update.json', envelope));
+  assert.strictEqual(moved.snap.status, 'error');
+  assert.strictEqual(moved.snap.error, 'network');
+  assert.deepStrictEqual(moved.calls, [FEED]); // the installer it names is never asked for
+
+  // The installer may come from another host (a release's file store), but never over plain http.
+  const cdn = await check(() => new Response(envelope, { status: 200 }), () => answerFrom('https://files.example.net/store/abc', INSTALLER));
+  assert.strictEqual(cdn.snap.status, 'ready');
+  assert.strictEqual(cdn.inits[1].redirect, 'follow');
+  const downgraded = await check(() => new Response(envelope, { status: 200 }), () => answerFrom('http://files.example.net/store/abc', INSTALLER));
+  assert.strictEqual(downgraded.snap.status, 'error');
+  assert.strictEqual(downgraded.snap.error, 'source');
+  assert.deepStrictEqual(fs.readdirSync(downgraded.dir), []);
 });

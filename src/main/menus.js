@@ -81,7 +81,7 @@ function showPageMenu(ctx, id, wc, params) {
   } else if (params.selectionText) {
     const text = params.selectionText.trim().slice(0, 200);
     items.push({ label: t('Kopieren'), role: 'copy' });
-    if (text) items.push({ label: t('Im Web suchen: „{text}“', { text: text.length > 30 ? `${text.slice(0, 30)}…` : text }), click: () => ctx.actions.openWebTab(text, { from: id }) });
+    if (text) items.push({ label: t('Im Web suchen: „{text}“', { text: text.length > 30 ? `${text.slice(0, 30)}…` : text }), click: () => ctx.actions.openWebTab(text, { from: id, typed: true }) });
     items.push({ type: 'separator' });
   }
   if (id) {
@@ -107,13 +107,13 @@ function showTabMenu(ctx, id) {
   popup(ctx, [
     { label: t('Neu laden'), click: () => ctx.tabs.reload(id) },
     {
-      label: status.muted ? t('Ton wieder an') : t('Stummschalten'),
+      label: status.muted ? t('Ton wieder einschalten') : t('Stummschalten'),
       click: () => ctx.actions.setMuted(id, !status.muted),
     },
     { label: t('Drucken…'), click: () => ctx.actions.print(id) },
     { label: t('Als PDF speichern…'), click: () => ctx.actions.savePdf(id) },
     { label: t('Im Standardbrowser öffnen'), click: () => ctx.openExternal(ctx.tabs.currentUrl(id)) },
-    { label: t('Link kopieren'), click: () => clipboard.writeText(ctx.tabs.currentUrl(id)) },
+    { label: t('Adresse der Seite kopieren'), click: () => clipboard.writeText(ctx.tabs.currentUrl(id)) },
     { type: 'separator' },
     {
       label: ctx.store.getSetting('pseudoAll', false) ? t('Pseudonymisierung: für alle Tabs an') : t('Pseudonymisierung'),

@@ -80,30 +80,62 @@ async function problemOf(file, entry, { deep = true } = {}) {
   return null;
 }
 
+/** An https address, judged by the address itself. */
+function isHttps(url) {
+  try { return new URL(url).protocol === 'https:'; } catch (_) { return false; }
+}
+
 /**
  * Fetches one file to dest: <dest>.part first, size and SHA-256 checked while
  * the bytes arrive, then renamed. onBytes(n) after every chunk. fetchFn is
  * WHATWG fetch (Node's, or Electron's session.fetch: proxy settings and the
  * Windows certificate store); redirects are followed (Hugging Face sends its
- * files from a CDN). Throws an Error with .code: 'http', 'size', 'hash',
- * 'aborted', 'network' or 'write'.
+ * files from a CDN), but an answer that came from an address without https
+ * is refused. Only a fetch that tells where its answer came from can be
+ * checked here: Electron's does not (its Response has no url), so there the
+ * session refuses plain http at every hop (speech.js).
+ * stallMs: give up after that long without a byte, the wait for the answer
+ * included (a connection kept open without sending would never end);
+ * timers: setTimeout/clearTimeout, replaceable for tests.
+ * Throws an Error with .code: 'source', 'http', 'size', 'hash', 'aborted',
+ * 'network' (also after a stall) or 'write'.
  */
-async function downloadFile(entry, dest, { fetchFn = globalThis.fetch, signal, onBytes = () => {} } = {}) {
+async function downloadFile(entry, dest, { fetchFn = globalThis.fetch, signal, onBytes = () => {}, stallMs = 0, timers = { setTimeout, clearTimeout } } = {}) {
   if (!entry.url || !/^https:\/\//.test(entry.url)) throw codeError('source', entry.path);
   const part = dest + PART;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   try { fs.rmSync(part, { force: true }); } catch (_) { /* replaced below anyway */ }
+  const stall = stallMs > 0 ? new AbortController() : null;
+  const stop = stall && signal ? AbortSignal.any([signal, stall.signal]) : (stall ? stall.signal : signal);
+  let timer = null;
+  const quiet = () => { if (stall) timers.clearTimeout(timer); };
+  const alive = () => {
+    if (!stall) return;
+    timers.clearTimeout(timer);
+    timer = timers.setTimeout(() => stall.abort(), stallMs);
+  };
+  const cancelled = () => Boolean(signal && signal.aborted);
+  const stalled = () => Boolean(stall && stall.signal.aborted) && !cancelled();
   let res;
+  alive();
   try {
-    res = await fetchFn(entry.url, { redirect: 'follow', signal, cache: 'no-store' });
+    res = await fetchFn(entry.url, { redirect: 'follow', signal: stop, cache: 'no-store' });
   } catch (err) {
-    throw codeError(signal && signal.aborted ? 'aborted' : 'network', String((err && err.message) || err));
+    quiet();
+    throw codeError(cancelled() ? 'aborted' : 'network', stalled() ? `stalled ${entry.path}` : String((err && err.message) || err));
   }
-  if (!res.ok || !res.body) throw codeError('http', `${res.status} ${entry.path}`);
+  const problem = !res.ok || !res.body ? codeError('http', `${res.status} ${entry.path}`)
+    : (res.url && !isHttps(res.url) ? codeError('source', `redirected ${entry.path}`) : null);
+  if (problem) {
+    quiet();
+    if (res.body) res.body.cancel().catch(() => {}); // nothing more is read from it
+    throw problem;
+  }
   const hash = crypto.createHash(ASSET_HASH);
   let size = 0;
   const check = new Transform({
     transform(chunk, _enc, done) {
+      alive();
       size += chunk.length;
       if (size > entry.size) { done(codeError('size', entry.path)); return; }
       hash.update(chunk);
@@ -112,16 +144,19 @@ async function downloadFile(entry, dest, { fetchFn = globalThis.fetch, signal, o
     },
   });
   try {
-    await pipeline(Readable.fromWeb(res.body), check, fs.createWriteStream(part), { signal });
+    await pipeline(Readable.fromWeb(res.body), check, fs.createWriteStream(part), { signal: stop });
     if (size !== entry.size) throw codeError('size', entry.path);
     if (hash.digest('hex') !== entry.sha256) throw codeError('hash', entry.path);
     fs.renameSync(part, dest);
   } catch (err) {
     try { fs.rmSync(part, { force: true }); } catch (_) { /* nothing left to clean */ }
     if (err && err.code && ['size', 'hash'].includes(err.code)) throw err;
-    if (signal && signal.aborted) throw codeError('aborted', entry.path);
+    if (cancelled()) throw codeError('aborted', entry.path);
+    if (stalled()) throw codeError('network', `stalled ${entry.path}`);
     if (err && /^E[A-Z]+$/.test(err.code || '') && err.syscall) throw codeError('write', `${err.code} ${entry.path}`);
     throw codeError('network', String((err && err.message) || err));
+  } finally {
+    quiet();
   }
 }
 
@@ -279,4 +314,4 @@ function defaultFreeBytes(dir) {
   }
 }
 
-module.exports = { TIERS, PART, SpeechModels, loadSpeechManifest, downloadFile, hashFile, problemOf, codeError };
+module.exports = { TIERS, PART, SpeechModels, loadSpeechManifest, downloadFile, hashFile, problemOf, codeError, isHttps };

@@ -41,8 +41,10 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
   einzige Kinderärztin in einer kleinen Stadt“). Für pseudonymisierte Daten
   gilt der Datenschutz weiter.
 - **Live-Verbindungen (WebSocket)** kann Alias nicht umschreiben. Es warnt,
-  wenn darüber geschützte Angaben laufen. Mit der rechten Leiste, die in der
-  Grundeinstellung an ist, hat die Seite den echten Text gar nicht.
+  wenn darüber geschützte Angaben laufen. Direkte Verbindungen zwischen zwei
+  Browsern (WebRTC-Datenkanäle, wie Videokonferenzen sie nutzen) prüft Alias
+  nicht. Mit der rechten Leiste, die in der Grundeinstellung an ist, hat die
+  Seite den echten Text gar nicht.
 - **Daten, die eine Seite selbst verpackt** (gepackte oder binäre Messdaten),
   kann Alias nicht lesen. Es blockiert sie, wenn in den lesbaren Teilen eine
   bekannte Angabe steht, und lässt sie sonst durch. Eine Einstellung, die

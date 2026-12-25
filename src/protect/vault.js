@@ -175,7 +175,7 @@ class Vault {
       const taken = this.entries.get(token);
       if ((!taken || taken.value === v) && !(this.taken && this.taken(token, v))) return token;
     }
-    throw new Error('Kein freier Platzhalter.');
+    throw new Error('Alias konnte keinen neuen Platzhalter vergeben.');
   }
 
   /** The placeholder this vault gives a value (without person memory), without storing anything. */
@@ -213,7 +213,7 @@ class Vault {
       this.touch(token);
       return { token, created: false };
     }
-    if (this.entries.size >= MAX_ENTRIES) throw new Error('Zu viele gespeicherte Zuordnungen.');
+    if (this.entries.size >= MAX_ENTRIES) throw new Error('Alias hat zu viele Zuordnungen gespeichert. Lösche unter Einstellungen › Pseudonymisierung › Zuordnungen, was du nicht mehr brauchst.');
     this.insert({ token, kind, value: v });
     return { token, created: true };
   }

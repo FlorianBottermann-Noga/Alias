@@ -51,3 +51,16 @@ test('reauth: one prompt at a time', { skip: process.platform !== 'win32' }, asy
   release();
   assert.deepEqual(await Promise.all([a, b]), ['verified', 'verified']);
 });
+
+test('reauth: no answer in time is not "no Windows Hello": nothing is confirmed, and the next try asks again', { skip: process.platform !== 'win32' }, async () => {
+  const answers = ['TimedOut', 'Available'];
+  const scripts = [];
+  const runFn = async (script) => { scripts.push(script); return script === CHECK ? answers.shift() : 'Verified'; };
+  const r = new Reauth({ runFn });
+  assert.equal(await r.verify('x'), 'failed');
+  assert.equal(r.fresh, false);
+  assert.equal(scripts.filter((s) => s === VERIFY).length, 0);
+  assert.equal(await r.verify('x'), 'verified');
+  const busy = new Reauth({ runFn: async (script) => (script === CHECK ? 'DeviceBusy' : 'Verified') });
+  assert.equal(await busy.verify('x'), 'failed');
+});

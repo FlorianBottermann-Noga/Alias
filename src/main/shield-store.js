@@ -34,6 +34,7 @@ const { Vault, newKey, tokensIn, dayOf, DAY_MS, MAX_VALUE } = require('../protec
 const { defaultKinds, isKind, isBuiltinKind, customKindId, KINDS } = require('../protect/kinds');
 const { PRESET_IDS } = require('../protect/names');
 const { sealWith, openWith, isSealed, lockedError, isLockedError } = require('./applock');
+const { readSteady, writeDurable } = require('./disk');
 
 const FILE_NAME = 'shield.bin';
 // Mappings of documents pseudonymised outside a tab ("Geschützte Ordner",
@@ -187,16 +188,29 @@ class ShieldStore {
     this.data = defaults();
     this.vaults.clear();
     this.loadedPlain = false;
+    // The file is there but could not be read, or not be set aside: it is
+    // never overwritten in this run (save), or the defaults in memory would
+    // replace every mapping on disk. Main tells the user to start again.
+    this.blocked = false;
     if (!this.persistent || this.locked || !fs.existsSync(this.file)) return;
+    let bytes;
+    try {
+      // In use by another program for a moment (a scanner, a backup): tried again.
+      bytes = readSteady(this.file);
+    } catch (err) {
+      if (err.code !== 'ENOENT') this.blocked = true;
+      return;
+    }
     let raw;
     try {
-      const text = this.crypt.decryptString(fs.readFileSync(this.file));
+      const text = this.crypt.decryptString(bytes);
       this.loadedPlain = !isSealed(text);
       raw = JSON.parse(openWith(this.lock, 'shield', text));
     } catch (err) {
       if (isLockedError(err)) return;
-      // Unreadable (other Windows user, damaged): keep a copy, start fresh.
-      try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { /* ignore */ }
+      // Unreadable (other Windows user, damaged): keep it under another
+      // name and start fresh.
+      try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { this.blocked = true; }
       return;
     }
     const base = defaults();
@@ -236,12 +250,11 @@ class ShieldStore {
     if (!this.persistent) return;
     // Locked: what is in memory are defaults, never written over the real file.
     if (this.locked) return true;
+    if (this.blocked) return false; // see load()
     // Vaults of private tabs (sessions without "persist:") stay in memory.
     for (const [key, vault] of this.vaults) if (key.startsWith('persist:')) this.data.vaults[key] = vault.toJSON();
-    const tmp = `${this.file}.tmp`;
     try {
-      fs.writeFileSync(tmp, this.crypt.encryptString(sealWith(this.lock, 'shield', JSON.stringify(this.data))));
-      fs.renameSync(tmp, this.file);
+      writeDurable(this.file, this.crypt.encryptString(sealWith(this.lock, 'shield', JSON.stringify(this.data))));
     } catch (err) {
       // A virus scanner holding the file, a full disk: never a crash. Tried
       // again, slower each time; after a few failures the user is told

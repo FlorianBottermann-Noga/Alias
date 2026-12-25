@@ -167,7 +167,7 @@ class Folders {
     const home = os.homedir();
     if (key(p) === key(home) || key(p) === key(path.join(home, 'Desktop')) || key(p) === key(path.join(home, 'Documents'))
       || key(p) === key(path.join(home, 'Downloads'))) return t('Wähle einen Unterordner mit genau den Dateien, um die es geht. Ganze Ordner wie Desktop, Downloads, den Windows-Ordner „Dokumente“ oder deinen Benutzerordner kann Alias nicht schützen.');
-    if (/\\windows(\\|$)|\\program files/i.test(p)) return t('Systemordner können nicht geschützt werden.');
+    if (/\\windows(\\|$)|\\program files/i.test(p)) return t('Systemordner kann Alias nicht schützen. Wähle einen anderen Ordner.');
     for (const f of this.folders) {
       if (key(f.path) === key(p)) return t('Dieser Ordner ist schon geschützt.');
       if (inside(p, f.path) || inside(f.path, p)) return t('Dieser Ordner liegt in einem geschützten Ordner, oder ein geschützter Ordner liegt in ihm.');
@@ -229,6 +229,7 @@ class Folders {
   /** Stops watching and scanning (quitting, locking). */
   halt() {
     this.stopped = true;
+    this.run = (this.run || 0) + 1; // a file still in work belongs to the time before
     this.running = false;
     clearInterval(this.rescanTimer);
     this.rescanTimer = null;
@@ -266,12 +267,19 @@ class Folders {
 
   // -------------------------------------------------------------- scan ---
 
+  /**
+   * The files below a folder: [{ rel, size, mtime }]. The list carries
+   * `unread`: the folders (relative, '' = the root) that could not be read
+   * this time – a network or cloud folder that does not answer. What lies in
+   * them is unknown, not gone.
+   */
   async walk(root) {
     const out = [];
+    out.unread = [];
     const visit = async (dir, depth) => {
       if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
       let entries;
-      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { return; }
+      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (_) { out.unread.push(path.relative(root, dir)); return; }
       for (const e of entries) {
         if (out.length >= MAX_FILES) return;
         if (e.isSymbolicLink()) continue;
@@ -297,9 +305,17 @@ class Folders {
       this.onChange();
       return;
     }
-    this.status.set(key(f.path), { error: null });
     const files = this.filesOf(f);
     const found = await this.walk(f.path);
+    const unread = found.unread || [];
+    if (unread.includes('')) {
+      // The folder is there but cannot be read right now: nothing is known
+      // about its files, so no copy is deleted and nothing is made again.
+      this.status.set(key(f.path), { error: tk('Der Ordner ist nicht erreichbar.') });
+      this.onChange();
+      return;
+    }
+    this.status.set(key(f.path), { error: null });
     const seen = new Set();
     const fp = this.fingerprint();
     for (const x of found) {
@@ -314,9 +330,11 @@ class Folders {
         && ((e.status === 'ok' && e.fp === fp && e.out && fs.existsSync(path.join(f.out, e.out))) || e.status === 'error');
       if (!fresh && !this.queue.some((q) => q.folder.path === f.path && q.rel === x.rel)) this.queue.push({ folder: f, rel: x.rel });
     }
-    // Originals that are gone: their copies go too.
+    // Originals that are gone: their copies go too. Not those in a folder
+    // that could not be read this time: they are looked at again next time.
     for (const rel of Object.keys(files)) {
       if (seen.has(rel)) continue;
+      if (unread.some((dir) => inside(path.join(f.path, rel), path.join(f.path, dir)))) continue;
       if (files[rel].out) this.removeOutput(f, files[rel].out);
       delete files[rel];
     }
@@ -363,6 +381,12 @@ class Folders {
     const vault = this.store.documents();
     const before = vault.size;
     const old = files[rel];
+    // Stopped or locked while this file was in work (also: stopped and started
+    // again): its result is thrown away. After a lock the settings are the
+    // defaults and the vault is no longer the stored one, so a copy written
+    // now could hold values the user always protects.
+    const run = this.run || 0;
+    const stale = () => this.stopped || run !== (this.run || 0);
     try {
       const data = fs.readFileSync(src);
       const a = this.guard.analyzer(vault);
@@ -371,10 +395,13 @@ class Folders {
           if (this.busy) { this.busy.done = done; this.busy.total = total; this.onChange(); }
         },
       });
+      if (stale()) return;
       // Changed while we read it: next scan does it again.
       const now = fs.statSync(src);
       if (now.size !== st.size || Math.floor(now.mtimeMs) !== Math.floor(st.mtimeMs)) return;
       if (!r.kind) {
+        // No copy rather than an outdated one (the file had one before it became unreadable).
+        if (old && old.out) this.removeOutput(f, old.out);
         files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'unsupported', reason: r.reason };
         return;
       }
@@ -382,6 +409,7 @@ class Folders {
       const dirs = path.dirname(rel) === '.' ? [] : path.dirname(rel).split(path.sep);
       const outDirs = [];
       for (const d of dirs) outDirs.push(safeName((await pseudonymiseName(`${d}.x`, a.analyzeAll)).slice(0, -2)));
+      if (stale()) return;
       const outRel = path.join(...outDirs, safeName(r.name));
       const target = path.join(f.out, outRel);
       if (!inside(target, f.out)) throw new Error(tk('Ungültiger Dateiname.'));
@@ -395,11 +423,12 @@ class Folders {
         replaced: r.replaced, removed: r.removed, notes: r.notes, tokens: [...new Set([...r.tokens, ...a.used])], at: Date.now(),
       };
     } catch (err) {
+      if (stale()) return; // an error of the interrupted work says nothing about the file
       // No copy rather than an outdated one.
       if (old && old.out) this.removeOutput(f, old.out);
       files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: (err && err.message) || tk('Unbekannter Fehler') };
     } finally {
-      if (vault.size !== before) {
+      if (!stale() && vault.size !== before) {
         this.store.saveSoon();
         if (this.onVault) this.onVault();
       }

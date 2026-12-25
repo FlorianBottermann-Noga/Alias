@@ -13,6 +13,7 @@
 // helper reports "unavailable" and spelling.js uses Chromium's Hunspell only.
 
 const { spawn } = require('child_process');
+const { powershell } = require('./winpaths');
 
 const IDLE_MS = 5 * 60 * 1000;
 const START_MS = 20 * 1000;
@@ -133,12 +134,15 @@ const SCRIPT = "$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition $env:A
 const clean = (s) => String(s || '').replace(/[\t\r\n\u001f]/g, ' ');
 
 class WinSpell {
-  /** @param {object} [o] spawn: replaceable for tests */
-  constructor({ spawnFn = spawn, idleMs = IDLE_MS } = {}) {
+  /** @param {object} [o] spawn and the waiting times: replaceable for tests */
+  constructor({ spawnFn = spawn, idleMs = IDLE_MS, startMs = START_MS } = {}) {
     this.spawnFn = spawnFn;
     this.idleMs = idleMs;
+    this.startMs = startMs;
     this.proc = null;
     this.ready = null; // Promise<boolean>
+    this.settle = null; // resolves ready while a helper starts
+    this.startTimer = null;
     this.state = process.platform === 'win32' ? 'idle' : 'unavailable';
     this.pending = new Map(); // id → { resolve, reject, timer }
     this.nextId = 1;
@@ -155,7 +159,7 @@ class WinSpell {
     this.ready = new Promise((resolve) => {
       let proc;
       try {
-        proc = this.spawnFn('powershell.exe', ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], {
+        proc = this.spawnFn(powershell(), ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], {
           windowsHide: true,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: { ...process.env, ADK_WINSPELL_SOURCE: SOURCE },
@@ -166,20 +170,32 @@ class WinSpell {
         return;
       }
       this.proc = proc;
-      const timer = setTimeout(() => { this.fail(); resolve(false); }, START_MS);
-      this.onReady = (ok) => { clearTimeout(timer); if (ok) this.state = 'ready'; else this.fail(); resolve(ok); };
+      this.buffer = '';
+      this.settle = resolve;
+      // Everything below belongs to this helper alone. A helper that was
+      // stopped reports its end later, when the next one may already run:
+      // its late events must not touch that one.
+      const mine = () => this.proc === proc;
+      this.startTimer = setTimeout(() => { if (mine()) this.fail(); }, this.startMs);
+      this.onReady = (ok) => {
+        clearTimeout(this.startTimer);
+        if (ok) { this.state = 'ready'; resolve(true); } else this.fail();
+      };
       proc.stdout.setEncoding('utf8');
-      proc.stdout.on('data', (chunk) => this.receive(chunk));
+      proc.stdout.on('data', (chunk) => { if (mine()) this.receive(chunk); });
       proc.stderr.on('data', () => {}); // compile errors etc.: the missing "ready" says enough
-      proc.on('error', () => { this.fail(); resolve(false); });
+      // Writing to a helper that has just died (before its exit is known)
+      // fails on this stream; unheard, that would end Alias.
+      proc.stdin.on('error', () => {});
+      proc.on('error', () => { if (mine()) this.fail(); });
       proc.on('exit', () => {
+        if (!mine()) return;
+        // It ended by itself. Before "ready": it cannot run here (PowerShell
+        // or Add-Type not allowed). After: the next request starts it again.
         const wasReady = this.state === 'ready';
-        this.proc = null;
-        this.ready = null;
+        this.release();
         this.rejectAll(new Error('Windows spell checker stopped.'));
-        if (!wasReady && this.state !== 'idle') this.state = 'unavailable';
-        else if (wasReady) this.state = 'idle';
-        resolve(false);
+        this.state = wasReady ? 'idle' : 'unavailable';
       });
     });
     return this.ready;
@@ -188,6 +204,18 @@ class WinSpell {
   fail() {
     this.state = 'unavailable';
     this.stop();
+  }
+
+  /** Lets go of the current helper: its timers, its half-read line, and whoever waits for its start. */
+  release() {
+    clearTimeout(this.startTimer);
+    clearTimeout(this.idleTimer);
+    this.proc = null;
+    this.ready = null;
+    this.onReady = null;
+    this.buffer = '';
+    if (this.settle) this.settle(false); // no effect once it said "ready"
+    this.settle = null;
   }
 
   receive(chunk) {
@@ -260,10 +288,8 @@ class WinSpell {
   }
 
   stop() {
-    clearTimeout(this.idleTimer);
     const proc = this.proc;
-    this.proc = null;
-    this.ready = null;
+    this.release();
     if (this.state === 'ready') this.state = 'idle';
     this.rejectAll(new Error('Windows spell checker stopped.'));
     if (proc) { try { proc.stdin.end(); } catch (_) { /* gone */ } try { proc.kill(); } catch (_) { /* gone */ } }

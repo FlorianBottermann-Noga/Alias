@@ -33,16 +33,16 @@ const FLAG_UTF8 = 0x0800;
 const DOS_EPOCH = { time: 0, date: (1 << 5) | 1 };
 
 const MESSAGES = {
-  FORMAT: 'Die Datei ist kein lesbares ZIP-Archiv.',
-  TRUNCATED: 'Das ZIP-Archiv ist unvollständig oder beschädigt.',
-  ENCRYPTED: 'Das ZIP-Archiv ist verschlüsselt und kann nicht verarbeitet werden.',
-  ZIP64: 'Sehr große ZIP-Archive im Format ZIP64 werden nicht unterstützt.',
-  METHOD: 'Das ZIP-Archiv verwendet ein nicht unterstütztes Kompressionsverfahren.',
-  CRC: 'Das ZIP-Archiv ist beschädigt. Die Prüfsumme stimmt nicht.',
-  TOO_MANY: 'Das ZIP-Archiv enthält zu viele Einträge.',
-  TOO_LARGE: 'Entpackt wäre das ZIP-Archiv zu groß.',
-  NAME: 'Das ZIP-Archiv enthält einen unzulässigen Dateinamen.',
-  WRITE_LIMIT: 'Das ZIP-Archiv wäre zu groß. Möglich sind höchstens 4 GB und 65535 Einträge.',
+  FORMAT: 'Alias kann diese Office-Datei nicht lesen. Vielleicht ist sie beschädigt oder mit einem Passwort geschützt.',
+  TRUNCATED: 'Die Office-Datei ist unvollständig oder beschädigt.',
+  ENCRYPTED: 'Die Office-Datei ist verschlüsselt. Speichere sie ohne Passwort und versuche es noch einmal.',
+  ZIP64: 'Die Office-Datei ist zu groß für Alias.',
+  METHOD: 'Alias kann diese Office-Datei nicht entpacken. Speichere sie in Word, Excel oder PowerPoint neu und versuche es noch einmal.',
+  CRC: 'Die Office-Datei ist beschädigt.',
+  TOO_MANY: 'Die Office-Datei enthält zu viele Teile.',
+  TOO_LARGE: 'Entpackt wäre die Office-Datei zu groß.',
+  NAME: 'Die Office-Datei enthält einen unzulässigen Dateinamen.',
+  WRITE_LIMIT: 'Die Office-Datei wäre zu groß. Möglich sind höchstens 4 GB.',
 };
 
 function zipError(code) {

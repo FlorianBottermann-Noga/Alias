@@ -23,12 +23,14 @@ const { t } = require('./i18n');
 const MAX_ITEMS = 50;
 const ZONE_IDENTIFIER = '[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n';
 
-function uniquePath(dir, name) {
+/** @param {Set<string>} [taken]  paths of downloads still running (their files may not exist yet) */
+function uniquePath(dir, name, taken = new Set()) {
   const safe = safeFileName(name, 'download');
   const ext = path.extname(safe);
   const base = safe.slice(0, safe.length - ext.length);
+  const used = (p) => fs.existsSync(p) || taken.has(p.toLowerCase());
   let candidate = path.join(dir, safe);
-  for (let n = 2; fs.existsSync(candidate); n++) candidate = path.join(dir, `${base} (${n})${ext}`);
+  for (let n = 2; used(candidate); n++) candidate = path.join(dir, `${base} (${n})${ext}`);
   return candidate;
 }
 
@@ -49,8 +51,9 @@ function markOfTheWeb(file) {
  * @param {object} deps
  * @param {(rec, partition) => Promise<{ file, restored }|null>} [deps.afterDownload]
  *   puts real values back into files with placeholders (src/main/main.js)
+ * @param {(webContents) => boolean} [deps.isProtected]  the download comes from a tab with pseudonymisation
  */
-function createDownloads({ notify, onChange, confirm, files, sandbox = null, afterDownload = null }) {
+function createDownloads({ notify, onChange, confirm, files, sandbox = null, afterDownload = null, isProtected = null }) {
   const configured = new WeakSet();
   const records = new Map(); // id -> record (shown in the UI)
   const handles = new Map(); // id -> DownloadItem while it runs
@@ -77,8 +80,10 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
     });
     item.once('done', async (_e, state) => {
       sync();
-      if (state === 'completed' && afterDownload && !rec.risky) {
+      if (state === 'completed' && afterDownload && !rec.risky && rec.protect) {
         // Placeholders back to real values before anyone opens the file.
+        // Only for a tab with pseudonymisation: a file fetched in an
+        // ordinary tab stays exactly as it was downloaded.
         try {
           const r = await afterDownload(rec, partition);
           if (r) {
@@ -94,9 +99,9 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         rec.received = rec.total || rec.received;
         rec.marked = markOfTheWeb(rec.file);
         rec.seen = false;
-        const text = !rec.restored ? t('Heruntergeladen: {name}', { name: rec.name })
-          : rec.restored === 1 ? t('Heruntergeladen: {name}. Alias hat darin eine echte Angabe wieder eingesetzt.', { name: rec.name })
-            : t('Heruntergeladen: {name}. Alias hat darin {n} echte Angaben wieder eingesetzt.', { name: rec.name, n: rec.restored });
+        const text = !rec.restored ? t('Heruntergeladen: „{name}“.', { name: rec.name })
+          : rec.restored === 1 ? t('Heruntergeladen: „{name}“. Alias hat darin eine echte Angabe wieder eingesetzt.', { name: rec.name })
+            : t('Heruntergeladen: „{name}“. Alias hat darin {n} echte Angaben wieder eingesetzt.', { name: rec.name, n: rec.restored });
         notify({ text, action: { id: `download-show:${rec.id}`, label: t('Im Ordner zeigen') } });
       } else if (rec.state === 'discarded' || rec.state === 'cancelled') {
         // The user's own decision: nothing to report.
@@ -104,7 +109,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         rec.state = 'cancelled';
       } else {
         rec.state = 'failed';
-        notify({ text: t('Download fehlgeschlagen: {name}', { name: rec.name }), level: 'error' });
+        notify({ text: t('Der Download von „{name}“ ist fehlgeschlagen. Versuche es noch einmal.', { name: rec.name }), level: 'error' });
       }
       trim();
       onChange();
@@ -126,11 +131,11 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         tone: 'plain',
         icon: 'warning',
         title: t('Datei behalten?'),
-        message: t('„{name}“ kann Programme auf deinem PC ausführen.', { name: rec.name }),
+        message: t('„{name}“ ist eine Programmdatei. Sie kann auf deinem PC Programme ausführen.', { name: rec.name }),
         detail: [
           t('Von: {host}', { host: rec.host || t('unbekannt') }),
           t('Behalte die Datei nur, wenn du der Quelle vertraust und die Datei erwartet hast. Beim Öffnen prüft Windows sie zusätzlich mit SmartScreen.'),
-          ...(sandbox && sandbox.available() ? [t('Tipp: Im Fenster „Downloads“ gibt es danach den Knopf „In Sandbox öffnen“. Die Windows-Sandbox ist vom Rest deines PCs abgeschottet.')] : []),
+          ...(sandbox && sandbox.available() ? [t('Tipp: In der Liste „Downloads“ gibt es danach den Knopf „In Sandbox öffnen“. Die Windows-Sandbox ist vom Rest deines PCs abgeschottet.')] : []),
         ].join('\n\n'),
       });
     } catch (_) { keep = false; }
@@ -148,8 +153,10 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
   function configure(ses, partition = '') {
     if (configured.has(ses)) return;
     configured.add(ses);
-    ses.on('will-download', (_e, item) => {
-      const file = uniquePath(app.getPath('downloads'), item.getFilename());
+    ses.on('will-download', (_e, item, wc) => {
+      // Two downloads of the same name started together must not share a path.
+      const running = new Set([...handles.keys()].map((key) => String((records.get(key) || {}).file || '').toLowerCase()));
+      const file = uniquePath(app.getPath('downloads'), item.getFilename(), running);
       item.setSavePath(file);
       const id = `d${nextId++}`;
       const rec = {
@@ -161,6 +168,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
         received: 0,
         total: item.getTotalBytes(),
         risky: isRiskyFile(file),
+        protect: Boolean(isProtected && wc && isProtected(wc)),
         canResume: false,
         marked: false,
         startedAt: Date.now(),
@@ -170,7 +178,7 @@ function createDownloads({ notify, onChange, confirm, files, sandbox = null, aft
       track(item, rec, partition);
       trim();
       if (rec.risky) holdRisky(item, rec);
-      else notify({ text: t('Download gestartet: {name}', { name: rec.name }) });
+      else notify({ text: t('Download gestartet: „{name}“.', { name: rec.name }) });
       onChange();
     });
   }

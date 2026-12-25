@@ -30,6 +30,21 @@ function dictionariesOf(lang) {
 
 let current = I18N.create('de', []);
 
+// Our own messages are keys of the dictionaries (some with {name} parts);
+// the English ones tell them apart whatever language is set.
+let english = null;
+/**
+ * Whether a finished message is one of ours. An error of the system or of a
+ * library is not: it is English and may hold a file path, so it must not
+ * reach the user as it is.
+ */
+function known(message) {
+  const text = String(message == null ? '' : message);
+  if (!text) return false;
+  if (!english) english = I18N.create('en', dictionariesOf('en'));
+  return english.has(text) || english.tm(text) !== text;
+}
+
 /** Languages the system prefers, most preferred first (Electron's app, or none). */
 function systemLanguages(app) {
   try {
@@ -56,6 +71,7 @@ module.exports = {
   t: (key, vars) => current.t(key, vars),
   /** A finished message from elsewhere (src/protect, errors), translated if a key fits. */
   tm: (message) => current.tm(message),
+  known,
   tk: (key) => key,
   missing: () => [...current.missing],
   /** loadFile options for our pages: they read the language from the address. */

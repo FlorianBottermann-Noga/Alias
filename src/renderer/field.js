@@ -5,7 +5,7 @@
 
 const { t } = window.aliasI18n;
 const TAGS = {
-  ready: t('Pseudonymisiert: Tippe einfach los'),
+  ready: t('Geschützt: Tippe einfach los'),
   login: t('Anmeldefeld: Was du tippst, geht direkt an die Seite'),
   secret: t('Passwortfeld: Was du tippst, geht direkt an die Seite'),
 };

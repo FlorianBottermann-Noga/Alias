@@ -234,7 +234,9 @@ test('rewriteBody leaves binary alone and reports it', async () => {
 test('providers: only sign-in services are trusted on their name alone', () => {
   const { authKind } = require('../src/protect/providers');
   assert.equal(authKind('https://accounts.google.com/v3/signin/identifier'), 'provider');
-  assert.equal(authKind('https://tenant.eu.auth0.com/u/login'), 'provider');
+  // Anyone can get a host there: a sign-in, but checked like any sign-in host.
+  assert.equal(authKind('https://tenant.eu.auth0.com/u/login'), 'host');
+  assert.equal(authKind('https://anyone.okta.com/api/v1/authn'), 'host');
   assert.equal(authKind('https://login.example.org/session'), 'host');
   // Anyone can name a path like that: a tracker's pixel is no sign-in.
   assert.equal(authKind('https://tracker.example/collect/login.gif?d=x'), 'path');

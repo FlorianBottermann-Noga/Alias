@@ -191,6 +191,25 @@ function correctionTargets(entries, oldWord, newWord) {
   return out;
 }
 
+/** What an engine answers when it could not check (crashed, timed out, not ready). */
+const FAILED = Symbol('spell engine failed');
+
+/**
+ * The verdict on words from the engines' answers. Each answer is the Set of
+ * words that engine flags, null when it has no language to check (it has no
+ * say), or FAILED when it could not check. A word is misspelled if every
+ * engine that has languages flags it. Returns a Map word → misspelled, or
+ * null when nothing can be said: no engine has languages, or one of them
+ * failed. A failed engine is not "no languages": its languages would count
+ * as "knows no such word", and the other engine alone would flag every word
+ * of theirs.
+ */
+function verdicts(words, answers) {
+  const asked = (answers || []).filter((a) => a !== null && a !== undefined);
+  if (!asked.length || asked.some((a) => !(a instanceof Set))) return null;
+  return new Map((words || []).map((word) => [word, asked.every((a) => a.has(word))]));
+}
+
 /**
  * Moves words out of Chromium's plain-text dictionary of a session into
  * Alias's own: list() → words, add(word) → true if new, remove(word).
@@ -210,7 +229,7 @@ async function moveWords({ list, add, remove }) {
 }
 
 module.exports = {
-  moveWords,
+  moveWords, FAILED, verdicts,
   LANGUAGES, foldWord, skipWord, inOwnWords, wordsOfValues, distance, nameSuggestions,
   mergeSuggestions, defaultLanguages, cleanLanguages, correctionTargets,
 };

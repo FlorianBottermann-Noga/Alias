@@ -101,7 +101,9 @@ test('no Windows message box is left in the app (only ask.js falls back to one)'
   // did-start-loading and did-start-navigation, never did-navigate).
   const main = read('src/main/main.js');
   assert.doesNotMatch(main, /wc\.on\('did-start-(loading|navigation)'/);
-  assert.match(main, /wc\.on\('did-navigate', \(\) => \{\n {4}if \(uiLoaded\) cancelWaiting\(\);\n {4}uiLoaded = false;/);
+  assert.match(main, /wc\.on\('did-navigate', \(\) => \{\n {4}cancelWaiting\(\);\n {4}uiLoaded = false;/);
+  // A sheet sent while our page loads again is cancelled, not left waiting.
+  assert.match(main, /if \(!uiLoaded\) \{[^}]*if \(WAITING_SHEETS\.has\(name\)\) setImmediate\(cancelWaiting\);\n {4}return;/);
   // The Windows fallback never gets our own options (icon would be read as a path).
   assert.match(read('src/main/ask.js'), /const \{ tone, icon, \.\.\.native \} = options;/);
 });

@@ -13,7 +13,7 @@
 const fs = require('fs');
 const { app, WebContentsView, session } = require('electron');
 const {
-  ARTIFACT_PARTITION, BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, servicePartition, privatePartition, PATHS,
+  ARTIFACT_PARTITION, BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, BLANK_URL, servicePartition, privatePartition, PATHS,
 } = require('./config');
 const {
   cleanPageTitle, unreadFrom, isAuthUrl, popupSize, isExternalSafe, isBlankUrl, securityOf, hostOf, shouldRetryCrash,
@@ -22,6 +22,7 @@ const { sidebarOrder } = require('./store');
 const { needsOriginalUserAgent } = require('./useragent');
 const { authKind } = require('../protect/providers');
 const { FieldOverlay } = require('./field-overlay');
+const { readCapped } = require('./net');
 const { t } = require('./i18n');
 
 const MAX_ICON_BYTES = 40000;
@@ -33,6 +34,20 @@ const UI_WORLD = 1001;
 const VISIBILITY_KEYS = ['ready', 'error', 'loading', 'url', 'blank', 'crashed'];
 // A crashed page tries again a moment later (shouldRetryCrash in urls.js).
 const CRASH_RETRY_DELAY_MS = 500;
+// Electron has no pop-up blocker: a page may call window.open() whenever it
+// likes. A new tab or window opens only shortly after the user clicked or
+// typed in that page (what browsers call a user activation).
+const POPUP_GESTURE_MS = 5000;
+const GESTURE_EVENTS = new Set(['mouseDown', 'mouseUp', 'rawKeyDown', 'keyDown', 'touchStart', 'touchEnd', 'gestureTap', 'pointerDown', 'pointerUp']);
+// One notice about blocked windows per tab in this time, however many a page tries.
+const POPUP_NOTICE_GAP_MS = 10000;
+const ICON_FETCH_MS = 10000;
+// A service whose page closes itself starts again, but not in a loop.
+const PAGE_CLOSE_GAP_MS = 60 * 1000;
+// How long after a reload or a new address a page's "really leave?" still
+// belongs to it, and how long the user's yes holds for the second try.
+const LEAVE_REDO_MS = 5000;
+const LEAVE_PROBE_MS = 2000;
 
 // Pages on Google always see Electron's original user agent, also in a
 // service tab that otherwise sends the plain Chrome one (useragent.js):
@@ -70,6 +85,10 @@ class TabManager {
    * @param {(wcId) => void} deps.onNavigated   a page finished loading in a tab
    * @param {import('./connection-info').ConnectionInfo} [deps.connections]  TLS key exchange per tab
    * @param {() => void} [deps.onProgramMissing]  Alias's program files are gone: no page process can start
+   * @param {(id: string) => void} [deps.onPageClosed]  the page of a browser tab closed itself, or was only a download
+   * @param {(id: string) => Promise<boolean>} [deps.onLeaveQuestion]  a page asks before it is left: true = leave
+   * @param {(id: string) => void} [deps.onHung]  a page no longer answers
+   * @param {(id: string, url: string, open: () => void) => void} [deps.onBlockedPopup]  a window the user did not ask for
    */
   constructor(deps) {
     Object.assign(this, deps);
@@ -78,6 +97,9 @@ class TabManager {
     this.views = new Map(); // id -> { view, partition, visible, status }
     // Last automatic reload after a crash, per tab (kept across rebuilt views).
     this.crashRetries = new Map();
+    this.pageCloses = new Map(); // id -> when its page last closed itself
+    this.popups = new Map(); // sign-in window -> id of the tab it belongs to (or null)
+    this.opening = false; // a link is being opened as a new tab right now
     this.viewport = { x: 0, y: 0, width: 0, height: 0 };
     this.overlayOpen = false;
     this.pageOpen = false;
@@ -117,19 +139,24 @@ class TabManager {
   activeEntry() { return this.store.activeId ? this.entry(this.store.activeId) : null; }
 
   idForWebContents(wc) {
-    for (const [id, e] of this.views) if (e.view.webContents === wc) return id;
+    for (const [id, e] of this.views) if (e.wc === wc) return id;
     return null;
   }
 
   currentUrl(id) {
     const e = this.entry(id);
-    const live = e && !e.view.webContents.isDestroyed() ? e.view.webContents.getURL() : '';
+    const live = e && !e.wc.isDestroyed() ? e.wc.getURL() : '';
     return live || (this.store.find(id) || {}).url || '';
   }
 
   // ------------------------------------------------------------- views ---
 
-  ensureView(tab) {
+  /**
+   * @param {object} tab
+   * @param {{ url?: string }} [opts]  url: what this view loads first instead
+   *   of the tab's saved address (the page a crashed view was on)
+   */
+  ensureView(tab, { url = '' } = {}) {
     const existing = this.views.get(tab.id);
     if (existing) return existing;
     const win = this.getWindow();
@@ -137,6 +164,7 @@ class TabManager {
     // Nothing loads before the terms of use are accepted (fail closed).
     if (!this.unlocked || !this.unlocked()) return null;
 
+    const start = url || tab.url;
     const partition = TabManager.partitionOf(tab);
     const protect = this.protectOf(tab);
     const withPreload = tab.kind !== 'artifact' || protect;
@@ -162,21 +190,25 @@ class TabManager {
 
     const e = {
       view,
+      // Kept here: once a page closes itself, view.webContents is gone.
+      wc: view.webContents,
       partition,
       visible: false,
+      // Opened by a link in a page (not by the user's own "new tab").
+      fromLink: this.opening,
       status: {
-        ready: false, loading: !isBlankUrl(tab.url), error: null, canGoBack: false, canGoForward: false,
-        pageTitle: '', unread: 0, url: tab.url, zoom: 0, find: null, audible: false, muted: false,
+        ready: false, loading: !isBlankUrl(start), error: null, canGoBack: false, canGoForward: false,
+        pageTitle: '', unread: 0, url: start, zoom: 0, find: null, audible: false, muted: false,
         // An empty browser tab: nothing is loaded until the user types.
-        blank: isBlankUrl(tab.url),
+        blank: isBlankUrl(start),
       },
     };
     this.views.set(tab.id, e);
-    this.wire(tab.id, view.webContents);
+    this.wire(tab.id, e.wc);
 
     const load = () => {
-      if (isBlankUrl(tab.url) || view.webContents.isDestroyed()) return;
-      view.webContents.loadURL(tab.url).catch(() => { /* did-fail-load */ });
+      if (isBlankUrl(start) || e.wc.isDestroyed()) return;
+      e.wc.loadURL(start).catch(() => { /* did-fail-load */ });
     };
     e.protect = protect; // what this view was built with
     if (protect) {
@@ -186,7 +218,7 @@ class TabManager {
       e.booting = true;
       // A view replaced or closed while it was starting is no error, and
       // must not take the shield from the view that replaced it.
-      const current = () => this.views.get(tab.id) === e && !view.webContents.isDestroyed();
+      const current = () => this.views.get(tab.id) === e && !e.wc.isDestroyed();
       const fail = (err) => {
         e.booting = false;
         if (!current()) return;
@@ -194,18 +226,18 @@ class TabManager {
         this.onShieldError(tab.id, String((err && err.message) || err));
         this.onChange();
       };
-      view.webContents.loadURL('about:blank')
+      e.wc.loadURL('about:blank')
         .then(() => {
           if (!current()) throw new Error('replaced');
-          return this.shield.attach(tab.id, view.webContents, partition, { signInHint: partition === PROTECTED_BROWSER_PARTITION });
+          return this.shield.attach(tab.id, e.wc, partition, { signInHint: partition === PROTECTED_BROWSER_PARTITION });
         })
         .then(() => {
           if (!current()) return;
-          if (this.connections) this.connections.watch(tab.id, view.webContents, { shared: true });
+          if (this.connections) this.connections.watch(tab.id, e.wc, { shared: true });
           e.booting = false; e.clearHistory = true; load();
         }, fail);
     } else {
-      if (this.connections) this.connections.watch(tab.id, view.webContents);
+      if (this.connections) this.connections.watch(tab.id, e.wc);
       load();
     }
     return e;
@@ -216,7 +248,7 @@ class TabManager {
     // must not change the status of the view that took its place.
     const current = () => {
       const e = this.views.get(id);
-      return e && e.view.webContents === wc ? e : null;
+      return e && e.wc === wc ? e : null;
     };
     const update = (patch) => {
       const e = current();
@@ -255,9 +287,21 @@ class TabManager {
       this.shield.sendMapTo(id);
       update({ ready: true, ...history() });
     });
-    wc.on('did-stop-loading', () => update({ loading: false, ...history() }));
+    wc.on('did-stop-loading', () => {
+      update({ loading: false, ...history() });
+      // The load ended without ever showing a page: the address was a
+      // download, or a link another program opens.
+      const e = current();
+      if (e && !e.booting && !e.committed && !e.status.error && !e.status.blank) this.emptied(id);
+    });
     wc.on('did-navigate', () => {
-      const e = this.views.get(id);
+      const e = current();
+      if (e && !e.booting) {
+        // From here on the page's own address is what a crash comes back to.
+        e.committed = true;
+        e.attempt = '';
+        e.redo = null;
+      }
       if (e && e.clearHistory && !e.booting) {
         // Drop the empty start page, so "Zurück" does not lead to it.
         e.clearHistory = false;
@@ -326,11 +370,74 @@ class TabManager {
       const title = protect ? this.shield.restore(TabManager.partitionOf(tab), rawTitle) : rawTitle;
       const isService = tab.kind !== 'artifact';
       const name = cleanPageTitle(title, { stripUnread: isService });
-      const stored = protect ? cleanPageTitle(rawTitle, { stripUnread: isService }) : name;
+      // A title that holds a real value after all (the page wrote it
+      // itself) is shown, but not saved.
+      const leaks = protect && this.shield.titleLeaks(id, rawTitle);
+      const stored = leaks ? '' : protect ? cleanPageTitle(rawTitle, { stripUnread: isService }) : name;
+      const e = current();
+      if (e) e.storedTitle = stored;
       if (!tab.customTitle && stored && tab.title !== stored) this.store.update(id, { title: stored });
       update({ pageTitle: name, unread: tab.kind === 'service' ? unreadFrom(title) : 0 });
     });
     wc.on('page-favicon-updated', (_e, favicons) => this.loadIcon(id, wc, favicons));
+    // A page may close itself (window.close() in a tab a link opened, or
+    // after signing in). Electron then destroys the view's contents; the
+    // entry must go at once, or every later call would meet a dead object.
+    wc.once('destroyed', () => {
+      const e = this.views.get(id);
+      if (e && e.wc === wc) this.dropped(id, e); // closed by Alias: destroy() drops the entry first
+    });
+    // A page that asks before it is left (unsaved input). Electron then
+    // cancels the reload or the new address and says nothing; the answer
+    // would be needed inside this event, and Alias's own dialog answers
+    // later. So: what Alias started itself (reload, address bar, back) stays
+    // cancelled, Alias asks, and does it again on a yes (`e.redo`). What
+    // the page started (a link) has no address yet: it is let through to
+    // will-navigate, stopped there, asked about, and loaded on a yes.
+    // A tab that is not on screen (all tabs reload) is left without a
+    // question: nobody could answer it.
+    wc.on('will-prevent-unload', (event) => {
+      const e = current();
+      if (!e) return;
+      const now = Date.now();
+      if (!e.visible || !this.onLeaveQuestion || now < (e.leaveUntil || 0)) {
+        e.leaveUntil = 0;
+        e.redo = null;
+        event.preventDefault();
+        return;
+      }
+      const redo = e.redo && now - e.redo.at < LEAVE_REDO_MS ? e.redo.run : null;
+      e.redo = null;
+      if (redo) { this.askLeave(id, e, redo); return; }
+      // A form being sent is never stopped: loading its address again
+      // later would lose what it sends (noteSubmit, from the tab preload).
+      if (now - (e.submitAt || 0) > LEAVE_PROBE_MS) e.leaveProbe = now;
+      event.preventDefault();
+    });
+    wc.on('will-navigate', (event, url) => {
+      const e = current();
+      if (!e || !e.leaveProbe) return;
+      const fresh = Date.now() - e.leaveProbe < LEAVE_PROBE_MS;
+      e.leaveProbe = 0;
+      const target = (event && event.url) || url;
+      if (!fresh || (event && event.isMainFrame === false) || !/^https?:/i.test(target || '')) return;
+      event.preventDefault();
+      const from = e.wc.getURL();
+      this.askLeave(id, e, () => {
+        e.attempt = target;
+        e.wc.loadURL(target, /^https?:/i.test(from) ? { httpReferrer: from } : {}).catch(() => { /* did-fail-load */ });
+      });
+    });
+    wc.on('unresponsive', () => {
+      const e = current();
+      if (e && !e.booting && this.onHung) this.onHung(id);
+    });
+    // What the user does in the page (see handleWindowOpen).
+    wc.on('input-event', (_e, input) => {
+      if (!input || !GESTURE_EVENTS.has(input.type)) return;
+      const e = current();
+      if (e) e.gestureAt = Date.now();
+    });
     wc.on('found-in-page', (_e, result) => {
       if (result.finalUpdate) update({ find: { matches: result.matches, active: result.activeMatchOrdinal } });
     });
@@ -348,23 +455,101 @@ class TabManager {
   async loadIcon(id, wc, favicons) {
     const url = (favicons || []).find((u) => /^https:\/\//i.test(u));
     const tab = this.store.find(id);
-    if (!url || !tab || wc.isDestroyed()) return;
+    const e = this.views.get(id);
+    if (!url || !tab || !e || e.wc !== wc || wc.isDestroyed()) return;
     // The page picks this address and main fetches it, past the shield's
     // interception: in a protected tab only what the shield would let the
     // page load itself (same site, no query, no protected value in it).
     if (TabManager.protectFn(tab) && !(this.shield && this.shield.iconAllowed(id, url, wc.getURL()))) return;
+    // One at a time: a page that swaps its icon again and again starts no
+    // pile of fetches; the newest wish runs when this one is done.
+    if (e.iconBusy) { e.iconNext = favicons; return; }
+    e.iconBusy = true;
     try {
-      const res = await wc.session.fetch(url, { credentials: 'omit' });
+      const res = await wc.session.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(ICON_FETCH_MS) });
       const type = String(res.headers.get('content-type') || '').split(';')[0].trim();
       if (!res.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|svg\+xml|webp|gif|jpeg)$/.test(type)) return;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (!buf.length || buf.length > MAX_ICON_BYTES) return;
+      // The page picks the address: never read more than an icon's worth.
+      const buf = await readCapped(res, MAX_ICON_BYTES);
+      if (!buf || !buf.length) return;
       const icon = `data:${type};base64,${buf.toString('base64')}`;
       if (this.store.find(id) && this.store.find(id).icon !== icon) {
         this.store.update(id, { icon });
         this.onChange();
       }
-    } catch (_) { /* keep the letter badge */ }
+    } catch (_) { /* keep the letter badge */ } finally {
+      e.iconBusy = false;
+      const next = e.iconNext;
+      e.iconNext = null;
+      if (next && this.views.get(id) === e && !wc.isDestroyed()) this.loadIcon(id, wc, next);
+    }
+  }
+
+  /** Asks whether to leave a page that warned about unsaved input, and goes on with `go` on a yes. */
+  askLeave(id, e, go) {
+    if (e.leaveAsking) return;
+    e.leaveAsking = true;
+    Promise.resolve(this.onLeaveQuestion(id)).then((leave) => {
+      e.leaveAsking = false;
+      if (this.views.get(id) !== e || e.wc.isDestroyed()) return;
+      if (!leave) {
+        // The page stays: so does its address in the address bar.
+        e.attempt = '';
+        this.onChange();
+        return;
+      }
+      // Not in the same turn as the answer: Chromium is still putting the
+      // cancelled navigation away and would drop a new one.
+      const later = setTimeout(() => {
+        if (this.views.get(id) !== e || e.wc.isDestroyed()) return;
+        e.leaveUntil = Date.now() + LEAVE_REDO_MS;
+        go();
+      }, 50);
+      if (later.unref) later.unref();
+    }, () => { e.leaveAsking = false; });
+  }
+
+  /** Marks what Alias is about to do with a page, so it can be done again after the user chose to leave. */
+  willLeave(e, run) {
+    e.redo = { run, at: Date.now() };
+  }
+
+  /** The page's title as it may be saved with the tab (placeholders, never restored). */
+  titleToStore(id) {
+    const e = this.views.get(id);
+    return (e && e.storedTitle) || '';
+  }
+
+  /** The tab is gone for good (not rebuilt): what was only kept for it goes too. */
+  forget(id) {
+    this.crashRetries.delete(id);
+  }
+
+  /** The page is sending a form right now (from the tab preload). */
+  noteSubmit(id) {
+    const e = this.views.get(id);
+    if (e) e.submitAt = Date.now();
+  }
+
+  /** The user clicked or typed in this tab's page just now (also for tests). */
+  noteGesture(id) {
+    const e = this.views.get(id);
+    if (e) e.gestureAt = Date.now();
+  }
+
+  /**
+   * A link that leaves a protected tab for a place without pseudonymisation
+   * (the normal browser, another program): not with a protected value in
+   * its address. Says so and returns false then.
+   */
+  leavesClean(id, url) {
+    const tab = id && this.store.find(id);
+    if (!tab || !TabManager.protectFn(tab) || !this.shield.linkLeaks) return true;
+    const leaked = this.shield.linkLeaks(id, url);
+    if (!leaked.length) return true;
+    const what = [...new Set(leaked)].slice(0, 3).join(', ');
+    if (this.onNotice) this.onNotice(t('Alias hat einen Link nicht geöffnet. In seiner Adresse steht {what}, und außerhalb dieses Tabs schützt die Pseudonymisierung diese Angabe nicht.', { what }), 'warning');
+    return false;
   }
 
   // window.open() from a page or a sign-in popup. Sign-in popups of known
@@ -398,27 +583,50 @@ class TabManager {
         },
       };
     }
-    if (tab && tab.kind === 'web' && /^https?:/i.test(url)) {
-      this.onOpenTab(url, { from: id, background: disposition === 'background-tab' });
-    } else if (tab && this.onServiceLink && /^https?:/i.test(url)) {
-      this.onServiceLink(url, id);
-    } else if (isExternalSafe(url)) {
-      this.openExternal(url);
-    }
+    const open = () => {
+      const from = id && this.store.find(id);
+      // Tabs made inside these calls know that a link opened them.
+      this.opening = true;
+      try {
+        if (from && from.kind === 'web' && /^https?:/i.test(url)) {
+          this.onOpenTab(url, { from: id, background: disposition === 'background-tab' });
+        } else if (from && this.onServiceLink && /^https?:/i.test(url)) {
+          this.onServiceLink(url, id);
+        } else if (isExternalSafe(url) && this.leavesClean(id, url)) {
+          this.openExternal(url);
+        }
+      } finally { this.opening = false; }
+    };
+    // Only what the user started opens something: a page that opens windows
+    // by itself (pop-up advertising) gets a notice instead, with a way to
+    // open it after all.
+    const e = id ? this.views.get(id) : null;
+    if (e && Date.now() - (e.gestureAt || 0) > POPUP_GESTURE_MS) this.blockedPopup(id, e, url, open);
+    else open();
     return { action: 'deny' };
+  }
+
+  blockedPopup(id, e, url, open) {
+    const now = Date.now();
+    if (now - (e.popupNoticeAt || 0) < POPUP_NOTICE_GAP_MS) return;
+    e.popupNoticeAt = now;
+    if (this.onBlockedPopup && (/^https?:/i.test(url) || isExternalSafe(url))) this.onBlockedPopup(id, url, open);
   }
 
   /**
    * @param {string|null} openerId  the tab that opened it (null: another popup)
    * @param {boolean} guarded  opened, directly or not, by a protected tab
    */
-  wirePopup(child, url, openerId = null, guarded = false) {
+  wirePopup(child, url, openerId = null, guarded = false, ownerId = openerId) {
     child.setMenu(null);
+    // Known to the tab it belongs to: it closes with that tab and when Alias locks.
+    this.popups.set(child, ownerId);
+    child.once('closed', () => this.popups.delete(child));
     const wc = child.webContents;
     const opener = openerId && this.store.find(openerId);
     const shielded = guarded || Boolean(opener && TabManager.protectFn(opener));
     wc.setWindowOpenHandler((details) => this.handleWindowOpen(null, details, shielded));
-    wc.on('did-create-window', (c, details) => this.wirePopup(c, details && details.url, null, shielded));
+    wc.on('did-create-window', (c, details) => this.wirePopup(c, details && details.url, null, shielded, ownerId));
     if (shielded) {
       // Nothing in this window is pseudonymised: it may only show sign-in
       // pages. Anywhere else (sent there by the page, the opener or a
@@ -448,34 +656,111 @@ class TabManager {
     wc.on('context-menu', (_e, params) => this.onContextMenu(null, wc, params));
   }
 
+  /** Returns a promise that settles once the page is gone (its data can be deleted then). */
   destroy(id) {
+    // Its sign-in windows go with it (also when Alias locks: destroyAll).
+    for (const [child, owner] of [...this.popups]) {
+      if (owner === id && !child.isDestroyed()) child.destroy();
+    }
     const e = this.views.get(id);
-    if (!e) return;
+    if (!e) return Promise.resolve();
     if (this.fullscreenId === id) this.setFullscreen(id, false);
     this.views.delete(id);
     if (this.connections) this.connections.forget(id);
     this.field.forget(id);
     const win = this.getWindow();
     if (win) win.contentView.removeChildView(e.view);
-    const wc = e.view.webContents;
-    if (wc.isDestroyed()) { this.shield.detach(id); return; }
+    const wc = e.wc;
+    if (wc.isDestroyed()) { this.shield.detach(id); return Promise.resolve(); }
     // The shield stays attached until the page is gone: requests sent while
     // it unloads (beacons) are still checked. Only this view's entry is
     // detached, a new view of the same tab may already be protected.
     this.shield.closing(id);
-    wc.once('destroyed', () => this.shield.detach(id, wc));
+    const gone = new Promise((resolve) => {
+      wc.once('destroyed', () => { this.shield.detach(id, wc); resolve(); });
+      // Never left waiting, whatever the page does while it unloads.
+      const giveUp = setTimeout(resolve, 3000);
+      if (giveUp.unref) giveUp.unref();
+    });
     wc.close();
+    return gone;
   }
 
   destroyAll() {
     for (const id of [...this.views.keys()]) this.destroy(id);
+    for (const child of [...this.popups.keys()]) if (!child.isDestroyed()) child.destroy();
+    this.popups.clear();
   }
 
-  /** Recreates a tab's view, e.g. after the shield was switched on or off. */
-  recreate(id) {
+  /**
+   * The page closed itself and Electron destroyed the view's contents
+   * (never called for a view Alias closes). A browser tab closes, as in a
+   * browser; a service keeps its place and starts again.
+   */
+  dropped(id, e) {
+    this.views.delete(id);
+    const win = this.getWindow();
+    const alive = Boolean(win && !win.isDestroyed());
+    if (this.fullscreenId === id) {
+      this.fullscreenId = null;
+      if (alive && !this.windowWasFull && win.isFullScreen()) win.setFullScreen(false);
+    }
+    if (this.connections) this.connections.forget(id);
+    this.field.forget(id);
+    this.shield.detach(id);
+    if (!alive) return; // the window itself is closing
+    try { win.contentView.removeChildView(e.view); } catch (_) { /* already gone */ }
+    const tab = this.store.find(id);
+    if (tab && tab.kind === 'web' && this.onPageClosed) { this.onPageClosed(id); return; }
+    const now = Date.now();
+    const again = tab && now - (this.pageCloses.get(id) || 0) >= PAGE_CLOSE_GAP_MS;
+    this.pageCloses.set(id, now);
+    if (again) {
+      if (this.store.activeId === id) this.activate(id, { focus: false });
+      else this.ensureView(tab);
+    }
+    this.applyVisibility();
+    this.onChange();
+  }
+
+  /**
+   * A browser tab whose load ended without a page: the address was a
+   * download, or a link another program opens. A tab a link opened only
+   * for this closes again, as in a browser; one the user typed the address
+   * into becomes an empty tab, so the next start does not download again.
+   */
+  emptied(id) {
+    const tab = this.store.find(id);
+    const e = this.entry(id);
+    if (!tab || !e || tab.kind !== 'web') return;
+    if (e.fromLink && this.onPageClosed) { this.onPageClosed(id); return; }
+    Object.assign(e.status, { loading: false, blank: true, url: '' });
+    if (!isBlankUrl(tab.url)) this.store.update(id, { url: BLANK_URL });
+    this.applyVisibility();
+    this.onChange();
+  }
+
+  /**
+   * Recreates a tab's view, e.g. after the shield was switched on or off.
+   * @param {{ url?: string, background?: boolean }} [opts]  url: what the new
+   *   view loads first; background: build it at once also when the tab is
+   *   not on screen (a service whose page crashed keeps its messages coming)
+   */
+  recreate(id, { url = '', background = false } = {}) {
     this.destroy(id);
+    const tab = this.store.find(id);
+    if (!tab) return;
+    if (url || background) this.ensureView(tab, { url });
     if (this.store.activeId === id) this.activate(id, { focus: false });
     else this.onChange();
+  }
+
+  /** Ends a page that no longer answers and loads it again in a new view. */
+  restart(id) {
+    const e = this.entry(id);
+    if (!e || !this.store.find(id)) return;
+    const url = e.status.blank || e.wc.isDestroyed() ? '' : (e.wc.getURL() || e.attempt || '');
+    this.recreate(id, { url: /^https?:/i.test(url) ? url : '', background: true });
   }
 
   /**
@@ -716,17 +1001,22 @@ class TabManager {
     if (e.status.blank && !error) return; // an empty tab has nothing to reload
     if (error && error.code === 'shield') { this.recreate(id); return; }
     const wc = e.view.webContents;
+    this.willLeave(e, () => this.reload(id));
     if (!error && wc.getURL() !== '') { wc.reload(); return; }
     // After an error or a crash, try again what failed, else the saved link.
     const target = (error && error.retry) || tab.url;
-    if (isBlankUrl(target)) return;
-    if (error && (error.code === 'crashed' || error.code === 'program-missing') && e.protect) {
+    const blank = isBlankUrl(target);
+    const crashed = error && (error.code === 'crashed' || error.code === 'program-missing');
+    if (crashed && (e.protect || blank)) {
       // A protected page whose process died gets a new view: the shield is
-      // set up from the start before anything loads again.
-      if (tab.kind === 'web' && target !== tab.url) this.store.update(id, { url: target }, { unsettled: true });
-      this.recreate(id);
+      // set up from the start before anything loads again. It opens the
+      // page that crashed, not the tab's start page. An empty tab has no
+      // address to load: a new view is all it needs.
+      if (!blank && tab.kind === 'web' && target !== tab.url) this.store.update(id, { url: target }, { unsettled: true });
+      this.recreate(id, { url: blank ? '' : target, background: true });
       return;
     }
+    if (blank) return;
     wc.loadURL(target).catch(() => { /* did-fail-load */ });
   }
 
@@ -768,7 +1058,12 @@ class TabManager {
       this.recreate(id);
       return;
     }
-    if (e) { e.attempt = url; e.view.webContents.loadURL(url).catch(() => {}); return; }
+    if (e) {
+      e.attempt = url;
+      this.willLeave(e, () => this.load(id, url));
+      e.view.webContents.loadURL(url).catch(() => {});
+      return;
+    }
     // No view yet: the new view loads the stored address (in a protected
     // tab only its site is written to disk until it has loaded).
     this.store.update(id, { url }, { unsettled: TabManager.protectFn(this.store.find(id)) });
@@ -802,12 +1097,16 @@ class TabManager {
 
   goBack(id) {
     const e = this.entry(id);
-    if (e && e.view.webContents.navigationHistory.canGoBack()) e.view.webContents.navigationHistory.goBack();
+    if (!e || !e.view.webContents.navigationHistory.canGoBack()) return;
+    this.willLeave(e, () => this.goBack(id));
+    e.view.webContents.navigationHistory.goBack();
   }
 
   goForward(id) {
     const e = this.entry(id);
-    if (e && e.view.webContents.navigationHistory.canGoForward()) e.view.webContents.navigationHistory.goForward();
+    if (!e || !e.view.webContents.navigationHistory.canGoForward()) return;
+    this.willLeave(e, () => this.goForward(id));
+    e.view.webContents.navigationHistory.goForward();
   }
 
   /** step: +1 / -1, or 0 to reset. */
@@ -843,6 +1142,8 @@ class TabManager {
     const ses = session.fromPartition(partition);
     await ses.clearStorageData();
     await ses.clearCache();
+    // Passwords a page asked for in a browser box (HTTP sign-in).
+    await ses.clearAuthCache();
   }
 }
 

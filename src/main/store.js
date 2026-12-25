@@ -10,7 +10,9 @@
 //           protect, pinned?, hue?, icon?, private? }   protect = the tab's own switch
 //   private = key of an in-memory session; such tabs are never written here
 //   settings = { searchEngine, customSearch, pseudoAll, sidebarCollapsed, sidebarSections,
-//                httpsFirst, trackingProtection, serviceLinks }
+//                httpsFirst, trackingProtection, serviceLinks, protectedTabNoteShown, … }
+//   protectedTabNoteShown = the note about a protected browser tab's own
+//                  sign-ins was shown once (main.js setProtect)
 //   serviceLinks = where links from service/AI/artifact tabs open:
 //                  'external' (default) | 'web' | 'private'
 //   permissions = { [origin]: { [permission]: boolean } }
@@ -20,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { kindForUrl } = require('./urls');
+const { readSteady, writeDurable } = require('./disk');
 
 const FILE_VERSION = 2;
 const FILE_NAME = 'tabs.json';
@@ -78,13 +81,23 @@ class Store {
     const legacy = path.join(this.dir, LEGACY_FILE_NAME);
     let raw = null;
     let migrated = false;
+    // There, but not readable right now (another program holds it): that is
+    // not "damaged" and not "empty". Nothing is written in this run, or the
+    // empty list in memory would replace every tab on disk (main tells the
+    // user to start Alias again).
+    this.blocked = false;
+    let text = null;
     try {
-      raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      text = readSteady(this.file).toString('utf8');
     } catch (err) {
-      if (err.code !== 'ENOENT') this.backupBroken(this.file);
+      if (err.code !== 'ENOENT') this.blocked = true;
       else if (fs.existsSync(legacy)) {
         try { raw = JSON.parse(fs.readFileSync(legacy, 'utf8')); migrated = true; } catch (_) { this.backupBroken(legacy); }
       }
+    }
+    if (text !== null) {
+      // Damaged: a copy is kept; without one the file is not overwritten.
+      try { raw = JSON.parse(text); } catch (_) { if (!this.backupBroken(this.file)) this.blocked = true; }
     }
 
     const data = defaults();
@@ -107,13 +120,14 @@ class Store {
 
   backupBroken(file) {
     // Keep a copy of an unreadable file instead of silently overwriting it.
-    try { fs.copyFileSync(file, `${file}.broken-${Date.now()}`); } catch (_) { /* ignore */ }
+    try { fs.copyFileSync(file, `${file}.broken-${Date.now()}`); return true; } catch (_) { return false; }
   }
 
   /** Writes tabs.json; a failed write is tried again later instead of throwing. */
   save() {
     clearTimeout(this.retry);
     this.retry = null;
+    if (this.blocked) return; // see load()
     try {
       this.write();
     } catch (_) {
@@ -126,7 +140,6 @@ class Store {
 
   write() {
     fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
     // Private tabs live in memory only: nothing about them reaches the disk.
     const active = this.find(this.data.activeId);
     const data = {
@@ -134,8 +147,7 @@ class Store {
       tabs: this.data.tabs.filter((t) => !t.private).map((t) => (this.unsettled.has(t.id) ? { ...t, url: siteRoot(t.url) } : t)),
       activeId: active && active.private ? null : this.data.activeId,
     };
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmp, this.file);
+    writeDurable(this.file, JSON.stringify(data, null, 2));
   }
 
   // ---------------------------------------------------------------- tabs ---

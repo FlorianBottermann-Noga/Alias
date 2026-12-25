@@ -77,6 +77,7 @@ class Recognizer {
     this.detail = '';
     this.pending = new Map(); // id -> { resolve, reject, timer }
     this.cache = new Map(); // text -> hits (typed text: cleared on app lock)
+    this.epoch = 0; // counts clearCache(): what was asked before is not kept after
     this.nextId = 1;
     this.keyed = new Map(); // key -> id of its newest request
     this.idleTimer = null;
@@ -105,16 +106,26 @@ class Recognizer {
     ipcMain.on('model:status', (e, state, detail) => {
       if (!this.win || e.sender !== this.win.webContents) return;
       if (this.tampered) return; // our own error message stays
+      // A host that could not load the model is closed: the next request
+      // starts a new one. Kept open, every later request would wait the
+      // whole loading time for a "ready" that cannot come.
+      if (state === 'error') { this.stop('error', detail || ''); return; }
       this.setState(state === 'starting' ? 'loading' : state, detail || '');
-      if (state === 'ready' || state === 'error') {
-        for (const w of this.readyWaiters.splice(0)) w(state === 'ready');
+      if (state === 'ready') {
+        for (const w of this.readyWaiters.splice(0)) w(true);
       }
     });
   }
 
-  /** App lock: texts the user typed and their hits leave memory. */
+  /**
+   * App lock: texts the user typed and their hits leave memory. A text that
+   * is with the model right now comes back after this: its caller still gets
+   * the answer, but it is no longer kept (it would lie here for as long as
+   * the app stays locked).
+   */
   clearCache() {
     this.cache.clear();
+    this.epoch += 1;
   }
 
   installed() {
@@ -168,7 +179,7 @@ class Recognizer {
   rejectAsset(rel, problem) {
     const why = problem === 'unknown' ? t('unbekannte Datei') : t('Datei verändert');
     this.tampered = { file: rel, problem };
-    this.stop('error', t('Die Namenserkennung ist zur Sicherheit abgeschaltet. Grund: {why} ({file}). Muster und Listen arbeiten weiter. Installiere Alias neu, um den Fehler zu beheben. In einer Entwicklerkopie hilft auch „npm run model -- --download“.', { why, file: rel }));
+    this.stop('error', t('Die Namenserkennung ist zur Sicherheit abgeschaltet. Grund: {why} ({file}). Angaben mit festem Aufbau und Einträge aus den Listen erkennt Alias weiter. Installiere Alias neu, um den Fehler zu beheben.', { why, file: rel }));
   }
 
   start() {
@@ -270,6 +281,7 @@ class Recognizer {
   async recognize(text, { onProgress = () => {}, key = null } = {}) {
     if (this.state === 'missing') throw new Error(tk('Namenserkennung nicht installiert'));
     if (this.tampered) throw new Error(this.detail);
+    const epoch = this.epoch;
     const ticket = this.nextId++;
     if (key) {
       const older = this.keyed.get(key);
@@ -308,8 +320,10 @@ class Recognizer {
       this.win.webContents.send('model:recognize', id, text);
     });
     this.touch();
-    this.cache.set(text, hits);
-    if (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value);
+    if (epoch === this.epoch) {
+      this.cache.set(text, hits);
+      if (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value);
+    }
     return hits;
   }
 }

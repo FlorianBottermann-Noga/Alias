@@ -28,11 +28,11 @@ const MESSAGES = {
   TYPE: 'Nur .msg- und .eml-Dateien werden als E-Mail gelesen.',
   FORMAT: 'Die Datei ist keine lesbare E-Mail.',
   TRUNCATED: 'Die E-Mail-Datei ist unvollständig oder beschädigt.',
-  LOOP: 'Die E-Mail-Datei ist beschädigt (Verweise im Kreis).',
+  LOOP: 'Die E-Mail-Datei ist beschädigt.',
   TOO_LARGE: 'Die E-Mail ist zu groß.',
   TOO_MANY: 'Die E-Mail enthält zu viele Anhänge oder Teile.',
   TOO_DEEP: 'Die E-Mail enthält zu tief verschachtelte Nachrichten.',
-  RTF: 'Der Text der E-Mail (RTF) ist beschädigt.',
+  RTF: 'Der Text der E-Mail ist beschädigt.',
 };
 
 function mailError(code) {

@@ -62,7 +62,16 @@ and stays marked active). Pages: `PAGES` in renderer.js (general, shield
 with profile/lists/entries/files, tabs, security = "Sicherheit und
 Datenschutz" (one page since 0.26; `openPage('privacy')` maps to it), help;
 rarely needed options folded in `details.page-more` "Erweitert",
-`#shield-advanced` opens by itself when something there is not default;
+`#shield-advanced` opens by itself when something there is not default,
+likewise `#tabs-advanced` (Entwicklerwerkzeuge) and `#files-advanced`
+("Erweitert: Geschützte Ordner", open when a folder exists);
+`#entries-advanced` on "Zuordnungen" holds "Auskunft und Löschen zu
+einer Person" and "Speichern und aufbewahren" and stays as the user left
+it. "Tabs" holds the search engine, the target of links from services and
+the permissions; explanations in the settings are one or two short
+sentences, the long version lives in the help, which starts with a jump
+list of its headings (`#help-toc`, `renderHelpToc`). Under 1000 px the
+page nav sits above the content;
 `.page-nav-item[data-page]`, `openPage(page)`, `closePage()`); the top bar
 shows a breadcrumb `#crumbs` ("‹ <tab> › Einstellungen › …") instead of
 the address. A click on a tab, Esc or the back crumb closes the page.
@@ -98,11 +107,57 @@ only in our UI; `composer:restore` returns `match` so the panel's
 key this account cannot open → `unreadable`, set aside on reset, never
 overwritten. Backups: `ADLB1` + scrypt + AES-256-GCM over the gzipped data,
 blobs and the placeholders' vault entries. A changed `shieldStore.fingerprint()`
-redoes file versions. "Geschützte Ordner" stay in Einstellungen › Pseudonymisierung › Dateien und Ordner, whose
-"Zurückholen" button goes straight to Dokumente › Zurückholen
-(`data-open-docs="back"`: restoring texts and files has that one place). A document's
+redoes file versions. "Geschützte Ordner" stay in Einstellungen › Pseudonymisierung › Dateien und Ordner
+(folded under "Erweitert: Geschützte Ordner", `#files-advanced`). Restoring texts and files has one
+place, Dokumente › Zurückholen (`data-open-docs="back"` links lead there; the settings page has no row for it). A document's
 column heads show one button each (Ansehen, else Bearbeiten, else Mit …
 öffnen); the reader offers the rest.
+The document page (`renderItem`): the bar for protecting by hand
+`#lib-mark` is always there for texts and ready files (a resting hint, the
+class `marked` once something is marked; both texts share one grid cell so
+nothing moves, selector and "Schützen" are disabled until then:
+`readLibSelection`/`clearLibMark`). Files show "Dateiname: …" above both
+columns (`renderFileNames`, the name as main pseudonymises it), `#lib-edited`
+stands above the right column while `detail().handEdited` ("Neu erstellen…"
+→ `library:remake`), and the next step `#lib-next` (the notice, the row of
+actions, the send form) sticks to the lower edge of the page. "An KI
+senden…" is the only primary button there.
+Texts: a pseudonymised version is never handed out from before
+(`pseudonymised()` computes it on every use: copy, export, send; Strg+C in
+the preview stores the placeholders via `library:commit`). The title goes
+through the same pseudonymisation for the file name, and a pseudonymised
+Word file carries no `dc:title`. More than `MAX_TEXT` characters are
+refused before saving (`library:update` → `tooLong`), and "Dein Text bleibt
+gespeichert" is only said after a save that worked (`saveItemPatch` hands
+back main's answer, `item.unsaved`).
+A pseudonymised version edited by hand (`outEdited`; `library.handEdited`
+looks at the whole mail family) is never remade unasked: `ctx.confirmRemake`
+asks on every way there (saving in "Bearbeiten", choices via
+`library:update`, a save from another program, restoring an earlier
+version, "Neu erstellen…"), and `refreshStale` leaves it alone. Earlier
+versions exist for texts too (`keepTextVersion`: a save from another
+program, `update({ keep: true })` when both sides changed); the open editor
+is refilled after such a save when it holds nothing unsaved. A version whose
+blob is missing says "Diese Fassung gibt es nicht mehr." and leaves the list.
+"Bearbeiten" (`lib.docEdit`): every way out goes through
+`leaveDocEdit()`/`afterDocEdit(go)` (askUser "Änderungen speichern?":
+Speichern / Verwerfen / Weiter bearbeiten; never a second click). Main knows
+through `library:unsaved` (`docsUnsaved`): it holds a quit
+(`holdForUnsavedEdit` → `library-leave` → `library:quit`) and lets an open
+text be saved before the lock takes effect (`library-flush`, at most
+`LOCK_WAIT_MS`); a dirty "Bearbeiten" is kept across the lock.
+Documents open in another program survive the lock too: `DocOpener.pause()`
+closes the watchers only, `resume()` watches again and takes each changed
+copy once. A temp copy older than the library is written anew or refused
+(`'stale'`), never reopened.
+Backups are made off the event loop (`async backup`: scrypt and gzip
+asynchronous; the save dialog comes first) and carry the blobs of earlier
+versions; `restoreBackup` drops version entries whose blob is missing.
+"Sicherung laden…": `library:restore-pick` (file dialog, magic checked, the
+path stays in main) → `library:restore(password)`; a wrong password keeps
+the file. Dropped files: in "Zurückholen" they go to `files:restore-paths`,
+in "Sicherung" they are refused with a notice that names the button.
+Notices of Dokumente that carry an instruction are `sticky`.
 Every row of the list (documents and folders) ends in "…" (`.lib-row-more`,
 `docMenu`/`folderMenu` in renderer.js; owner's wish 0.28): a native menu our
 UI describes, `api.chooseFromMenu(items, at)` → IPC `menu:choose` →
@@ -158,8 +213,10 @@ old name on purpose (existing data, sign-ins, vaults).
 UI wording (keep it uniform): the left "Seitenleiste", the right "rechte
 Leiste" (panel "Pseudonymisierung"); "privater Tab" (never "Wegwerf-Tab";
 "Wegwerf-VM" is the Windows Sandbox); "zurückholen" for placeholders →
-real values (never "zurückverwandeln"); "Tab hinzufügen" (Ctrl+N, + button,
-dialog); "Tab schließen" (Ctrl+W, tab menu; services/artifacts ask first).
+real values (never "zurückverwandeln"); "Dienst hinzufügen" (Ctrl+N, + button,
+dialog, first steps, shortcut list), "Dienst bearbeiten" for a service and
+"Tab bearbeiten" for a browser tab; "Tab schließen" (Ctrl+W, tab menu;
+services/artifacts ask first).
 
 Keyboard and focus (renderer.js): `cover(reason, nodes)` / `uncover` make
 parts `inert` – sheets cover `#sidebar` + `#main` (`showSheet` remembers
@@ -169,12 +226,27 @@ parts `inert` – sheets cover `#sidebar` + `#main` (`showSheet` remembers
 on those nodes directly. `[role="radiogroup"]` buttons: roving tabIndex
 (set where aria-checked is set) + one document keydown for arrows/Home/End.
 Lists rebuilt on change keep the focus (`keepFocus(root, rebuild)`, the
-`#shield-kinds` chips by `data-kind`). Key P on a tab row =
+`#shield-kinds` chips by `data-kind`, tab search rows, dictation tiers
+by `data-tier`; the downloads list by row and action; the permissions
+list by position). `renderTabs` always leaves one tab row with
+`tabIndex` 0 (the active one, else the first). One general
+`:focus-visible` rule in styles.css draws the ring; a component has its
+own only where the ring sits differently. Text fields and selects share
+one rule ("fields" in styles.css); only the address bar and the find bar
+differ. Form messages go through `formNote(node, text, { pending })`
+(`role="alert"` for an error, `role="status"` and grey for "wait").
+Ctrl+F does nothing while a settings or help page is open. Key P on a tab row =
 `toggleRowSwitch`. Shield level: `levelOf` → balanced/strict/custom
 ("Eigene", only shown when it applies). "Ohne Schutz einfügen" needs a
 second click within 4 s. Empty state = "Erste Schritte" (`#first-steps`);
 the add dialog marks the protect box as recommended for AI presets
-(`markAiProtect`) – it stays unticked.
+(`markAiProtect`) – it stays unticked. While the global switch is on
+(`pseudoAll()`), the box is ticked and disabled with `#protect-all-note`,
+because the switch decides. Downloads sheet (`renderDownloads`): per file
+"Öffnen" and "Im Ordner zeigen"; "In Sandbox öffnen" is the main button
+for a program file (`d.risky`), else a small icon button; "Aus der Liste
+entfernen" is an icon button; `#downloads-safety` shows only while the
+list holds a program file.
 
 Accessibility (target WCAG 2.2 AA / EN 301 549, `docs/BARRIEREFREIHEIT.md`):
 F6 / Shift+F6 cycle the regions (`REGIONS`, `moveRegion`; from a page
@@ -199,7 +271,13 @@ App lock UI: `#lock-gate` covers everything while `isLocked()`;
 suspend, `lockIdle` minutes via `lockWhenIdle` every 30 s on
 `powerMonitor.getSystemIdleTime` – never while a tab has `status.media`
 or full screen, dictation counts as activity) closes every view and drops
-keys; IPC lets only `WHILE_LOCKED` channels through.
+keys; IPC lets only `WHILE_LOCKED` channels through. Our page then
+forgets what it showed (`api.onLocked` in renderer.js): every sheet and
+dialog with its state, the find bar, the page snapshot, the reader,
+settings/help, the whole right panel (text, drafts, marks, chips, preview,
+"Zurückholen") and "Dokumente" (back to the list, the open document, its
+answers and "Zurückholen" emptied). New state that holds a real value
+must be cleared there too.
 
 Dictation UI: `#composer-dictate` (right panel), `#lib-dictate` (editor);
 the mic is allowed only for our window's main frame from `file:`, audio
@@ -216,17 +294,47 @@ button `#reader-btn` in the top bar or F9 (`command('reader')`) →
 `api.readArticle` → IPC `tab:reader` → `actions.readArticle` (main.js) runs
 `reader.SNAPSHOT_SOURCE` in the isolated world `READER_WORLD` (1002, 8 s
 timeout): a plain copy of the visible DOM (text, headings, lists, quotes,
-code, http(s) links; no scripts, images, frames or forms). `reader.js`
-`pickArticle` (Electron-free, `test/reader.test.js`) scores it
-readability-style and drops nav/aside/footer/forms and ad, cookie,
-newsletter, related, share … blocks; null → a notice "kein Artikel".
-`section#reader` replaces `#viewport` like Dokumente (body class
+tables, code, http(s) links, the addresses of pictures, and what the page
+states about its article in meta tags and JSON-LD; no scripts, frames or
+forms). `reader.js` `pickArticle` (Electron-free, `test/reader.test.js`,
+made-up pages only) finds the article: paragraph scores seed the candidates,
+the best one grows while its parent holds clearly more text and snaps to an
+enclosing `article`/`main`; nav/aside/footer/forms and ad, cookie,
+newsletter, related, share, comment … boxes, teasers of other articles and
+lines of date, reading time and buttons are dropped; captions go to their
+picture. It returns `{ title, kicker, byline, date, site, lang, dir, url,
+blocks, pictures, words, partial }` (block kinds h, p with `lead`, li with
+depth, q, pre, img, t, hr; runs with link, bold, italic, code, sup/sub) or
+null for a start page, a page of teasers or link lists → a notice "kein
+Artikel". `partial`: the page itself shows only the beginning (a paywall
+box inside the article) → the note `#reader-partial`; Alias gets around
+nothing.
+Pictures: their addresses never reach the UI. `readArticle` keeps them per
+tab (`readerPictures`: the page's address and the list) and hands the UI
+their count; the UI asks by number (`api.readerPicture` → `tab:reader-picture`
+→ `actions.readerPicture`). Main fetches with the tab's own session
+(`credentials: 'omit'`, no Referer, https only, jpeg/png/webp/gif/avif, at
+most 8 MB and 20 s), only while the tab still shows that page, and in a
+protected tab only when `shield.pictureAllowed` finds no protected value in
+path or query (main's fetch is not seen by the interception, like the site
+icon). The UI shows them as blob: URLs as they come near (three at a time)
+and revokes them when the view closes; the switch "Bilder zeigen"
+(`readerPictures`) turns them off.
+The view: `section#reader` replaces `#viewport` like Dokumente (body class
 `reader-open`, `cover('reader', [#viewport, #composer])`, views hidden via
 `api.setPage`, the address bar stays); settings, Dokumente and the reader
-replace each other with `{ stayHidden: true }`. Switching or navigating the
-tab, Esc or "Zur Seite" closes it; a link inside navigates the tab. Text
-size: setting `readerSize` (0–4, `READER_SIZES`). The page is never
-changed (smoke step `readerStep` compares its HTML and counts mutations).
+replace each other with `{ stayHidden: true }`. It is set like a book page
+(DESIGN.md "Lesemodus"): its own paper colours `--rd-*` (`data-theme`
+auto/light/sepia/dark, setting `readerTheme`), Sitka Text or the UI font
+(`data-font`, `readerFont`), text size `readerSize` (0–6, `READER_SIZES`,
+default 2); all saved through `settings:reader` → `actions.setReader`. The
+tools are a pill at the top right (`#reader-tools`: "Inhalt" from three
+headings on, "Aa" = "Schrift und Farben", "Zur Seite") that steps aside
+while the reader scrolls down (class `away`) and a progress hairline.
+Switching or navigating the tab or "Zur Seite" closes the view; Esc closes
+an open panel first; a link inside navigates the tab. The page is never
+changed (smoke step `readerStep` compares its HTML and counts mutations;
+`SMOKE_ONLY=reader` runs that step alone).
 
 "An KI senden" (Dokumente, `#lib-send`): `library:send` →
 `sendDocument` (main.js): only to a protected, non-private tab; the
@@ -288,14 +396,14 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
 | `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
 | `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret and per-partition keys (domains), `adoptTokens`, retention (`purgeExpired`, `keepTokens`, `uploadDays` for the library), `relabel`/`merge`/`forget`/`report`/`entries`/`reveal`, `safeStorage`-encrypted `shield.bin`; Electron-free with an injected `crypt`, unit-tested |
-| `src/main/applock.js` | Optional app lock (password → scrypt → master key, AES-256-GCM layer under safeStorage for `shield.bin`, `folders.bin`, `library/key.bin`, `lock.bin`); participants (`register`) flush/drop/reload/reseal; Electron-free, unit-tested |
+| `src/main/applock.js` | Optional app lock (password → scrypt → master key, AES-256-GCM layer under safeStorage for `shield.bin`, `folders.bin`, `library/key.bin`, `lock.bin`); participants (`register`) flush/drop/reload/reseal; Electron-free, unit-tested `lock.bin` is written with `writeDurable`. |
 | `src/main/files.js` | `FileGuard`: pseudonymises/restores files with the full analysis (NER in batches), writes hand-over copies to `%TEMP%\adk-upload-*` |
-| `src/main/folders.js` | "Geschützte Ordner": background copies in `<Ordner> (pseudonymisiert)`, `fs.watch` + rescan, encrypted index `folders.bin` |
+| `src/main/folders.js` | "Geschützte Ordner": background copies in `<Ordner> (pseudonymisiert)`, `fs.watch` + rescan, encrypted index `folders.bin`; a folder that cannot be read is reported ("Der Ordner ist nicht erreichbar.") and nothing of it counts as gone; a file that can no longer be pseudonymised loses its old copy A file in work when Alias locks is thrown away (`halt()` bumps `run`; `processOne` checks `stale()` after every `await`): no copy is written with settings that are gone. |
 | `src/main/uploads.js` | Uploads of protected tabs: own file dialog / dropped / pasted files → `#files` sheet → `DOM.setFileInputFiles` or the preload |
-| `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups, mails with their attachments as children, the folder "Hochgeladen", edits and versions); Electron-free (safeStorage injected), unit-tested |
-| `src/main/doc-open.js` | "Mit Word öffnen": a library file decrypted into `%TEMP%\adk-open-*`, opened with the default app, watched; a save there comes back via `library.replaceFile`; copies deleted on quit and at the next start |
-| `src/main/pdf.js`, `pdf-html.js`, `src/pdf/` | PDFs: text read by pdf.js in a hidden, network-less window (`adk-pdf://`, own in-memory session, scripting off); the pseudonymised PDF printed from our own HTML in another hidden window; the reader in Dokumente is an iframe from `adk-pdf://local` talking to our UI by postMessage only (`src/pdf/viewer.js`) |
-| `src/main/reader.js` | Lesemodus: `SNAPSHOT_SOURCE` (page code run in `READER_WORLD`, a plain copy of the visible DOM) and `pickArticle` (the article's blocks, title, byline, reading time); Electron-free, unit-tested |
+| `src/main/library.js` | "Dokumente": the encrypted library (originals, pseudonymised versions, answers, folders, tags, search, backups, mails with their attachments as children, the folder "Hochgeladen", edits and versions); Electron-free (safeStorage injected), unit-tested Files that came from the internet or from a mail keep that mark: `fromWeb(it)` (the source carried `Zone.Identifier`, or it is a mail or an attachment), and `doc-open` and every export put the mark on the copy (`markOfTheWeb`). `runs(it)`: an attachment whose name can start a program (`isRiskyFile`, without macro Office files) is never opened with another program (`abilities().open` is false, `library:open-external` refuses). An attachment the user edited, replaced or took back to an earlier version is `detached`: `jobOf(it)` gives it a job of its own, and `syncParts` neither overwrites nor deletes it. Saving: `key.bin`, `index.bin` and every blob go through `writeDurable`; a new blob is written before the list of versions changes; `sweepTemp()` removes half-written `*.tmp` blobs at the start; a failed save is retried with a growing pause and reported after the third failure (`onSaveProblem`). After every `await` a job checks `this.item(id) === it`: the list may have been read anew after a lock. |
+| `src/main/doc-open.js` | "Mit Word öffnen": a library file decrypted into `%TEMP%\adk-open-*`, opened with the default app, watched; a save there comes back via `library.replaceFile` (asked first when the pseudonymised version was edited by hand); `pause()`/`resume()` around the app lock; a stale copy is never reopened; copies deleted on quit and at the next start |
+| `src/main/pdf.js`, `pdf-html.js`, `src/pdf/` | PDFs: text read by pdf.js in a hidden, network-less window (`adk-pdf://`, own in-memory session, scripting off); the pseudonymised PDF printed from our own HTML in another hidden window; the reader in Dokumente is an iframe from `adk-pdf://local` talking to our UI by postMessage only (`src/pdf/viewer.js`) Time limits: a PDF that takes too long fails alone (`pdf-timeout`), its page gets no new work (`retire`) and ends when nothing else waits on it; a page that never says "ready" and a print that never ends are given up too. `PdfService` takes stand-ins for Electron (`deps`) for `test/pdf.test.js`. |
+| `src/main/reader.js` | Lesemodus: `SNAPSHOT_SOURCE` (page code run in `READER_WORLD`, a plain copy of the visible DOM with picture addresses and the page's article data) and `pickArticle` (the article's blocks, pictures, title, kicker, byline, date, reading time, `partial`); Electron-free, unit-tested with made-up pages |
 | `src/main/useragent.js` | User agent of service tabs: plain Chrome UA of the running engine (no app/Electron token); Google and AI keep the original; Electron-free, unit-tested |
 | `src/main/screenshare.js` | Screen sharing: `getDisplayMedia` → `#share` sheet (tabs, windows, screens) → streams for the page; Electron-free, unit-tested |
 | `src/main/recognizer.js` | Runs the NER model in a hidden, network-less window (`adk-model://`) |
@@ -309,11 +417,14 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
 | `src/main/ask.js` | Questions in Alias's own dialog (`#ask` in our UI) instead of Windows message boxes |
+| `src/main/client-cert.js` | A site asking for a certificate of this PC (`select-client-certificate`): none is sent unless the user picks one in Alias's dialog; the answer holds per site and session until quit; Electron-free, `test/client-cert.test.js` |
+| `src/main/net.js` | `readCapped(res, max)`: a fetch answer read only up to a size (icons, reader pictures); `test/net.test.js` |
+| `src/main/disk.js` | `readSteady` (a data file another program holds for a moment is tried again) and `writeDurable` (tmp, fsync, rename); used by `store.js` and `shield-store.js`; `test/disk.test.js` |
 | `src/renderer/icons.js` | The one icon set (`data-icon`, `AliasIcons.svg`), UMD, `test/icons.test.js` |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
 | `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed; the updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-sign.js` | Keeping Electron current in one command; the release keys and the signed manifest (`release-tools.js` shared) |
-| `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open |
+| `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, German institutions `orgs-de.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
 | `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
@@ -333,6 +444,48 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 `capturePage` snapshot stands in.
 
 ## Hardening
+
+- What a browser does by itself and Electron does not (`tabs.js`, all
+  checked by `SMOKE_ONLY=browser npm run smoke:shield`):
+  - **Windows a page opens by itself** are stopped: `handleWindowOpen`
+    lets `window.open`/`target=_blank` through only within
+    `POPUP_GESTURE_MS` of real input in that tab (`input-event` →
+    `gestureAt`; tests call `noteGesture`). Otherwise `onBlockedPopup` →
+    a notice with "Trotzdem öffnen". Sign-in pop-ups are unchanged.
+  - **A page that closes itself** (`window.close()`): Electron destroys the
+    view's contents, so every entry keeps `e.wc` and never reads
+    `e.view.webContents` afterwards; `dropped()` closes a browser tab
+    (`onPageClosed`) and rebuilds a service at most once a minute.
+    A tab a link opened only for a download closes again (`emptied`).
+  - **"Diese Seite verlassen?"** (`will-prevent-unload`): Electron needs the
+    answer inside the event, Alias's dialog answers later. So what Alias
+    started (reload, address, back/forward; `willLeave` → `e.redo`) stays
+    cancelled, Alias asks (`askLeave` → main `askLeave`) and repeats it on
+    a yes. What the page started is let through to `will-navigate`, stopped
+    there, asked about and loaded after a yes; a form being sent is never
+    stopped (the tab preload reports `tab:submitting`), its data would be
+    lost. Tabs in the background are not asked.
+  - **A page that hangs** (`unresponsive`) → `onHung`: a notice with
+    "Seite neu starten" (`tabs.restart`).
+  - **Client certificates**: `client-cert.js`, see the table above.
+  - A link that leaves a protected tab for the normal browser is not
+    handed over when its address holds a protected value
+    (`shield.linkLeaks`, `tabs.leavesClean`); a link from a protected
+    service tab that opens as a browser tab stays protected.
+- Data files: `tabs.json` and `shield.bin` are read with `readSteady`.
+  A file that exists but cannot be read (another program holds it) sets
+  `store.blocked` / `shieldStore.blocked`: nothing is written over it,
+  and main says so once in a notice that stays (`warnBlockedData`).
+- The folder of a removed service's session is named in the setting
+  `sessionsToDelete` and deleted at the next start, before any session
+  exists (`removeLeftSessions`).
+- Tab titles of protected tabs are saved as the page sent them
+  (placeholders). The preload never rewrites `<title>`, a title that holds
+  a protected value after all is shown but not saved
+  (`shield.titleLeaks`), and clearing a tab's own name saves
+  `tabs.titleToStore(id)`, never the restored title.
+- A sheet sent to our UI while it loads again (`review`, `files`,
+  `share`) is cancelled at once (`command()` with `uiLoaded` false).
 
 - `app.enableSandbox()` for every renderer; `<webview>` is refused
   (`will-attach-webview`).
@@ -398,6 +551,22 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   `setUpdaterForTests({ trust, spawnFn, quit })` – never start a real
   installer. Release side: `npm run release:keys` (keys outside the repo,
   passphrase-protected), `npm run release:sign` (dist/alias-update.json).
+  A download that failed waits before the next try (`RETRY_AFTER_MS`: 1 h,
+  4 h, a day, per release file); the button "Jetzt prüfen" does not wait
+  (`check({ force: true })`). A download ends after `STALL_MS` without a
+  byte. `install()` says false when the installer did not start; the
+  update then stays ready.
+- Model downloads (dictation) and updates never go over plain http:
+  Electron's `fetch` does not say where an answer came from, so the
+  sessions `adk-speech-download` and `adk-update` cancel every request
+  that is not https (`isHttps`), each hop of a redirect included.
+- Spelling: an engine that fails (the Windows helper, the Hunspell window)
+  gives no verdict (`spell-core.verdicts`, `FAILED`): nothing is flagged
+  and nothing cached, instead of the other engine flagging every word of
+  the failed one's languages. A Hunspell window that cannot answer is closed
+  and built again after a growing wait (`HOST_RETRY_MS`). Words and texts
+  that were being checked when Alias locked are answered but not kept
+  (`epoch` in `spelling.js` and `recognizer.js`).
 - Crypto: no own implementations. Algorithm names and ratings live in
   `crypto-policy.js`; keep `docs/CRYPTO.md` and `npm run cbom` in step.
 - Offline tests for https use `scripts/fixtures/test-tls.*` (self-signed,
@@ -533,10 +702,10 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    Listen, next to the GeoNames places and the user's own categories)
    find lower-case names too. In *Ausgewogen*, places, web addresses (any
    spelling: `https://`, `www.`, bare `example.de`) and organisations
-   without a personal context come back as `suggest` spans: the panel shows
-   them as dashed chips (`#composer-suggest`), a click replaces them
-   (`choices.on`); with a personal context, or in *Streng*, they are
-   replaced right away.
+   without a personal context come back as `suggest` spans: the panel lists
+   them under "Bleibt unverändert" (`#composer-suggest`, next to findings
+   the user switched off), a click replaces them (`choices.on`); with a
+   personal context, or in *Streng*, they are replaced right away.
 3. If the user just sent that text (`shield:submit` or a known prompt
    endpoint) and something was found, the preview (`command('review')`) asks
    first. Decisions are cached per text for 30 minutes.
@@ -577,7 +746,9 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    (`shield.leaks`), otherwise they pass. Files the user picks, drops or
    pastes always go through Alias's `#files` sheet, so what remains is
    data the page packed itself (telemetry blobs). Asking first
-   (`askUpload`, "Datei hochladen?") happens only with the opt-in setting
+   (`askUpload`: "Unlesbare Daten senden?" with "Senden"/"Blockieren";
+   "Datei hochladen?" only when the request carries a file, `info.files`)
+   happens only with the opt-in setting
    `askUnreadable` ("Bei unlesbaren Daten nachfragen", default off: the
    owner chose usability over a dialog on many sites) and never for files
    just let go in the sheet (`shield.approveUploads`, exact bytes or
@@ -604,6 +775,9 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    headers) and "Immer schützen" entries. A hit blocks the request unless
    the user released that value (`tab.released`: preview "Ohne Schutz
    senden" or a finding switched off, 30 min) or it is in "Nie ersetzen".
+   The notice of a blocked request (`blockPlain`) names the value by its
+   placeholder (`labelOf`), never the value itself, and may say that the
+   request did not leave the PC: it is failed before it is sent.
    "Meine Angaben" (`settings.profile`, `src/protect/profile.js`): the user's
    own name, e-mails, phones, street, place, birthday, employer, compiled by
    `buildMatchers` into case-insensitive patterns for every spelling
@@ -617,18 +791,32 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    tests replace `lookupAccount`).
    Sign-in requests in `persist:browser-protected` raise a notice every time
    (`shield.warn`: one per burst, `NOTICE_BURST_MS`; the other block
-   warnings use it too). Notices stack in the right panel under its head
-   (`#toast` inside `#composer-notices`, at most three, none replaces
-   another); without the panel `placeNotices()` moves it to `#main` as
-   `.floating` (newest only, over the top bar). `toast(text, level,
+   warnings use it too). A notice of the shield for a tab that is not
+   the active one starts with "Im Tab „…“: " (`forTab` in main.js). After
+   a copy in a protected tab that put real values on the clipboard main
+   says so ("Kopiert. In der Zwischenablage stehen die echten Angaben.").
+   Notices have two places (renderer.js `showToast`).
+   Those that must be read (level warning or error, and every sticky one)
+   stand in `#notice-bar`: a bar in the flow of `#main` under the top bar
+   and the find bar, full text, each with its tick `.toast-read`; the page
+   view moves down by itself (`#viewport`'s ResizeObserver), `#page`
+   starts below it (`--notice-h`), and a click on the text closes nothing.
+   Those that go by themselves (info) stack in the right panel under its
+   head (`#toast` inside `#composer-notices`, at most three, none
+   replaces another); without the panel `placeNotices()` moves it to
+   `#main` as `.floating` (newest only, right of Back/Forward/Reload,
+   two lines; bottom right with four lines over settings, help and
+   Dokumente; a waiting notice's time starts when it shows). `toast(text, level,
    action, sticky)`: `action` is one or a list of buttons; those that act
    in main come from `noticeAction(label, run)` (a short id, the data stays
    in main – never put paths into an id). Opening a file or showing it in
    Explorer always goes through `files` (`src/main/file-open.js`: checked,
    and the user hears when it fails; tests replace `files.open`/`show`).
-   Sticky notices (protected browser tab switched on,
-   `PROTECTED_TAB_NOTE`) have no timer, are never pushed out and only go
-   with their "Gelesen" tick (`.toast-read`).
+   Sticky notices (`PROTECTED_TAB_NOTE`, the global switch's session note)
+   have no timer, are never pushed out and only go with their "Gelesen"
+   tick (`.toast-read`). `PROTECTED_TAB_NOTE` shows only the first time a
+   browser tab is switched on (setting `protectedTabNoteShown`), later
+   the short line "Pseudonymisierung für „{name}“ eingeschaltet."
    Permissions (`permissions.js` `BYPASSING`): `media` and `clipboard-read`
    in a protected tab are asked every time with a warning and never
    remembered (`askProtected`; tests: `setPromptForTests`, `requestForTests`).
@@ -641,28 +829,38 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    (right panel "Pseudonymisierung", only there for the active protected
    tab; folding it, setting `composerPanel` off, leaves a 56px rail
    `.folded` like the sidebar's, with the live count; a keystroke in the
-   page unfolds it) takes over. The panel has two tabs (`#composer-modes`):
+   page unfolds it) takes over. The count in the pill and on the rail
+   (`status.shield.live`) is the page field's, or `tab.draft`: what
+   `composeCheck` found in the panel's text (each value once, switched-off
+   ones not counted; `setDraft`/`endDraft`, the newest check wins, ended by
+   sending, an emptied or too long text and `dropSecrets`). The panel has two tabs (`#composer-modes`):
    "Schützen" (`#composer-send-view`, everything below) and
-   "Zurückholen" (`#composer-back`; titles name Pseudonymisierung /
-   De-Pseudonymisierung): pasted text with placeholders
+   "Zurückholen" (`#composer-back`, "für Texte von außen"; answers in
+   the tab already show the real values): pasted text with placeholders
    goes to `composer:restore` (`restoreParts` in src/protect/vault.js,
    `shieldStore.lookup` with the tab's partition first, then every saved
    vault, as for files), shown with `.real-mark`/`.token-mark`, copied by
-   main (`copy`). Only in our UI: never put real values into the page
+   main (`copy`; without a known placeholder the copy button is disabled
+   and `#composer-back-none` says why). Only in our UI: never put real values into the page
    from there, and never read the page's answer automatically. "Wird
    ersetzt" is one `<details id="composer-found-box">` with a summary,
    grouped by kind inside; open by itself for at most 8 findings, the
-   user's toggle wins (memory). `composerWide` (setting) widens the panel.
+   user's toggle wins (memory). It lists only what is replaced (summary
+   "2 Personen, 1 IBAN · 1 bleibt unverändert"); findings switched off and
+   suggestions stand below it under "Bleibt unverändert"
+   (`#composer-suggest-block`), where a click replaces them. `composerWide` (setting) widens the panel.
    Copy icons in the field heads (`#composer-copy-text`,
    `#composer-copy-preview`) write via `clipboard:write-text`.
-   Buttons: "Geschützt einfügen und senden"
+   Buttons: "Geschützt senden"
    (split button, menu: "Nur geschützt einfügen") and the quiet red
    "Ohne Schutz einfügen". Drafts are kept per tab in renderer memory;
    after inserting the panel is emptied, Esc only gives focus back to the
    page (`composer:closed`). One step, no review sheet: `composer:check`
    (`shield.composeCheck`, on a copy of the vault) shows findings as chips
    (click: off/on) and the result; text selected in the bar can be marked
-   (`choices.manual`, every occurrence). `composer:submit` runs
+   (`choices.manual`, every occurrence). A text over 200 000 characters
+   is not checked (`{ tooLong }`): old findings and the preview go, a
+   warning points to "Dokumente", the send buttons are locked. `composer:submit` runs
    `shield.composeSubmit` with the same choices (off values released,
    decision cached for the result text so the page's request is not asked
    about again; `choices.raw` = "Ohne Schutz einfügen": once, unchanged,
@@ -687,11 +885,25 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    preload reports the focused field's kind and rect, never its text
    (`shield:field`; rect only in the main frame); the panel sends its text,
    selection and finding ranges (`composer:mirror`). A view of our own,
-   added last above the tab views, shows a green tag ("ready"), the panel
-   text laid over the field ("mirror") or an amber tag at sign-in and
-   password fields ("direct"); a click focuses the panel (or the page).
+   added last above the tab views, shows a green tag ("ready",
+   "Geschützt: Tippe einfach los"), the panel text laid over the field
+   ("mirror") or an amber tag at sign-in and password fields ("direct"); a
+   click brings the panel back (`composer-focus` → `showComposer`:
+   unfolded, on "Schützen", focus in "Dein Text"), or focuses the page.
+   The pill `#shield-btn` does the same in a protected tab (with the
+   right panel switched off it opens the settings); in an unprotected tab
+   it asks with `askUser` whether to switch the pseudonymisation on
+   (the notice is part of the question, `test/disclaimer.test.js`).
+   The settings have no row for the tab any more. Without the name
+   recognition the pill reads "Eingeschränkt geschützt".
    The old sign-in mode of the panel (raw insert on Enter) is gone. The review sheet is only used
-   with the composer off (panel hides the preview setting then). Frames:
+   with the composer off (panel hides the preview setting then). It marks
+   like the panel: kinds from `kindList()` (own categories too), a split
+   button "Schützen" with "Immer schützen" in its menu (`shield:learn`,
+   saved at once). With every mark switched off it says so and offers one
+   send button, "Ohne Schutz senden" (`#review-send.raw`); `#review-raw`
+   shows only while something is replaced, `#review-never-row` only with
+   a mark switched off. Frames:
    `nodeIntegrationInSubFrames` follows protection, so the preload runs in
    every frame (`TOP` gates display, tip and copy to the main frame);
    frames ask `shield:composer-state`, `ipc.js` remembers the composing
@@ -718,8 +930,14 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    tick. File names get placeholders too. PDFs: the text (pdf.js, `pdf.js`)
    is pseudonymised and printed as a new plain PDF. Mails (.msg, .eml,
    `FileGuard.processMail`): the mail becomes a pseudonymised .txt, every
-   attachment (recursively) a part of its own; the sheet lists the parts
-   with ticks (answer `{ include, exclude: ["i.j"], keep }`). With the
+   attachment (recursively) a part of its own; every finished file and
+   every part has a tick (answer `{ include, exclude: ["i", "i.j"], keep }`;
+   without its tick a file is neither uploaded nor filed; with only
+   unchanged files left the button is the red "Unverändert hochladen").
+   `files-update` rebuilds the row that changed only (`refreshFileRow`),
+   so open previews and the focus stay. A failure that is not our own
+   message (`i18n.known`) shows as "Diese Datei kann nicht pseudonymisiert
+   werden.", never as the system's English text with a path. With the
    setting `fileUploads` (default on) and the sheet's tick, original and
    pseudonymised version are filed in Dokumente › "Hochgeladen"
    (`library.addUpload`, the tab vault's entries adopted); never from a
@@ -767,8 +985,13 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   and the on-screen display. The Lesemodus (owner's choice, 2026-12-21) is
   no filter either: only on the user's click or F9, it reads a copy of the
   visible text in an isolated world and shows it in our own UI; the page,
-  its requests and its ads stay untouched. Plain artifact tabs get no preload.
-  The composer's "Geschützt einfügen und senden" only passes on the Enter the user
+  its requests and its ads stay untouched. The article's pictures (owner's
+  wish, 2026-12-25: "like Firefox, and as beautiful as a book") are the one
+  thing main fetches for it, each only once the reader comes near it, with
+  the tab's session, without cookies or Referer, and never past the shield
+  (`pictureAllowed`). A page that shows only the beginning of an article
+  stays that way: no paywall is worked around. Plain artifact tabs get no preload.
+  The composer's "Geschützt senden" only passes on the Enter the user
   pressed (or the button they clicked) to the page's field; it never sends
   on its own.
   Browser tabs (and private tabs) additionally get HTTPS-First and
@@ -802,9 +1025,11 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   against `speech-assets.json`.
   The one request Alias makes on its own is the daily update check (setting
   `autoUpdate`, default on – the owner's choice, 2026-12-09): only the
-  installed app, only the feed in `update-trust.json`, from the in-memory
-  session `adk-update` (cleared before each check, user agent without
-  version); nothing is installed unless both signatures (Ed25519 ‖
+  installed app, only the feed in `update-trust.json` (and the file store
+  it redirects to: a release's files come from another host), from the
+  in-memory session `adk-update` (cleared before each check, user agent
+  without version, every request that is not https cancelled, each hop of a
+  redirect included); nothing is installed unless both signatures (Ed25519 ‖
   ML-DSA-65, `update-trust.js`) verify under the pinned keys and the version
   is strictly newer; the installer is hashed again right before it starts.
   Real values only go to our own UI, never into logs.
@@ -883,8 +1108,9 @@ Alias is unusable until the user accepts the current terms
 German, English, French and Spanish; setting *Allgemein › Sprache*: "Wie
 Windows" (default: the language Windows prefers if Alias has it, English
 otherwise), Deutsch, English, Français, Español, also on the terms screen.
-Switching loads our pages again (`?lang=`); tabs stay. Each page loads only
-the dictionaries of its language (`AliasDicts[lang]`).
+Switching loads our pages again (`?lang=`); tabs stay. Each page includes
+all dictionaries as plain scripts (the CSP allows no inline script that
+could choose) and uses those of its language (`AliasDicts[lang]`).
 
 - German is the key. In scripts every UI text goes through `t('…')` with
   named values (`t('{n} Dateien', { n })`, never a template literal);
@@ -950,6 +1176,14 @@ the dictionaries of its language (`AliasDicts[lang]`).
   numbers typed there are let through.
 - WebSocket frames cannot be rewritten via CDP; leaks are only warned about.
   With the composer on, the page never has the real text to send there.
+  WebRTC data channels are neither rewritten nor watched (video calls need
+  WebRTC); `WebTransport` is removed from protected tabs' pages.
+- HTTP authentication (401/407 with the browser's own sign-in window) has
+  no dialog in Alias yet: Electron cancels it, the page shows its 401.
+- The question "Diese Seite verlassen?" for a navigation the page starts
+  itself loads the new address afresh after a yes (GET, with the Referer):
+  a form is recognised by its submit event; one sent by script
+  (`form.submit()`) while the page asks would lose its data.
 - In the opt-in "real" view, page scripts can read restored values. Known values
   are replaced again on the way out, but hashed/compressed/encrypted bodies
   cannot be read. The default placeholder view avoids the readback.

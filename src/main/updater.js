@@ -8,21 +8,35 @@
 // (test/updater.test.js, smoke-shield).
 //
 // Only the release feed is asked, with no cookies and no identifier; the
-// answer is ignored unless every required signature holds. Nothing is ever
-// installed that is not strictly newer than the running version (no
-// downgrade), and the file is hashed again right before it is started.
-// pending.json keeps the verified envelope, so an update that is already
-// downloaded can be installed after a restart without the network.
+// answer is ignored unless every required signature holds. A redirect is
+// followed (a release's files are handed out by a file store on another
+// host), but never over plain http: main's filter on this session stops
+// every hop that is not https, and so does the check below where the fetch
+// says where its answer came from. Nothing is ever installed that is not
+// strictly newer than the running version (no downgrade), and the file is
+// hashed again right before it is started. pending.json keeps the verified
+// envelope, so an update that is already downloaded can be installed after a
+// restart without the network.
+//
+// A download that failed is not started again at once: main asks every hour
+// until a check succeeds, and the installer is large (RETRY_AFTER_MS).
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { downloadFile, problemOf } = require('./speech-models');
+const { downloadFile, problemOf, isHttps } = require('./speech-models');
 const { openEnvelope, isNewer, codeError, MAX_ENVELOPE_BYTES } = require('./update-trust');
 
 const PENDING = 'pending.json';
 const FETCH_TIMEOUT_MS = 30 * 1000;
 const PROGRESS_MS = 250;
+// A download ends after this long without a byte: a server or proxy that
+// keeps the connection open without sending would hold it for ever, and no
+// later check could start.
+const STALL_MS = 60 * 1000;
+// How long the next try waits after the first, second and every further
+// failed download of the same release.
+const RETRY_AFTER_MS = Object.freeze([1, 4, 24].map((hours) => hours * 60 * 60 * 1000));
 const STATUSES = Object.freeze(['unavailable', 'idle', 'checking', 'downloading', 'current', 'ready', 'error']);
 // What the installer is started with (electron-builder's NSIS): silent,
 // "updated" (keeps the user's shortcut choices), and on restart run again.
@@ -49,6 +63,19 @@ function matchesSync(file, entry) {
   } finally {
     if (fd !== undefined) try { fs.closeSync(fd); } catch (_) { /* closed */ }
   }
+}
+
+/** Which release file a manifest names (failed downloads are counted per file). */
+const fileKey = (m) => [m.version, m.file.sha256, m.file.url].join('\n');
+
+/**
+ * Did the program start? One that cannot be started (deleted meanwhile,
+ * refused by security software) does not make spawn throw: Node hands back a
+ * child whose pid is undefined and reports 'error' a moment later.
+ */
+function started(child) {
+  if (!child) return false;
+  return !('pid' in child) || (Number.isInteger(child.pid) && child.pid > 0);
 }
 
 /** The body of res as text, at most max bytes (a feed cannot flood memory). */
@@ -82,10 +109,12 @@ class Updater {
    * @param {string} o.dir       folder for downloads (<userData>/updates)
    * @param {Function} o.fetchFn WHATWG fetch (a cookie-less session's)
    * @param {Function} o.spawnFn child_process.spawn (replaced in tests)
-   * @param {Function} [o.now]
+   * @param {Function} [o.now]      the clock (ms), replaceable for tests
+   * @param {number} [o.stallMs]    a download ends after this long without a byte
+   * @param {object} [o.timers]     setTimeout/clearTimeout for that, replaceable for tests
    * @param {Function} [o.onChange] (snapshot) after every change of state
    */
-  constructor({ trust, version, product, dir, fetchFn, spawnFn, now = Date.now, onChange = () => {} } = {}) {
+  constructor({ trust, version, product, dir, fetchFn, spawnFn, now = Date.now, stallMs = STALL_MS, timers, onChange = () => {} } = {}) {
     if (!dir) throw new Error('updates folder missing');
     this.trust = trust || { ready: false, keys: [], feed: null };
     this.version = version;
@@ -94,6 +123,8 @@ class Updater {
     this.fetchFn = fetchFn;
     this.spawnFn = spawnFn;
     this.now = now;
+    this.stallMs = stallMs;
+    this.timers = timers;
     this.onChange = onChange;
     this.status = this.trust.ready ? 'idle' : 'unavailable';
     this.offer = null; // the verified manifest of a newer release
@@ -102,6 +133,7 @@ class Updater {
     this.received = 0;
     this.busy = null;
     this.lastProgress = 0;
+    this.failure = null; // the last failed download: { key, count, at, code }
   }
 
   get available() { return Boolean(this.trust.ready); }
@@ -166,14 +198,38 @@ class Updater {
     return this.snapshot();
   }
 
-  /** Asks the feed once; concurrent calls share one run. */
-  check() {
+  /** A download of this release failed, and its next try is not due yet. */
+  waiting(m) {
+    const f = this.failure;
+    if (!f || f.key !== fileKey(m)) return false;
+    const since = this.now() - f.at;
+    // A clock that was set back does not make the wait longer.
+    return since >= 0 && since < RETRY_AFTER_MS[Math.min(f.count, RETRY_AFTER_MS.length) - 1];
+  }
+
+  /** Counts a failed download of m; another release starts at one again. */
+  failed(m, code) {
+    const key = fileKey(m);
+    const count = this.failure && this.failure.key === key ? this.failure.count + 1 : 1;
+    this.failure = { key, count, at: this.now(), code };
+  }
+
+  /**
+   * Asks the feed once; concurrent calls share one run. force: the user
+   * asked (the button), so a download that failed before is tried again now
+   * instead of after its wait.
+   */
+  check({ force = false } = {}) {
     if (!this.available) return Promise.resolve(this.snapshot());
-    if (!this.busy) this.busy = this.run().finally(() => { this.busy = null; });
+    if (!this.busy) this.busy = this.run({ force }).finally(() => { this.busy = null; });
     return this.busy;
   }
 
-  async run() {
+  async run({ force = false } = {}) {
+    // An update that is already downloaded and checked stays ready when
+    // this check fails (the laptop went offline): its files are untouched
+    // unless a newer release starts to download.
+    let kept = this.pending();
     this.set({ status: 'checking', error: null });
     try {
       let res;
@@ -182,22 +238,34 @@ class Updater {
       } catch (err) {
         throw codeError('network', String((err && err.message) || err));
       }
+      // Never over plain http: an attacker on the way could hand out an
+      // older release that is still signed. Node's fetch names where the
+      // answer came from; Electron's does not, there main's filter on the
+      // session stops such a hop (createUpdater).
+      if (res.url && !isHttps(res.url)) throw codeError('network', 'redirected');
       if (!res.ok) throw codeError('http', String(res.status));
       const text = await readLimited(res, MAX_ENVELOPE_BYTES);
       const m = openEnvelope(text, this.trust, { product: this.product });
       this.checkedAt = this.now();
       if (!isNewer(m.version, this.version)) {
         this.cleanup();
+        this.failure = null;
         this.set({ status: 'current', offer: null });
         return this.snapshot();
       }
       fs.mkdirSync(this.dir, { recursive: true });
       const file = this.fileOf(m);
       if (await problemOf(file, m.file)) {
+        // The same file failed a short while ago: not the whole installer
+        // again at every hourly check. The state keeps saying what went wrong.
+        if (!force && this.waiting(m)) throw codeError(this.failure.code, 'next try later');
+        kept = null;
         this.cleanup();
         this.set({ status: 'downloading', offer: m, received: 0 });
         await downloadFile({ ...m.file, path: m.file.name }, file, {
           fetchFn: this.fetchFn,
+          stallMs: this.stallMs,
+          ...(this.timers ? { timers: this.timers } : {}),
           onBytes: (n) => {
             this.received += n;
             const at = Date.now();
@@ -207,10 +275,18 @@ class Updater {
       }
       fs.writeFileSync(path.join(this.dir, PENDING), text);
       this.cleanup([PENDING, m.file.name]);
+      this.failure = null;
       this.set({ status: 'ready', offer: m, error: null });
     } catch (err) {
       const code = (err && err.code) || 'network';
-      if (this.status === 'downloading') this.cleanup();
+      if (kept) {
+        this.set({ status: 'ready', offer: kept, error: null, checkedAt: this.checkedAt || 0 });
+        return this.snapshot();
+      }
+      if (this.status === 'downloading') {
+        this.cleanup();
+        if (this.offer) this.failed(this.offer, code);
+      }
       this.set({ status: 'error', error: code, offer: null, checkedAt: this.checkedAt || 0 });
     }
     return this.snapshot();
@@ -218,9 +294,10 @@ class Updater {
 
   /**
    * Starts the installer of the pending update (detached, it outlives us).
-   * restart: run the new version afterwards. false if nothing is pending or
-   * the file no longer matches its manifest. Synchronous on purpose: it runs
-   * while the app quits, where nothing asynchronous finishes.
+   * restart: run the new version afterwards. false if nothing is pending,
+   * the file no longer matches its manifest, or the installer did not start
+   * (the update stays ready for another try). Synchronous on purpose: it
+   * runs while the app quits, where nothing asynchronous finishes.
    */
   install({ restart = false } = {}) {
     const m = this.pending();
@@ -233,7 +310,11 @@ class Updater {
     }
     try {
       const child = this.spawnFn(file, [...INSTALL_ARGS, ...(restart ? RESTART_ARGS : [])], { detached: true, stdio: 'ignore', windowsHide: true });
-      if (child && typeof child.unref === 'function') child.unref();
+      // Heard, so the 'error' of a program that could not start does not end
+      // Alias as an uncaught exception; started() already tells below.
+      if (child && typeof child.on === 'function') child.on('error', () => {});
+      if (!started(child)) return false;
+      if (typeof child.unref === 'function') child.unref();
       return true;
     } catch (_) {
       return false;
@@ -241,4 +322,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, readLimited, matchesSync };
+module.exports = { Updater, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, RETRY_AFTER_MS, readLimited, matchesSync, started };

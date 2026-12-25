@@ -62,6 +62,7 @@ app.commandLine.appendSwitch('host-resolver-rules', 'MAP *.test 127.0.0.1, MAP *
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 const thirdParty = []; // requests to the "tracker"
 const userAgents = []; // User-Agent headers the mock service saw
+const pictureRequests = []; // { path, cookie, referer } of /bild/… (Lesemodus)
 
 // ------------------------------------------------------- mock AI service ---
 
@@ -212,19 +213,59 @@ self.addEventListener('message', (e) => {
     if (url.pathname === '/artikel') {
       const port = String(req.headers.host || '').split(':')[1];
       const scheme = req.socket.encrypted ? 'https' : 'http';
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `sitz=1; Path=/; Max-Age=3600${req.socket.encrypted ? '; SameSite=None; Secure' : ''}` });
       res.end(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Die Uhrmacherin | Testzeitung</title>
 <header class="site-header"><a href="/">Testzeitung</a><nav><a href="/politik">Politik</a> <a href="/sport">Sport</a></nav></header>
 <div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
+<p class="article-intro">In einer kleinen Werkstatt am See bringt eine Frau Uhren zum Laufen, die andere längst aufgegeben haben.</p>
+<figure><img id="bild" src="/bild/werkbank.png" width="900" height="600" alt="Eine Werkbank mit Uhren"><figcaption>Die Werkbank der Uhrmacherin. Foto: Erika Musterfrau</figcaption></figure>
 <p>Elfriede Wunderlich eröffnete am Montag in Bregenz eine kleine Werkstatt für alte Uhren, in der sie Pendeluhren, Taschenuhren und Wecker repariert.</p>
 <div class="ad-slot">Anzeige: Jetzt Uhren kaufen, nur heute zum halben Preis!</div>
 <p>Die Kundschaft kommt aus der ganzen Region, viele bringen Erbstücke mit, die seit Jahrzehnten still stehen. Mehr im <a id="dossier" href="${scheme}://site-a.test:${port}/page3">Dossier</a>.</p>
+<img src="/bild/pixel.png" width="1" height="1" alt="">
 <h2>Ein Handwerk mit Zukunft</h2>
 <p>Am Nachmittag zeigt sie Schulklassen, wie ein Uhrwerk aufgebaut ist, welche Teile sich abnutzen und warum Geduld wichtiger ist als Werkzeug.</p>
+<h2>Kurse im Winter</h2>
+<p>Im Winter plant die Uhrmacherin einen Kurs für Anfänger, in dem jede und jeder einen einfachen Wecker zerlegt, reinigt und wieder zusammensetzt.</p>
+<h2>Hilfe von der Stadt</h2>
+<p>Die Stadt unterstützt das Vorhaben mit einem kleinen Zuschuss, weil altes Handwerk im Ort sonst kaum noch zu finden ist und Lehrstellen fehlen.</p>
 <p style="display:none">Unsichtbarer Absatz, den niemand lesen soll, weil er versteckt ist.</p></article>
 <aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div>
 <footer>Impressum · Datenschutz</footer>
 <script>window.__changes = 0; new MutationObserver((m) => { window.__changes += m.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });</script>`);
+      return;
+    }
+    // The article's picture (never cached, so every fetch arrives here) and a counting pixel.
+    if (url.pathname === '/bild/werkbank.png' || url.pathname === '/bild/pixel.png') {
+      pictureRequests.push({ path: url.pathname, cookie: String(req.headers.cookie || ''), referer: String(req.headers.referer || '') });
+      const size = url.pathname.endsWith('pixel.png') ? { width: 1, height: 1 } : { width: 900, height: 600 };
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+      res.end(nativeImage.createFromBitmap(Buffer.alloc(size.width * size.height * 4, 0x88), size).toPNG());
+      return;
+    }
+    // Pages for the browser step: one that asks before it is left, one that
+    // opens a window by itself, one that closes itself.
+    if (url.pathname === '/meldet') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<title>Entwurf</title><p>Seite mit ungespeicherter Eingabe</p><a id="weiter" href="/page3">weiter</a>'
+        + '<form method="post" action="/abgesendet"><input name="q" value="hallo"><button id="senden">Senden</button></form>'
+        + '<script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x"; });</script>');
+      return;
+    }
+    if (url.pathname === '/abgesendet') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<title>Abgesendet</title><p id="m">${req.method} ${String(body).replace(/[<>&]/g, '')}</p>`);
+      return;
+    }
+    if (url.pathname === '/oeffnet') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<title>Öffnet Fenster</title><p>Seite, die von selbst ein Fenster öffnet</p><button id="auf" onclick="window.open(\'/page3\')">Öffnen</button>'
+        + '<script>window.opened = window.open("/page3?selbst") ? "ja" : "nein";</script>');
+      return;
+    }
+    if (url.pathname === '/schliesst') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<title>Schließt sich</title><button id="zu" onclick="window.close()">Schließen</button>');
       return;
     }
     if (url.pathname === '/page3') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<title>Seite drei</title><p>drei</p>'); return; }
@@ -364,6 +405,10 @@ const state = () => ui('window.dock.getState()');
 const status = async (id) => (await state()).statuses[id] || {};
 const viewOf = (id) => dockApp.getTabs().views.get(id);
 const isOpen = (sel) => ui(`!document.querySelector(${JSON.stringify(sel)}).hidden`);
+// Notices: the ones that go by themselves (#toast) and the ones that must be
+// read (#notice-bar, under the top bar). The latter stay until ticked off.
+const NOTICES = "[...document.querySelectorAll('#toast .toast, #notice-bar .toast')]";
+const tickNotices = () => ui(`[...document.querySelectorAll('#notice-bar .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
 // Settings and help are a page in the main area; the path's first step leads back.
 const closePage = async () => {
   await ui(`document.querySelector('#crumbs .crumb-back').click()`);
@@ -371,6 +416,9 @@ const closePage = async () => {
 };
 // The right sidebar shown unfolded (folded it is a rail).
 const PANEL_OPEN = "(!document.querySelector('#composer').hidden && !document.querySelector('#composer').classList.contains('folded'))";
+// Settings › Pseudonymisierung, as the menu opens it. (The pill in the top
+// bar leads to the right panel of a protected tab, or offers to protect it.)
+const openShieldPage = () => dockApp.getWindow().webContents.send('command', 'settings', 'shield');
 
 async function typeAndSend(wc, text) {
   await wc.executeJavaScript(`document.querySelector('#prompt').focus()`, true);
@@ -418,6 +466,18 @@ async function run() {
   if (process.env.SMOKE_ONLY === 'a11y') { // quick run of the accessibility step alone
     dockApp.getShield().setComposer(true);
     await a11yStep(id);
+    return;
+  }
+  if (process.env.SMOKE_ONLY === 'reader') { // quick run of the reading view step alone
+    await new Promise((resolve) => tlsServer.listen(0, '127.0.0.1', resolve));
+    const plain = await ui(`window.dock.addTab({ kind: 'web', url: ${JSON.stringify(`${base}/page2`)} })`);
+    await waitFor(async () => (await status(plain.id)).ready, 15000);
+    viewOf(plain.id).view.webContents.session.setCertificateVerifyProc((req, cb) => cb(/\.test$/.test(req.hostname) ? 0 : -3)); // only our *.test names
+    await readerStep(plain.id, tlsServer.address().port);
+    return;
+  }
+  if (process.env.SMOKE_ONLY === 'browser') { // quick run of the browser step alone
+    await browserStep(base);
     return;
   }
   if (process.env.SMOKE_ONLY === 'update') { // quick run of the update step alone
@@ -471,7 +531,8 @@ async function run() {
   })()`);
   const bar = await waitFor(() => isOpen('#review-select'), 3000);
   check('selection offers to protect it', bar);
-  await ui(`(() => { document.querySelector('#review-kind').value = 'OTHER'; document.querySelector('#review-always').checked = true; document.querySelector('#review-mark').click(); })()`);
+  check('the sheet marks like the right panel: a button with "Immer schützen" in its menu', await ui(`document.querySelector('#review-mark').textContent === 'Schützen' && document.querySelector('#review-mark-learn').textContent.includes('Immer schützen') && document.querySelector('#review-mark-menu').hidden`));
+  await ui(`(() => { document.querySelector('#review-kind').value = 'OTHER'; document.querySelector('#review-mark-learn').click(); })()`);
   check('manual marking added', await ui(`[...document.querySelectorAll('#review mark.pii.manual')].some((m) => m.textContent === 'Projekt Falke')`));
   await ui(`document.querySelector('#review-ai').open = true`);
   const aiText = await ui(`document.querySelector('#review-ai-text').textContent`);
@@ -524,6 +585,16 @@ async function run() {
     return /Elfriede/.test(t) ? t : null;
   }, 3000);
   check('page title restored in the sidebar', Boolean(title), (await state()).tabs.find((x) => x.id === id).title);
+  // The title is saved as the page sent it; only the display is restored.
+  const savedTitle = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).tabs.find((x) => x.id === id).title; } catch (_) { return null; } };
+  check('tabs.json keeps the title with its placeholder, never the real value', /\[\[PERSON_/.test(savedTitle() || '') && !/Elfriede/.test(savedTitle() || ''), savedTitle());
+  check('the page\'s own title is left alone (the main process restores it for display)', /\[\[PERSON_/.test(await wc.executeJavaScript('document.title')), await wc.executeJavaScript('document.title'));
+  await ui(`window.dock.renameTab(${JSON.stringify(id)}, 'Eigener Name')`);
+  await waitFor(() => savedTitle() === 'Eigener Name', 3000);
+  await ui(`window.dock.renameTab(${JSON.stringify(id)}, '')`);
+  await waitFor(() => savedTitle() !== 'Eigener Name', 3000);
+  check('clearing the tab\'s own name saves the placeholder title again, not the restored one', /\[\[PERSON_/.test(savedTitle() || '') && !/Elfriede/.test(savedTitle() || ''), savedTitle());
+  check('WebTransport is not offered in a protected tab', await wc.executeJavaScript('typeof WebTransport') === 'undefined');
   const pillText = await waitFor(async () => {
     const text = await ui(`document.querySelector('#shield-label').textContent`);
     return /ersetzt/.test(text) ? text : null;
@@ -538,6 +609,8 @@ async function run() {
     await wc.executeJavaScript(`document.querySelector('#copy').click()`, true);
     const copied = await waitFor(async () => (await clipboard.readText()) || null, 3000);
     check('copy button gives real values', copied && copied.includes('Elfriede Wunderlich') && !copied.includes('[['), copied);
+    check('a notice says that the clipboard holds the real values', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.textContent.includes('In der Zwischenablage stehen die echten Angaben.'))`), 3000)),
+      await ui(`document.querySelector('#toast').innerText`));
     // Without a user gesture the page gets no real values onto the clipboard
     // (the click above keeps the page activated for about five seconds).
     await new Promise((r) => setTimeout(r, 5500));
@@ -619,9 +692,11 @@ async function run() {
   check('page sees a failed request', await wc.executeJavaScript(`Boolean(document.querySelector('#out p.failed'))`, true));
   check('text stays in the input', /Oberhuber/.test(await wc.executeJavaScript(`document.querySelector('#prompt').value`, true)));
 
-  // 9. Shield panel.
+  // 9. Shield panel. (The right panel is off in these steps: the pill of a
+  // protected tab then leads to the settings.)
   await ui(`document.querySelector('#shield-btn').click()`);
   check('shield panel opens', await waitFor(() => isOpen('#shield-panel'), 3000));
+  check('the row "Dieser Tab" is gone from the settings', await ui(`!document.querySelector('#shield-tab-row') && !document.querySelector('#shield-toggle')`));
   const panelText = await ui(`document.querySelector('#shield-panel').innerText`);
   check('panel lists the mappings', /\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]/.test(panelText) || await ui(`document.querySelector('#shield-entries').textContent.includes('Elfriede')`));
   check('settings show in the main area, the tab\'s view hidden', await ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open')`) && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
@@ -652,7 +727,7 @@ async function run() {
   check('entries: the search finds by the real value, showing placeholders only', Boolean(await waitFor(() => ui(`document.querySelectorAll('#shield-entries tr').length >= 1 && [...document.querySelectorAll('#shield-entries td.token')].some((td) => td.textContent === ${JSON.stringify(entriesVault[0] && entriesVault[0].token)})`), 3000))
     && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue));
   await ui(`document.querySelector('#shield-entries button[data-reveal]').click()`);
-  check('entries: Windows Hello cancelled → still masked, a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => /abgebrochen/.test(n.textContent))`), 3000))
+  check('entries: Windows Hello cancelled → still masked, a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => /abgebrochen/.test(n.textContent))`), 3000))
     && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue) && helloAsked.length === 1);
   await ui(`document.querySelector('#entries-reveal-all').click()`);
   check('entries: confirmed → the values show', Boolean(await waitFor(() => ui(`document.querySelector('#shield-entries').innerText.includes(${JSON.stringify(someValue)})`), 3000)), helloAsked);
@@ -670,7 +745,7 @@ async function run() {
   check('lists: shown with its date', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#list-entries li')].some((li) => li.textContent.includes('Hiltrud Pfannenstiel') && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(li.textContent))`), 3000)));
   await ui(`[...document.querySelectorAll('#list-entries li')].find((li) => li.textContent.includes('Hiltrud Pfannenstiel')).querySelector('button').click()`);
   check('lists: removed again', Boolean(await waitFor(() => !store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel'), 3000)));
-  const undo = `[...document.querySelectorAll('#toast .toast')].find((n) => n.textContent.includes('„Hiltrud Pfannenstiel“ entfernt'))`;
+  const undo = `[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].find((n) => n.textContent.includes('„Hiltrud Pfannenstiel“ entfernt'))`;
   check('lists: a notice offers to undo it, reachable over the page', await ui(`Boolean(${undo}) && !${undo}.closest('[inert]')`));
   await ui(`${undo}.querySelector('.toast-action').click()`);
   check('lists: undo brings it back', Boolean(await waitFor(() => store.settings.dictionary.some((d) => d.value === 'Hiltrud Pfannenstiel'), 3000))
@@ -731,6 +806,19 @@ async function run() {
   check('help explains the tab menu', await ui(`document.querySelector('#tabmenu-help').textContent.includes('Freigaben zurücksetzen')`));
   check('help starts with "Erste Schritte"', await ui(`(() => { const h = document.querySelector('#help-first-steps'); return Boolean(h) && h.nextElementSibling.textContent.includes('Taste P') && h.nextElementSibling.textContent.includes('Meine Angaben'); })()`));
   check('settings and help cover the tab and the right panel', await ui(`document.querySelector('#viewport').inert && document.querySelector('#composer').inert && !document.querySelector('#sidebar').inert`));
+  check('help: a jump list of its headings at the top; a click moves view and focus there', await ui(`(() => {
+    const heads = [...document.querySelectorAll('.page-sec[data-page="help"] > h2')];
+    const links = [...document.querySelectorAll('#help-toc button')];
+    if (!heads.length || links.length !== heads.length || links.some((b, i) => b.textContent !== heads[i].textContent)) return false;
+    links[links.length - 1].click();
+    const ok = document.activeElement === heads[heads.length - 1];
+    document.querySelector('#page-body').scrollTop = 0;
+    return ok;
+  })()`));
+  // Find in page has nothing to search here: the shortcut does nothing (and the page stays).
+  dockApp.getWindow().webContents.send('command', 'find');
+  await wait(250);
+  check('over settings and help, "find in page" does nothing', await ui(`document.querySelector('#findbar').hidden && !document.querySelector('#page').hidden`));
   await capture('shield-05c-help');
   const limits = await ui(`(() => { const h = [...document.querySelectorAll('.page-sec[data-page="help"] h3')].find((x) => x.textContent === 'Was nicht geht'); if (!h) return ''; h.scrollIntoView({ block: 'start' }); return h.nextElementSibling.textContent; })()`);
   check('help says openly what does not work', /Widevine/.test(limits) && /Teams/.test(limits) && /iframes/.test(limits), limits);
@@ -804,9 +892,33 @@ async function run() {
   await waitFor(async () => (await status(id)).ready && !(await status(id)).shield, 10000);
   check('shield can be switched off', !(await status(id)).shield && !(await state()).tabs.find((t) => t.id === id).protect);
   check('pill shows shield off', !(await ui(`document.querySelector('#shield-btn').classList.contains('on')`)));
-  dockApp.actions.setProtect(id, true);
+  // The pill of an unprotected tab offers to switch the pseudonymisation on,
+  // with Alias's own question: nothing changes before the answer.
+  check('the pill says what a click does', await ui(`document.querySelector('#shield-btn').title`) === 'Die Pseudonymisierung ist für diesen Tab aus. Klicke, um sie einzuschalten.');
+  const pillAsk = () => ui(`(() => {
+    const a = document.querySelector('#ask');
+    return a.hidden ? null : { message: document.querySelector('#ask-message').textContent, detail: document.querySelector('#ask-detail').textContent, buttons: [...a.querySelectorAll('#ask-buttons .btn')].map((x) => x.textContent) };
+  })()`);
+  await ui(`document.querySelector('#shield-btn').click()`);
+  const offered = await waitFor(pillAsk, 3000);
+  check('the pill of an unprotected tab asks whether to protect it', Boolean(offered) && /^Pseudonymisierung für „.+“ einschalten\?$/.test(offered.message)
+    && offered.detail.includes('Der Tab lädt dafür neu.') && offered.detail.includes('Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis deshalb, bevor du etwas absendest.')
+    && offered.buttons.join('|') === 'Abbrechen|Einschalten', offered);
+  await ui(`document.querySelector('#ask-buttons .btn[data-response="1"]').click()`);
+  await waitFor(() => ui(`document.querySelector('#ask').hidden`), 2000);
+  await wait(300);
+  check('"Abbrechen" leaves the tab unprotected', !(await state()).tabs.find((t) => t.id === id).protect && !(await status(id)).shield);
+  await ui(`document.querySelector('#shield-btn').click()`);
+  await waitFor(pillAsk, 3000);
+  await ui(`document.querySelector('#ask-buttons .btn[data-response="0"]').click()`);
   await waitFor(async () => (await status(id)).ready && (await status(id)).shield, 10000);
   check('shield can be switched on again', Boolean((await status(id)).shield));
+  // The first browser tab that is switched on: the note about its own
+  // sign-ins, once (the setting remembers it; more in step 21).
+  check('the first protected browser tab: the note about own sign-ins stays in the bar, and that is remembered',
+    Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#notice-bar .toast.sticky')].some((n) => /Geschützte Browser-Tabs haben eigene Anmeldungen/.test(n.textContent))`), 3000))
+    && dockApp.getStore().getSetting('protectedTabNoteShown', false) === true);
+  await tickNotices();
 
   // 11. Browser tab: address bar, new tab from a link, download, find.
   await ui(`document.querySelector('#web-btn').click()`);
@@ -828,6 +940,8 @@ async function run() {
   // 11a. Settings: default search engine from the usual list, or an own one.
   dockApp.getWindow().webContents.send('command', 'settings');
   check('settings open', await waitFor(() => isOpen('#settings'), 3000));
+  await ui(`document.querySelector('.page-nav-item[data-page="tabs"]').click()`);
+  check('the search engine and the link target are on the page "Tabs"', await ui(`(() => { const p = document.querySelector('.page-sec[data-page="tabs"]'); return !p.hidden && p.contains(document.querySelector('#engine-list')) && p.contains(document.querySelector('#setting-links')); })()`));
   const engines = await ui(`[...document.querySelectorAll('#engine-list .engine-name')].map((x) => x.textContent)`);
   check('usual search engines offered', ['Google', 'Bing', 'DuckDuckGo', 'Ecosia', 'Startpage', 'Brave Search', 'Qwant'].every((n) => engines.includes(n)) && engines.includes('Eigene Suchmaschine'), engines);
   await ui(`document.querySelector('#engine-list input[value="google"]').click()`);
@@ -861,6 +975,8 @@ async function run() {
   await capture('shield-06-browser');
 
   const before = (await state()).tabs.length;
+  // A click made by a script is no input the app sees: say that the user clicked.
+  dockApp.getTabs().noteGesture(webId);
   await webWc.executeJavaScript(`document.querySelector('#blank').click()`, true);
   const third = await waitFor(async () => (await state()).tabs.find((t) => /page3$/.test(t.url)), 5000);
   check('link with target=_blank opens a new tab', third && (await state()).tabs.length === before + 1);
@@ -972,8 +1088,22 @@ async function run() {
   check('global switch in the sidebar header, labelled "Pseudonymisierung"', /Pseudonymisierung/.test(await ui(`document.querySelector('.sidebar-header #pseudo-global').textContent`)));
   check('sidebar header and top bar share one divider', await ui(`(() => { const h = document.querySelector('.sidebar-header'); const t = document.querySelector('#topbar'); const hs = getComputedStyle(h); const ts = getComputedStyle(t); return h.getBoundingClientRect().bottom === t.getBoundingClientRect().bottom && hs.borderBottomWidth === ts.borderBottomWidth && hs.borderBottomColor === ts.borderBottomColor; })()`));
   check('the count follows the section name', await ui(`(() => { const l = document.querySelector('.tab-section[data-section="web"] .section-label').getBoundingClientRect(); const c = document.querySelector('.tab-section[data-section="web"] .section-count').getBoundingClientRect(); return c.left >= l.right && c.left - l.right < 10; })()`));
+  // (An older warning still in the bar would blur the measure: empty the bar first.)
+  await ui(`(() => { const b = document.querySelector('#notice-bar'); b.replaceChildren(); b.hidden = true; })()`);
+  await wait(300);
+  const viewTop = dockApp.getTabs().viewport.y;
   await ui(`document.querySelector('#pseudo-all').click()`);
   check('global switch on', await waitFor(async () => (await state()).settings.pseudoAll === true, 2000));
+  check('global on: the note about own sign-ins stands in a bar under the top bar, with its tick', Boolean(await waitFor(() => ui(`(() => {
+    const n = [...document.querySelectorAll('#notice-bar .toast.sticky')].find((x) => /eigene Anmeldungen/.test(x.textContent));
+    if (!n) return false;
+    const bar = document.querySelector('#notice-bar').getBoundingClientRect();
+    const top = document.querySelector('#topbar').getBoundingClientRect();
+    const view = document.querySelector('#viewport').getBoundingClientRect();
+    return bar.height > 0 && bar.top >= top.bottom - 1 && view.top >= bar.bottom - 1 && Boolean(n.querySelector('.toast-read'));
+  })()`), 3000)));
+  const viewLow = await waitFor(() => (dockApp.getTabs().viewport.y > viewTop ? dockApp.getTabs().viewport.y : null), 3000);
+  check('… and the page moves down by itself', Boolean(viewLow), { viewTop, now: dockApp.getTabs().viewport });
   check('global on: every row switch on', await waitFor(() => ui(`[...document.querySelectorAll('#tab-list .row-switch')].every((s) => s.getAttribute('aria-checked') === 'true' && s.classList.contains('locked'))`), 2000));
   check('global on: unprotected tabs reload protected', await waitFor(async () => Boolean((await status(svcId)).shield) && Boolean((await status(third.id)).shield), 10000));
   check('global on: own switches kept', JSON.stringify(await own()) === JSON.stringify(before12));
@@ -982,8 +1112,21 @@ async function run() {
   check('locked row switch changes nothing', (await state()).tabs.find((t) => t.id === svcId).protect !== true && Boolean((await status(svcId)).shield));
   check('global stored', JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).settings.pseudoAll === true);
   await capture('shield-08-global-on');
+  await tickNotices();
+  // The add dialog says what is true now: the box is ticked and the switch above decides.
+  await ui(`document.querySelector('#add-btn').click()`);
+  await waitFor(() => isOpen('#overlay'), 3000);
+  check('global on: the add dialog shows the box ticked and locked, with the reason', await ui(`(() => {
+    const box = document.querySelector('#protect-input');
+    const note = document.querySelector('#protect-all-note');
+    return box.checked && box.disabled && !note.hidden && note.textContent.includes('für alle Tabs eingeschaltet');
+  })()`));
+  await ui(`document.querySelector('#cancel-btn').click()`);
+  await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 3000);
+  check('the note ticked off: the page moves up again', Boolean(await waitFor(() => dockApp.getTabs().viewport.y < (viewLow || viewTop + 1), 3000)), { viewTop, viewLow, now: dockApp.getTabs().viewport });
   await ui(`document.querySelector('#pseudo-all').click()`);
   check('global switch off', await waitFor(async () => (await state()).settings.pseudoAll === false, 2000));
+  check('global off: the notice that it is on for all tabs goes with it', Boolean(await waitFor(() => ui(`!${NOTICES}.some((n) => /gerade für alle Tabs eingeschaltet/.test(n.textContent))`), 2000)));
   check('global off: individual states back', await waitFor(async () => !(await status(svcId)).shield && Boolean((await status(id)).shield), 10000));
   check('global off: row switches restored', await waitFor(async () => await rowSwitch(id) === 'true' && await rowSwitch(svcId) === 'false', 2000));
 
@@ -1070,6 +1213,10 @@ async function run() {
 
   await readerStep(trkId, tls);
   await crashStep(trkId, tls);
+  await browserStep(base);
+  // The browser step ends in another tab: what follows looks at this one again.
+  await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
+  await waitFor(async () => (await state()).activeId === trkId && viewOf(trkId).visible, 3000);
 
   // Invalid certificate: blocked, no way around it.
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://bad.invalid:${tls}/')`);
@@ -1194,7 +1341,7 @@ async function run() {
   check('page saved as PDF', Boolean(await waitFor(() => fs.existsSync(pdf) && fs.readFileSync(pdf).slice(0, 4).toString() === '%PDF', 8000)));
   // The notice offers "Öffnen" and "Im Ordner zeigen"; a click reaches main by
   // a short id (the path stays in main) and opens the file (no real program here).
-  const pdfNotice = `[...document.querySelectorAll('#toast .toast')].find((x) => x.textContent.includes('gespeichert.pdf'))`;
+  const pdfNotice = `[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].find((x) => x.textContent.includes('gespeichert.pdf'))`;
   const pdfButtons = await waitFor(() => ui(`(() => { const n = ${pdfNotice}; return n ? [...n.querySelectorAll('.toast-action')].map((b) => b.textContent) : null; })()`), 3000);
   check('PDF notice offers "Öffnen" and "Im Ordner zeigen"', Array.isArray(pdfButtons) && pdfButtons.join('|') === 'Öffnen|Im Ordner zeigen', pdfButtons);
   const realOpen = dockApp.files.open;
@@ -1270,7 +1417,7 @@ async function run() {
   // tab or throwaway private tab.
   const svcWc = viewOf(svcId).view.webContents;
   const linkUrl = `http://127.0.0.1:${port}/page3?von=dienst`;
-  const openFromService = () => svcWc.executeJavaScript(`window.open(${JSON.stringify(linkUrl)}, '_blank'); true`, true);
+  const openFromService = () => { dockApp.getTabs().noteGesture(svcId); return svcWc.executeJavaScript(`window.open(${JSON.stringify(linkUrl)}, '_blank'); true`, true); };
   externalOpened.length = 0;
   await openFromService();
   check('service link opens in the standard browser by default', Boolean(await waitFor(() => externalOpened.includes(linkUrl), 3000)), externalOpened);
@@ -1302,7 +1449,7 @@ async function run() {
     recognizer.dir = fake;
     recognizer.warmUp();
     check('changed model file is refused', Boolean(await waitFor(() => recognizer.state === 'error' && /verändert/.test(recognizer.detail), 15000)), { state: recognizer.state, detail: recognizer.detail });
-    await ui(`document.querySelector('#shield-btn').click()`);
+    openShieldPage();
     await waitFor(() => isOpen('#shield-panel'), 3000);
     check('the panel says why', Boolean(await waitFor(() => ui(`/Datei verändert/.test(document.querySelector('#shield-status').textContent)`), 3000)),
       await ui(`document.querySelector('#shield-status').textContent`));
@@ -1411,13 +1558,18 @@ async function run() {
   check('tabs.json holds no real name', !named(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')));
   check('live count ends once the search is sent', Boolean(await waitFor(async () => !((await status(ksId)).shield || {}).live, 3000)), (await status(ksId)).shield);
   const ksMappings = dockApp.getShieldStore().vault(`persist:tab-${ksId}`).list();
+  check('reader: in a protected tab no picture address with a protected value', dockApp.getShield().pictureAllowed(ksId, 'https://bilder.test/2026/werkbank.jpg?w=1200') === true
+    && dockApp.getShield().pictureAllowed(ksId, 'https://bilder.test/Hiltrud%20Pfannenstiel.jpg') === false
+    && dockApp.getShield().pictureAllowed(ksId, 'https://bilder.test/bild.jpg?name=Hiltrud+Pfannenstiel') === false
+    && dockApp.getShield().pictureAllowed(ksId, 'http://bilder.test/werkbank.jpg') === false
+    && dockApp.getShield().pictureAllowed('kein-tab', 'https://bilder.test/werkbank.jpg') === false);
   check('typing left no half names among the mappings', ksMappings.filter((e) => /Hil/.test(e.value)).map((e) => e.value).join('|') === 'Hiltrud Pfannenstiel', ksMappings);
   check('real values on screen are marked (CSS highlight, no extra elements)', Boolean(await waitFor(() => ksWc.executeJavaScript(
     `(() => { const h = window.CSS && CSS.highlights && CSS.highlights.get('adk-real'); return Boolean(h && h.size > 0) && document.querySelector('#frage').children.length === 0; })()`, true), 3000)));
   await capture('shield-22-search-answer');
 
   // 19a. "So sieht es der Dienst": placeholders instead of real values.
-  await ui(`document.querySelector('#shield-btn').click()`);
+  openShieldPage();
   await waitFor(() => isOpen('#shield-panel'), 3000);
   check('panel offers the service\'s view', await ui(`document.querySelectorAll('#shield-view button').length === 2 && document.querySelector('#shield-view button.selected').dataset.view === 'real'`));
   await ui(`document.querySelector('#shield-view button[data-view="tokens"]').click()`);
@@ -1450,7 +1602,7 @@ async function run() {
   check('own name and e-mail taken from the Windows account', shieldStore.settings.accountChecked
     && shieldStore.settings.profile.name === 'Max Mustermann'
     && shieldStore.settings.profile.emails.includes('max.mustermann@example.org'), shieldStore.settings.profile);
-  await ui(`document.querySelector('#shield-btn').click()`);
+  openShieldPage();
   await waitFor(() => isOpen('#shield-panel'), 3000);
   check('panel shows "Meine Angaben"', await ui(`document.querySelector('#shield-profile [data-field="name"]').value === 'Max Mustermann'`));
   await ui(`(() => { const f = document.querySelector('#shield-profile [data-field="phones"]'); f.value = '0761 123456'; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -1511,16 +1663,33 @@ async function run() {
   await viewOf(plainId).view.webContents.executeJavaScript(`document.cookie = 'adk_sitzung=offen; path=/'`, true);
   check('unprotected browser tab uses the shared session', viewOf(plainId).partition === 'persist:browser');
   const guardedId = await openWeb(`${base}/page2`);
+  const toastText = () => ui(`${NOTICES}.map((n) => n.innerText).join('\\n')`);
   dockApp.actions.setProtect(guardedId, true);
+  // The note about own sign-ins came with the first protected browser tab (step 10): now only the short line.
+  const shortLine = await waitFor(() => ui(`${NOTICES}.some((n) => /Pseudonymisierung für („.*“|diesen Tab) eingeschaltet\\./.test(n.textContent))`), 3000);
+  check('switching another browser tab on shows the short line, not the long note again', Boolean(shortLine) && !/eigene Anmeldungen/.test(await toastText()), await toastText());
   await waitFor(async () => (await status(guardedId)).ready && (await status(guardedId)).shield, 15000);
   check('protected browser tab gets a session of its own', viewOf(guardedId).partition === 'persist:browser-protected', viewOf(guardedId).partition);
   const cookieThere = await viewOf(guardedId).view.webContents.executeJavaScript('document.cookie', true);
   check('cookies of unprotected browsing do not reach it', !/adk_sitzung/.test(cookieThere), cookieThere);
-  const toastText = () => ui(`document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText`);
-  check('switching a browser tab on explains its own session (every time)', /Pseudonymisierung für diesen Browser-Tab eingeschaltet\. Geschützte Browser-Tabs haben eigene Anmeldungen\./.test(await toastText()), await toastText());
-  // That notice stays until it is ticked off as read; newer ones never push it out.
-  const sessionNotice = `[...document.querySelectorAll('#toast .toast')].find((n) => /Pseudonymisierung für diesen Browser-Tab eingeschaltet/.test(n.textContent))`;
-  check('it stays until ticked off as read', await ui(`(() => { const n = ${sessionNotice}; return Boolean(n && n.dataset.sticky && n.querySelector('.toast-read') && !n.timer); })()`));
+  // As on the first time (the setting is put back for it, the tab goes off and on): the note that stays.
+  dockApp.actions.setProtect(guardedId, false);
+  await waitFor(async () => (await status(guardedId)).ready && !(await status(guardedId)).shield, 15000);
+  dockApp.getStore().setSetting('protectedTabNoteShown', false);
+  dockApp.actions.setProtect(guardedId, true);
+  await waitFor(async () => (await status(guardedId)).ready && (await status(guardedId)).shield, 15000);
+  check('the first time, switching a browser tab on explains its own session', /Pseudonymisierung für diesen Browser-Tab eingeschaltet\. Geschützte Browser-Tabs haben eigene Anmeldungen\./.test(await toastText())
+    && dockApp.getStore().getSetting('protectedTabNoteShown', false) === true, await toastText());
+  // That notice stands in the bar under the top bar until it is ticked off
+  // as read; a click on its text does not close it; newer ones never push it out.
+  const sessionNotice = `[...document.querySelectorAll('#notice-bar .toast')].find((n) => /Pseudonymisierung für diesen Browser-Tab eingeschaltet/.test(n.textContent))`;
+  check('it stays until ticked off as read (a click on the text does not close it)', await ui(`(() => { const n = ${sessionNotice}; if (!n) return false; n.click(); return Boolean(n.isConnected && n.dataset.sticky && n.querySelector('.toast-read') && !n.timer); })()`));
+  check('it lies under the top bar and covers nothing of it', await ui(`(() => {
+    const bar = document.querySelector('#notice-bar').getBoundingClientRect();
+    const top = document.querySelector('#topbar').getBoundingClientRect();
+    const view = document.querySelector('#viewport').getBoundingClientRect();
+    return bar.height > 0 && bar.top >= top.bottom - 1 && view.top >= bar.bottom - 1;
+  })()`));
   await capture('shield-24a-sticky-notice');
   for (let i = 0; i < 4; i++) dockApp.getWindow().webContents.send('toast', { text: `Füllhinweis ${i}`, level: 'warning' });
   await wait(200);
@@ -1529,28 +1698,33 @@ async function run() {
   check('the read tick closes it', await ui(`!${sessionNotice}`));
   // Signing in there: a notice for every sign-in, one per burst of requests.
   const signIn = () => viewOf(guardedId).view.webContents.executeJavaScript(`fetch('/api/auth/login', { method: 'POST', body: 'x=1' }).then(() => true, () => true)`, true);
-  await ui(`(() => { const t = document.querySelector('#toast'); t.replaceChildren(); t.hidden = true; })()`);
+  const clearNotices = () => ui(`(() => { for (const id of ['#toast', '#notice-bar']) { const t = document.querySelector(id); t.replaceChildren(); t.hidden = true; } })()`);
+  await clearNotices();
   await signIn();
   check('signing in raises the notice', Boolean(await waitFor(async () => /Anbieter weiß dann/.test(await toastText()), 3000)));
-  await ui(`(() => { const t = document.querySelector('#toast'); t.replaceChildren(); t.hidden = true; })()`);
+  await clearNotices();
   await signIn();
   await wait(400);
   check('the same sign-in burst does not repeat it', !/Anbieter weiß dann/.test(await toastText()));
   dockApp.getShield().tabs.get(guardedId).warned.clear(); // as if the burst window had passed
   await signIn();
   check('the next sign-in raises it again', Boolean(await waitFor(async () => /Anbieter weiß dann/.test(await toastText()), 3000)));
-  // A notice that arrives meanwhile stacks below; none replaces another.
+  // A notice that arrives meanwhile does not replace it: the warning stands
+  // in the bar, the one that goes by itself floats.
   dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis: Download gestartet.', level: 'info' });
   await wait(200);
-  check('notices stack instead of replacing each other', await ui(`(() => { const n = [...document.querySelectorAll('#toast .toast')].map((x) => x.textContent); return n.length === 2 && /Anbieter weiß dann/.test(n[0]) && /Testhinweis/.test(n[1]); })()`),
-    await toastText());
+  check('a warning and a passing notice show at the same time, each in its place', await ui(`(() => {
+    const bar = [...document.querySelectorAll('#notice-bar .toast')].map((x) => x.textContent);
+    const passing = [...document.querySelector('#toast').querySelectorAll('.toast')].map((x) => x.textContent);
+    return bar.length === 1 && /Anbieter weiß dann/.test(bar[0]) && passing.length === 1 && /Testhinweis/.test(passing[0]);
+  })()`), await toastText());
   await capture('shield-24b-notices');
   for (let i = 0; i < 4; i++) dockApp.getWindow().webContents.send('toast', { text: `Testhinweis ${i}`, level: 'info' });
   await wait(200);
-  check('at most three, the warning stays', await ui(`document.querySelectorAll('#toast .toast').length === 3 && /Anbieter weiß dann/.test(document.querySelector('#toast').textContent)`));
-  // Where they show: without the right panel (the protected input is off
-  // in these steps), over the top bar, newest only. In the panel: step 23.
-  check('without the panel, notices float over the top bar', await ui(`document.querySelector('#composer').hidden && document.querySelector('#toast').classList.contains('floating') && document.querySelector('#toast').parentElement.id === 'main'`),
+  check('at most three passing notices, the warning stays', await ui(`document.querySelectorAll('#toast .toast').length === 3 && /Anbieter weiß dann/.test(document.querySelector('#notice-bar').textContent)`));
+  // Where the passing ones show: without the right panel (the protected
+  // input is off in these steps), over the top bar, newest only. In the panel: step 23.
+  check('without the panel, passing notices float over the top bar', await ui(`document.querySelector('#composer').hidden && document.querySelector('#toast').classList.contains('floating') && document.querySelector('#toast').parentElement.id === 'main'`),
     await ui(`[document.querySelector('#composer').hidden, document.querySelector('#toast').parentElement.id]`));
   await capture('shield-24c-notices-floating');
 
@@ -1694,11 +1868,23 @@ async function run() {
   // Site icons are fetched by Alias itself, outside the interception.
   const iconCalls = [];
   const fakeWc = { isDestroyed: () => false, getURL: () => `${base}/?fuenf=1`, session: { fetch: async (u) => { iconCalls.push(u); throw new Error('test'); } } };
-  await dockApp.getTabs().loadIcon(gp.id, fakeWc, [`https://tracker.test:${gPort}/icon.png?d=Jonas%20Br%C3%BCckner`]);
-  await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/p/Jonas%20Br%C3%BCckner.png']);
-  check('a protected page cannot send data through its site icon', iconCalls.length === 0, iconCalls);
-  await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/favicon.ico']);
-  check('its own plain site icon is still fetched', iconCalls.length === 1, iconCalls);
+  // loadIcon serves only the tab's own page: the stand-in takes its place
+  // for these calls (and no fetch of the real page's icon is under way).
+  const gpEntry = viewOf(gp.id);
+  const gpWc = gpEntry.wc;
+  await waitFor(() => !gpEntry.iconBusy, 6000);
+  gpEntry.wc = fakeWc;
+  try {
+    await dockApp.getTabs().loadIcon(gp.id, fakeWc, [`https://tracker.test:${gPort}/icon.png?d=Jonas%20Br%C3%BCckner`]);
+    await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/p/Jonas%20Br%C3%BCckner.png']);
+    check('a protected page cannot send data through its site icon', iconCalls.length === 0, iconCalls);
+    await dockApp.getTabs().loadIcon(gp.id, fakeWc, ['https://127.0.0.1/favicon.ico']);
+    check('its own plain site icon is still fetched', iconCalls.length === 1, iconCalls);
+    await dockApp.getTabs().loadIcon(gp.id, { ...fakeWc }, ['https://127.0.0.1/favicon.ico']);
+    check('an icon asked for by anything but the tab\'s own page is not fetched', iconCalls.length === 1, iconCalls);
+  } finally {
+    gpEntry.wc = gpWc;
+  }
   // Sign-in windows: only sign-in pages, nothing else of a sign-in host.
   const tm = dockApp.getTabs();
   const opened = externalOpened.length;
@@ -1786,14 +1972,15 @@ async function run() {
       speller.check = spellCheck;
     }
   }
-  // Notices now sit in the right panel, under its head.
+  // Passing notices now sit in the right panel, under its head (one that
+  // must be read stands in the bar under the top bar all the same).
   dockApp.getWindow().webContents.send('toast', { text: 'Testhinweis im Panel.', level: 'info' });
-  check('notices sit in the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#toast').parentElement.id === 'composer-notices' && !document.querySelector('#toast').classList.contains('floating') && /Testhinweis im Panel/.test(document.querySelector('#toast').innerText)`), 2000)),
+  check('passing notices sit in the right panel', Boolean(await waitFor(() => ui(`document.querySelector('#toast').parentElement.id === 'composer-notices' && !document.querySelector('#toast').classList.contains('floating') && /Testhinweis im Panel/.test(document.querySelector('#toast').innerText)`), 2000)),
     await ui(`[document.querySelector('#toast').parentElement.id, document.querySelector('#toast').className]`));
-  dockApp.getWindow().webContents.send('toast', { text: 'Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich hier nicht mehr erkennt, melde dich neu an.', level: 'info', sticky: true });
+  dockApp.getWindow().webContents.send('toast', { text: 'Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in diesem Tab nicht mehr erkennt, melde dich dort neu an.', level: 'info', sticky: true });
   await wait(200);
   await capture('shield-24d-notices-panel');
-  await ui(`[...document.querySelectorAll('#toast .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
+  await tickNotices();
   // English text is recognised as well, whatever the interface language.
   await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = 'Dear Mr Pemberton, my NI number is QQ 12 34 56 C and I live at 14 Larkspur Close, Norwich NR4 7QT. Call me on 07700 900123.'; t.dispatchEvent(new Event('input')); })()`);
   const enPreview = await waitFor(async () => {
@@ -1812,8 +1999,12 @@ async function run() {
     const box = document.querySelector('#composer-found-box');
     const labels = [...box.querySelectorAll('.composer-group-label')].map((n) => n.textContent);
     return !box.hidden && box.open && labels.some((t) => t.startsWith('Personen · 2'))
-      && /^[0-9]+ · /.test(document.querySelector('#composer-found-sum').textContent);
+      && /(^|, )2 Personen/.test(document.querySelector('#composer-found-sum').textContent);
   })()`), await ui(`document.querySelector('#composer-found-box').innerText`));
+  // The pill in the top bar counts what is written here as well (the page's
+  // field gets no keystroke from the panel).
+  check('the pill counts what is being written in the right panel', Boolean(await waitFor(async () => /^[0-9]+ Angaben erkannt$/.test(await ui(`document.querySelector('#shield-label').textContent`)), 3000)),
+    await ui(`document.querySelector('#shield-label').textContent`));
   await ui(`document.querySelector('#composer-found-box > summary').click()`);
   check('the fold closes to one line and stays closed', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-found-box').open`), 2000)));
   await ui(`(() => { const t = document.querySelector('#composer-text'); t.value += ' '; t.dispatchEvent(new Event('input')); })()`);
@@ -1823,7 +2014,7 @@ async function run() {
   await ui(`document.querySelector('#composer-found-box > summary').click()`);
   await waitFor(() => ui(`document.querySelector('#composer-found-box').open`), 2000);
   // Tabs "Schützen" / "Zurückholen"; copy icons in both field heads.
-  check('panel tabs are called Schützen and Zurückholen', await ui(`document.querySelector('#composer-mode-send .mode-name').textContent === 'Schützen' && document.querySelector('#composer-mode-back .mode-name').textContent === 'Zurückholen' && document.querySelector('#composer-mode-back').title.includes('De-Pseudonymisierung')`));
+  check('panel tabs are called Schützen and Zurückholen', await ui(`document.querySelector('#composer-mode-send .mode-name').textContent === 'Schützen' && document.querySelector('#composer-mode-back .mode-name').textContent === 'Zurückholen' && document.querySelector('#composer-mode-back').title.startsWith('Zurückholen:')`));
   await clipboard.writeText('');
   await ui(`document.querySelector('#composer-copy-preview').click()`);
   check('copy icon at "So kommt es an": the pseudonymised text', Boolean(await waitFor(async () => { const t = await clipboard.readText(); return t.includes('[[PERSON_') && !t.includes('Mustermann'); }, 3000)));
@@ -1833,10 +2024,14 @@ async function run() {
   await clipboard.writeText('');
   // Everything is decided in the bar itself: a finding switched off …
   const chipOf = (text) => `[...document.querySelectorAll('#composer-found .composer-chip')].find((c) => c.textContent.includes(${JSON.stringify(text)}))`;
+  const keptOf = (text) => `[...document.querySelectorAll('#composer-suggest .composer-chip')].find((c) => c.textContent.includes(${JSON.stringify(text)}))`;
   await ui(`${chipOf('Ochsenknecht')}.click()`);
-  check('a finding can be switched off in the bar', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Kunigunde Ochsenknecht') && ${chipOf('Ochsenknecht')}.classList.contains('off')`), 3000)));
-  await ui(`${chipOf('Ochsenknecht')}.click()`);
-  check('and on again', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Ochsenknecht')`), 3000)));
+  check('a finding can be switched off in the bar: it moves to "Bleibt unverändert"', Boolean(await waitFor(() => ui(`document.querySelector('#composer-preview').textContent.includes('Kunigunde Ochsenknecht') && !${chipOf('Ochsenknecht')} && Boolean(${keptOf('Ochsenknecht')}) && ${keptOf('Ochsenknecht')}.classList.contains('off')`), 3000)),
+    await ui(`document.querySelector('#composer-found-box').innerText`));
+  check('the summary counts only what is replaced', await ui(`/(^|, )1 Person\\b.* · [0-9]+ bleib(t|en) unverändert$/.test(document.querySelector('#composer-found-sum').textContent) && !document.querySelector('#composer-suggest-block').hidden`),
+    await ui(`document.querySelector('#composer-found-sum').textContent`));
+  await ui(`${keptOf('Ochsenknecht')}.click()`);
+  check('and on again', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Ochsenknecht') && Boolean(${chipOf('Ochsenknecht')})`), 3000)));
   // … and text marked by hand.
   await ui(`(() => { const t = document.querySelector('#composer-text'); const i = t.value.indexOf('Projekt Adler'); t.focus(); t.setSelectionRange(i, i + 13); t.dispatchEvent(new Event('select')); })()`);
   check('selected text can be protected', await ui(`!document.querySelector('#composer-mark').hidden && document.querySelector('#composer-mark-text').textContent.includes('Projekt Adler')`));
@@ -1856,6 +2051,8 @@ async function run() {
   const values = await cWc.executeJavaScript('JSON.stringify(window.__values)', true);
   check('the page field only ever held placeholders', /PERSON_/.test(values) && !/Mustermann|Ochsenknecht/.test(values), values);
   check('after sending, the panel stays open and is empty', Boolean(await waitFor(() => ui(`!document.querySelector('#composer').hidden && document.querySelector('#composer-text').value === ''`), 3000)));
+  check('the pill then counts what was replaced, no longer the draft', Boolean(await waitFor(async () => /Angaben ersetzt$/.test(await ui(`document.querySelector('#shield-label').textContent`)), 3000)),
+    await ui(`document.querySelector('#shield-label').textContent`));
   // "Ohne Schutz einfügen" asks with a second click; leaving the button
   // takes the question back, and nothing reached the page.
   await cWc.executeJavaScript(`window.__values = []; true`, true);
@@ -1886,6 +2083,7 @@ async function run() {
     const t = await clipboard.readText();
     return t.includes('Max Mustermann') && t.includes('[[PERSON_ZZZZZZ]]');
   }, 3000)));
+  check('the notice names the placeholder Alias does not know', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.textContent.includes('1 Platzhalter kennt Alias nicht'))`), 3000)));
   check('the page never got the real values back', !/Mustermann/.test(await cWc.executeJavaScript('document.body.innerText + JSON.stringify(window.__values)', true)));
   await capture('shield-25b-back');
   // Wider panel, and back to normal.
@@ -1896,6 +2094,8 @@ async function run() {
   await capture('shield-25c-wide');
   await ui(`document.querySelector('#composer-wide').click()`);
   check('and narrow again', Boolean(await waitFor(async () => Math.abs((await ui(`document.querySelector('#composer').getBoundingClientRect().width`)) - narrow) < 2, 2000)));
+  await ui(`(() => { const t = document.querySelector('#composer-back-text'); t.value = 'Ein Text ohne Platzhalter'; t.dispatchEvent(new Event('input')); })()`);
+  check('Zurückholen: without a placeholder nothing to copy, and the panel says so', Boolean(await waitFor(() => ui(`document.querySelector('#composer-back-copy').disabled && !document.querySelector('#composer-back-none').hidden`), 3000)));
   await ui(`document.querySelector('#composer-back-clear').click()`);
   await ui(`document.querySelector('#composer-mode-send').click()`);
   check('back to Senden', await ui(`!document.querySelector('#composer-send-view').hidden && document.querySelector('#composer-back').hidden && document.activeElement === document.querySelector('#composer-text')`));
@@ -1934,7 +2134,7 @@ async function run() {
   check('it is learned for all tabs as a place', Boolean(learned) && learned.kind === 'LOCATION', dockApp.getShieldStore().settings.dictionary);
   check('and replaced right away, the menu closed', Boolean(await waitFor(() => ui(`!document.querySelector('#composer-preview').textContent.includes('Regensburg') && /\\[\\[LOCATION_/.test(document.querySelector('#composer-preview').textContent)
     && document.querySelector('#composer-mark-menu').hidden`), 3000)), await ui(`document.querySelector('#composer-preview').textContent`));
-  check('a notice says so', await ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.textContent.includes('in allen Tabs als Ort geschützt'))`));
+  check('a notice says so', await ui(`${NOTICES}.some((n) => n.textContent.includes('in allen geschützten Tabs als Ort ersetzt'))`));
   dockApp.getShieldStore().removeDictionary('Regensburg');
   await setComposerText('');
 
@@ -2055,19 +2255,34 @@ async function run() {
   check('an empty panel: the field says where typing goes', Boolean(await waitFor(() => { const m = dockApp.getTabs().field.state(); return m && m.mode === 'ready'; }, 3000)), dockApp.getTabs().field.state());
   await capture('shield-25e-field-ready');
 
-  // Switched off in the panel: typing goes to the page again.
+  // The pill of a protected tab leads to the right panel: folded, it unfolds.
+  await ui(`document.querySelector('#composer-close').click()`);
+  await waitFor(() => ui(`document.querySelector('#composer').classList.contains('folded')`), 2000);
   await ui(`document.querySelector('#shield-btn').click()`);
+  check('the pill of a protected tab unfolds the right panel, the focus in "Dein Text"', Boolean(await waitFor(() => ui(`${PANEL_OPEN} && document.activeElement === document.querySelector('#composer-text')`), 3000))
+    && await ui(`document.querySelector('#page').hidden`),
+  await ui(`({ open: ${PANEL_OPEN}, focus: (document.activeElement || {}).id, settings: !document.querySelector('#page').hidden })`));
+
+  // Switched off in the panel: typing goes to the page again.
+  openShieldPage();
   await waitFor(() => isOpen('#shield-panel'), 3000);
   check('panel offers the protected input, on by default', await ui(`document.querySelector('#composer-toggle').checked`));
   check('the preview setting only shows without it', await ui(`document.querySelector('#preview-section').hidden`));
   check('settings fill the main area, topics on the left', await ui(`(() => { const p = document.querySelector('#page').getBoundingClientRect(); const m = document.querySelector('#main').getBoundingClientRect(); return Math.abs(p.left - m.left) < 2 && Math.abs(p.right - m.right) < 2 && document.querySelector('.page-nav-item[data-page="shield"]').getAttribute('aria-current') === 'page'; })()`));
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
-  check('files have their own page: protected folders, and the way to "Zurückholen" in Dokumente', await ui(`!document.querySelector('.page-sec[data-page="files"]').hidden && document.querySelector('#shield-panel').hidden && document.querySelector('#page-title').textContent.includes('Dateien') && !!document.querySelector('#folder-add').offsetParent && !!document.querySelector('.page-sec[data-page="files"] [data-open-docs]').offsetParent`),
+  check('files have their own page: the switches, and protected folders folded under "Erweitert"', await ui(`(() => {
+    const page = document.querySelector('.page-sec[data-page="files"]');
+    const more = document.querySelector('#files-advanced');
+    const inside = more.contains(document.querySelector('#folder-add')) && more.contains(document.querySelector('#folder-list'));
+    more.open = true;
+    return !page.hidden && document.querySelector('#shield-panel').hidden && document.querySelector('#page-title').textContent.includes('Dateien')
+      && !!document.querySelector('#restore-downloads').offsetParent && inside && !!document.querySelector('#folder-add').offsetParent && !page.querySelector('[data-open-docs]');
+  })()`),
     await ui(`document.querySelector('#page-title').textContent`));
   await capture('shield-25d-prefs-files');
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
   check('arrow keys move through the pages', await ui(`!document.querySelector('.page-sec[data-page="tabs"]').hidden`));
-  check('settings › Tabs: the developer tools switch, off', await ui(`!document.querySelector('#setting-devtools').checked`));
+  check('settings › Tabs: the developer tools switch, off, folded under "Erweitert"', await ui(`!document.querySelector('#setting-devtools').checked && document.querySelector('#tabs-advanced').contains(document.querySelector('#setting-devtools')) && !document.querySelector('#tabs-advanced').open`));
   await capture('shield-25g-prefs-tabs');
   await ui(`document.querySelector('.page-nav-item[data-page="shield"]').click()`);
   await ui(`(() => { const t = document.querySelector('#composer-toggle'); t.checked = false; t.dispatchEvent(new Event('change')); })()`);
@@ -2148,13 +2363,120 @@ async function crashStep(id, tls) {
   const page = await ui(`({ title: document.querySelector('#error-title').textContent, detail: document.querySelector('#error-detail').textContent, retry: !document.querySelector('#retry-btn').hidden })`);
   check('missing program files: named as such, no retry button, nothing reloads', Boolean(missing) && /neu gestartet/.test(page.title) && /verschoben oder gelöscht/.test(page.detail) && !page.retry
     && (await status(id)).error && (await status(id)).error.code === 'program-missing', { page, st: await status(id) });
-  const notice = `[...document.querySelectorAll('#toast .toast')].find((n) => /verschoben oder gelöscht/.test(n.textContent))`;
+  const notice = `[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].find((n) => /verschoben oder gelöscht/.test(n.textContent))`;
   check('missing program files: one notice that stays, with "Alias beenden"', Boolean(await waitFor(() => ui(`(() => { const n = ${notice}; return Boolean(n && n.dataset.sticky && [...n.querySelectorAll('button')].some((b) => /Alias beenden/.test(b.textContent))); })()`), 3000)));
   await capture('shield-41c-program-missing');
   Manager.programPresent = real;
   await ui(`${notice}.querySelector('.toast-read').click()`);
   await ui(`window.dock.reloadTab(${JSON.stringify(id)})`);
   check('missing program files: once they are back, the page loads again', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.error; }, 10000)));
+}
+
+/**
+ * What every browser does and Alias has to do itself: ask before a page with
+ * unsaved input is left, stop windows a page opens by itself, close a tab
+ * whose page closed itself.
+ */
+async function browserStep(base) {
+  const tabs = dockApp.getTabs();
+  const added = await ui(`window.dock.addTab({ kind: 'web', url: ${JSON.stringify(`${base}/meldet`)} })`);
+  const id = added.id;
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.loading; }, 15000);
+  const page = () => viewOf(id).view.webContents;
+  // A page may only ask after the user did something in it.
+  const touch = () => page().executeJavaScript('window.kept = 1', true);
+  const kept = () => page().executeJavaScript('window.kept === 1');
+  const asked = [];
+  let answer = 1; // 0 = "Seite verlassen", 1 = "Auf der Seite bleiben"
+  asker.setAnswerForTests((options) => { asked.push(options); return { response: answer, checkboxChecked: false }; });
+  try {
+    await touch();
+    await ui(`window.dock.reloadTab(${JSON.stringify(id)})`);
+    await waitFor(() => asked.length === 1, 5000);
+    await wait(600);
+    check('leave: reloading a page with unsaved input asks first, in Alias\'s own dialog', asked.length === 1 && /verlassen/.test(asked[0].message) && asked[0].buttons.length === 2 && asked[0].cancelId === 1, asked[0]);
+    check('leave: "Auf der Seite bleiben" keeps the page as it is', await kept());
+    answer = 0;
+    await ui(`window.dock.reloadTab(${JSON.stringify(id)})`);
+    const reloaded = await waitFor(async () => asked.length === 2 && !(await kept().catch(() => true)), 8000);
+    check('leave: "Seite verlassen" reloads it, asked once', Boolean(reloaded) && asked.length === 2, asked.length);
+    await waitFor(async () => { const st = await status(id); return st.ready && !st.loading; }, 8000);
+
+    // A link in the page.
+    await touch();
+    answer = 1;
+    await page().executeJavaScript('document.querySelector("#weiter").click()', true);
+    await waitFor(() => asked.length === 3, 5000);
+    await wait(600);
+    check('leave: a link in the page asks too, and staying keeps the page', asked.length === 3 && /\/meldet$/.test(page().getURL()) && await kept(), { asked: asked.length, url: page().getURL() });
+    answer = 0;
+    await page().executeJavaScript('document.querySelector("#weiter").click()', true);
+    const followed = await waitFor(() => /\/page3$/.test(page().getURL()), 8000);
+    check('leave: after "Seite verlassen" the link is followed, asked once', Boolean(followed) && asked.length === 4, { asked: asked.length, url: page().getURL() });
+
+    // The address bar: staying keeps the old address there.
+    await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(`${base}/meldet`)})`);
+    await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /\/meldet$/.test(st.url || ''); }, 8000);
+    await touch();
+    answer = 1;
+    await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(`${base}/page2`)})`);
+    await waitFor(() => asked.length === 5, 5000);
+    await wait(600);
+    const bar = await ui(`document.querySelector('#address-input').value`);
+    check('leave: a new address asks, staying keeps page and address bar', asked.length === 5 && await kept() && /\/meldet$/.test(page().getURL()) && /\/meldet$/.test(bar), { asked: asked.length, bar, url: page().getURL() });
+
+    // A form is sent as it is: no question, nothing lost.
+    await page().executeJavaScript('document.querySelector("#senden").click()', true);
+    const sent = await waitFor(async () => /\/abgesendet$/.test(page().getURL()) && await page().executeJavaScript('(document.querySelector("#m") || {}).textContent || ""').catch(() => ''), 8000);
+    check('leave: a form is sent without the question, with what was typed', sent === 'POST q=hallo' && asked.length === 5, { sent, asked: asked.length });
+
+    // A tab in the background is never asked (nobody could answer).
+    await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(`${base}/meldet`)})`);
+    await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /\/meldet$/.test(st.url || ''); }, 8000);
+    await touch();
+    const other = (await state()).tabs.find((tab) => tab.id !== id);
+    await ui(`window.dock.activateTab(${JSON.stringify(other.id)})`);
+    await waitFor(() => !viewOf(id).visible, 3000);
+    tabs.reload(id);
+    const silent = await waitFor(async () => !(await kept().catch(() => true)), 8000);
+    check('leave: a tab in the background reloads without a question', Boolean(silent) && asked.length === 5, asked.length);
+    await ui(`window.dock.activateTab(${JSON.stringify(id)})`);
+  } finally {
+    asker.setAnswerForTests(answerAll);
+  }
+
+  // Windows a page opens by itself are stopped, and said so.
+  const before = (await state()).tabs.length;
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(`${base}/oeffnet`)})`);
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /\/oeffnet$/.test(st.url || ''); }, 8000);
+  const blockedNote = `${NOTICES}.find((n) => /von selbst öffnen wollte/.test(n.textContent))`;
+  const told = await waitFor(() => ui(`(() => { const n = ${blockedNote}; return n ? { text: n.textContent, action: [...n.querySelectorAll('button')].some((b) => /Trotzdem öffnen/.test(b.textContent)) } : null; })()`), 5000);
+  check('pop-up: a window the page opens by itself is stopped, no new tab', (await state()).tabs.length === before && await page().executeJavaScript('window.opened') === 'nein', { tabs: (await state()).tabs.length, before });
+  check('pop-up: Alias says so and offers "Trotzdem öffnen"', Boolean(told) && told.action && /127\.0\.0\.1/.test(told.text), told);
+  await capture('shield-41e-popup-blocked');
+  await ui(`[...${blockedNote}.querySelectorAll('button')].find((b) => /Trotzdem öffnen/.test(b.textContent)).click()`);
+  const opened = await waitFor(async () => (await state()).tabs.find((tab) => /page3\?selbst/.test(tab.url || '')), 8000);
+  check('pop-up: "Trotzdem öffnen" opens it as a tab', Boolean(opened), (await state()).tabs.map((tab) => tab.url));
+  if (opened) await ui(`window.dock.removeTab(${JSON.stringify(opened.id)})`);
+  await waitFor(async () => (await state()).tabs.length === before, 5000);
+  // After a real click the same window opens.
+  await ui(`window.dock.activateTab(${JSON.stringify(id)})`);
+  page().focus();
+  const spot = await page().executeJavaScript('(() => { const r = document.querySelector("#auf").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()');
+  page().sendInputEvent({ type: 'mouseDown', x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
+  page().sendInputEvent({ type: 'mouseUp', x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
+  const clicked = await waitFor(async () => (await state()).tabs.find((tab) => /\/page3$/.test(tab.url || '') && tab.id !== id), 8000);
+  check('pop-up: a window opened by a real click still opens as a tab', Boolean(clicked), (await state()).tabs.map((tab) => tab.url));
+  if (clicked) await ui(`window.dock.removeTab(${JSON.stringify(clicked.id)})`);
+  await waitFor(async () => (await state()).tabs.length === before, 5000);
+
+  // A page that closes itself takes its tab with it.
+  await ui(`window.dock.activateTab(${JSON.stringify(id)})`);
+  await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(`${base}/schliesst`)})`);
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /\/schliesst$/.test(st.url || ''); }, 8000);
+  await page().executeJavaScript('document.querySelector("#zu").click()', true).catch(() => {});
+  const closed = await waitFor(async () => !(await state()).tabs.some((tab) => tab.id === id) && !viewOf(id), 8000);
+  check('a page that closes itself: its tab closes, another tab is shown', Boolean(closed) && Boolean((await state()).activeId), await state().then((s) => ({ active: s.activeId, tabs: s.tabs.length })));
 }
 
 /** A protected page whose process ends comes back in a new view, protected from the start. */
@@ -2172,30 +2494,73 @@ async function protectedCrashStep(id) {
 /** Lesemodus: the article of a browser tab, read on click, the page untouched. */
 async function readerStep(id, tls) {
   const url = `https://site-a.test:${tls}/artikel`;
+  const q = (code) => ui(`(() => { const $ = (sel) => document.querySelector(sel); return (${code}); })()`);
   await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(url)})`);
   check('reader: article page loads (test setup)', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /artikel/.test(st.url || ''); }, 10000)));
   check('reader: the button shows for a browser tab', await ui(`!document.querySelector('#reader-btn').hidden && !document.querySelector('#reader-btn').disabled`));
+  await waitFor(() => pictureRequests.some((r) => r.path === '/bild/werkbank.png'), 5000);
   const before = await viewOf(id).view.webContents.executeJavaScript('document.documentElement.outerHTML');
+  const ownRequests = pictureRequests.length;
   await ui(`document.querySelector('#reader-btn').click()`);
   check('reader: opens over the tab, the view hidden', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden && document.body.classList.contains('reader-open')`), 5000))
     && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
-  const shown = await ui(`({ title: document.querySelector('#reader-title').textContent, meta: document.querySelector('#reader-meta').textContent, body: document.querySelector('#reader-body').innerText, pressed: document.querySelector('#reader-btn').getAttribute('aria-pressed'), focus: document.activeElement && document.activeElement.id })`);
-  check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta), shown);
+  const shown = await q(`{ title: $('#reader-title').textContent, meta: $('#reader-meta').textContent, site: $('#reader-site').textContent, body: $('#reader-body').innerText, pressed: $('#reader-btn').getAttribute('aria-pressed'), focus: document.activeElement && document.activeElement.id,
+    lead: ($('#reader-body p.lead') || {}).textContent || '', first: $('#reader-body p.first') ? getComputedStyle($('#reader-body p.first')).textIndent : '', next: getComputedStyle($('#reader-body p.first + p') || $('#reader-body p:last-of-type')).textIndent }`);
+  check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && !/Von /.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta) && shown.site === 'site-a.test', shown);
   check('reader: the article text, headings kept, byline not repeated', /Elfriede Wunderlich eröffnete/.test(shown.body) && !/Von Max Mustermann/.test(shown.body) && /Ein Handwerk mit Zukunft/.test(shown.body) && /Geduld wichtiger/.test(shown.body), shown.body);
   check('reader: no ads, navigation, sidebar, footer or hidden text', !/Anzeige|Politik|Meistgelesen|Impressum|Unsichtbarer/.test(shown.body), shown.body);
+  check('reader: the lead stands apart, paragraphs are set like a book', /^In einer kleinen Werkstatt/.test(shown.lead) && shown.first === '0px' && parseFloat(shown.next) > 10, shown);
   check('reader: button pressed, focus on the title', shown.pressed === 'true' && shown.focus === 'reader-title', shown);
   check('reader: address bar stays, no right panel', await ui(`!document.querySelector('#address-form').hidden && getComputedStyle(document.querySelector('#address-form')).display !== 'none' && document.querySelector('#composer').hidden`));
+  // The picture comes through main: as a blob, without cookies and without a Referer.
+  const pic = await waitFor(() => q(`(() => { const img = $('#reader-body figure .reader-pic.ready img'); return img && img.naturalWidth ? { src: img.src.slice(0, 5), width: img.naturalWidth, alt: img.alt, caption: $('#reader-body figcaption').textContent, figures: document.querySelectorAll('#reader-body figure').length, shown: [...document.querySelectorAll('#reader-body figure')].filter((f) => !f.hidden).length } : null; })()`), 8000);
+  check('reader: the article’s picture with its caption, no counting pixel', Boolean(pic) && pic.src === 'blob:' && pic.width === 900 && pic.alt === 'Eine Werkbank mit Uhren' && /Die Werkbank der Uhrmacherin/.test(pic.caption) && pic.figures === 1 && pic.shown === 1, pic);
+  const mine = pictureRequests.slice(ownRequests);
+  check('reader: the picture is fetched without cookies and without a Referer', mine.length === 1 && mine[0].path === '/bild/werkbank.png' && mine[0].cookie === '' && mine[0].referer === ''
+    && pictureRequests.slice(0, ownRequests).some((r) => r.path === '/bild/werkbank.png' && /sitz=1/.test(r.cookie)), pictureRequests);
   const after = await viewOf(id).view.webContents.executeJavaScript('[document.documentElement.outerHTML, window.__changes]');
   check('reader: the page itself is unchanged', after[0] === before && after[1] === 0, { changes: after[1] });
   await capture('shield-41a-reader');
+  // "Inhalt": the headings of the article; a click goes there.
+  check('reader: "Inhalt" shows for an article with headings', await q(`!$('#reader-toc-btn').hidden && $('#reader-toc').hidden`));
+  await ui(`document.querySelector('#reader-toc-btn').click()`);
+  check('reader: the list of headings', await q(`!$('#reader-toc').hidden && $('#reader-toc-btn').getAttribute('aria-expanded') === 'true' && [...document.querySelectorAll('#reader-toc-list button')].map((b) => b.textContent).join('|') === 'Ein Handwerk mit Zukunft|Kurse im Winter|Hilfe von der Stadt'`));
+  await capture('shield-41a2-reader-toc');
+  await ui(`document.querySelectorAll('#reader-toc-list button')[1].click()`);
+  check('reader: a heading from the list gets the focus, the list closes', await q(`$('#reader-toc').hidden && document.activeElement.tagName === 'H2' && document.activeElement.textContent === 'Kurse im Winter'`));
+  // "Schrift und Farben": size, font, colours, pictures; all remembered.
+  await ui(`document.querySelector('#reader-look-btn').click()`);
+  check('reader: "Schrift und Farben" opens, the size as set', await q(`!$('#reader-look').hidden && getComputedStyle($('#reader-doc')).fontSize === '19px' && $('#reader-theme [aria-checked="true"]').dataset.readerTheme === 'auto' && $('#reader-font [aria-checked="true"]').dataset.readerFont === 'serif' && $('#reader-pictures').checked`));
   await ui(`document.querySelector('#reader-larger').click()`);
-  check('reader: larger text, remembered', Boolean(await waitFor(async () => (await state()).settings.readerSize === 2, 3000))
-    && await ui(`getComputedStyle(document.querySelector('#reader-doc')).fontSize === '20px'`));
+  check('reader: larger text, remembered', Boolean(await waitFor(async () => (await state()).settings.readerSize === 3, 3000))
+    && await ui(`getComputedStyle(document.querySelector('#reader-doc')).fontSize === '21px'`));
   await ui(`document.querySelector('#reader-smaller').click()`);
-  await waitFor(async () => (await state()).settings.readerSize === 1, 3000);
+  await waitFor(async () => (await state()).settings.readerSize === 2, 3000);
+  await ui(`document.querySelector('[data-reader-theme="sepia"]').click()`);
+  check('reader: warm paper, remembered', Boolean(await waitFor(async () => (await state()).settings.readerTheme === 'sepia', 3000))
+    && await q(`$('#reader').dataset.theme === 'sepia' && getComputedStyle($('#reader')).backgroundColor === 'rgb(243, 233, 215)' && $('[data-reader-theme="sepia"]').getAttribute('aria-checked') === 'true'`));
+  await capture('shield-41a3-reader-look');
+  await ui(`document.querySelector('[data-reader-theme="dark"]').click()`);
+  check('reader: dark paper with light text', await q(`getComputedStyle($('#reader')).backgroundColor === 'rgb(27, 25, 22)' && getComputedStyle($('#reader-doc')).color === 'rgb(233, 227, 216)'`));
+  await ui(`document.querySelector('[data-reader-theme="auto"]').click()`);
+  await ui(`document.querySelector('[data-reader-font="sans"]').click()`);
+  check('reader: plain type, remembered', Boolean(await waitFor(async () => (await state()).settings.readerFont === 'sans', 3000))
+    && await q(`/Segoe/.test(getComputedStyle($('#reader-doc')).fontFamily)`));
+  await ui(`document.querySelector('[data-reader-font="serif"]').click()`);
+  check('reader: book type again', await q(`/Sitka|Cambria|Georgia/.test(getComputedStyle($('#reader-doc')).fontFamily)`));
+  await ui(`document.querySelector('#reader-pictures').click()`);
+  check('reader: pictures off, remembered', Boolean(await waitFor(async () => (await state()).settings.readerPictures === false, 3000))
+    && await q(`[...document.querySelectorAll('#reader-body figure')].every((f) => f.hidden)`));
+  await ui(`document.querySelector('#reader-pictures').click()`);
+  check('reader: pictures on again, no second fetch', Boolean(await waitFor(async () => (await state()).settings.readerPictures === true, 3000))
+    && await q(`!$('#reader-body figure').hidden && Boolean($('#reader-body figure .reader-pic.ready'))`) && pictureRequests.length === ownRequests + 1, pictureRequests.length);
+  // Esc closes the open panel first, then the view.
+  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  check('reader: Esc closes the panel first', await q(`$('#reader-look').hidden && !$('#reader').hidden && document.activeElement.id === 'reader-look-btn'`));
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('reader: Esc goes back to the page', Boolean(await waitFor(() => ui(`document.querySelector('#reader').hidden && !document.body.classList.contains('reader-open')`), 3000))
     && Boolean(await waitFor(() => viewOf(id).visible && dockApp.getTabs().pageOpen === false, 3000)));
+  check('reader: closing empties the view', await ui(`document.querySelector('#reader-body').children.length === 0 && document.querySelector('#reader-toc-list').children.length === 0`));
   // F9 from our window (main's shortcut) opens it again.
   const uiWc = dockApp.getWindow().webContents;
   uiWc.sendInputEvent({ type: 'keyDown', keyCode: 'F9' });
@@ -2203,15 +2568,16 @@ async function readerStep(id, tls) {
   check('reader: F9 opens it', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden`), 5000)));
   // A link: this tab goes there, the reading view closes.
   await ui(`document.querySelector('#reader-body a.reader-link').click()`);
-  check('reader: a link opens in this tab and closes the view', Boolean(await waitFor(async () => /page3/.test((await status(id)).url || '') && await ui(`document.querySelector('#reader').hidden`), 8000)) && Boolean(await waitFor(() => viewOf(id).visible, 3000)));
+  check('reader: a link opens in this tab and closes the view', Boolean(await waitFor(async () => /page3/.test((await status(id)).url || '') && await ui(`document.querySelector('#reader').hidden`), 8000)));
+  check('reader: no picture of a page the tab has left', await dockApp.actions.readerPicture(id, 0) === null);
   // A page without an article: a notice, the page stays.
   await waitFor(async () => (await status(id)).ready && !(await status(id)).loading, 8000);
   await ui(`document.querySelector('#reader-btn').click()`);
-  check('reader: no article → a notice, the page stays', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => /keinen Artikel/.test(n.textContent))`), 5000))
+  check('reader: no article → a notice, the page stays', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => /keinen Artikel/.test(n.textContent))`), 5000))
     && await ui(`document.querySelector('#reader').hidden`) && viewOf(id).visible);
   // Main refuses other kinds of tabs.
   const service = dockApp.getStore().tabs.find((tab) => tab.kind !== 'web');
-  check('reader: only browser tabs (main refuses others)', !service || await dockApp.actions.readArticle(service.id) === null);
+  check('reader: only browser tabs (main refuses others)', !service || (await dockApp.actions.readArticle(service.id) === null && await dockApp.actions.readerPicture(service.id, 0) === null));
 }
 
 async function sidebarStep(tabId) {
@@ -2309,6 +2675,20 @@ async function filesStep(base) {
   check('the file dialog of the page is Alias\'s', Boolean(await waitFor(() => isOpen('#files'), 8000)));
   check('every file is prepared', Boolean(await waitFor(() => ui(`!document.querySelector('#files-upload').disabled`), 60000)),
     await ui(`document.querySelector('#files-list').innerText`));
+  // Every finished file has its tick. Without it the file stays here; only
+  // its own row is built again.
+  check('a finished file can be left out with its tick, the other rows stay as they are', await ui(`(() => {
+    const list = document.querySelector('#files-list');
+    const boxes = [...list.querySelectorAll('input[data-key^="file-"]')];
+    if (boxes.length < 2 || !boxes.every((b) => b.checked)) return false;
+    const button = document.querySelector('#files-upload');
+    const before = button.textContent;
+    const second = list.children[1];
+    boxes[0].click();
+    const out = list.children[0].classList.contains('left-out') && list.children[1] === second && button.textContent !== before && !button.disabled;
+    list.querySelector('input[data-key="file-0"]').click();
+    return out && !list.children[0].classList.contains('left-out') && button.textContent === before;
+  })()`), await ui(`document.querySelector('#files-list').innerText`));
   const sheet = await ui(`document.querySelector('#files-list').innerText`);
   check('the sheet shows what was replaced and removed', /Angabe/.test(sheet) && /Standort \(GPS\)/.test(sheet) && /PDF/.test(sheet), sheet);
   check('file names get placeholders too', /Notiz \[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]\.txt/.test(sheet), sheet);
@@ -2325,7 +2705,7 @@ async function filesStep(base) {
   check('no name, e-mail or author in the uploaded files', texts.length === 3 && texts.every((x) => !NAMES.test(x)) && /\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(texts.join('')), texts.map((x) => x.slice(0, 200)));
   check('the photo went without its GPS and camera data', texts.length === 3 && !texts[2].includes('Exif') && !texts[2].includes('Fon'));
   check('no name in the file names', up && !NAMES.test(up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)).join()), up && up.raw.toString('latin1').split('\r\n').filter((l) => /filename=/.test(l)));
-  check('the upload was not asked about again', !dialogs.slice(asked).some((d) => /Datei hochladen/.test(d.title || '')), dialogs.slice(asked).map((d) => d.title));
+  check('the upload was not asked about again', !dialogs.slice(asked).some((d) => /Datei hochladen|Unlesbare Daten/.test(d.title || '')), dialogs.slice(asked).map((d) => d.title));
   const token = (texts[0].match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   check('placeholders are random, not counted', Boolean(token) && /^\[\[PERSON_[A-Z2-9]{6}(?:_[A-Z])?\]\]$/.test(token), token);
   check('the tab knows the document\'s placeholders', token && store.vault(partition).valueOf(token) === 'Kunigunde Ochsenknecht');
@@ -2344,7 +2724,7 @@ async function filesStep(base) {
   received.length = 0;
   await blobPost('sitzung 4711');
   check('a page\'s own binary data passes without a question', Boolean(await waitFor(() => received.find((r) => r.path === '/api/telemetrie'), 5000))
-    && !dialogs.slice(before).some((d) => /hochladen/i.test(`${d.title} ${d.message}`)), dialogs.slice(before).map((d) => d.title));
+    && !dialogs.slice(before).some((d) => /hochladen|Unlesbare Daten/i.test(`${d.title} ${d.message}`)), dialogs.slice(before).map((d) => d.title));
   received.length = 0;
   await blobPost('Gruss an Kunigunde Ochsenknecht');
   await wait(600);
@@ -2353,7 +2733,7 @@ async function filesStep(base) {
   before = dialogs.length;
   received.length = 0;
   await blobPost('sitzung 4712');
-  check('with the extra check on, it is asked about', Boolean(await waitFor(() => dialogs.slice(before).find((d) => /hochladen/i.test(`${d.title} ${d.message}`)), 5000)),
+  check('with the extra check on, it is asked about, as unreadable data', Boolean(await waitFor(() => dialogs.slice(before).find((d) => d.title === 'Unlesbare Daten senden?' && /nicht lesen kann/.test(d.message) && d.buttons.join('|') === 'Senden|Blockieren'), 5000)),
     dialogs.slice(before).map((d) => d.title));
   store.setAskUnreadable(false);
 
@@ -2534,7 +2914,7 @@ async function docsStep() {
   fs.writeFileSync(path.join(DIR, 'Projekte', 'Alt', 'Alte Notiz.txt'), 'Erledigt.\n');
   const active = (await state()).activeId;
   const savedClipboard = await clipboard.readText();
-  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
   const idle = () => waitFor(() => { const l = library.list(); return l.pending === 0 && l.items.every((x) => x.status !== 'queued' && x.status !== 'working') ? l : null; }, 90000);
   const byTitle = (t) => library.data.items.find((x) => x.title === t);
   const setValue = (sel, value) => ui(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -2560,7 +2940,7 @@ async function docsStep() {
   // Take in: files (an old .doc cannot be), then a whole folder.
   picks.push([letter, docx, oldWord]);
   await ui(`document.querySelector('#lib-import').click()`);
-  check('files are taken in; the old format is explained', Boolean(await toast('2 Dokumente aufgenommen')) && Boolean(await toast('Scan.doc')), await ui(`document.querySelector('#toast').innerText`));
+  check('files are taken in; the old format is explained', Boolean(await toast('2 Dokumente hinzugefügt')) && Boolean(await toast('Scan.doc')), await ui(`${NOTICES}.map((n) => n.innerText).join(' | ')`));
   await idle();
   const letterItem = byTitle('Brief an Hiltrud Pfannenstiel');
   const docxItem = byTitle('Vertrag');
@@ -2623,7 +3003,7 @@ async function docsStep() {
   const rowKey = (sel, key) => ui(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true })); })()`);
   const menuLabels = (list) => list.flatMap((x) => (x.type === 'separator' ? [] : [x.label, ...(x.submenu ? menuLabels(x.submenu) : [])]));
   await waitFor(() => ui(`!!${rowMore(docxItem.id)}`), 5000);
-  check('every row of the list has its "…" button, named for screen readers', await ui(`(() => { const rows = document.querySelectorAll('#lib-items .lib-row'); const more = [...document.querySelectorAll('#lib-items .lib-row-more[aria-haspopup="menu"]')]; return rows.length >= 4 && more.length === rows.length && more.every((b) => b.getAttribute('aria-label').startsWith('Aktionen für')); })()`));
+  check('every row of the list has its "…" button, named for screen readers', await ui(`(() => { const rows = document.querySelectorAll('#lib-items .lib-row'); const more = [...document.querySelectorAll('#lib-items .lib-row-more[aria-haspopup="menu"]')]; return rows.length >= 4 && more.length === rows.length && more.every((b) => b.getAttribute('aria-label').startsWith('Menü für')); })()`));
   menuAnswer = 'rename';
   await ui(`${rowMore(docxItem.id)}.click()`);
   const askShown = (value) => waitFor(() => ui(`!document.querySelector('#lib-ask').hidden && document.querySelector('#lib-ask-input').value === ${JSON.stringify(value)}`), 3000);
@@ -2688,9 +3068,15 @@ async function docsStep() {
   const kept = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && d.pseudo.includes('Elfriede Wunderlich') ? d : null; }, 60000);
   check('a finding switched off: the version is made again with it as written', Boolean(kept) && !kept.pseudo.includes('Pfannenstiel'));
   check('… and the page follows', Boolean(await waitFor(() => ui(`document.querySelector('#lib-pseudo').innerText.includes('Elfriede Wunderlich')`), 5000)));
-  // Something marked by hand: every occurrence is replaced.
+  // Something marked by hand: every occurrence is replaced. The bar for it is
+  // always there; it rests until something is marked.
+  check('the bar for protecting by hand is there and rests: it says how, "Schützen" is off', await ui(`(() => {
+    const bar = document.querySelector('#lib-mark');
+    return !bar.hidden && bar.offsetParent !== null && !bar.classList.contains('marked') && document.querySelector('#lib-mark-btn').disabled && document.querySelector('#lib-mark-kind').disabled
+      && document.querySelector('#lib-mark-hint').textContent.includes('Markiere sie links im Original') && getComputedStyle(document.querySelector('#lib-mark-hint')).visibility === 'visible';
+  })()`));
   await ui(`(() => { const pre = document.querySelector('#lib-original-view'); const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT); let n; while ((n = walker.nextNode())) { const at = n.data.indexOf('Seestern'); if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 8); const s = getSelection(); s.removeAllRanges(); s.addRange(r); break; } } pre.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); })()`);
-  check('selected text can be protected', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-mark').hidden && document.querySelector('#lib-mark-text').textContent.includes('Seestern')`), 3000)));
+  check('selected text can be protected', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-mark').hidden && document.querySelector('#lib-mark').classList.contains('marked') && !document.querySelector('#lib-mark-btn').disabled && document.querySelector('#lib-mark-text').textContent.includes('Seestern')`), 3000)));
   await ui(`document.querySelector('#lib-mark-kind').value = 'ORG'; document.querySelector('#lib-mark-btn').click()`);
   const marked = await waitFor(async () => { await idle(); const d = library.detail(letterItem.id); return d.status === 'ok' && !d.pseudo.includes('Seestern') && d.choices.manual.length ? d : null; }, 60000);
   check('… and is replaced in the new version', Boolean(marked) && /\[\[ORG_[A-Z0-9]+(?:_[A-Z])?\]\]/.test(marked.pseudo), marked && marked.pseudo);
@@ -2727,7 +3113,7 @@ async function docsStep() {
   check('an answer filed with the document, shown with the real values', Boolean(await waitFor(() => ui(`(() => { const a = document.querySelector('#lib-answers .lib-answer'); return a && a.querySelector('.real-mark') && a.innerText.includes('Pfannenstiel') && !a.innerText.includes('[[PERSON_'); })()`), 5000)),
     await ui(`document.querySelector('#lib-answers').innerText`));
   await clipboard.writeText('');
-  await ui(`document.querySelector('#lib-answers .lib-answer .btn.primary').click()`);
+  await ui(`document.querySelector('#lib-answers .lib-answer .lib-answer-copy').click()`);
   const real = await waitFor(async () => (await clipboard.readText()) || null, 5000);
   check('the answer copied with the real values', Boolean(real) && real.includes('Pfannenstiel') && !real.includes('[['), real);
   await capture('shield-40c-library-answers');
@@ -2763,7 +3149,7 @@ async function docsStep() {
   const noteCopy = await waitFor(async () => (await clipboard.readText()) || null, 5000);
   const noteToken = ((noteCopy || '').match(/\[\[PERSON_[A-Z0-9]+(?:_[A-Z])?\]\]/) || [])[0];
   check('… copied pseudonymised, its mappings kept for the way back', Boolean(noteToken) && !NAMES.test(noteCopy) && store.documents().valueOf(noteToken) !== null, noteCopy);
-  check('… and the library shows it: count, saved (kinds only from ten documents)', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types-head').hidden && document.querySelector('#lib-item-meta').textContent.includes('aufgenommen')`), 5000)),
+  check('… and the library shows it: count, saved (kinds only from ten documents)', Boolean(await waitFor(() => ui(`document.querySelector('#lib-total').textContent === '5' && document.querySelector('#lib-types-head').hidden && document.querySelector('#lib-item-meta').textContent.includes('erstellt')`), 5000)),
     await ui(`[document.querySelector('#lib-total').textContent, document.querySelector('#lib-item-meta').textContent]`));
   await capture('shield-40d-library-text');
   await ui(`(() => {
@@ -2884,15 +3270,27 @@ async function docsStep() {
   await setValue('#lib-backup-pw', 'Testpasswort-Smoke-1');
   await setValue('#lib-backup-pw2', 'Testpasswort-Smoke-1');
   await ui(`document.querySelector('#lib-backup-form').requestSubmit()`);
+  // The backup is made and written in the background: the notice comes when the file is complete.
+  check('the backup is saved, and a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes('Sicherung gespeichert'))`), 20000)));
   const backupFile = await waitFor(() => { const n = fs.readdirSync(out).find((x) => x.endsWith('.aliasbackup')); return n ? path.join(out, n) : null; }, 15000);
   const backupData = backupFile ? fs.readFileSync(backupFile) : Buffer.alloc(0);
   check('the backup: one encrypted file', Boolean(backupFile) && backupData.slice(0, 5).toString() === 'ADLB1' && !NAMES.test(backupData.toString('latin1')));
   check('… and the password fields are emptied', await ui(`document.querySelector('#lib-backup-pw').value === '' && document.querySelector('#lib-backup-pw2').value === ''`));
   dialog.showSaveDialog = saveDialog;
+  // "Sicherung laden…": the file first, then its password.
+  check('loading a backup starts with the button alone', await ui(`!document.querySelector('#lib-restore-start').hidden && document.querySelector('#lib-restore-step').hidden`));
   picks.push([backupFile]);
+  await ui(`document.querySelector('#lib-backup-load').click()`);
+  check('"Sicherung laden…": the file is chosen first, then the password is asked', Boolean(await waitFor(() => ui(`!document.querySelector('#lib-restore-step').hidden && document.querySelector('#lib-restore-start').hidden && document.querySelector('#lib-restore-file').textContent.includes('.aliasbackup')`), 5000))
+    && picks.length === 0, await ui(`document.querySelector('#lib-restore-form').innerText`));
+  await setValue('#lib-restore-pw', 'Falsches-Passwort-1');
+  await ui(`document.querySelector('#lib-restore-form').requestSubmit()`);
+  check('a wrong password is said, and the file stays chosen', Boolean(await toast('Das Passwort stimmt nicht'))
+    && await ui(`!document.querySelector('#lib-restore-step').hidden && document.querySelector('#lib-restore-file').textContent.includes('.aliasbackup')`));
   await setValue('#lib-restore-pw', 'Testpasswort-Smoke-1');
   await ui(`document.querySelector('#lib-restore-form').requestSubmit()`);
   check('loading it again: nothing twice', Boolean(await toast('Nichts Neues')));
+  check('… and the form is back at its start, the password gone', await ui(`document.querySelector('#lib-restore-step').hidden && !document.querySelector('#lib-restore-start').hidden && document.querySelector('#lib-restore-pw').value === ''`));
 
   // Delete (asks first); the file on the PC stays.
   await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
@@ -2908,7 +3306,7 @@ async function docsStep() {
     return a.hidden ? null : { message: document.querySelector('#ask-message').textContent, tone: a.dataset.tone, buttons: [...a.querySelectorAll('#ask-buttons .btn')].map((x) => x.textContent) };
   })()`), 5000);
   check('main asks in Alias\'s own dialog too, never in a Windows message box', Boolean(mainAsk) && /löschen\?$/.test(mainAsk.message) && mainAsk.tone === 'danger'
-    && mainAsk.buttons.join('|') === 'Abbrechen|Löschen' && dialogs.length === asked, mainAsk);
+    && mainAsk.buttons.join('|') === 'Abbrechen|Dokument löschen' && dialogs.length === asked, mainAsk);
   asker.cancelAll();
   check('a question main ends (the app locks) leaves the screen, nothing is deleted', Boolean(await waitFor(() => ui(`document.querySelector('#ask').hidden && !document.querySelector('#main').inert`), 2000))
     && Boolean(library.item(docxItem.id)) && Boolean(await waitFor(() => dockApp.getTabs().overlayOpen === false, 2000)));
@@ -2933,14 +3331,13 @@ async function docsStep() {
   await ui(`document.querySelector('.page-nav-item[data-page="files"]') && document.querySelector('.page-nav-item[data-page="files"]').click()`);
   const fromSettings = await waitFor(() => ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open') && !document.body.classList.contains('docs-open')`), 3000);
   check('settings replace "Dokumente" (the tab stays hidden)', Boolean(fromSettings) && dockApp.getTabs().pageOpen === true);
-  check('protected folders and "Datei zurückholen" are in the settings', await ui(`!!document.querySelector('#page #folder-add').offsetParent && !!document.querySelector('#page #files-restore').offsetParent`));
-  await ui(`document.querySelector('#files-restore').click()`);
-  check('"Zurückholen" there leads to Dokumente › Zurückholen', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && !document.querySelector('#lib-back-view').hidden && document.querySelector('#page').hidden`), 3000)));
-  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, metaKey: true, bubbles: true }))`);
-  await ui(`document.querySelector('.page-nav-item[data-page="files"]').click()`);
-  await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
-  await ui(`document.querySelector('.page-sec[data-page="files"] [data-open-docs]').click()`);
-  check('… and that link opens Dokumente', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
+  check('protected folders are in the settings, under "Erweitert"; "Zurückholen" has its one place in Dokumente', await ui(`(() => {
+    const more = document.querySelector('#page #files-advanced');
+    more.open = true;
+    return more.contains(document.querySelector('#folder-add')) && !!document.querySelector('#page #folder-add').offsetParent && !document.querySelector('#files-restore');
+  })()`));
+  await ui(`document.querySelector('#docs-btn').click()`);
+  check('from the settings, "Dokumente" in the sidebar leads back', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.querySelector('#page').hidden`), 3000)));
   await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
 
   // Esc: from a document to the list, then back to the tab.
@@ -2954,11 +3351,11 @@ async function docsStep() {
 }
 
 // 0.23: F6 between the regions, dictation, correcting and merging
-// Zuordnungen, "Eine Person überall", the app lock.
+// Zuordnungen, "Auskunft und Löschen zu einer Person", the app lock.
 async function privacyStep(tabId) {
   const store = dockApp.getShieldStore();
   const win = dockApp.getWindow();
-  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
   const setValue = (sel, value) => ui(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const openSettings = async (page) => {
     win.webContents.send('command', 'settings', page);
@@ -3044,7 +3441,8 @@ async function privacyStep(tabId) {
     return Boolean(chosen) && document.querySelector('#dictation-tiers input[value="small"]').closest('label').textContent.includes('Empfohlen für diesen PC')
       && !document.querySelector('#dictation-install').hidden && document.querySelector('#dictation-remove').hidden;
   })()`));
-  check('dictation settings: the source and the license are named', await ui(`document.querySelector('.page-sec[data-page="general"]').textContent.includes('Hugging Face') && document.querySelector('.page-sec[data-page="general"]').textContent.includes('OpenAI Whisper unter der MIT-Lizenz')`));
+  check('dictation settings: the source is named before the click, the license in the help', await ui(`document.querySelector('.page-sec[data-page="general"]').textContent.includes('von der Plattform Hugging Face herunter. Das geschieht erst, wenn du auf „Herunterladen und einrichten“ klickst') && document.querySelector('.page-sec[data-page="help"]').textContent.includes('OpenAI Whisper unter der MIT-Lizenz')`));
+  check('dictation not set up: the view stands at "Diktat", the focus on the download button', await ui(`(() => { const h = document.querySelector('#dictation').getBoundingClientRect(); const body = document.querySelector('#page .page-body').getBoundingClientRect(); return document.activeElement === document.querySelector('#dictation-install') && h.top >= body.top - 2 && h.top < body.bottom; })()`));
   await capture('shield-30-dictation-setup');
   installed = ['small'];
   await leavePage();
@@ -3099,7 +3497,15 @@ async function privacyStep(tabId) {
   check('entries: two spellings merged into one person', Boolean(await waitFor(() => vault.valueOf(twin) === 'Kunigunde Ochsenknecht', 3000)) && Boolean(await toast('Zusammengeführt')));
   await capture('shield-31-entries-edit');
 
-  // "Eine Person überall": what Alias holds, saved as a report, then deleted everywhere.
+  // "Auskunft und Löschen zu einer Person" (under "Erweitert", folded at
+  // first): what Alias holds, saved as a report, then deleted everywhere.
+  check('the person search and the storage settings sit under "Erweitert", folded at first', await ui(`(() => {
+    const d = document.querySelector('#entries-advanced');
+    return Boolean(d) && !d.open && d.querySelector('summary').textContent === 'Erweitert'
+      && ['#person-form', '#shield-domains', '#shield-person-memory', '#shield-retention', '#shield-upload-days'].every((s) => d.contains(document.querySelector(s)))
+      && !d.contains(document.querySelector('#shield-entries')) && !d.contains(document.querySelector('#shield-clear'));
+  })()`));
+  await ui(`document.querySelector('#entries-advanced').open = true`);
   await setValue('#person-input', 'Kunigunde Ochsenknecht');
   await ui(`document.querySelector('#person-form').requestSubmit()`);
   check('one person: the report lists her placeholders', Boolean(await waitFor(() => ui(`!document.querySelector('#person-result').hidden && document.querySelector('#person-rows').textContent.includes(${JSON.stringify(right)})`), 5000)));
@@ -3130,7 +3536,16 @@ async function privacyStep(tabId) {
   check('app lock: set up', Boolean(await waitFor(() => appLock.enabled, 15000)) && Boolean(await toast('App-Sperre ist eingerichtet'))
     && Boolean(await waitFor(() => ui(`!document.querySelector('#applock-on').hidden && document.querySelector('#applock-form').hidden`), 3000)));
   await capture('shield-33-applock');
+  // What our page still holds when the lock closes (as if typed before): it must go.
+  await ui(`(() => { for (const id of ['#composer-back-text', '#lib-back-text', '#lib-answer-text', '#tab-search-input']) document.querySelector(id).value = 'Elfriede Wunderlich kommt.'; })()`);
   await ui(`document.querySelector('#applock-now').click()`);
+  check('locked: what our page still showed is emptied (right panel, "Zurückholen", "Dokumente", tab search, the picture of the page)', Boolean(await waitFor(() => ui(`(() => {
+    const empty = ['#composer-text', '#composer-back-text', '#lib-back-text', '#lib-answer-text', '#tab-search-input'].every((id) => document.querySelector(id).value === '');
+    const snap = document.querySelector('#snapshot');
+    return !document.querySelector('#lock-gate').hidden && empty && snap.hidden && !snap.getAttribute('src')
+      && document.querySelector('#overlay').hidden && document.querySelector('#page').hidden && document.querySelector('#docs').hidden
+      && !document.querySelector('#lib-list-view').hidden && document.querySelector('#lib-item-view').hidden;
+  })()`), 5000)));
   check('locked: the lock screen covers everything', Boolean(await waitFor(() => ui(`!document.querySelector('#lock-gate').hidden && document.querySelector('#main').inert && document.querySelector('#sidebar').inert`), 5000)));
   check('locked: no page is loaded, the vault is closed', dockApp.getTabs().views.size === 0 && store.locked);
   const lockedSnap = await ui(`window.dock.getShield()`);
@@ -3275,7 +3690,7 @@ async function updateStep() {
   const { session } = require('electron');
   const trustLib = require('../src/main/update-trust');
   const win = dockApp.getWindow();
-  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
+  const toast = (part) => waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => n.innerText.includes(${JSON.stringify(part)}))`), 8000);
   const statusText = () => ui(`document.querySelector('#update-status').textContent`);
   const keyPair = (alg) => crypto.generateKeyPairSync(alg);
   const ed = keyPair('ed25519');
@@ -3367,8 +3782,9 @@ async function updateStep() {
   check('updates: a newer signed release is downloaded and ready', ready && ready.status === 'ready' && ready.version === '999.0.0'
     && inDir().includes(name) && inDir().includes('pending.json'), { ready, dir: inDir() });
   check('updates: the notice says it installs on quit and offers a restart', Boolean(await toast('Version 999.0.0 ist bereit. Alias installiert sie beim Beenden.'))
-    && await ui(`[...document.querySelectorAll('#toast .toast')].some((n) => n.innerText.includes('Jetzt neu starten'))`));
+    && await ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => n.innerText.includes('Jetzt neu starten'))`));
   check('updates: the settings show it and the restart button', /Version 999\.0\.0 ist bereit/.test(await statusText()) && !(await ui(`document.querySelector('#update-restart').hidden`)));
+  check('updates: with a version ready, "Jetzt prüfen" is gone (one button, one next step)', await ui(`document.querySelector('#update-check').hidden`));
   await ui(`document.querySelector('#updates').scrollIntoView({ block: 'start' })`);
   await capture('shield-36-update-ready');
 
@@ -3390,7 +3806,7 @@ async function updateStep() {
   await dockApp.getUpdater().restore();
   fs.writeFileSync(path.join(updatesDir, name), Buffer.alloc(installer.length, 7));
   await ui(`document.querySelector('#update-restart').click()`);
-  check('updates: a file changed on disk is not started', Boolean(await toast('Das Update konnte nicht gestartet werden.')) && spawned.length === 1 && quits === 1, { spawned, quits });
+  check('updates: a file changed on disk is not started', Boolean(await toast('Alias konnte das Update nicht starten.')) && spawned.length === 1 && quits === 1, { spawned, quits });
 
   // Done: an updater without keys, nothing left behind.
   dockApp.setUpdaterForTests({ trust: trustLib.loadTrust(null), spawnFn: () => { throw new Error('never'); } });

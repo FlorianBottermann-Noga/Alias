@@ -49,7 +49,7 @@ test('the terms screen covers the window from the start (fails closed)', () => {
 
 test('main process: no tab, shortcut, command or UI channel before acceptance', () => {
   const tabs = read('src/main/tabs.js');
-  assert.match(tabs, /ensureView\(tab\) \{[\s\S]{0,300}if \(!this\.unlocked \|\| !this\.unlocked\(\)\) return null;/);
+  assert.match(tabs, /ensureView\(tab, \{ url = '' \} = \{\}\) \{[\s\S]{0,300}if \(!this\.unlocked \|\| !this\.unlocked\(\)\) return null;/);
   const main = read('src/main/main.js');
   assert.match(main, /t\.version === config\.TERMS_VERSION/);
   // The app lock (src/main/applock.js) closes the same doors.
