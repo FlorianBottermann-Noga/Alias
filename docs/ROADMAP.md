@@ -57,7 +57,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 | --- | --- | --- | --- |
 | TLS zu Diensten/KI | Chromium: X25519MLKEM768 oder klassisch | mittel („Store now, decrypt later“ für Chats, wenn der Anbieter noch klassisch verschlüsselt) | sichtbar machen (P2), Pseudonymisierung als Datensparsamkeit |
 | Server-Zertifikate (Web-PKI) | RSA/ECDSA | niedrig (erst relevant, wenn ein Quantencomputer existiert) | nicht in unserer Hand; Electron aktuell halten |
-| `shield.bin` | DPAPI (AES-256) | niedrig (symmetrisch, 256 Bit) | keine |
+| `shield.bin` | AES-256-GCM, Schlüssel per DPAPI | niedrig (symmetrisch, 256 Bit) | keine |
 | Cookies (Installer) | AES-256-GCM, Schlüssel per DPAPI | niedrig | keine |
 | Modelldateien | SHA-256, fest im Repo | niedrig (Zweit-Urbild-Resistenz reicht) | zusätzlich beim Laden prüfen (P5) |
 | Installer/Updates | unsigniert | **hoch** für künftige Updates (Leitlinie: quantensichere Update-Mechanismen bis 2030) | P7 |

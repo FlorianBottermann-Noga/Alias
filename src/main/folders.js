@@ -10,7 +10,7 @@
 // - Originals are only read, never changed.
 // - Mappings of all documents live in one vault (shield-store DOCUMENTS),
 //   inside the encrypted shield.bin; the list of processed files (names,
-//   placeholders used) in folders.bin, encrypted the same way (safeStorage).
+//   placeholders used) in folders.bin, encrypted the same way (account-crypt.js).
 // - A file is done again when it changed or when the settings that decide
 //   what is replaced changed (store.fingerprint()).
 // - Files that cannot be pseudonymised (PDF, …) get no copy: the folder of
@@ -23,6 +23,8 @@ const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/file
 const { safeName } = require('./files');
 const { t, tk, tm } = require('./i18n');
 const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
+const { readSteady } = require('./disk');
+const { isNotNow } = require('./account-crypt');
 
 const INDEX_FILE = 'folders.bin';
 const MAX_FILES = 20000;
@@ -44,7 +46,7 @@ class Folders {
    * @param {import('./shield-store').ShieldStore} deps.store
    * @param {import('./files').FileGuard} deps.guard
    * @param {string} deps.dir                      where folders.bin lives
-   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  Electron safeStorage
+   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  AccountCrypt
    * @param {() => void} deps.onChange
    * @param {(vaultChanged: boolean) => void} [deps.onVault]
    * @param {import('./applock').AppLock} [deps.lock]  the optional app lock (folders.bin gets its layer)
@@ -90,6 +92,7 @@ class Folders {
       reseal: () => {
         try {
           if (!this.running) this.load();
+          if (this.blocked) return false;
           if (fs.existsSync(this.file) || Object.keys(this.index.folders).length) this.save();
           return true;
         } catch (_) { return false; }
@@ -102,7 +105,7 @@ class Folders {
    * vault: retention). null while the list is not loaded (locked, not started).
    */
   tokens() {
-    if (!this.running && this.folders.length) return null;
+    if (this.blocked || (!this.running && this.folders.length)) return null;
     const out = new Set();
     for (const f of Object.values(this.index.folders)) {
       for (const e of Object.values((f && f.files) || {})) for (const token of (e && e.tokens) || []) out.add(token);
@@ -117,14 +120,16 @@ class Folders {
   load() {
     this.index = { version: 1, folders: {} };
     this.loadedPlain = false;
+    this.blocked = false; // the file is there but cannot be read right now: never written over in this run
     if (!this.crypt.isEncryptionAvailable() || !fs.existsSync(this.file)) return;
     try {
-      const text = this.crypt.decryptString(fs.readFileSync(this.file));
+      const text = this.crypt.decryptString(readSteady(this.file));
       this.loadedPlain = !isSealed(text);
       const raw = JSON.parse(openWith(this.lock, 'folders', text));
       if (raw && raw.folders && typeof raw.folders === 'object') this.index = { version: 1, folders: raw.folders };
     } catch (err) {
       if (isLockedError(err)) return;
+      if (isNotNow(err)) { this.blocked = true; return; }
       // Unreadable: start over (the copies are made again).
       try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { /* ignore */ }
     }
@@ -134,7 +139,7 @@ class Folders {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     if (!this.crypt.isEncryptionAvailable()) return; // memory only
-    if (this.lock && this.lock.locked) return; // never over the real file
+    if (this.blocked || (this.lock && this.lock.locked)) return; // never over the real file
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, this.crypt.encryptString(sealWith(this.lock, 'folders', JSON.stringify(this.index))));
     fs.renameSync(tmp, this.file);

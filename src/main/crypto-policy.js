@@ -71,16 +71,16 @@ const INVENTORY = [
   {
     id: 'vault',
     component: 'Zuordnungen der Pseudonymisierung (shield.bin) und Verzeichnis der geschützten Ordner (folders.bin)', // i18n-ignore
-    provider: 'Electron safeStorage → Windows DPAPI',
-    algorithms: ['AES-256', 'HMAC-SHA-512'],
+    provider: 'Node.js crypto; Schlüssel (account.bin) per Electron safeStorage → Windows DPAPI', // i18n-ignore
+    algorithms: ['AES-256-GCM', 'randomBytes'],
     purpose: 'Vertraulichkeit der Platzhalter ↔ echten Angaben auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Symmetrisch mit 256 Bit; an das Windows-Konto gebunden. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte. Mit App-Sperre zusätzlich `app-lock`.', // i18n-ignore
+    note: 'Zufälliger 256-Bit-Schlüssel, an das Windows-Konto gebunden; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte. Mit App-Sperre zusätzlich `app-lock`.', // i18n-ignore
   },
   {
     id: 'library',
     component: 'Bibliothek „Dokumente“ (library/index.bin, library/blobs/*.bin): Originale, pseudonymisierte Fassungen, Antworten',
-    provider: 'Node.js crypto; Schlüssel per Electron safeStorage → Windows DPAPI', // i18n-ignore
+    provider: 'Node.js crypto; Schlüssel (key.bin) verschlüsselt mit dem Schlüssel aus account.bin, dieser per Electron safeStorage → Windows DPAPI', // i18n-ignore
     algorithms: ['AES-256-GCM', 'randomBytes'],
     purpose: 'Vertraulichkeit und Unverändertheit der Dokumente auf dem PC', // i18n-ignore
     quantum: 'low',
@@ -175,7 +175,6 @@ const ALGORITHMS = {
   Ed25519: { primitive: 'signature', level: 0, curve: 'Edwards25519' },
   'ML-DSA-65': { primitive: 'signature', level: 3, parameterSet: 'ML-DSA-65' },
   'AES-256': { primitive: 'block-cipher', level: 5, mode: 'cbc', parameterSet: '256' },
-  'HMAC-SHA-512': { primitive: 'mac', level: 5 },
   'HMAC-SHA-256': { primitive: 'mac', level: 5 },
   'SHA-256': { primitive: 'hash', level: 2, parameterSet: '256' },
   scrypt: { primitive: 'kdf' },

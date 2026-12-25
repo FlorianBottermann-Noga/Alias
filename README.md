@@ -315,6 +315,7 @@ Alias shows the official web versions, without a faked browser identifier (servi
 Alias has no server and no telemetry. On its own, the installed app only asks for updates once a day (can be switched off, see *Updates*); the place where the releases are stored only learns your IP address. For controllers under the GDPR (data inventory, technical and organisational measures, a template for the record of processing activities, help with the data protection impact assessment, AI Act): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Name recognition runs entirely locally; the model is included in the installer and never downloads anything. Before every load Alias checks each model file against its checksum (SHA-256); if one has been changed, name recognition stays off and pseudonymisation tells you. Which encryption Alias uses for what, and how it holds up against quantum computers: [docs/CRYPTO.md](docs/CRYPTO.md). Data is stored in `%APPDATA%\ArtifactDock` (the folder keeps the project's first name so that tabs, sign-ins and mappings are preserved):
 
 - `tabs.json`: tab list (link, name, colour, site icon, pseudonymisation on/off, pinned), permission decisions, settings (including the global switch, sidebar)
+- `account.bin`: the key for the following files, protected by your Windows account (DPAPI). If you back up the data folder, always back up all of it: without `account.bin` and `Local State` the other files cannot be opened.
 - `shield.bin`: pseudonymisation settings and lists and the mappings placeholder ↔ real detail, **encrypted** with your Windows account (DPAPI). If no encryption is available, the mappings stay in memory only until you quit.
 - `folders.bin`: index of the protected folders (files, status, placeholders), also **encrypted**
 - `library`: *Documents*, **encrypted** (see above)
@@ -378,7 +379,8 @@ src/main/          Main process
   main.js          Start, window, keyboard shortcuts, actions, preview requests
   tabs.js          One WebContentsView per tab, pop-ups, find, zoom, site icons
   shield.js        Pseudonymisation: intercepts requests through the DevTools protocol
-  shield-store.js  Settings and mappings, encrypted (safeStorage)
+  account-crypt.js  Key of the Windows account (safeStorage), encryption of our own files
+  shield-store.js  Settings and mappings, encrypted (account-crypt.js)
   recognizer.js    Starts the local name recognition in a hidden window
   websecurity.js   Browser tabs: HTTPS first, tracking protection
   downloads.js     Downloads with progress, confirmation for program files, Windows mark

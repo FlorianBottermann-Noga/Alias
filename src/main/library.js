@@ -19,12 +19,12 @@
 //             with the real values, only here. Files dropped into the
 //             library that carry a document's placeholders are filed so.
 //
-// Storage (<data>/library): key.bin – a random 256-bit key, wrapped with the
-// Windows account (Electron safeStorage, DPAPI); index.bin and blobs/*.bin –
+// Storage (<data>/library): key.bin – a random 256-bit key, encrypted for the
+// Windows account (src/main/account-crypt.js, DPAPI); index.bin and blobs/*.bin –
 // AES-256-GCM with that key. Each file is written under a temporary name,
 // flushed to the disk and only then given its name (writeDurable): a power
 // cut leaves the old file or the new one, never half of one. Without
-// safeStorage nothing is stored: the
+// that encryption nothing is stored: the
 // library is unavailable (fail closed). The key is bound to the Windows
 // account, so a backup ("Sicherung") is one file encrypted with a password
 // of the user's (scrypt + AES-256-GCM), together with the mappings needed to
@@ -42,7 +42,8 @@ const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
 const { isRiskyFile } = require('./urls');
-const { writeDurable } = require('./disk');
+const { readSteady, writeDurable } = require('./disk');
+const { isNotNow } = require('./account-crypt');
 const { t, tk, tm } = require('./i18n');
 const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
 
@@ -222,7 +223,7 @@ class Library {
   /**
    * @param {object} deps
    * @param {string} deps.dir                    data folder (library in <dir>/library)
-   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  Electron safeStorage
+   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  AccountCrypt
    * @param {import('./files').FileGuard} deps.guard
    * @param {import('./shield-store').ShieldStore} deps.store   documents vault, lookup
    * @param {() => string} deps.fingerprint      what decides a pseudonymised version
@@ -255,9 +256,9 @@ class Library {
 
   get keyFile() { return path.join(this.root, 'key.bin'); }
 
-  /** key.bin: the key wrapped by safeStorage (and the app lock's layer, if set). */
+  /** key.bin: the key encrypted for this Windows account (and the app lock's layer, if set). */
   readKey() {
-    const text = this.crypt.decryptString(fs.readFileSync(this.keyFile));
+    const text = this.crypt.decryptString(readSteady(this.keyFile));
     const key = Buffer.from(openWith(this.lock, 'library-key', text), 'base64');
     if (key.length !== 32) throw new Error('bad key');
     return { key, plain: !isSealed(text) };
@@ -293,12 +294,17 @@ class Library {
         key = crypto.randomBytes(32);
         this.writeKey(key);
       }
-      const data = fs.existsSync(indexFile) ? JSON.parse(unseal(key, fs.readFileSync(indexFile)).toString('utf8')) : null;
+      const data = fs.existsSync(indexFile) ? JSON.parse(unseal(key, readSteady(indexFile)).toString('utf8')) : null;
       this.key = key;
       this.data = data ? Library.cleanData(data) : { version: 1, folders: [], items: [] };
     } catch (err) {
       this.key = null;
       if (isLockedError(err)) { this.locked = true; return; }
+      if (isNotNow(err)) {
+        // It may be fine: no offer to start a new library.
+        this.problem = tk('„Dokumente“ lässt sich gerade nicht öffnen. Vielleicht benutzt ein anderes Programm eine der Dateien. Beende Alias und starte es neu. Deine Dokumente bleiben erhalten.');
+        return;
+      }
       // Never overwritten: perhaps another Windows account can open it, or a
       // backup helps. The user can start a new library (resetUnreadable).
       this.unreadable = true;
@@ -437,7 +443,9 @@ class Library {
     if (this.unreadable || !fs.existsSync(this.keyFile)) return true;
     let key = this.key;
     if (!key) {
-      try { key = this.readKey().key; } catch (_) { return true; } // unreadable: left as it is
+      // Unreadable: left as it is. Not readable right now: the password must
+      // not go while the key still has its layer.
+      try { key = this.readKey().key; } catch (err) { return !isNotNow(err); }
     }
     try { this.writeKey(key); return true; } catch (_) { return false; }
   }

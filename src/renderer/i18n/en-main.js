@@ -256,6 +256,7 @@
   'Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.': 'The password is wrong, or the backup is damaged.',
   '„Dokumente“ braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar. Deshalb speichert Alias in „Dokumente“ nichts.': 'Documents needs the encryption of your Windows account. It is not available right now. So Alias does not store anything in Documents.',
   '„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst „Dokumente“ neu anlegen und eine Sicherung hineinladen. Die alten Inhalte bleiben dabei unangetastet liegen.': 'Documents cannot be opened with this Windows account. You can start Documents afresh and load a backup into it. The old contents are left untouched.',
+  '„Dokumente“ lässt sich gerade nicht öffnen. Vielleicht benutzt ein anderes Programm eine der Dateien. Beende Alias und starte es neu. Deine Dokumente bleiben erhalten.': 'Documents cannot be opened right now. Another program may be using one of the files. Quit Alias and start it again. Your documents are kept.',
   'Gib dem Ordner einen Namen.': 'Give the folder a name.',
   'Den übergeordneten Ordner gibt es nicht mehr.': 'The parent folder no longer exists.',
   'Mehr als {n} Ordnerebenen sind nicht möglich.': 'More than {n} folder levels are not possible.',

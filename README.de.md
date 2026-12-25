@@ -315,6 +315,7 @@ Alias zeigt die offiziellen Web-Versionen, ohne vorgetäuschte Browser-Kennung (
 Alias hat keinen Server und keine Telemetrie. Von sich aus fragt die installierte App nur einmal am Tag nach Updates (abschaltbar, siehe *Updates*); dabei erfährt die Ablage der Releases nur deine IP-Adresse. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
 
 - `tabs.json`: Tab-Liste (Link, Name, Farbe, Site-Icon, Pseudonymisierung an/aus, angeheftet), Berechtigungs-Entscheidungen, Einstellungen (inkl. globaler Schalter, Seitenleiste)
+- `account.bin`: der Schlüssel für die folgenden Dateien, geschützt durch dein Windows-Konto (DPAPI). Willst du den Datenordner sichern, sichere ihn immer als Ganzes: Ohne `account.bin` und `Local State` lassen sich die anderen Dateien nicht öffnen.
 - `shield.bin`: Einstellungen und Listen der Pseudonymisierung und die Zuordnungen Platzhalter ↔ echte Angabe, **verschlüsselt** mit deinem Windows-Konto (DPAPI). Steht keine Verschlüsselung zur Verfügung, bleiben die Zuordnungen nur bis zum Beenden im Speicher.
 - `folders.bin`: Verzeichnis der geschützten Ordner (Dateien, Stand, Platzhalter), ebenso **verschlüsselt**
 - `library`: *Dokumente*, **verschlüsselt** (siehe oben)
@@ -378,7 +379,8 @@ src/main/          Hauptprozess
   main.js          Start, Fenster, Tastenkürzel, Aktionen, Vorschau-Anfragen
   tabs.js          Eine WebContentsView pro Tab, Popups, Suchen, Zoom, Site-Icons
   shield.js        Pseudonymisierung: fängt Anfragen per DevTools-Protokoll ab
-  shield-store.js  Einstellungen und Zuordnungen, verschlüsselt (safeStorage)
+  account-crypt.js  Schlüssel des Windows-Kontos (safeStorage), Verschlüsselung der eigenen Dateien
+  shield-store.js  Einstellungen und Zuordnungen, verschlüsselt (account-crypt.js)
   recognizer.js    Startet die lokale Namenserkennung in einem verborgenen Fenster
   websecurity.js   Browser-Tabs: HTTPS zuerst, Tracking-Schutz
   downloads.js     Downloads mit Fortschritt, Rückfrage bei Programmdateien, Windows-Kennzeichnung

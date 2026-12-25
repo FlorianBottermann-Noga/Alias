@@ -63,6 +63,7 @@ const { ShieldStore, DOCUMENTS } = require('./shield-store');
 const spellingModule = require('./spelling');
 const { Reauth } = require('./reauth');
 const { AppLock } = require('./applock');
+const { AccountCrypt } = require('./account-crypt');
 const { Speech } = require('./speech');
 const { Updater } = require('./updater');
 const { isHttps } = require('./speech-models');
@@ -133,6 +134,8 @@ let win = null;
 let store = null;
 let tabs = null;
 let shieldStore = null;
+// The Windows account's key for our own files (src/main/account-crypt.js).
+let accountCrypt = null;
 // The optional app lock (src/main/applock.js); null until the app is ready.
 let appLock = null;
 // Dictation (src/main/speech.js): Whisper in a hidden, network-less window.
@@ -242,7 +245,7 @@ function removeLeftSessions() {
  */
 let blockedDataTold = false;
 function warnBlockedData() {
-  if (blockedDataTold || !(store.blocked || shieldStore.blocked)) return;
+  if (blockedDataTold || !(store.blocked || shieldStore.blocked || accountCrypt.waiting)) return;
   blockedDataTold = true;
   toast(t('Alias konnte seine gespeicherten Daten nicht lesen, weil ein anderes Programm die Datei gerade benutzt. Beende Alias und starte es neu. Bis dahin fehlen Tabs oder Zuordnungen, und Alias speichert nichts Neues.'), 'error',
     noticeAction(t('Alias beenden'), () => app.quit()), true);
@@ -1874,18 +1877,20 @@ if (!app.requestSingleInstanceLock()) {
     w.focus();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(IS_MAC
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
       : null);
 
+    // The only wait before the window: the key of the Windows account.
     const dataDir = app.getPath('userData');
+    accountCrypt = await AccountCrypt.open(dataDir, safeStorage);
     store = new Store(dataDir);
     removeLeftSessions();
     i18n.setLanguage(store.getSetting('language', 'auto'), i18n.systemLanguages(app));
-    appLock = new AppLock(dataDir, { crypt: safeStorage });
-    shieldStore = new ShieldStore(dataDir, { lock: appLock });
+    appLock = new AppLock(dataDir, { crypt: accountCrypt });
+    shieldStore = new ShieldStore(dataDir, { crypt: accountCrypt, lock: appLock });
     shieldStore.onSaveError = (err) => toast(err
       ? t('Alias konnte die Zuordnungen der Pseudonymisierung gerade nicht speichern. Vielleicht ist die Datei gesperrt oder die Festplatte voll. Alias versucht es weiter.')
       : t('Die Zuordnungen der Pseudonymisierung sind wieder gespeichert.'), err ? 'error' : 'info');
@@ -1990,7 +1995,7 @@ if (!app.requestSingleInstanceLock()) {
       guard,
       modelReady: () => recognizer.available,
       dir: dataDir,
-      crypt: safeStorage,
+      crypt: accountCrypt,
       lock: appLock,
       onChange: () => broadcastSoon(),
     });
@@ -1999,7 +2004,7 @@ if (!app.requestSingleInstanceLock()) {
     let libraryTimer = null;
     library = new Library({
       dir: dataDir,
-      crypt: safeStorage,
+      crypt: accountCrypt,
       lock: appLock,
       guard,
       store: shieldStore,

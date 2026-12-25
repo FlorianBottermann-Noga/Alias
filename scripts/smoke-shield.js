@@ -12,7 +12,12 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
-const { app, clipboard, desktopCapturer, nativeImage, nativeTheme, screen, dialog, shell, ipcMain } = require('electron');
+const { app, clipboard, desktopCapturer, nativeImage, nativeTheme, screen, dialog, shell, ipcMain, safeStorage } = require('electron');
+// Electron 46 removes these calls: whoever still uses them fails here already.
+const removedCalls = [];
+for (const name of ['isEncryptionAvailable', 'encryptString', 'decryptString']) {
+  safeStorage[name] = () => { removedCalls.push(name); throw new Error(`safeStorage.${name} is gone in Electron 46`); };
+}
 
 const OUT = path.resolve(process.env.SMOKE_OUT || path.join(__dirname, '..', 'smoke-output'));
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'artifactdock-shield-'));
@@ -439,6 +444,7 @@ async function run() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   await app.whenReady();
+  await waitFor(() => dockApp.getShieldStore());
   // The steps before 23 test typing straight into the page (the fallback).
   check('protected input is on by default', dockApp.getShieldStore().settings.composer === true);
   dockApp.getShield().setComposer(false);
@@ -2931,6 +2937,9 @@ async function docsStep() {
   await ui(`document.querySelector('#docs-btn').click()`);
   check('"Dokumente" shows instead of the tab, without the right panel', Boolean(await waitFor(() => ui(`!document.querySelector('#docs').hidden && document.body.classList.contains('docs-open') && document.querySelector('#viewport').offsetParent === null && document.querySelector('#composer').hidden && document.querySelector('#docs-btn').getAttribute('aria-current') === 'page'`), 3000))
     && dockApp.getTabs().pageOpen === true && (!active || !viewOf(active).visible));
+  check('nothing uses the synchronous encryption that Electron 46 removes', removedCalls.length === 0, removedCalls);
+  check('our own files are encrypted under the key in account.bin, which Windows protects', fs.existsSync(path.join(DATA, 'account.bin'))
+    && ['shield.bin', path.join('library', 'key.bin')].every((f) => fs.readFileSync(path.join(DATA, f)).subarray(0, 8).toString('latin1') === 'ALIASAC1'));
   check('the library is available (encrypted with the Windows account)', library.available && fs.existsSync(path.join(DATA, 'library', 'key.bin'))
     && Boolean(await waitFor(() => ui(`document.querySelector('#lib-gate').hidden && !document.querySelector('#lib').hidden`), 3000)));
   check('the top bar is the path back', await ui(`!document.querySelector('#crumbs').hidden && document.querySelector('#crumbs').innerText.includes('Dokumente') && document.querySelector('#address-form').offsetParent === null`));

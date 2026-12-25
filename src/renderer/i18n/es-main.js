@@ -228,6 +228,7 @@
   'Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.': 'La contraseña no es correcta o la copia de seguridad está dañada.',
   '„Dokumente“ braucht die Verschlüsselung deines Windows-Kontos. Sie ist gerade nicht verfügbar. Deshalb speichert Alias in „Dokumente“ nichts.': 'Documentos necesita el cifrado de tu cuenta de Windows. Ahora mismo no está disponible. Por eso Alias no guarda nada en Documentos.',
   '„Dokumente“ lässt sich mit diesem Windows-Konto nicht öffnen. Du kannst „Dokumente“ neu anlegen und eine Sicherung hineinladen. Die alten Inhalte bleiben dabei unangetastet liegen.': 'Documentos no se puede abrir con esta cuenta de Windows. Puedes crear Documentos de nuevo y cargar en él una copia de seguridad. El contenido antiguo se queda intacto.',
+  '„Dokumente“ lässt sich gerade nicht öffnen. Vielleicht benutzt ein anderes Programm eine der Dateien. Beende Alias und starte es neu. Deine Dokumente bleiben erhalten.': 'Documentos no se puede abrir en este momento. Quizá otro programa esté usando uno de los archivos. Cierra Alias y vuelve a iniciarlo. Tus documentos se conservan.',
   'Gib dem Ordner einen Namen.': 'Ponle un nombre a la carpeta.',
   'Den übergeordneten Ordner gibt es nicht mehr.': 'La carpeta superior ya no existe.',
   'Mehr als {n} Ordnerebenen sind nicht möglich.': 'No se permiten más de {n} niveles de carpetas.',

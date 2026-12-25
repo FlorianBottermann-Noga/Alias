@@ -1,7 +1,7 @@
 'use strict';
 
 // Optional app lock: a password of the user's as an extra layer under the
-// Windows account encryption (Electron safeStorage, DPAPI) for the files that
+// Windows account encryption (src/main/account-crypt.js, DPAPI) for the files that
 // hold real values or open them: shield.bin (placeholders ↔ real values,
 // "Meine Angaben", the lists), library/key.bin (the key of "Dokumente") and
 // folders.bin (names of the files in protected folders). Off by default.
@@ -11,7 +11,7 @@
 //   KEK ──AES-256-GCM──▶ MK, a random 256-bit master key, wrapped in lock.bin
 //   MK  ──AES-256-GCM──▶ the content of each file (text marker "ADKL1:",
 //                        the file's purpose as additional data)
-//   each file as a whole ──safeStorage (DPAPI)──▶ disk, as before
+//   each file as a whole ──account key (DPAPI)──▶ disk, as before
 //
 // There is NO recovery. Without the password nobody can read these files,
 // Alias included; a forgotten password means starting over (Alias then sets
@@ -38,7 +38,7 @@
 // and start again after unlocking.
 //
 // What main does (src/main/main.js):
-//   - one AppLock(dataDir, { crypt: safeStorage }) before the store; pass it
+//   - one AppLock(dataDir, { crypt: accountCrypt }) before the store; pass it
 //     to ShieldStore, Library and Folders; register the shield:
 //     lock.register({ dropSecrets: () => shield.dropSecrets() });
 //   - at start with lock.locked: show the lock screen before anything else
@@ -59,7 +59,7 @@
 //     retention timer.
 //
 // Results are { ok: true } or { ok: false, error } with error one of
-// 'unavailable' (no safeStorage), 'already-set', 'not-set', 'weak' (fewer
+// 'unavailable' (no account encryption), 'already-set', 'not-set', 'weak' (fewer
 // than 8 characters), 'wrong-password', 'damaged' (lock.bin unreadable),
 // 'write' (a file could not be written), 'busy', 'wait' (too many wrong
 // passwords: { retryIn } ms). The UI turns them into text.
@@ -68,12 +68,13 @@
 // row every further try waits, doubling from WAIT_MS up to MAX_WAIT_MS (in
 // memory: a restart of Alias does not make guessing faster than scrypt).
 //
-// Node's crypto only; Electron-free (safeStorage injected as crypt).
+// Node's crypto only; Electron-free (AccountCrypt injected as crypt).
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { writeDurable } = require('./disk');
+const { readSteady, writeDurable } = require('./disk');
+const { isNotNow } = require('./account-crypt');
 
 const FILE = 'lock.bin';
 const MAGIC = Buffer.from('ADPW1');
@@ -110,7 +111,7 @@ class AppLock {
   /**
    * @param {string} dir  data folder (lock.bin)
    * @param {object} deps
-   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  Electron safeStorage
+   * @param {{ isEncryptionAvailable, encryptString, decryptString }} deps.crypt  AccountCrypt
    * @param {{ logN, r, p }} [deps.scrypt]  for tests only
    * @param {() => number} [deps.now]  for tests only
    */
@@ -166,7 +167,7 @@ class AppLock {
   // ------------------------------------------------------------ lock.bin ---
 
   readLock() {
-    const buf = Buffer.from(this.crypt.decryptString(fs.readFileSync(this.file)), 'base64');
+    const buf = Buffer.from(this.crypt.decryptString(readSteady(this.file)), 'base64');
     const m = MAGIC.length;
     if (buf.length !== HEAD + 12 + 16 + 32 || !buf.subarray(0, m).equals(MAGIC)) throw new Error('damaged');
     const params = { logN: buf[m], r: buf[m + 1], p: buf[m + 2] };
@@ -184,7 +185,7 @@ class AppLock {
   async tryPassword(password) {
     if (this.retryIn > 0) return { ...fail('wait'), retryIn: this.retryIn };
     let mk;
-    try { mk = await this.unwrap(password); } catch (_) { return fail('damaged'); }
+    try { mk = await this.unwrap(password); } catch (err) { return fail(isNotNow(err) ? 'busy' : 'damaged'); }
     if (!mk) {
       this.failures += 1;
       if (this.failures >= FREE_TRIES) {
@@ -395,7 +396,7 @@ const isLockedError = (err) => Boolean(err && err.code === 'ALIAS_LOCKED');
 const isSealed = (text) => AppLock.isSealed(text);
 
 /**
- * For participants: a file's text before safeStorage. Without a lock
+ * For participants: a file's text before the account encryption. Without a lock
  * unchanged; with a password set but not entered, nothing may be written
  * (throws ALIAS_LOCKED) – a file without the layer would replace one with it.
  */
@@ -405,7 +406,7 @@ function sealWith(lock, purpose, text) {
   return lock.seal(purpose, text);
 }
 
-/** For participants: a file's text after safeStorage (throws ALIAS_LOCKED while locked). */
+/** For participants: a file's text after the account encryption (throws ALIAS_LOCKED while locked). */
 function openWith(lock, purpose, text) {
   if (lock) return lock.open(purpose, text);
   if (isSealed(text)) throw new Error('sealed without a password');

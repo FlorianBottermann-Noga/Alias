@@ -34,10 +34,11 @@ Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
 | Datei / Ort | Inhalt | Schutz |
 | --- | --- | --- |
 | `tabs.json` | Tabs (Adresse, Name, Reihenfolge), Einstellungen, Zeitpunkt der Zustimmung zu den Nutzungsbedingungen; Seitentitel geschützter Tabs nur mit Platzhaltern | Klartext (enthält keine echten Angaben aus geschützten Tabs) |
-| `shield.bin` | Einstellungen der Pseudonymisierung, „Meine Angaben“, Listen („Immer schützen“, „Nie ersetzen“, eigene Kategorien), die Zuordnungen (Platzhalter ↔ echte Angabe) je Bereich, das eigene Wörterbuch der Rechtschreibprüfung, der geheime Schlüssel der Platzhalter | Windows-Datenschutz-API (DPAPI, an dein Konto gebunden); mit App-Sperre zusätzlich AES-256-GCM mit einem Schlüssel aus deinem Passwort (scrypt) |
-| `library\` (`key.bin`, `index.bin`, `blobs\*.bin`) | „Dokumente“: Originale, pseudonymisierte Fassungen, Antworten, Ordner, Schlagwörter, „Hochgeladen“; je Dokument die letzten 20 Sendungen mit „An KI senden“ (Zeitpunkt, Tab, nur der Host des Dienstes) | AES-256-GCM; der Schlüssel ist mit DPAPI (und der App-Sperre) geschützt |
-| `folders.bin` | Liste der „Geschützten Ordner“ und ihrer Kopien | DPAPI (und App-Sperre) |
-| `lock.bin` | Nur bei eingerichteter App-Sperre: Salz und Prüfwert des Passworts, nie das Passwort | DPAPI |
+| `account.bin` | Der Schlüssel, mit dem Alias seine Dateien verschlüsselt. Ohne ihn lassen sich `shield.bin`, `folders.bin`, `lock.bin` und `library\` nicht mehr öffnen | Windows-Datenschutz-API (DPAPI, an dein Konto gebunden) |
+| `shield.bin` | Einstellungen der Pseudonymisierung, „Meine Angaben“, Listen („Immer schützen“, „Nie ersetzen“, eigene Kategorien), die Zuordnungen (Platzhalter ↔ echte Angabe) je Bereich, das eigene Wörterbuch der Rechtschreibprüfung, der geheime Schlüssel der Platzhalter | AES-256-GCM mit dem Schlüssel aus `account.bin`; mit App-Sperre zusätzlich AES-256-GCM mit einem Schlüssel aus deinem Passwort (scrypt) |
+| `library\` (`key.bin`, `index.bin`, `blobs\*.bin`) | „Dokumente“: Originale, pseudonymisierte Fassungen, Antworten, Ordner, Schlagwörter, „Hochgeladen“; je Dokument die letzten 20 Sendungen mit „An KI senden“ (Zeitpunkt, Tab, nur der Host des Dienstes) | AES-256-GCM; der Schlüssel ist mit dem aus `account.bin` (und der App-Sperre) geschützt |
+| `folders.bin` | Liste der „Geschützten Ordner“ und ihrer Kopien | wie `shield.bin` |
+| `lock.bin` | Nur bei eingerichteter App-Sperre: Salz und Prüfwert des Passworts, nie das Passwort | AES-256-GCM mit dem Schlüssel aus `account.bin` |
 | `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
 | `speech\` | Nur nach „Herunterladen und einrichten“ (Einstellungen › Allgemein › Diktat): das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
 | `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |

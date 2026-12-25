@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.32.0 – 2026-12-25
+
+Neue Grundlage für die Verschlüsselung deiner gespeicherten Daten, bereit für Electron 46.
+
+- **Verschlüsselung:** Alias verschlüsselt Zuordnungen, Listen, „Dokumente“ und die App-Sperre jetzt mit einem eigenen Schlüssel (AES-256-GCM), den Windows für dein Konto schützt. Bisher ging jede Datei einzeln durch eine Funktion, die Electron mit Version 46 entfernt.
+  - Beim ersten Start stellt Alias deine Dateien von selbst um. Das dauert weniger als eine Sekunde. Alias liest jede Datei zur Kontrolle zurück. Du musst nichts tun, und dein Passwort der App-Sperre bleibt gleich.
+  - Ältere Versionen von Alias können die umgestellten Dateien nicht mehr öffnen.
+- **Dateien, die gerade in Benutzung sind:** Lässt sich eine Datei beim Start nicht öffnen, zum Beispiel weil ein Virenschutz sie prüft, überschreibt Alias sie nicht und legt sie nicht beiseite. „Dokumente“ sagt dann, dass ein Neustart hilft, statt das Neuanlegen anzubieten.
+
 ## 0.31.0 – 2026-12-25
 
 Ein Lesemodus wie eine Buchseite, eine ruhigere Oberfläche und viele behobene Fehler aus einer Durchsicht des ganzen Programms.

@@ -2,8 +2,8 @@
 
 // Encrypted storage for the privacy shield: settings, the personal
 // dictionary ("always protect" / "never replace") and one placeholder vault
-// per account (session partition). Encrypted with the operating system's user
-// key (Windows: DPAPI) via Electron's safeStorage. If that is not available,
+// per account (session partition). Encrypted under a key that belongs to the
+// Windows account (src/main/account-crypt.js). If that is not available,
 // nothing is written to disk and everything lives in memory only. With the
 // optional app lock (src/main/applock.js) the content gets a layer keyed by
 // the user's password in addition.
@@ -29,12 +29,12 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
-const { safeStorage } = require('electron');
 const { Vault, newKey, tokensIn, dayOf, DAY_MS, MAX_VALUE } = require('../protect/vault');
 const { defaultKinds, isKind, isBuiltinKind, customKindId, KINDS } = require('../protect/kinds');
 const { PRESET_IDS } = require('../protect/names');
 const { sealWith, openWith, isSealed, lockedError, isLockedError } = require('./applock');
 const { readSteady, writeDurable } = require('./disk');
+const { isNotNow } = require('./account-crypt');
 
 const FILE_NAME = 'shield.bin';
 // Mappings of documents pseudonymised outside a tab ("Geschützte Ordner",
@@ -160,10 +160,10 @@ class ShieldStore {
   /**
    * @param {string} dir  data folder
    * @param {object} [deps]
-   * @param {{ isEncryptionAvailable, encryptString, decryptString }} [deps.crypt]  Electron safeStorage (tests: a fake)
+   * @param {{ isEncryptionAvailable, encryptString, decryptString }} [deps.crypt]  AccountCrypt (tests: a fake)
    * @param {import('./applock').AppLock} [deps.lock]  the optional app lock
    */
-  constructor(dir, { crypt = safeStorage, lock = null } = {}) {
+  constructor(dir, { crypt = null, lock = null } = {}) {
     this.file = path.join(dir, FILE_NAME);
     this.crypt = crypt;
     this.lock = lock;
@@ -208,6 +208,7 @@ class ShieldStore {
       raw = JSON.parse(openWith(this.lock, 'shield', text));
     } catch (err) {
       if (isLockedError(err)) return;
+      if (isNotNow(err)) { this.blocked = true; return; }
       // Unreadable (other Windows user, damaged): keep it under another
       // name and start fresh.
       try { fs.renameSync(this.file, `${this.file}.unreadable-${Date.now()}`); } catch (__) { this.blocked = true; }
