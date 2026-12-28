@@ -1,12 +1,17 @@
 {
   "name": "slowautomatics-alias",
   "productName": "SlowAutomatics Alias",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "description": "SlowAutomatics Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
   "main": "src/main/main.js",
   "desktopName": "slowautomatics-alias.desktop",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
+  "homepage": "https://github.com/FlorianBottermann-Noga/Alias",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FlorianBottermann-Noga/Alias.git"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/**/*.test.js\"",
@@ -24,7 +29,8 @@
     "speech": "node scripts/speech-assets.js",
     "pdfjs": "node scripts/pdfjs.js",
     "dictionaries": "node scripts/dictionaries.js",
-    "dist": "node scripts/model-assets.js && node scripts/pdfjs.js && node scripts/dictionaries.js && node scripts/installer-license.js && electron-builder --win nsis && node scripts/checksums.js",
+    "dist": "node scripts/model-assets.js && node scripts/pdfjs.js && node scripts/dictionaries.js && node scripts/installer-license.js && electron-builder --win nsis --publish never && node scripts/checksums.js",
+    "dist:linux": "node scripts/model-assets.js && node scripts/pdfjs.js && node scripts/dictionaries.js && electron-builder --linux deb --publish never && node scripts/checksums.js",
     "cbom": "node scripts/cbom.js",
     "places": "node scripts/places.js",
     "places:en": "node scripts/places-en.js",
@@ -80,6 +86,47 @@
         "es_ES"
       ],
       "artifactName": "SlowAutomatics-Alias-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "Network",
+      "synopsis": "Browser that pseudonymises personal data before you send it",
+      "description": "Vertical tabs for AI assistants and web apps. Names, addresses and other personal details are replaced by placeholders on your PC before a request leaves it. Unofficial, not affiliated with any provider.",
+      "desktop": {
+        "entry": {
+          "Comment": "Browser that pseudonymises personal data before you send it",
+          "Comment[de]": "Browser, der persönliche Daten vor dem Senden pseudonymisiert",
+          "StartupWMClass": "slowautomatics-alias",
+          "Categories": "Network;WebBrowser;"
+        }
+      }
+    },
+    "deb": {
+      "artifactName": "slowautomatics-alias_${version}_${arch}.${ext}",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libgbm1",
+        "libasound2 | libasound2t64"
+      ],
+      "recommends": [
+        "gnome-keyring | kwalletmanager"
+      ]
     },
     "extraResources": [
       {

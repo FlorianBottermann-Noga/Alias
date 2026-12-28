@@ -737,7 +737,7 @@
   'Alias konnte das Update nicht speichern. Vielleicht ist die Festplatte voll.': 'Alias could not save the update. Perhaps the disk is full.',
   'Zuletzt geprüft: {date}.': 'Last checked: {date}.',
   'Updates gibt es nur im installierten Programm. Dies ist Version {current}.': 'Updates are only for the installed app. This is version {current}.',
-  'Diese Ausgabe von Alias sucht nicht nach Updates. Dies ist Version {current}.': 'This edition of Alias does not look for updates. This is version {current}.',
+  'Eine neue Version holst du mit demselben Befehl, mit dem du Alias installiert hast. Du findest ihn auf der Seite github.com/FlorianBottermann-Noga/Alias. Dies ist Version {current}.': 'You get a new version with the same command you installed Alias with. You find it at github.com/FlorianBottermann-Noga/Alias. This is version {current}.',
   'Suche nach Updates …': 'Checking for updates …',
   'Version {version} wird geladen …': 'Downloading version {version} …',
   'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'Version {version} is ready. Alias will install it when you quit.',

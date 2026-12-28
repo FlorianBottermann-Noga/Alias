@@ -1,7 +1,7 @@
 'use strict';
 
 // The notice that Alias can make mistakes stays wherever the user decides
-// what to send (the owner's choice, to limit liability; see CLAUDE.md).
+// what to send (to limit liability; see CLAUDE.md).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -1001,8 +1001,8 @@ function hideSheet({ keepSnapshot = true } = {}) {
 }
 
 // ------------------------------------------------------------- questions ---
-// Questions in Alias's own dialog instead of a Windows message box (owner's
-// wish, 0.29): asked by main (src/main/ask.js → api.onAsk, answered with
+// Questions in Alias's own dialog instead of a Windows message box (since
+// 0.29): asked by main (src/main/ask.js → api.onAsk, answered with
 // api.answerAsk) or by this page (askUser). One at a time, in order. The
 // options are those of Electron's showMessageBox (buttons, defaultId,
 // cancelId, message, detail, checkboxLabel) plus tone ('primary', 'danger',
@@ -1287,7 +1287,7 @@ function setUrlHint(preset) {
   els.urlInput.placeholder = hintPreset && hintPreset.placeholder ? t(hintPreset.placeholder) : URL_PLACEHOLDER;
 }
 
-// AI assistants: the box stays unticked (the owner's choice), but it is
+// AI assistants: the box stays unticked (deliberate), but it is
 // marked as recommended, so nobody misses it.
 function markAiProtect() {
   const preset = presetForUrl(els.urlInput.value) || hintPreset;
@@ -3230,7 +3230,7 @@ const UPDATE_ERRORS = {
 function updateStatusText(st) {
   const when = st.checkedAt ? t('Zuletzt geprüft: {date}.', { date: new Date(st.checkedAt).toLocaleString(I18N.locale, { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
   if (st.reason === 'dev') return t('Updates gibt es nur im installierten Programm. Dies ist Version {current}.', { current: st.current });
-  if (!st.available) return t('Diese Ausgabe von Alias sucht nicht nach Updates. Dies ist Version {current}.', { current: st.current });
+  if (!st.available) return t('Eine neue Version holst du mit demselben Befehl, mit dem du Alias installiert hast. Du findest ihn auf der Seite github.com/FlorianBottermann-Noga/Alias. Dies ist Version {current}.', { current: st.current });
   if (st.status === 'checking') return t('Suche nach Updates …');
   if (st.status === 'downloading') return t('Version {version} wird geladen …', { version: st.version });
   if (st.status === 'ready') {
@@ -3249,6 +3249,7 @@ function renderUpdates() {
   sw.checked = state.settings.autoUpdate !== false;
   const usable = Boolean(st && st.available);
   sw.disabled = !usable;
+  sw.closest('label').hidden = !usable; // it speaks of a daily search that does not happen
   $('#update-status').textContent = st ? updateStatusText({ ...st, auto: state.settings.autoUpdate !== false }) : '';
   const busy = Boolean(st) && ['checking', 'downloading'].includes(st.status);
   const check = $('#update-check');

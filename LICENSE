@@ -4,9 +4,18 @@ Copyright 2026 Florian Bottermann-Noga (SlowAutomatics)
 Required Notice: Copyright 2026 Florian Bottermann-Noga (SlowAutomatics). SlowAutomatics Alias, developed with Claude (Anthropic). Commercial licenses: Bottermann-Noga@SlowAutomatics.com
 
 SlowAutomatics Alias is licensed under the PolyForm Noncommercial License
-1.0.0, reproduced below. Private and other noncommercial use, changes and
-sharing for noncommercial purposes are allowed. Any commercial use needs a
-separate written license from the licensor: Bottermann-Noga@SlowAutomatics.com
+1.0.0, reproduced below. In short (the license text decides):
+
+- Free of charge: private use, public authorities and other government
+  institutions, charitable organizations, educational institutions, public
+  research, public safety, health and environmental protection organizations.
+- Not allowed without a separate written license: any commercial use. That
+  includes use in a company or for self-employed work, selling, renting or
+  hosting the software, offering paid services with it, and using its code or
+  parts of it, changed or not, in a commercial product.
+
+Commercial licenses are granted only on request and in writing:
+Bottermann-Noga@SlowAutomatics.com
 
 Third-party components shipped with Alias keep their own licenses; see
 THIRD_PARTY_NOTICES.md and third_party/licenses/. This license covers only

@@ -5,20 +5,20 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Bitte keine echten persönlichen Daten** – weder deine noch die anderer. Nimm erfundene Beispiele („Max Mustermann“, `max@example.org`). Screenshots vorher prüfen.
-        **Please no real personal data** – use made-up examples only, and check screenshots first.
+        **Bitte keine echten persönlichen Daten**, weder deine noch die anderer. Nimm erfundene Beispiele („Max Mustermann“, `max@example.org`). Screenshots vorher prüfen.
+        **Please no real personal data.** Use made-up examples only, and check screenshots first.
   - type: input
     id: version
     attributes:
-      label: Version von Alias und Windows / Alias and Windows version
-      placeholder: "0.20.0, Windows 11 24H2"
+      label: Version von Alias und Betriebssystem / Version of Alias and operating system
+      placeholder: "0.34.0, Windows 11 25H2 / Ubuntu 24.04"
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Schritte / Steps
-      description: Was hast du getan? Bei der Erkennung: ein erfundener Beispielsatz. / What did you do? For recognition issues: a made-up example sentence.
+      description: "Was hast du getan? Bei der Erkennung: ein erfundener Beispielsatz. / What did you do? For recognition issues: a made-up example sentence."
     validations:
       required: true
   - type: textarea

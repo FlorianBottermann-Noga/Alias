@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.34.0 – 2026-12-28
+
+Alias lässt sich jetzt mit einem einzigen Befehl installieren, unter Windows und unter Linux.
+
+- **Installation mit einem Befehl:** Der Befehl für PowerShell oder das Terminal steht oben in der README. Er holt die neueste Version von GitHub, vergleicht ihre Prüfsumme, installiert sie und startet Alias. Derselbe Befehl aktualisiert Alias. Deine Tabs, Einstellungen und Dokumente bleiben erhalten.
+- **Paket für Ubuntu und Debian:** Alias gibt es jetzt als .deb-Paket. Es richtet auch die Freigabe ein, die Ubuntu für die Sandbox verlangt.
+- **Updates in der App:** Einstellungen › Allgemein › Updates sagt jetzt, wie du eine neue Version bekommst. Der Schalter für die automatische Suche erscheint erst, wenn es sie gibt.
+- **Erkennung:** Die Regel für englische Kundennummern, Vertragsnummern und Ähnliches ist so umgeschrieben, dass sie auch in anderen Versionen der JavaScript-Engine V8 nichts übersieht. Gefunden wird genau dasselbe wie vorher.
+- **Klare Lizenz:** README und LICENSE sagen auf einen Blick, wer Alias kostenlos nutzen darf und was eine kommerzielle Lizenz braucht. Der Lizenztext selbst ist unverändert.
+- **Neue README und Handbuch:** Die README ist kurz. Alles Ausführliche steht im Handbuch, auf Deutsch und Englisch.
+
 ## 0.33.0 – 2026-12-28
 
 Alias läuft jetzt auch unter Linux, zuerst für Ubuntu. Unter Windows bleibt alles, wie es ist.
@@ -180,7 +191,7 @@ Einfach für alle: Jeder Text sagt in kurzen Sätzen, was passiert und was du tu
 
 ## 0.26.0 – 2026-12-15
 
-Einfacher (KISS): Jede Aufgabe hat einen Ort, Seltenes steht weiter hinten, nichts fällt weg. Der Plan steht in `docs/PLAN-0.26.md`.
+Einfacher (KISS): Jede Aufgabe hat einen Ort, Seltenes steht weiter hinten, nichts fällt weg.
 
 - **Zurückholen an einem Ort:** In Dokumente steht *Zurückholen* jetzt oben in der Navigation, direkt unter „Alle Dokumente“, für Texte und Dateien. Einstellungen › Dateien und Ordner, die Karte Dokumente und die rechte Leiste führen dorthin. Die Tipps im Reiter „Zurückholen“ der rechten Leiste sind eingeklappt.
 - **Ein Dokument, weniger Knöpfe:** Über jeder Spalte steht nur noch ein Knopf (*Ansehen*, sonst *Bearbeiten*, sonst *Mit … öffnen*); der Leser bietet den Rest. Die Knöpfe liefen vorher bei normaler Fensterbreite übereinander und machten die Seite seitlich scrollbar.

@@ -68,6 +68,17 @@ const ID_LABEL = [
   'user[ \\t]+id', 'login(?:[ \\t]+id)?', 'student[ \\t]+loan(?:[ \\t]+(?:reference|ref|number))?', 'HCPC', 'NMC(?:[ \\t]+pin)?', 'GMC(?:[ \\t]+(?:number|no\\.?))?',
   'pin[ \\t]+number', 'licen[cs]e', 'membership', 'ID(?:[ \\t]+(?:number|no\\.?))?', 'id[ \\t]+number', 'asset[ \\t]+tag', 'tracking(?:[ \\t]+(?:number|no\\.?))?',
 ].join('|');
+// The source of a pattern, in upper and lower case. Not (?i:…): V8 loses matches
+// of such groups once it has optimised the pattern (seen in Node 24.22 and
+// 26.13), and a lost match is a detail that goes out unprotected.
+const anyCase = (source) => source.replace(/\\.|\[(?:\\.|[^\]\\])*\]|[a-z]/gi, (part) => {
+  const both = (x) => x.toLowerCase() + x.toUpperCase();
+  if (part[0] === '\\') return part;
+  if (part[0] === '[') return part.replace(/\\.|[a-z]/gi, (x) => (x[0] === '\\' ? x : both(x)));
+  return `[${both(part)}]`;
+});
+const ID_OWNER = anyCase(String.raw`(?:my[ \t]+|your[ \t]+|our[ \t]+|his[ \t]+|her[ \t]+|the[ \t]+)?`);
+const ID_LABEL_ANY = anyCase(ID_LABEL);
 const ID_VALUE = String.raw`((?:[A-Za-z]{1,5}[ -]?)?\d[\dA-Za-z/.-]*(?:[ ](?:\d[\dA-Z/.-]*|[A-Z]{1,3}(?![\p{L}\p{N}])))*|[A-Z][A-Z0-9/.-]*\d[A-Z0-9/.-]*|[a-z][a-z0-9._-]*\d[a-z0-9._-]*)`;
 
 function nhsValid(d) {
@@ -219,7 +230,7 @@ function detectEnglish(text, scan, hits, c) {
   scan(/(?<![\p{L}\p{N}-])\d{2,3}-[A-Z]{1,2}-\d{1,6}(?![\p{L}\p{N}-])/gu, 'ID');
   // After a label: "account number 31926819", "routing 121000358", "Policy number: WCI-MTR-5521904",
   // "PPS: 8765432S", "username: rkeane04", "invoice #INV-2025-0117".
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?i:my[ \t]+|your[ \t]+|our[ \t]+|his[ \t]+|her[ \t]+|the[ \t]+)?((?i:${ID_LABEL}))(?![\p{L}])[ \t]*(?:[:#]|is|was|=)?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?[#(]?${ID_VALUE}`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])${ID_OWNER}(${ID_LABEL_ANY})(?![\p{L}])[ \t]*(?:[:#]|is|was|=)?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?[#(]?${ID_VALUE}`, 'gu'))) {
     const label = m[1];
     const value = m[2];
     if (!value || value.length < 3 || value.length > 34 || !/\d/.test(value)) continue;

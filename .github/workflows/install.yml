@@ -1,0 +1,65 @@
+# Installs Alias on clean machines with the commands from the README, starts
+# it, installs it once more over itself and removes it again. Called by
+# release.yml with the files just built; started by hand it takes the
+# published release from the internet, exactly as a user does.
+name: Installation
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact
+        with:
+          name: ${{ inputs.artifact }}
+          path: release
+      - name: Install, start, install again, remove
+        shell: powershell
+        run: ./scripts/ci-install.ps1
+        env:
+          ALIAS_INSTALL_FROM: ${{ inputs.artifact && format('{0}\release', github.workspace) || '' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: started-windows
+          path: started.png
+          retention-days: 1
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact
+        with:
+          name: ${{ inputs.artifact }}
+          path: release
+      - name: Window system and keyring
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb openbox dbus-daemon gnome-keyring xdotool imagemagick
+      - name: Install, start, install again, remove
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-install.sh
+        env:
+          XDG_CURRENT_DESKTOP: ubuntu:GNOME
+          ALIAS_INSTALL_FROM: ${{ inputs.artifact && format('{0}/release', github.workspace) || '' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: started-ubuntu
+          path: started.png
+          retention-days: 1

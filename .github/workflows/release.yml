@@ -1,0 +1,102 @@
+# Builds the Windows setup and the Linux package, installs both with the
+# commands from the README on clean machines and, for a tag "v<version>",
+# publishes exactly these files as a release. A branch release-check/* does
+# everything except publishing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+    branches: ['release-check/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, script: dist, files: 'dist/*.exe' }
+          - { os: ubuntu-24.04, script: 'dist:linux', files: 'dist/*.deb' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: The tag is the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - uses: actions/cache@v6
+        id: vendor
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('model-assets.json', 'pdfjs-assets.json', 'dictionaries-assets.json') }}
+          enableCrossOsArchive: true
+      - name: Name model, pdf.js and dictionaries (checked against their SHA-256)
+        if: steps.vendor.outputs.cache-hit != 'true'
+        shell: bash
+        run: npm run model -- --download && npm run pdfjs -- --download && npm run dictionaries -- --download
+      - run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  files:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: built-*
+          path: dist
+          merge-multiple: true
+      - run: node scripts/checksums.js && test "$(wc -l < dist/SHA256SUMS.txt)" -eq 2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          retention-days: 1
+          compression-level: 0
+
+  install:
+    needs: files
+    uses: ./.github/workflows/install.yml
+    with:
+      artifact: release
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          {
+            printf '**Windows** (PowerShell):\n\n```powershell\nirm https://raw.githubusercontent.com/%s/main/install.ps1 | iex\n```\n\n' "$GITHUB_REPOSITORY"
+            printf '**Ubuntu, Debian** (terminal):\n\n```bash\nwget -qO- https://raw.githubusercontent.com/%s/main/install.sh | sh\n```\n\n' "$GITHUB_REPOSITORY"
+            printf 'Free for private use, public authorities and non-profit organisations. Commercial use needs a licence, see [LICENSE](https://github.com/%s/blob/main/LICENSE).\n\n## Änderungen\n' "$GITHUB_REPOSITORY"
+            awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md

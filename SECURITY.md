@@ -13,11 +13,11 @@ Bottermann-Noga@SlowAutomatics.com with "Alias security" in the subject.
 
 Please include:
 
-- the version (Help › About Alias; German interface: Hilfe › Über Alias) and Windows version,
+- the version (Help › About Alias; German interface: Hilfe › Über Alias) and the version of Windows or Linux,
 - what you did, what you expected and what happened,
 - a page or a small test that shows it, if you have one.
 
-**Never send real personal data** – yours or anyone else's – in a report.
+**Never send real personal data**, yours or anyone else's, in a report.
 Use made-up names like "Max Mustermann" and addresses like `@example.org`.
 
 We confirm a report within 7 days and aim to ship a fix for a confirmed
@@ -26,10 +26,9 @@ in the changelog.
 
 ## Supported versions
 
-Only the latest release gets fixes. The installed app checks once a day for
-a new version and installs it on quit (Settings › General › Updates); every
-update is signed twice (Ed25519 + ML-DSA-65). You can also install a new
-version over the old one; your tabs and settings stay.
+Only the latest release gets fixes. Run the install command from the README
+again to get it; your tabs and settings stay. Please do so regularly: new
+versions bring the security fixes of Chromium.
 
 ## Scope
 
@@ -37,8 +36,8 @@ In scope: the app in this repository and its installer.
 Out of scope: the web services shown in tabs (report to them), the Electron
 and Chromium code itself (report upstream; we follow their releases, see
 `npm run check:electron`) and findings that need an attacker who is already
-signed in to your Windows account (see the README, "Die Zuordnungen sind
-verschlüsselt").
+signed in to your user account (see the threat model,
+[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)).
 
 ---
 

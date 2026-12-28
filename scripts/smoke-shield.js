@@ -13,6 +13,9 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const { app, clipboard, desktopCapturer, nativeImage, nativeTheme, screen, dialog, shell, ipcMain, safeStorage } = require('electron');
+// The checks look for German texts, whatever language the PC is set to.
+app.commandLine.appendSwitch('lang', 'de');
+app.getPreferredSystemLanguages = () => ['de-DE'];
 // Electron 46 removes these calls: whoever still uses them fails here already.
 const removedCalls = [];
 for (const name of ['isEncryptionAvailable', 'encryptString', 'decryptString']) {
@@ -1238,7 +1241,7 @@ async function run() {
     return st.error && Number(st.error.code) <= -200 && Number(st.error.code) >= -299 ? st.error : null;
   }, 10000);
   check('invalid certificate blocks the page', Boolean(certError), await status(trkId));
-  check('certificate warning explains it, no bypass', await ui(`/Unsichere Verbindung blockiert/.test(document.querySelector('#error-title').textContent) && document.querySelector('#insecure-btn').hidden`));
+  check('certificate warning explains it, no bypass', Boolean(await waitFor(() => ui(`/Unsichere Verbindung blockiert/.test(document.querySelector('#error-title').textContent) && document.querySelector('#insecure-btn').hidden`), 3000)));
   await capture('shield-11b-certificate');
 
   // 13b. HTTPS-First: plain http is tried over https first. Port 80 is used
@@ -1253,7 +1256,7 @@ async function run() {
       return st.error && st.error.code === 'https-only' ? st.error : null;
     }, 15000);
     check(`HTTPS-First warns before plain http (${port80 ? 'port 80' : 'test port'})`, warned && warned.url === insecureUrl, { warned, insecureUrl, st: await status(trkId) });
-    check('warning offers to load anyway', await ui(`!document.querySelector('#insecure-btn').hidden && /Keine sichere Verbindung/.test(document.querySelector('#error-title').textContent)`));
+    check('warning offers to load anyway', Boolean(await waitFor(() => ui(`!document.querySelector('#insecure-btn').hidden && /Keine sichere Verbindung/.test(document.querySelector('#error-title').textContent)`), 3000)));
     await capture('shield-11-https-first');
     await ui(`document.querySelector('#insecure-btn').click()`);
     const loaded = await waitFor(async () => {

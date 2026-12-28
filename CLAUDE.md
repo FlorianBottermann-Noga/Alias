@@ -6,11 +6,11 @@ code: the "shield") that replaces personal data before it reaches cloud AI
 services. In the UI it is always called "Pseudonymisierung", never "Schild".
 
 SlowAutomatics Alias ("Alias"; formerly Paravent, before that ArtifactDock) is a standalone project. It is not part of, and does not depend
-on, any other project of the owner.
+on, any other project.
 
 ## Linux
 
-Owner's requirement since 0.33.0: everything works on Windows **and** Linux.
+Requirement since 0.33.0: everything works on Windows **and** Linux.
 
 - **Texts:** German texts are written for Windows. A text that names Windows or one of its features gets a Linux version in `src/renderer/i18n/linux.js` (`TEXTS`, all four languages) or, if the feature does not exist there, goes on `NEVER_SHOWN` and its control is hidden (`data-only-system="windows"`). `test/i18n-linux.test.js` fails otherwise. Call sites stay unchanged. `ALIAS_SYSTEM=linux` shows the Linux texts on Windows.
 - **Encryption fails closed:** without a keyring Electron says "available" and uses a built-in password. `reallyProtects` in `account-crypt.js` looks at the result ("v10"/"v11"); never rely on `isAsyncEncryptionAvailable` alone.
@@ -39,7 +39,7 @@ Tab kinds (`tab.kind`):
 
 Any tab can have `tab.protect` (its own switch) on. It starts off for every
 new tab, AI presets included: the add dialog's box is unticked and says
-that Alias can make mistakes (the owner's choice, to limit liability).
+that Alias can make mistakes (deliberate, to limit liability).
 The global setting `pseudoAll` overrides it while on, without changing it:
 the effective state is `protectOf(tab)` = `pseudoAll || tab.protect` (main.js,
 passed to `TabManager`, `ctx`). Use `protectOf`, never `tab.protect`, for
@@ -51,7 +51,7 @@ Sidebar: sections `pinned` / `services` (service + artifact) / `web`
 At start (and after unlocking) every tab loads, not only the active one:
 `loadAllTabs()` in main.js creates the views one after another in the
 background (`LOAD_ALL_GAP_MS`), so unread counters work without a click
-(owner's choice). A folded section shows its tab count and, for unread
+(deliberate). A folded section shows its tab count and, for unread
 messages, a red `.section-unread` counter like a tab row's.
 `tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
 `sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
@@ -91,7 +91,7 @@ while files come in, `.fresh` dot for finished ones not yet seen in the
 list: `seen` kept in downloads.js, `downloads:seen` → `markSeen`, so a
 reload keeps it), the compact card filling the rest, "Schützen" below its
 name, its tile dropped below 230 px (container query); no quick
-buttons since 0.28, the owner found unlabelled icons unclear; in the rail
+buttons since 0.28, unlabelled icons were unclear; in the rail
 Dokumente, downloads and gear from top to bottom, in that DOM order
 (`orderFooter`, so Tab follows the eye); not a tab, not a section) is a page of its own, `section#docs`
 inside `#workspace` instead of `#viewport` (body class `docs-open`, views
@@ -169,7 +169,7 @@ the file. Dropped files: in "Zurückholen" they go to `files:restore-paths`,
 in "Sicherung" they are refused with a notice that names the button.
 Notices of Dokumente that carry an instruction are `sticky`.
 Every row of the list (documents and folders) ends in "…" (`.lib-row-more`,
-`docMenu`/`folderMenu` in renderer.js; owner's wish 0.28): a native menu our
+`docMenu`/`folderMenu` in renderer.js; since 0.28): a native menu our
 UI describes, `api.chooseFromMenu(items, at)` → IPC `menu:choose` →
 `menus.chooseFromMenu` resolves with the clicked id (labels translated in
 the renderer, no roles; tests answer via `menus.setChooserForTests`). Right
@@ -189,7 +189,7 @@ drawing is inline. A button with an icon and words keeps the words in
 `<span class="btn-label">` (translation keys stay; `libBusy` and
 `libButtonDone` change only the label).
 Questions ("„X“ löschen?", permissions, risky downloads) never use a
-Windows message box (owner's wish, 0.29): `src/main/ask.js` `ask(options)`
+Windows message box (since 0.29): `src/main/ask.js` `ask(options)`
 takes `showMessageBox` options plus `tone` ('primary' | 'danger' |
 'plain') and `icon`, sends `ask` to our UI and resolves
 `{ response, checkboxChecked }` from `ask:answer` (a `WHILE_LOCKED`
@@ -381,6 +381,7 @@ npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked 
 npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
 npm run setup:linux           # Linux, once per folder: AppArmor rule so that Electron may use its sandbox
 npm run shortcut              # Linux: application menu entry; Windows: desktop shortcut for this development copy (current logo, Alias's AppUserModelID); Start menu shortcuts of this electron.exe get the logo too (else the taskbar shows Electron's)
+npm run dist:linux            # the same for Linux: dist/slowautomatics-alias_<version>_amd64.deb (run it on Linux)
 npm run dist                  # verifies the model, pdf.js and the dictionaries, writes the installer's terms (RTF), builds the NSIS installer, writes dist/SHA256SUMS.txt
 npm run icons                 # assets/icon-dark.*, icon-light.*, icon.* (PNG, ICO) from the SVGs (strokeFor)
 npm run screenshots           # docs/images: hero, answer and animated demo (APNG) of the README, social preview; mock pages, made-up data (SHOT_LANG=de|en; needs vendor/model)
@@ -446,7 +447,9 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
-| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the owner) and every shipped third-party component with its license |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
+| `install.ps1`, `install.sh`, `scripts/ci-install.*`, `.github/workflows/{release,install}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines and publishes; a branch `release-check/*` does all but publish (`docs/RELEASE.md`, `test/install.test.js`) |
+| `README.md`, `README.de.md`, `docs/GUIDE.md`, `docs/HANDBUCH.md`, `docs/DEVELOPMENT.md` | READMEs: short, what a newcomer needs. Every feature in detail: GUIDE (English) and HANDBUCH (German), keep both in step. DEVELOPMENT: running from source, commands, structure |
 | `docs/THREAT-MODEL.md`, `docs/BEDROHUNGSMODELL.md` | Whom Alias protects against and whom not (English and German, keep both in step with the READMEs' limits) |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
 | `SECURITY.md`, `CONTRIBUTING.md`, `.github/`, `docs/RELEASE.md` | Private vulnerability reports, contribution rules and grant, CI (unit tests + eval on Windows, no Electron binary), Dependabot, issue/PR templates, release and signing checklist; `scripts/checksums.js` writes `dist/SHA256SUMS.txt` |
@@ -762,8 +765,8 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    (`askUpload`: "Unlesbare Daten senden?" with "Senden"/"Blockieren";
    "Datei hochladen?" only when the request carries a file, `info.files`)
    happens only with the opt-in setting
-   `askUnreadable` ("Bei unlesbaren Daten nachfragen", default off: the
-   owner chose usability over a dialog on many sites) and never for files
+   `askUnreadable` ("Bei unlesbaren Daten nachfragen", default off:
+   usability over a dialog on many sites) and never for files
    just let go in the sheet (`shield.approveUploads`, exact bytes or
    chunks, `approvedUntil` 10 min).
    The page must never learn its real address: a main-frame document whose
@@ -989,17 +992,17 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
 ## Rules (do not break)
 
 - **Pages stay unchanged unless the user switched the shield on.** No changed
-  user agent (one exception, chosen by the owner: service tabs send the
+  user agent (one deliberate exception: service tabs send the
   plain Chrome user agent of the same engine, `useragent.js` – never for
   Google, AI services, browser or artifact tabs, never a made-up browser
   or version), no ad/content filters, no automation (no automatic reading,
   sending or clicking), no scraping. The shield is the one deliberate,
   per-tab, opt-in exception: it only changes the user's own outgoing data
-  and the on-screen display. The Lesemodus (owner's choice, 2026-12-21) is
+  and the on-screen display. The Lesemodus (since 0.27) is
   no filter either: only on the user's click or F9, it reads a copy of the
   visible text in an isolated world and shows it in our own UI; the page,
-  its requests and its ads stay untouched. The article's pictures (owner's
-  wish, 2026-12-25: "like Firefox, and as beautiful as a book") are the one
+  its requests and its ads stay untouched. The article's pictures (since
+  0.31) are the one
   thing main fetches for it, each only once the reader comes near it, with
   the tab's session, without cookies or Referer, and never past the shield
   (`pictureAllowed`). A page that shows only the beginning of an article
@@ -1018,7 +1021,7 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   only on an explicit click, per host, in memory.
 - **Fail closed.** If the shield cannot inspect or rewrite a request, block
   it. Never fall back to sending unchecked data from a protected tab.
-  One deliberate exception, chosen by the owner: unreadable bodies the page
+  One deliberate exception: unreadable bodies the page
   made itself pass after the known-value check unless `askUnreadable` is
   on (see "How the shield works", step 4). Do not widen it.
 - **Never sign in for the user** or fill in credentials. Sign-in popups of
@@ -1037,7 +1040,7 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   by main only when the user asks for it ("Diktat einrichten"), checked
   against `speech-assets.json`.
   The one request Alias makes on its own is the daily update check (setting
-  `autoUpdate`, default on – the owner's choice, 2026-12-09): only the
+  `autoUpdate`, default on): only the
   installed app, only the feed in `update-trust.json` (and the file store
   it redirects to: a release's files come from another host), from the
   in-memory session `adk-update` (cleared before each check, user agent
@@ -1047,8 +1050,8 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   is strictly newer; the installer is hashed again right before it starts.
   Real values only go to our own UI, never into logs.
 - **Never test against real AI services automatically.** `smoke-shield.js`
-  uses a local mock server; the owner tests ChatGPT/Claude/Gemini by hand
-  with their own login.
+  uses a local mock server; ChatGPT, Claude and Gemini are tested by
+  hand, with one's own login.
 - Branding: "SlowAutomatics Alias" (short: "Alias"), always marked as unofficial and not affiliated with
   Anthropic or any other provider. No provider logos.
 - **Nothing real in the repository.** Code, tests, corpora, docs, commit
@@ -1061,10 +1064,10 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   guards user paths, e-mail domains, key files and file sizes; personal search
   terms for a manual check stay on the maintainer's PC, never in a script
   here. Commits use the project identity set in the repository
-  (`SlowAutomatics (Florian Bottermann-Noga)`). The owner, Florian
-  Bottermann-Noga, is named as author and licensor (LICENSE, terms § 7, Über
-  Alias, README); his name never appears as an example, and no other personal
-  data of his goes into the repository.
+  (`SlowAutomatics (Florian Bottermann-Noga)`). The author and
+  licensor, Florian Bottermann-Noga, is named only as such (LICENSE, terms
+  § 7, Über Alias, README), never as an example, and no other personal data
+  of a contributor goes into the repository.
 - **No third-party code in the app.** The app has no runtime npm
   dependencies; new ones need an issue first. Anything shipped from a third
   party gets its license text in `third_party/licenses/` and a row in
@@ -1074,15 +1077,14 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
 
 ## The notice "Alias kann bei der Pseudonymisierung Fehler machen"
 
-The owner wants it wherever the user decides what to send, to limit
-liability: the add/edit dialog, the right panel under "So kommt es an",
+It stands wherever the user decides what to send, to limit liability: the add/edit dialog, the right panel under "So kommt es an",
 the review sheet, the files sheet, "Dokumente" (list and each document),
 Einstellungen › Pseudonymisierung, the help, the terms page (`data-page="terms"`, same text as
 `docs/NUTZUNGSBEDINGUNGEN.md`) and both READMEs (`README.md` English, the main page on GitHub; `README.de.md` German). `test/disclaimer.test.js`
 checks every place; keep both terms texts in step. Never remove or soften
 it, and new places where the user sends pseudonymised data get it too.
 
-## Terms of use must be accepted (owner's choice)
+## Terms of use must be accepted
 
 Alias is unusable until the user accepts the current terms
 (`config.TERMS_VERSION`, stored as `settings.termsAccepted = { version, at }`):
@@ -1169,8 +1171,7 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
   PowerShell 5 `Set-Content`/`Out-File` (adds a BOM, mangles UTF-8). Regexes
   with backslashes: use the Edit tool, not heredocs/template strings.
 - Bump `version` in `package.json` and add a `CHANGELOG.md` entry per release.
-  Keep Electron on the latest release, majors too, without asking (the
-  owner's rule): `npm run update:electron`, then fix what breaks. Web apps
+  Keep Electron on the latest release, majors too, without asking: `npm run update:electron`, then fix what breaks. Web apps
   check the Chromium version, and security fixes come with it.
 
 ## Known limits
@@ -1211,4 +1212,4 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
-- The installer is unsigned.
+- The Windows setup is unsigned. No update keys yet (`update-trust.json`), so the published edition never asks for updates; users run the install command again.

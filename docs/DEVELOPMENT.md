@@ -1,0 +1,93 @@
+# Development
+
+[Back to the README](../README.md) · Rules for contributions: [CONTRIBUTING.md](../CONTRIBUTING.md)
+
+## Run it from the source code
+
+For development, and for Linux systems without a package. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26:
+
+```bash
+git clone https://github.com/FlorianBottermann-Noga/Alias.git
+cd Alias
+npm install
+npm run model -- --download
+npm run pdfjs -- --download
+npm run dictionaries -- --download
+npm run setup:linux             # Linux only, once: lets Alias use the browser sandbox (Ubuntu 23.10 and later)
+npm run shortcut                # desktop shortcut (Windows) or menu entry (Linux)
+npm start
+```
+
+`npm run setup:linux` writes an AppArmor rule for exactly this copy and asks for your password through `sudo`. Without it Ubuntu forbids the sandbox that locks web pages in, and Electron stops at the start. Alias never switches the sandbox off. A new version: `git pull`, then `npm install`.
+
+The licence applies here too: [LICENSE](../LICENSE).
+
+## Commands
+
+Requirement: [Node.js](https://nodejs.org) (tested with Node 26 and Electron 45).
+
+```powershell
+npm install                     # dependencies
+npm run model -- --download     # name recognition (~160 MB, SHA-256 checked) into vendor\model
+npm run dictionaries -- --download   # spell-check dictionaries (~9 MB, SHA-256 checked) into vendor\dictionaries
+npm run pdfjs -- --download     # PDF reader and PDF text (pdf.js, SHA-256 checked) into vendor\pdfjs
+npm start                       # start the app
+npm test                        # unit tests without Electron (with minimum recognition scores)
+npm run eval                    # measure recognition: test corpus, P/R/F1 per kind (rules only)
+npm run eval:model              # the same with the local model (Electron, offline)
+npm run smoke:shield            # end-to-end test (pseudonymisation, sidebar, browser security, PQ indicator, downloads, sandbox) against local test servers (offline)
+npm run cbom                    # rewrite docs\cbom.cdx.json from the crypto inventory
+npm run smoke                   # end-to-end test of the app (needs internet)
+npm run smoke:i18n              # offline: interface in English, French and Spanish, every page without German leftovers
+npm run check:electron          # is Electron (and with it Chromium) the latest version? Asks the npm registry
+npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG
+npm run release:keys -- <folder> # once: signing keys for updates (outside the repository)
+npm run release:sign -- <folder> # after npm run dist: the signed update manifest dist\alias-update.json
+npm run setup:linux             # Linux, once: AppArmor rule for the browser sandbox (Ubuntu 24.04 and later)
+npm run shortcut                # desktop shortcut for this copy (Windows), application menu entry (Linux)
+npm run dist                    # Windows setup in dist (with the terms of use for acceptance)
+npm run dist:linux              # package for Ubuntu and Debian in dist (run it on Linux)
+```
+
+The app also runs without the model; pseudonymisation then works only with patterns and lists and says so.
+
+## Structure
+
+```
+src/main/          Main process
+  main.js          Start, window, keyboard shortcuts, actions, preview requests
+  tabs.js          One WebContentsView per tab, pop-ups, find, zoom, site icons
+  shield.js        Pseudonymisation: intercepts requests through the DevTools protocol
+  account-crypt.js  Key of the Windows account (safeStorage), encryption of our own files
+  shield-store.js  Settings and mappings, encrypted (account-crypt.js)
+  recognizer.js    Starts the local name recognition in a hidden window
+  websecurity.js   Browser tabs: HTTPS first, tracking protection
+  downloads.js     Downloads with progress, confirmation for program files, Windows mark
+  sandbox.js       Open a file in Windows Sandbox (.wsb configuration)
+  connection-info.js  Which TLS key exchange was negotiated per tab
+  files.js         Pseudonymise files (with name recognition) and restore them, hand-over files
+  folders.js       Protected folders: copies in the background, encrypted index (folders.bin)
+  uploads.js       File uploads of protected tabs (own file dialog, drag/paste, hand-over to the page)
+  library.js       "Documents": encrypted library (originals, versions, answers, folders, tags, search, backup)
+  screenshare.js   Screen sharing: choice of tab, window or screen, hand-over to the page
+  useragent.js     Identifier of service tabs: Chrome's, with the built-in Chromium version (not for Google and AI)
+  crypto-policy.js Rating of the algorithms and crypto inventory (source for docs/CRYPTO.md, CBOM)
+  integrity.js     Checksums of the model files when loading
+  reader.js        Reading mode: reads the visible content of a browser tab and picks out the article with its pictures
+  store.js, urls.js, config.js, permissions.js, menus.js, ipc.js
+  …                All other modules (app lock, dictation, spelling, PDF, updates …): see CLAUDE.md › Layout
+src/protect/       Pure pseudonymisation logic (without Electron, tested):
+                   patterns, places by context (places.js + place list places.txt), special categories of data (special.js),
+                   well-known people and companies (famous.js), placeholder vault, recognition, rewriting of JSON/forms,
+                   files (files.js), Word/Excel/PowerPoint (ooxml.js, zip.js), photo metadata (imagemeta.js)
+src/model-host/    Hidden page that runs the model with WebAssembly (offline)
+src/preload/
+  ui.js            Interface of our own UI (window.dock)
+  tab.js           Tabs: notification click; with pseudonymisation also display of the
+                   real details, protected input (also in iframes), files when dragging/pasting, copying
+src/renderer/      UI: sidebar (adjustable), address bar, "Pseudonymisation" panel, preview, settings and help
+third_party/licenses/  Licence texts of model and runtime, note on the place list (GeoNames); overview in THIRD_PARTY_NOTICES.md
+model-assets.json  Sources, sizes and SHA-256 of the model files (likewise pdfjs-, dictionaries- and speech-assets.json)
+```
+
+More on structure and rules: [CLAUDE.md](../CLAUDE.md). Contributing: [CONTRIBUTING.md](../CONTRIBUTING.md). Reporting security vulnerabilities: [SECURITY.md](../SECURITY.md). Publishing a release: [docs/RELEASE.md](RELEASE.md). Changes: [CHANGELOG.md](../CHANGELOG.md). What is planned and what is deliberately not: [docs/ROADMAP.md](ROADMAP.md).

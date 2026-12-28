@@ -1,7 +1,7 @@
 # Mitmachen / Contributing
 
 Danke, dass du Alias besser machen willst. Fehlerberichte, Ideen und
-Verbesserungen sind willkommen – auf Deutsch oder Englisch.
+Verbesserungen sind willkommen, auf Deutsch oder Englisch.
 *Thanks for helping. Issues and pull requests are welcome in German or English.*
 
 ## Die wichtigste Regel: keine echten Daten
@@ -10,7 +10,7 @@ Alias ist ein Werkzeug für persönliche Daten. In Issues, Pull Requests,
 Tests, Screenshots und Testkorpora stehen deshalb **nur erfundene Angaben**:
 Namen wie „Max Mustermann“ oder „Elfriede Wunderlich“, Adressen
 `@example.org`, Beispiel-IBANs mit gültiger Prüfsumme. Keine echten Namen,
-keine echten Texte aus Chats, Akten oder E-Mails – auch nicht „anonymisiert“.
+keine echten Texte aus Chats, Akten oder E-Mails, auch nicht „anonymisiert“.
 
 *Never put real personal data into issues, tests or screenshots; use made-up
 examples only.*
@@ -18,13 +18,13 @@ examples only.*
 ## Fehler melden
 
 - Sicherheitslücken nicht öffentlich, siehe [SECURITY.md](SECURITY.md).
-- Sonst ein Issue mit Version, Windows-Version, Schritten, Erwartung und
+- Sonst ein Issue mit Version, Betriebssystem, Schritten, Erwartung und
   Ergebnis. Bei der Erkennung hilft ein erfundener Beispielsatz, der den
   Fehler zeigt.
 
 ## Code beitragen
 
-1. `npm install`, dann `npm test`. Für Änderungen an der Oberfläche oder der
+1. Einrichten wie in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), dann `npm test`. Für Änderungen an der Oberfläche oder der
    Pseudonymisierung auch `npm run smoke:shield` (offline, lokale
    Test-Server).
 2. Aufbau, Regeln und Begriffe stehen in [CLAUDE.md](CLAUDE.md) (für Menschen
@@ -44,7 +44,7 @@ examples only.*
 ## Rechte an Beiträgen
 
 Alias steht unter der PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE));
-kommerzielle Lizenzen vergibt der Urheber. Damit das auch für Beiträge geht:
+kommerzielle Lizenzen vergibt der Urheber nur auf Anfrage und schriftlich. Damit das auch für Beiträge geht:
 
 Mit einem Beitrag (Code, Text, Daten, Grafik) bestätigst du, dass du ihn
 selbst geschaffen hast oder ihn beitragen darfst, und räumst Florian

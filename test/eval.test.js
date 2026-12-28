@@ -16,6 +16,10 @@ const run = (file, level) => {
   return score(items, items.map((item) => predict(item.text, level)), level);
 };
 
+// Every detail of this kind is replaced; a failure names the missed ones.
+const allCovered = (r, kind) => assert.equal(metrics(r.kinds[kind]).covered, 1,
+  `${kind}: ${r.misses.filter((m) => m.kind === kind).map((m) => m.value).join(' | ')}`);
+
 test('corpus markup is read correctly', () => {
   const [item] = parseCorpus('## G\nIch wohne in [Regensburg|LOCATION], nicht in [Berlin|LOCATION~].\\n[Max|PERSON]');
   assert.equal(item.group, 'G');
@@ -53,7 +57,7 @@ test('floors on de.txt (rules only, default level)', () => {
   assert.ok(all.overlap.precision >= 0.98, `precision ${all.overlap.precision}`);
   assert.ok(metrics(r.kinds.LOCATION).overlap.f1 >= 0.98, 'places');
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'SECRET', 'ID', 'OTHER']) {
-    assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+    allCovered(r, kind);
   }
   assert.equal(r.unneeded.length, 0, r.unneeded.map((u) => u.value).join(', '));
 });
@@ -103,7 +107,7 @@ test('floors on the blind control corpus 2 (rules only, default level)', () => {
   const all = metrics(r.total);
   assert.ok(all.covered >= 0.84, `covered ${all.covered}`);
   assert.ok(all.overlap.precision >= 0.95, `precision ${all.overlap.precision}`);
-  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID']) assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+  for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID']) allCovered(r, kind);
   // 9 since 0.18.0: the first-name lists now also find two public figures
   // that famous.js does not know (the model found them before as well).
   assert.ok(r.unneeded.length <= 9, r.unneeded.map((u) => u.value).join(', '));
@@ -120,7 +124,7 @@ test('floors on en.txt (rules only, default and strict level)', () => {
   assert.ok(all.overlap.precision >= 0.98, `precision ${all.overlap.precision}`);
   assert.ok(metrics(r.kinds.LOCATION).overlap.f1 >= 0.95, 'places');
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'SECRET', 'ID', 'OTHER', 'ADDRESS']) {
-    assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+    allCovered(r, kind);
   }
   assert.equal(r.unneeded.length, 0, r.unneeded.map((u) => u.value).join(', '));
   const strict = run(HAND_EN, 'streng');
@@ -161,7 +165,7 @@ test('floors on the blind English control corpus (rules only, default level)', (
   const all = metrics(r.total);
   assert.ok(all.covered >= 0.8, `covered ${all.covered}`);
   assert.ok(all.overlap.precision >= 0.91, `precision ${all.overlap.precision}`);
-  for (const kind of ['EMAIL', 'IBAN', 'CARD', 'IP']) assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+  for (const kind of ['EMAIL', 'IBAN', 'CARD', 'IP']) allCovered(r, kind);
   assert.ok(metrics(r.kinds.PHONE).covered >= 0.95, 'phones');
   assert.ok(metrics(r.kinds.ID).covered >= 0.95, 'ID numbers');
   assert.ok(r.unneeded.length <= 18, r.unneeded.map((u) => u.value).join(', '));
@@ -182,7 +186,7 @@ for (const lang of ['fr', 'es']) {
     assert.ok(all.covered >= 0.98, `covered ${all.covered}`);
     assert.ok(all.overlap.precision >= 0.98, `precision ${all.overlap.precision}`);
     for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'SECRET', 'ID', 'OTHER', 'ADDRESS', 'LOCATION']) {
-      assert.equal(metrics(r.kinds[kind]).covered, 1, kind);
+      allCovered(r, kind);
     }
     assert.equal(r.unneeded.length, 0, r.unneeded.map((u) => u.value).join(', '));
     const strict = run(hand, 'streng');

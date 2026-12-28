@@ -3,7 +3,7 @@
 *[English version](THREAT-MODEL.md)*
 
 Was Alias schützt, vor wem, und wo der Schutz endet. Bewusst kurz: Die
-Einzelheiten stehen in der [README](../README.de.md#ehrliche-grenzen-der-pseudonymisierung),
+Einzelheiten stehen im [Handbuch](HANDBUCH.md#ehrliche-grenzen-der-pseudonymisierung),
 in [CRYPTO.md](CRYPTO.md) und in [SECURITY.md](../SECURITY.md).
 
 ## Was Alias schützt
@@ -27,7 +27,7 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
 | **Tracker und andere Dritte, die eine Seite lädt** | Dieselbe Prüfung gilt für jede Art von Anfrage, also auch für Skripte, Bilder und Zählpixel, nicht nur für die Chat-Anfrage. | Sie sperren. Alias ist kein Werbe- oder Trackerblocker. Browser-Tabs entfernen nur Cookies von Drittanbietern. |
 | **Versehen beim Tippen** | In geschützten Tabs sieht die Seite deine Tastenanschläge nicht: Du schreibst in der rechten Leiste von Alias, siehst, was ersetzt wird, und fügst nur den geschützten Text ein. | Für dich entscheiden. Was du sendest, bestimmst du. |
 | **Andere Programme und Menschen am selben PC** | Verschlüsselt Zuordnungen, Listen und Dokumente mit Windows DPAPI, also gebunden an dein Windows-Konto, auf Wunsch ein zweites Mal unter einem App-Passwort (scrypt, AES-256-GCM). Hält sein Fenster aus Bildschirmfotos und Bildschirmteilen heraus. Echte Angaben unter *Zuordnungen* erst nach Windows Hello. Unter Linux: der Schlüsselbund statt DPAPI, das App-Passwort statt Windows Hello und kein Schutz vor Bildschirmfotos. | Vor Schadsoftware schützen, die unter deinem Konto läuft, während Alias entsperrt ist, oder vor jemandem, der dein Windows-Passwort kennt. |
-| **Manipulierte Updates** | Die installierte App installiert ein Update nur, wenn sein Manifest zwei gültige Signaturen trägt (Ed25519 und ML-DSA-65), mit Schlüsseln, die in der App festgelegt sind, und prüft die SHA-256-Summe des Installers. | Den Installer per Authenticode signieren, noch nicht. Prüfe vor der ersten Installation die SHA-256-Summe in `SHA256SUMS.txt`. |
+| **Manipulierte Downloads** | Der Installationsbefehl vergleicht die SHA-256-Summe der Datei mit der veröffentlichten, bevor er etwas ausführt. | Helfen, wenn jemand das GitHub-Konto übernimmt: Datei und Prüfsumme kommen vom selben Ort. Das Setup ist noch nicht per Authenticode signiert. Updates, die Alias selbst holt und an zwei Signaturen prüft (Ed25519 und ML-DSA-65), sind eingebaut, in der veröffentlichten Ausgabe aber noch nicht eingeschaltet. |
 
 ## Wo der Schutz endet
 
@@ -68,9 +68,8 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
   Ausnahme steht oben: Daten, die eine Seite selbst verpackt.
 - **Alles lokal:** keine Telemetrie, kein Server, kein Konto. Das Namensmodell
   und das Diktat laufen in versteckten Fenstern ohne Netzwerk. Ihre Dateien
-  werden gegen SHA-256-Summen aus dem Repository geprüft. Die einzige Anfrage,
-  die Alias von sich aus stellt, ist die tägliche Update-Prüfung der
-  installierten App.
+  werden gegen SHA-256-Summen aus dem Repository geprüft. Von sich aus
+  stellt die veröffentlichte Ausgabe keine Anfrage, auch nicht nach Updates.
 - **Seiten bleiben unverändert**, solange du die Pseudonymisierung nicht
   einschaltest: kein veränderter Inhalt, keine Automatisierung, kein
   heimliches Auslesen.

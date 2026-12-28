@@ -1,7 +1,7 @@
 'use strict';
 
-// Alias cannot be used before the terms of use are accepted (the owner's
-// choice): at first start, after the terms changed, and in the installer.
+// Alias cannot be used before the terms of use are
+// accepted: at first start, after the terms changed, and in the installer.
 // The real flow is checked by scripts/smoke.js; these tests keep the parts
 // in place and in step.
 

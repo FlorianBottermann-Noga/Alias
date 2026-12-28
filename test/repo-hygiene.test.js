@@ -18,7 +18,7 @@ function trackedFiles() {
 }
 
 const files = trackedFiles();
-const TEXT = /\.(js|json|md|txt|html|css|yml|yaml|svg|editorconfig|gitattributes|gitignore)$|^[^.]+$/;
+const TEXT = /\.(js|json|md|ps1|sh|nsh|txt|html|css|yml|yaml|svg|editorconfig|gitattributes|gitignore)$|^[^.]+$/;
 // Third-party license texts and the lock file carry their authors' addresses.
 const FOREIGN = /^(third_party\/|package-lock\.json$)/;
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');

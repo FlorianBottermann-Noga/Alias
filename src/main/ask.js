@@ -2,7 +2,7 @@
 
 // Questions to the user ("„Neuer Text“ löschen?", "Datei behalten?", a page
 // asking for the camera) in Alias's own look: a dialog in our window, not a
-// Windows message box (owner's wish, 0.29). The options and the answer are
+// Windows message box (since 0.29). The options and the answer are
 // those of dialog.showMessageBox ({ type, message, detail, buttons,
 // defaultId, cancelId, checkboxLabel } → { response, checkboxChecked }), so
 // callers stay as they are. One addition: `tone` says how the main button

@@ -826,7 +826,7 @@ function termsAccepted() { return Boolean(termsRecord()); }
 
 let started = false;
 // Every tab loads at start, not only the active one, so services count new
-// messages without a click (owner's choice, 2026-12-15). One after another
+// messages without a click (since 0.25). One after another
 // in the background, in the sidebar's order, so the PC is not flooded.
 const LOAD_ALL_GAP_MS = 500;
 let loadAllRun = 0;
