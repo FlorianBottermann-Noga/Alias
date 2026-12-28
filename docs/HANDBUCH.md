@@ -267,7 +267,7 @@ Alias zeigt die offiziellen Web-Versionen, ohne vorgetäuschte Browser-Kennung (
 
 ## Datenschutz
 
-Alias hat keinen Server und keine Telemetrie. Von sich aus stellt die veröffentlichte Ausgabe keine Anfrage, auch nicht nach Updates. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock`, unter Linux in `~/.config/ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
+Alias hat keinen Server und keine Telemetrie. Von sich aus stellt Alias nur eine Anfrage: Einmal am Tag fragt es bei GitHub nach einer neuen Version. GitHub erfährt dabei deine IP-Adresse, sonst nichts. Abschalten kannst du das unter *Einstellungen › Allgemein › Updates*. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock`, unter Linux in `~/.config/ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
 
 - `tabs.json`: Tab-Liste (Link, Name, Farbe, Site-Icon, Pseudonymisierung an/aus, angeheftet), Berechtigungs-Entscheidungen, Einstellungen (inkl. globaler Schalter, Seitenleiste)
 - `account.bin`: der Schlüssel für die folgenden Dateien, geschützt durch dein Windows-Konto (DPAPI). Willst du den Datenordner sichern, sichere ihn immer als Ganzes: Ohne `account.bin` und `Local State` lassen sich die anderen Dateien nicht öffnen.
@@ -296,7 +296,7 @@ Was unter Linux anders ist:
 | **App-Sperre** | Sperrt sich mit dem Bildschirm, wenn die Oberfläche das meldet (GNOME und KDE Plasma tun es), und im Ruhezustand. Das Sperren nach einer Zeit ohne Eingabe geht unter X11 und mit GNOME. Andere Oberflächen verraten diese Zeit unter Wayland nicht. |
 | **Downloads** | Programmdateien wie `.deb`, `.AppImage` oder `.sh` werden angehalten, bis du **Behalten** wählst. Es gibt keine Kennzeichnung „aus dem Internet“, kein SmartScreen und keine Windows-Sandbox. |
 | **Rechtschreibung** | Nur mit den mitgelieferten Wörterbüchern. |
-| **Updates** | Mit dem Installationsbefehl, wie unter Windows. Eine Kopie, die aus dem Quellcode läuft: `git pull` und `npm install`. |
+| **Updates** | Alias sagt dir, wenn es eine neue Version gibt. Du installierst sie mit dem Installationsbefehl. Eine Kopie, die aus dem Quellcode läuft: `git pull` und `npm install`. |
 
 Von Windows nach Linux kommen deine Daten nicht durch Kopieren des Datenordners, denn der Schlüssel gehört zum Windows-Konto. *Dokumente* nimmst du mit der **Sicherung** mit. Deine Listen und *Meine Angaben* notierst du dir und gibst sie neu ein.
 
@@ -304,7 +304,7 @@ Von Windows nach Linux kommen deine Daten nicht durch Kopieren des Datenordners,
 
 Die installierte Programmdatei ist gehärtet (Electron-Fuses): Sie lässt sich nicht als Node.js-Interpreter missbrauchen, ignoriert `NODE_OPTIONS` und Debug-Schalter, lädt den Programmcode nur aus dem geprüften App-Archiv und verschlüsselt Cookies. Hinweis: `npm start` (Entwicklungsversion) und die installierte Version nutzen denselben Datenordner. Hat die installierte Version Cookies verschlüsselt, kann die Entwicklungsversion diese Anmeldungen nicht lesen. Bleib dann bei einer Version oder melde dich neu an.
 
-**Automatische Updates** sind eingebaut, in der veröffentlichten Ausgabe aber noch nicht eingeschaltet. Sobald sie es sind, fragt Alias einmal am Tag nach einer neuen Version und installiert nur, was zwei gültige Signaturen trägt (Ed25519 und das quantensichere ML-DSA-65), zu den eingebauten Schlüsseln passt und neuer ist als die laufende Version.
+**Automatische Updates:** Alias fragt einmal am Tag nach einer neuen Version. Unter Windows lädt es sie herunter und installiert sie beim Beenden, unter Linux sagt es dir nur Bescheid. Alias nimmt nur an, was zwei gültige Signaturen trägt (Ed25519 und das quantensichere ML-DSA-65), zu den eingebauten Schlüsseln passt und neuer ist als die laufende Version.
 
 ## Bekannte Grenzen
 

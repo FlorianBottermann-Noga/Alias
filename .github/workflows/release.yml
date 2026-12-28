@@ -99,4 +99,9 @@ jobs:
             printf 'Free for private use, public authorities and non-profit organisations. Commercial use needs a licence, see [LICENSE](https://github.com/%s/blob/main/LICENSE).\n\n## Änderungen\n' "$GITHUB_REPOSITORY"
             awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
+          # With update keys the release stays a draft until alias-update.json is
+          # signed and attached (docs/RELEASE.md): installed copies ask the latest
+          # release for that file.
+          draft=
+          if jq -e '.feed and (.keys | length > 0)' update-trust.json > /dev/null; then draft=--draft; fi
+          gh release create "$GITHUB_REF_NAME" release/* $draft --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md

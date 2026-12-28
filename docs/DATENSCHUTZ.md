@@ -17,8 +17,8 @@ Rechtsberatung**. Prüfe sie mit deiner oder deinem Datenschutzbeauftragten.
   DSGVO) für alles, was du mit Alias verarbeitest und an Dienste sendest.
 - **SlowAutomatics verarbeitet keine Daten für dich.** Alias läuft nur auf
   deinem PC; es gibt keinen Server, kein Konto und keine Telemetrie. Von sich
-  aus stellt die veröffentlichte Ausgabe keine Anfrage, auch nicht nach Updates.
-  Deshalb ist kein Vertrag zur
+  aus fragt Alias nur einmal am Tag bei GitHub nach einer neuen Version
+  (abschaltbar, siehe unten). Deshalb ist kein Vertrag zur
   Auftragsverarbeitung (Art. 28) mit SlowAutomatics nötig.
 - **Die Dienste, die du in Alias öffnest** (KI-Assistenten, Mail, Chat …),
   sind eigene Anbieter. Für sie gelten deren Bedingungen; ob du mit ihnen
@@ -78,10 +78,12 @@ berücksichtigen solltest:
 - **Antworten:** bleiben beim Dienst mit Platzhaltern; die echten Angaben
   setzt Alias nur in seiner eigenen Oberfläche, in der Zwischenablage und in
   deinen eigenen Dateien ein.
-- **Updates:** Eine neue Version holst du mit dem Installationsbefehl aus der
-  README. Dabei erfährt GitHub deine IP-Adresse. Die automatische Suche nach
-  Updates ist eingebaut, in der veröffentlichten Ausgabe aber noch nicht
-  eingeschaltet.
+- **Updates:** Alias fragt einmal am Tag bei GitHub nach einer neuen Version,
+  ohne Cookies und ohne Kennung. GitHub erfährt dabei deine IP-Adresse. Unter
+  Windows lädt Alias die neue Version und installiert sie beim Beenden, unter
+  Linux sagt es nur Bescheid. Abschalten: Einstellungen › Allgemein ›
+  Updates. Auch beim Installationsbefehl aus der README erfährt GitHub deine
+  IP-Adresse.
 - **Alias selbst** lädt sonst nur, wenn du es auslöst: das Sprachmodell
   (Hugging Face) und die Symbole der Webseiten. Namenserkennung, Diktat und
   Rechtschreibprüfung laufen in Fenstern ohne Netzzugang.
@@ -104,7 +106,7 @@ berücksichtigen solltest:
 | Zugriffskontrolle | Windows-Konto; Windows Hello (oder das Passwort der App-Sperre) vor dem Aufdecken echter Angaben, gültig fünf Minuten; Zuordnungen in der Oberfläche verdeckt |
 | Schutz vor Mitlesen | Fenster von Bildschirmaufnahmen ausgenommen (Standard an); die installierte App startet nicht mit Fernsteuer-Schaltern (Debugging, Proxy) |
 | Integrität | Modelle und Wörterbücher gegen SHA-256 geprüft; der Installationsbefehl prüft die SHA-256-Summe des Downloads; Seiten in Sandbox-Prozessen; „Fail closed“ |
-| Aktualität | Neue Versionen über den Installationsbefehl, regelmäßig ausführen; Electron und damit Chromium wird bei jeder neuen Version zeitnah übernommen |
+| Aktualität | Tägliche Suche nach neuen Versionen, doppelt signiert (Ed25519 + ML-DSA-65); unter Windows automatisch installiert, unter Linux mit dem Installationsbefehl; Electron und damit Chromium wird bei jeder neuen Version zeitnah übernommen |
 | Datenminimierung und Speicherbegrenzung (Art. 5 Abs. 1 lit. c, e) | Zuordnungen ohne Verwendung nach 365 Tagen gelöscht, „Hochgeladen“ nach 90 Tagen (einstellbar, auch „nie“); Platzhalter in Dokumenten bleiben erhalten |
 | Löschung | „Auskunft und Löschen zu einer Person“ löscht alle Zuordnungen einer Person (auf Wunsch mit ihren Dokumenten); private Tabs und Sitzungen lassen sich löschen |
 | Transparenz | Jede Ersetzung ist vor dem Senden sichtbar („So kommt es an“) und lässt sich ändern |
@@ -188,9 +190,8 @@ Alias wird derzeit nicht kommerziell bereitgestellt. Für einen späteren
 kommerziellen Vertrieb ist vorbereitet: Liste der Kryptografie
 (`docs/CRYPTO.md`, `docs/cbom.cdx.json`), Liste der Komponenten Dritter
 (`THIRD_PARTY_NOTICES.md`), Meldeweg für Schwachstellen (`SECURITY.md`).
-Offen sind eine Authenticode-Signatur des Installationsprogramms und das
-Einschalten der automatischen, doppelt signierten Updates
-(Ed25519 + ML-DSA-65), die seit 0.24 eingebaut sind.
+Updates sind doppelt signiert (Ed25519 + ML-DSA-65). Offen ist eine
+Authenticode-Signatur des Installationsprogramms.
 
 ## 10. Barrierefreiheit
 

@@ -18,6 +18,10 @@
 // envelope, so an update that is already downloaded can be installed after a
 // restart without the network.
 //
+// On Linux the package manager installs (installs: false): the same feed and
+// the same signatures, but Alias only says that there is a newer version
+// (status 'newer'); nothing is downloaded.
+//
 // A download that failed is not started again at once: main asks every hour
 // until a check succeeds, and the installer is large (RETRY_AFTER_MS).
 
@@ -37,7 +41,7 @@ const STALL_MS = 60 * 1000;
 // How long the next try waits after the first, second and every further
 // failed download of the same release.
 const RETRY_AFTER_MS = Object.freeze([1, 4, 24].map((hours) => hours * 60 * 60 * 1000));
-const STATUSES = Object.freeze(['unavailable', 'idle', 'checking', 'downloading', 'current', 'ready', 'error']);
+const STATUSES = Object.freeze(['unavailable', 'idle', 'checking', 'downloading', 'current', 'ready', 'newer', 'error']);
 // What the installer is started with (electron-builder's NSIS): silent,
 // "updated" (keeps the user's shortcut choices), and on restart run again.
 const INSTALL_ARGS = Object.freeze(['/S', '--updated']);
@@ -109,12 +113,13 @@ class Updater {
    * @param {string} o.dir       folder for downloads (<userData>/updates)
    * @param {Function} o.fetchFn WHATWG fetch (a cookie-less session's)
    * @param {Function} o.spawnFn child_process.spawn (replaced in tests)
+   * @param {boolean} [o.installs]  false: only tell about a newer release (Linux)
    * @param {Function} [o.now]      the clock (ms), replaceable for tests
    * @param {number} [o.stallMs]    a download ends after this long without a byte
    * @param {object} [o.timers]     setTimeout/clearTimeout for that, replaceable for tests
    * @param {Function} [o.onChange] (snapshot) after every change of state
    */
-  constructor({ trust, version, product, dir, fetchFn, spawnFn, now = Date.now, stallMs = STALL_MS, timers, onChange = () => {} } = {}) {
+  constructor({ trust, version, product, dir, fetchFn, spawnFn, installs = true, now = Date.now, stallMs = STALL_MS, timers, onChange = () => {} } = {}) {
     if (!dir) throw new Error('updates folder missing');
     this.trust = trust || { ready: false, keys: [], feed: null };
     this.version = version;
@@ -122,6 +127,7 @@ class Updater {
     this.dir = dir;
     this.fetchFn = fetchFn;
     this.spawnFn = spawnFn;
+    this.installs = installs;
     this.now = now;
     this.stallMs = stallMs;
     this.timers = timers;
@@ -187,7 +193,12 @@ class Updater {
     if (text) {
       try {
         const m = openEnvelope(text, this.trust, { product: this.product });
-        if (isNewer(m.version, this.version) && !(await problemOf(this.fileOf(m), m.file))) {
+        if (!this.installs && isNewer(m.version, this.version)) {
+          this.cleanup([PENDING]);
+          this.set({ offer: m, status: 'newer', error: null });
+          return this.snapshot();
+        }
+        if (this.installs && isNewer(m.version, this.version) && !(await problemOf(this.fileOf(m), m.file))) {
           this.cleanup([PENDING, m.file.name]);
           this.set({ offer: m, status: 'ready', error: null });
           return this.snapshot();
@@ -229,7 +240,7 @@ class Updater {
     // An update that is already downloaded and checked stays ready when
     // this check fails (the laptop went offline): its files are untouched
     // unless a newer release starts to download.
-    let kept = this.pending();
+    let kept = ['ready', 'newer'].includes(this.status) ? { status: this.status, offer: this.offer } : null;
     this.set({ status: 'checking', error: null });
     try {
       let res;
@@ -254,6 +265,11 @@ class Updater {
         return this.snapshot();
       }
       fs.mkdirSync(this.dir, { recursive: true });
+      if (!this.installs) {
+        fs.writeFileSync(path.join(this.dir, PENDING), text);
+        this.set({ status: 'newer', offer: m, error: null });
+        return this.snapshot();
+      }
       const file = this.fileOf(m);
       if (await problemOf(file, m.file)) {
         // The same file failed a short while ago: not the whole installer
@@ -280,7 +296,7 @@ class Updater {
     } catch (err) {
       const code = (err && err.code) || 'network';
       if (kept) {
-        this.set({ status: 'ready', offer: kept, error: null, checkedAt: this.checkedAt || 0 });
+        this.set({ ...kept, error: null, checkedAt: this.checkedAt || 0 });
         return this.snapshot();
       }
       if (this.status === 'downloading') {

@@ -268,6 +268,32 @@ test('an update that is ready stays ready when a later check fails', async () =>
   assert.strictEqual(spawned.length, 1);
 });
 
+test('installs: false (Linux): a newer release is only told, from the same signed feed', async () => {
+  const dir = tmp();
+  const calls = [];
+  const make = (envelope) => { const u = updater(envelope, { dir, calls }); u.installs = false; return u; };
+  const good = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const u = make(good);
+  const snap = await u.check();
+  assert.equal(snap.status, 'newer');
+  assert.equal(snap.version, '0.25.0');
+  assert.deepEqual(calls, [FEED], 'nothing is downloaded');
+  assert.equal(u.pending(), null);
+  assert.equal(u.install(), false);
+  // Offline later: still known. After a restart too, without the network.
+  u.fetchFn = async () => { throw new Error('offline'); };
+  assert.equal((await u.check()).status, 'newer');
+  assert.equal((await make(good).restore()).status, 'newer');
+  assert.deepEqual(fs.readdirSync(dir), [PENDING]);
+  // Installed meanwhile, or tampered with: forgotten.
+  const updated = updater(good, { dir, version: '0.25.0' });
+  updated.installs = false;
+  assert.equal((await updated.restore()).status, 'idle');
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const foreign = make(trustLib.sealEnvelope(manifest(), [{ alg: 'ed25519', key: other.privateKey }, PRIVATE[1]]));
+  assert.equal((await foreign.check()).error, 'signature');
+});
+
 test('concurrent checks share one run', async () => {
   const calls = [];
   const u = updater(trustLib.sealEnvelope(manifest({ version: '0.24.0' }), PRIVATE), { calls });

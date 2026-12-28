@@ -522,6 +522,7 @@
   'Alias sucht einmal am Tag nach einer neuen Version und installiert sie, wenn du Alias beendest. Der Server mit den neuen Versionen erfährt dabei nur deine IP-Adresse, also die Adresse deines Internetanschlusses.': 'Una vez al día, Alias busca una versión nueva y la instala cuando cierras Alias. El servidor de las versiones nuevas solo conoce tu dirección IP, es decir, la dirección de tu conexión a internet.',
   'Update wird geladen': 'Descargando la actualización',
   'Jetzt prüfen': 'Comprobar ahora',
+  'Befehl kopieren': 'Copiar el comando',
   'Jetzt neu starten': 'Reiniciar ahora',
   '<0>Updates:</0> Jede neue Version trägt zwei digitale Unterschriften: eine klassische nach dem Verfahren Ed25519 und eine quantensichere nach dem Verfahren ML-DSA-65. Alias installiert eine Version nur, wenn beide stimmen und sie neuer ist als die installierte. Automatische Updates stellst du unter Einstellungen › Allgemein › Updates ein.': '<0>Actualizaciones:</0> cada versión nueva lleva dos firmas digitales: una clásica con Ed25519 y otra poscuántica con ML-DSA-65. Alias solo instala una versión si ambas son válidas y es más reciente que la instalada. Las actualizaciones automáticas las configuras en Ajustes › General › Actualizaciones.',
   'Sicherheit und Datenschutz': 'Seguridad y privacidad',

@@ -689,6 +689,7 @@
   'Suche nach Updates …': 'Buscando actualizaciones …',
   'Version {version} wird geladen …': 'Descargando la versión {version} …',
   'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'La versión {version} está lista. Alias la instalará al cerrar.',
+  'Version {version} ist da. Kopiere den Befehl, beende Alias und füge den Befehl im Terminal ein.': 'Ya está disponible la versión {version}. Copia el comando, cierra Alias y pega el comando en el terminal.',
   'Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.': 'La versión {version} está lista. Haz clic en «Reiniciar ahora» para instalarla.',
   'Version {current} ist aktuell.': 'La versión {current} está al día.',
   'Version {current}.': 'Versión {current}.',

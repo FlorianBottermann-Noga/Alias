@@ -15,7 +15,7 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
 - **Texts:** German texts are written for Windows. A text that names Windows or one of its features gets a Linux version in `src/renderer/i18n/linux.js` (`TEXTS`, all four languages) or, if the feature does not exist there, goes on `NEVER_SHOWN` and its control is hidden (`data-only-system="windows"`). `test/i18n-linux.test.js` fails otherwise. Call sites stay unchanged. `ALIAS_SYSTEM=linux` shows the Linux texts on Windows.
 - **Encryption fails closed:** without a keyring Electron says "available" and uses a built-in password. `reallyProtects` in `account-crypt.js` looks at the result ("v10"/"v11"); never rely on `isAsyncEncryptionAvailable` alone.
 - **Sandbox:** never add `--no-sandbox`. Ubuntu needs `npm run setup:linux` (AppArmor rule, `scripts/linux-setup.js`).
-- **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), the updater. Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
+- **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), installing updates (the updater only tells about a newer version, `installs: false`, status `newer`). Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
 - **Paths** are case-sensitive (`sameCase` in `folders.js`).
 
 Tab kinds (`tab.kind`):
@@ -373,7 +373,8 @@ npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # 
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
 npm run update:electron       # newer Electron? install it, run every test, bump version + CHANGELOG + CBOM (-- --commit, --offline, --rollback)
 npm run release:keys -- <dir outside the repo> [--feed <url>]   # once: the update signing keys (Ed25519 + ML-DSA-65), public halves into update-trust.json
-npm run release:sign -- <key dir>   # after npm run dist: dist/alias-update.json, the signed update manifest
+npm run release:check -- <key dir>  # do these keys (a second copy) open and fit update-trust.json?
+npm run release:sign -- <key dir>   # with the release's files in dist: dist/alias-update.json, the signed update manifest
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
 npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch Whisper into vendor/speech (dev; SHA-256 checked)
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
@@ -1212,4 +1213,4 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
-- The Windows setup is unsigned. No update keys yet (`update-trust.json`), so the published edition never asks for updates; users run the install command again.
+- The Windows setup is unsigned (Authenticode). With update keys in `update-trust.json` a tag only makes a draft release: sign and attach `alias-update.json` before publishing (docs/RELEASE.md).

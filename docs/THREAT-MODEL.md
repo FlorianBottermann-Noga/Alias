@@ -27,7 +27,7 @@ default for every new tab; you switch it on per tab or for all tabs.
 | **Trackers and other third parties a page loads** | The same interception covers every resource type (scripts, images, beacons), not only the chat request. | Block them. Alias is no ad or tracker blocker; browser tabs only strip third-party cookies. |
 | **Mistakes while typing** | In protected tabs the page never sees your keystrokes: you write in Alias' own panel, see what will be replaced and insert only the protected text. | Decide for you. You choose what to send. |
 | **Other programs and people on the same PC** | Encrypts the vault, lists and documents with Windows DPAPI (bound to your Windows account), optionally a second time under an app password (scrypt, AES-256-GCM). Keeps its window out of screenshots and screen sharing. Real values under *Mappings* only after Windows Hello. On Linux: the keyring instead of DPAPI, the app password instead of Windows Hello, and no protection from screenshots. | Protect against malware running under your account while Alias is unlocked, or against someone with your Windows password. |
-| **Tampered downloads** | The install command compares the SHA-256 of the file with the published one before it runs anything. | Help if someone took over the GitHub account: file and checksum come from the same place. The setup is not signed with Authenticode yet. Updates that Alias fetches itself and checks with two signatures (Ed25519 and ML-DSA-65) are built in, but not switched on in the published edition yet. |
+| **Tampered downloads** | The install command compares the SHA-256 of the file with the published one before it runs anything. | Help with the first installation if someone took over the GitHub account: file and checksum come from the same place. The setup is not signed with Authenticode yet. Later updates are protected against this: Alias accepts them only with two signatures (Ed25519 and ML-DSA-65), and their keys are not on GitHub. On Linux this covers the message about a new version, not the install command itself. |
 
 ## Where the protection ends
 
@@ -62,8 +62,8 @@ default for every new tab; you switch it on per tab or for all tabs.
   itself).
 - **Everything local:** no telemetry, no server, no account. The name model
   and dictation run in hidden windows without network access; their files are
-  checked against SHA-256 values in the repository. The published
-  edition makes no request on its own, not even for updates.
+  checked against SHA-256 values in the repository. On its own, Alias only
+  asks GitHub once a day for a new version (can be switched off).
 - **Pages stay unchanged** unless you switch pseudonymisation on: no changed
   content, no automation, no reading of pages behind your back.
 - **Hardening:** every renderer sandboxed, `<webview>` refused, a strict CSP

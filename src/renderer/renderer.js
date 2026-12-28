@@ -3227,6 +3227,9 @@ const UPDATE_ERRORS = {
   write: tk('Alias konnte das Update nicht speichern. Vielleicht ist die Festplatte voll.'),
 };
 
+// Linux: the command of the README, which installs and updates.
+const UPDATE_COMMAND = 'wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.sh | sh';
+
 function updateStatusText(st) {
   const when = st.checkedAt ? t('Zuletzt geprüft: {date}.', { date: new Date(st.checkedAt).toLocaleString(I18N.locale, { dateStyle: 'medium', timeStyle: 'short' }) }) : '';
   if (st.reason === 'dev') return t('Updates gibt es nur im installierten Programm. Dies ist Version {current}.', { current: st.current });
@@ -3238,6 +3241,7 @@ function updateStatusText(st) {
       ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: st.version })
       : t('Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.', { version: st.version });
   }
+  if (st.status === 'newer') return t('Version {version} ist da. Kopiere den Befehl, beende Alias und füge den Befehl im Terminal ein.', { version: st.version });
   if (st.status === 'current') return [t('Version {current} ist aktuell.', { current: st.current }), when].filter(Boolean).join(' ');
   if (st.status === 'error') return [t(UPDATE_ERRORS[st.error] || UPDATE_OFFLINE), when].filter(Boolean).join(' ');
   return [t('Version {current}.', { current: st.current }), when || t('Noch nicht geprüft.')].join(' ');
@@ -3258,6 +3262,7 @@ function renderUpdates() {
   check.hidden = !usable || st.status === 'ready'; // a version is waiting: only "Jetzt neu starten"
   check.disabled = busy;
   restart.hidden = !st || st.status !== 'ready';
+  $('#update-copy').hidden = !st || st.status !== 'newer';
   // The check that was started with the keyboard ended in "ready": the focus goes on to the restart.
   if (hadFocus && check.hidden && !restart.hidden) restart.focus();
   const progress = $('#update-progress');
@@ -3276,6 +3281,11 @@ $('#update-check').addEventListener('click', async () => {
   renderUpdates();
 });
 $('#update-restart').addEventListener('click', () => api.restartToUpdate());
+$('#update-copy').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (await api.writeClipboard(UPDATE_COMMAND)) libButtonDone(button, t('Kopiert'));
+  else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
+});
 api.onUpdateStatus((st) => {
   state.update = st;
   if (pageOpen === 'general') renderUpdates();

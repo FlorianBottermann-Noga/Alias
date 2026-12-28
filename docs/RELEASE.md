@@ -90,41 +90,54 @@ geplante Aufgabe (Claude) führt das aus, behebt Brüche und committet lokal.
 
 ## Signierte Updates
 
-**Noch nicht eingeschaltet:** `update-trust.json` hat weder Adresse noch
-Schlüssel. Bis dahin holen Nutzer neue Versionen mit dem Installationsbefehl.
-Vor dem Einschalten müssen die Texte über Updates angepasst werden (READMEs,
-`GUIDE.md`, `HANDBUCH.md`, `THREAT-MODEL.md`, `BEDROHUNGSMODELL.md`,
-`DATENSCHUTZ.md`, `SECURITY.md`).
+Die installierte App fragt einmal am Tag `alias-update.json` ab (Adresse
+`feed` in `update-trust.json`) und prüft beide Signaturen (Ed25519 und
+ML-DSA-65) gegen die öffentlichen Schlüssel in `update-trust.json`. Unter
+Windows lädt sie dann den Installer, prüft Größe und SHA-256 und installiert
+ihn beim Beenden (`/S --updated`). Unter Linux sagt sie nur Bescheid;
+installiert wird mit dem Installationsbefehl. Ohne Adresse und Schlüssel
+bleiben Updates aus: Wer einen solchen Build hat (alles vor 0.35), holt den
+ersten Build mit Schlüsseln noch von Hand.
 
-Die installierte App fragt dann einmal am Tag `alias-update.json` ab (Adresse
-`feed` in `update-trust.json`), prüft die beiden Signaturen (Ed25519 und
-ML-DSA-65) gegen die öffentlichen Schlüssel in `update-trust.json`, lädt den
-Installer, prüft Größe und SHA-256 und installiert ihn beim Beenden
-(`/S --updated`). Ohne Adresse und Schlüssel bleiben Updates aus: Wer
-einen solchen Build installiert hat, holt den ersten Build mit Adresse von
-Hand; ab dann aktualisiert er sich selbst. `npm run release:sign` ist erst
-nötig, wenn `update-trust.json` Adresse und Schlüssel hat.
-
-**Einmalig: die Release-Schlüssel.**
+**Einmalig: die Release-Schlüssel.** In einem eigenen Fenster, nie in einem
+Protokoll oder Chat:
 
 ```powershell
-npm run release:keys -- E:\alias-release-keys --feed https://github.com/FlorianBottermann-Noga/Alias/releases/latest/download/alias-update.json
+npm run release:keys -- E:\alias-keys --feed https://github.com/FlorianBottermann-Noga/Alias/releases/latest/download/alias-update.json
+npm run release:check -- F:\alias-keys   # die zweite Kopie prüfen
 ```
 
 - Der Ordner muss außerhalb des Repositorys liegen (das Skript verweigert es
-  sonst), am besten auf einem USB-Stick, mit einer zweiten Kopie an einem
-  anderen Ort. Die Schlüssel sind mit einer Passphrase geschützt (mindestens
-  12 Zeichen; in Skripten über `ALIAS_RELEASE_PASSPHRASE`).
-- Das Skript trägt die öffentlichen Schlüssel und die Adresse in
-  `update-trust.json` ein; diese Datei wird committet und ist im App-Archiv.
-- **Wer die Schlüssel verliert, kann den bisherigen Installationen kein
-  Update mehr geben.** Sie müssten den neuen Installer von Hand holen.
+  sonst), am besten auf einem USB-Stick, mit einer zweiten Kopie auf einem
+  anderen Datenträger an einem anderen Ort. Die Schlüssel sind mit einer
+  Passphrase geschützt (mindestens 12 Zeichen). Sie gehört nicht auf den Stick.
+- Das Skript liest die Schlüssel zur Probe vom Stick zurück und trägt erst
+  dann die öffentlichen Hälften und die Adresse in `update-trust.json` ein.
+  Diese Datei wird committet und ist im App-Archiv.
+- **Wer die Schlüssel oder die Passphrase verliert, kann den bisherigen
+  Installationen kein Update mehr geben.** Alias läuft dort weiter, bleibt
+  aber auf seiner Version, bis jemand den Installationsbefehl ausführt.
+- **Gerät ein Schlüssel in fremde Hände:** sofort neue Schlüssel anlegen und
+  ein Release damit veröffentlichen. Schaden kann nur, wer beide Schlüssel,
+  die Passphrase und Zugang zum Repository hat.
 - Schlüsselwechsel: `npm run release:keys` mit einem neuen Ordner hängt
   neue Schlüssel an; ein Release, noch mit den alten signiert, bringt sie zu
   allen. Danach können die alten aus `update-trust.json` entfernt werden.
-- Jedes Release braucht dann zusätzlich das signierte Manifest: die Dateien
-  des Releases nach `dist` laden, `npm run release:sign -- E:\alias-release-keys`
-  ausführen und `dist\alias-update.json` an das Release anhängen.
+
+**Bei jedem Release.** Sobald `update-trust.json` Schlüssel hat, legt der Tag
+nur einen **Entwurf** an. Signiert werden die Dateien, die GitHub gebaut hat:
+
+```powershell
+gh release download v0.35.0 --dir dist --clobber
+npm run release:sign -- E:\alias-keys
+gh release upload v0.35.0 dist/alias-update.json
+gh release edit v0.35.0 --draft=false --latest
+```
+
+`release:sign` lehnt ab, wenn das Setup nicht zu `SHA256SUMS.txt` passt, das
+Linux-Paket fehlt oder die App die Signatur nicht annehmen würde. Den Entwurf
+nie ohne `alias-update.json` veröffentlichen: Installierte Kopien fragen
+immer das neueste Release danach.
 
 ## Prüfsumme kontrollieren (für Nutzer)
 

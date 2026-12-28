@@ -377,6 +377,8 @@
   'Lokal in Alias diktieren': 'Dicter localement dans Alias',
   '„Lokal in Alias diktieren“: Alias schreibt auf diesem PC mit, was du sagst. Der Text erscheint in der rechten Leiste und wird dort pseudonymisiert. Die Seite bekommt keinen Zugriff auf dein Mikrofon.': '« Dicter localement dans Alias » : Alias transcrit ce que vous dites sur ce PC. Le texte apparaît dans le volet de droite et y est pseudonymisé. La page n’a pas accès à votre micro.',
   'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'La version {version} est prête. Alias l’installera à la fermeture.',
+  'Version {version} ist da.': 'La version {version} est disponible.',
+  'Anzeigen': 'Afficher',
   'Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.': 'La version {version} est prête. Cliquez sur « Redémarrer maintenant » pour l’installer.',
   'Jetzt neu starten': 'Redémarrer maintenant',
   'Alias konnte das Update nicht starten. Versuche es später noch einmal.': 'Alias n’a pas pu lancer la mise à jour. Réessayez plus tard.',

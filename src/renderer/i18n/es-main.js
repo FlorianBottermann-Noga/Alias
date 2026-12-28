@@ -377,6 +377,8 @@
   'Lokal in Alias diktieren': 'Dictar localmente en Alias',
   '„Lokal in Alias diktieren“: Alias schreibt auf diesem PC mit, was du sagst. Der Text erscheint in der rechten Leiste und wird dort pseudonymisiert. Die Seite bekommt keinen Zugriff auf dein Mikrofon.': '«Dictar localmente en Alias»: Alias escribe lo que dices en este PC. El texto aparece en el panel derecho y allí se seudonimiza. La página no tiene acceso a tu micrófono.',
   'Version {version} ist bereit. Alias installiert sie beim Beenden.': 'La versión {version} está lista. Alias la instalará al cerrar.',
+  'Version {version} ist da.': 'Ya está disponible la versión {version}.',
+  'Anzeigen': 'Mostrar',
   'Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.': 'La versión {version} está lista. Haz clic en «Reiniciar ahora» para instalarla.',
   'Jetzt neu starten': 'Reiniciar ahora',
   'Alias konnte das Update nicht starten. Versuche es später noch einmal.': 'Alias no ha podido iniciar la actualización. Vuelve a intentarlo más tarde.',

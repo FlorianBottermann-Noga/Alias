@@ -879,7 +879,7 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
   if (!pinned) {
     try { pinned = updateTrust.loadTrust(JSON.parse(fs.readFileSync(UPDATE_TRUST_FILE, 'utf8'))); } catch (_) { pinned = updateTrust.loadTrust(null); }
   }
-  updateReason = !packaged ? 'dev' : (pinned.ready && process.platform === 'win32' ? null : 'setup'); // updates are Windows installers
+  updateReason = !packaged ? 'dev' : (pinned.ready && ['win32', 'linux'].includes(process.platform) ? null : 'setup');
   const ses = session.fromPartition(UPDATE_PARTITION);
   ses.setUserAgent('SlowAutomatics-Alias-Update');
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
@@ -896,8 +896,13 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
     dir: path.join(app.getPath('userData'), 'updates'),
     fetchFn: (url, init) => ses.fetch(url, init),
     spawnFn,
+    installs: process.platform === 'win32', // on Linux the package manager installs, with the user's password
     onChange: (snap) => {
       send('update-status', updateSnapshot(snap));
+      if (snap.status === 'newer' && snap.version !== updateAnnounced) {
+        updateAnnounced = snap.version;
+        toast(t('Version {version} ist da.', { version: snap.version }), 'info', { id: 'update-show', label: t('Anzeigen') });
+      }
       if (snap.status === 'ready' && snap.version !== updateAnnounced) {
         updateAnnounced = snap.version;
         toast(autoUpdate()
@@ -920,7 +925,7 @@ async function checkForUpdates({ manual = false } = {}) {
   if (!updater || !updater.available) return updateSnapshot();
   try { await session.fromPartition(UPDATE_PARTITION).clearStorageData(); } catch (_) { /* nothing stored */ }
   const snap = await updater.check({ force: manual });
-  if (snap.status === 'current' || snap.status === 'ready') store.setSetting('updateCheckedAt', snap.checkedAt);
+  if (['current', 'ready', 'newer'].includes(snap.status)) store.setSetting('updateCheckedAt', snap.checkedAt);
   return updateSnapshot(snap);
 }
 
@@ -1858,6 +1863,7 @@ const ctx = {
   runToastAction: (id) => {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
     if (id === 'update-restart') { restartToUpdate(); return; }
+    if (id === 'update-show') { command('settings', 'general'); return; }
     if (String(id).startsWith('spell-relabel:')) { applyCorrection(String(id).slice(14)); return; }
     const run = noticeActions.get(String(id));
     if (run) { run(); return; }

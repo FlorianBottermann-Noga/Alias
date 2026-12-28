@@ -267,7 +267,7 @@ Alias shows the official web versions, without a faked browser identifier (servi
 
 ## Privacy
 
-Alias has no server and no telemetry. On its own, the published edition makes no request at all, not even for updates. For controllers under the GDPR (data inventory, technical and organisational measures, a template for the record of processing activities, help with the data protection impact assessment, AI Act): [docs/DATENSCHUTZ.md](DATENSCHUTZ.md). Name recognition runs entirely locally; the model is included in the installer and never downloads anything. Before every load Alias checks each model file against its checksum (SHA-256); if one has been changed, name recognition stays off and pseudonymisation tells you. Which encryption Alias uses for what, and how it holds up against quantum computers: [docs/CRYPTO.md](CRYPTO.md). Data is stored in `%APPDATA%\ArtifactDock`, on Linux in `~/.config/ArtifactDock` (the folder keeps the project's first name so that tabs, sign-ins and mappings are preserved):
+Alias has no server and no telemetry. On its own, Alias makes a single request: once a day it asks GitHub for a new version. GitHub learns your IP address, nothing else. You can switch this off under *Settings › General › Updates*. For controllers under the GDPR (data inventory, technical and organisational measures, a template for the record of processing activities, help with the data protection impact assessment, AI Act): [docs/DATENSCHUTZ.md](DATENSCHUTZ.md). Name recognition runs entirely locally; the model is included in the installer and never downloads anything. Before every load Alias checks each model file against its checksum (SHA-256); if one has been changed, name recognition stays off and pseudonymisation tells you. Which encryption Alias uses for what, and how it holds up against quantum computers: [docs/CRYPTO.md](CRYPTO.md). Data is stored in `%APPDATA%\ArtifactDock`, on Linux in `~/.config/ArtifactDock` (the folder keeps the project's first name so that tabs, sign-ins and mappings are preserved):
 
 - `tabs.json`: tab list (link, name, colour, site icon, pseudonymisation on/off, pinned), permission decisions, settings (including the global switch, sidebar)
 - `account.bin`: the key for the following files, protected by your Windows account (DPAPI). If you back up the data folder, always back up all of it: without `account.bin` and `Local State` the other files cannot be opened.
@@ -296,7 +296,7 @@ What is different on Linux:
 | **App lock** | Locks together with the screen, if the desktop reports that (GNOME and KDE Plasma do), and when the PC goes to sleep. Locking after a time without input works on X11 and on GNOME; other desktops under Wayland do not tell the time. |
 | **Downloads** | Program files such as `.deb`, `.AppImage` or `.sh` are paused until you choose **Keep**. There is no mark "from the internet", no SmartScreen and no Windows Sandbox. |
 | **Spell checking** | With the bundled dictionaries only. |
-| **Updates** | With the install command, as on Windows. A copy that runs from the source code: `git pull` and `npm install`. |
+| **Updates** | Alias tells you about a new version. You install it with the install command. A copy that runs from the source code: `git pull` and `npm install`. |
 
 Data does not move from Windows to Linux by copying the data folder, because the key belongs to the Windows account. Take *Documents* along with its **Backup**; note down your lists and *My details* and enter them again.
 
@@ -304,7 +304,7 @@ Data does not move from Windows to Linux by copying the data folder, because the
 
 The installed program file is hardened (Electron fuses): it cannot be misused as a Node.js interpreter, ignores `NODE_OPTIONS` and debug switches, loads the program code only from the verified app archive and encrypts cookies. Note: `npm start` (development version) and the installed version use the same data folder. If the installed version has encrypted cookies, the development version cannot read those sign-ins. In that case stick to one version or sign in again.
 
-**Automatic updates** are built in, but not switched on in the published edition yet. Once they are, Alias asks once a day for a new version and installs only what carries two valid signatures (Ed25519 and the quantum-safe ML-DSA-65), matches the built-in keys and is newer than the running version.
+**Automatic updates:** Alias asks once a day for a new version. On Windows it downloads the version and installs it when you quit; on Linux it only tells you. It accepts only what carries two valid signatures (Ed25519 and the quantum-safe ML-DSA-65), matches the built-in keys and is newer than the running version.
 
 ## Known limits
 

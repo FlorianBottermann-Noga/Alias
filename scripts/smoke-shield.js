@@ -3713,11 +3713,10 @@ function a11yAudit(rootSelector) {
 // damaged download, a good one (ready, notice, restart), the switch, and that
 // the check carries no cookie and no version in its user agent.
 async function updateStep() {
-  if (ON_LINUX) { // updates are Windows installers
+  if (ON_LINUX) { // a copy that runs from the source code
     dockApp.getWindow().webContents.send('command', 'settings', 'general');
     check('updates: on Linux Alias says how to get a new version', Boolean(await waitFor(() => ui(`document.querySelector('#update-status').textContent.includes('git pull')`), 3000)), await ui(`document.querySelector('#update-status').textContent`));
     await closePage();
-    return;
   }
   const crypto = require('crypto');
   const { session } = require('electron');
@@ -3780,6 +3779,27 @@ async function updateStep() {
   await waitFor(() => ui(`!document.querySelector('#page').hidden && !document.querySelector('.page-sec[data-page="general"]').hidden`), 3000);
   check('updates: switch on by default, "Jetzt prüfen" offered', Boolean(await waitFor(() => ui(`document.querySelector('#setting-auto-update').checked && !document.querySelector('#setting-auto-update').disabled && !document.querySelector('#update-check').hidden && document.querySelector('#update-restart').hidden`), 3000))
     && (await state()).settings.autoUpdate === true);
+  if (ON_LINUX) { // the package manager installs: Alias only tells
+    files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), [{ alg: 'ed25519', key: foreign.privateKey }, signWith[1]]);
+    const refused = await checkNow(['error', 'newer', 'ready']);
+    check('updates: on Linux a foreign key is refused too', refused && refused.error === 'signature', refused);
+    files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), signWith);
+    requests.length = 0;
+    const newer = await checkNow(['newer', 'ready', 'error']);
+    check('updates: on Linux a newer version is told, nothing is downloaded', newer && newer.status === 'newer' && newer.version === '999.0.0' && requests.every((r) => r.url === '/alias-update.json' && !r.cookie && r.ua === 'SlowAutomatics-Alias-Update') && inDir().join() === 'pending.json', { newer, requests, dir: inDir() });
+    check('updates: on Linux a notice names the version', Boolean(await toast('Version 999.0.0 ist da.')));
+    check('updates: on Linux the switch speaks of telling, not of installing', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('sagt dir Bescheid')`));
+    check('updates: on Linux the settings offer the command', /Version 999\.0\.0 ist da\. Kopiere den Befehl/.test(await statusText()) && await ui(`!document.querySelector('#update-copy').hidden && document.querySelector('#update-restart').hidden`), await statusText());
+    await ui(`document.querySelector('#update-copy').click()`);
+    check('updates: the command is copied', Boolean(await waitFor(() => ui(`document.querySelector('#update-copy').textContent.includes('Kopiert')`), 3000)));
+    await ui(`document.querySelector('#updates').scrollIntoView({ block: 'start' })`);
+    await capture('shield-36-update-linux');
+    dockApp.setUpdaterForTests({ trust: trustLib.loadTrust(null), spawnFn: () => { throw new Error('never'); } });
+    fs.rmSync(updatesDir, { recursive: true, force: true });
+    srv.close();
+    await closePage();
+    return;
+  }
   check('updates: the switch explains what goes out', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('nur deine IP-Adresse')`));
 
   // The running version: nothing to do, nothing downloaded.
