@@ -1565,7 +1565,7 @@ function formatAddress(a) {
   const name = String(a.name || '').trim();
   const address = String(a.address || '').trim();
   if (!name) return address;
-  const shown = /[,;<>"@]/.test(name) ? '"' + name.replace(/"/g, '\\"') + '"' : name;
+  const shown = /[,;<>"@\\]/.test(name) ? '"' + name.replace(/[\\"]/g, '\\$&') + '"' : name;
   return address && address.toLowerCase() !== name.toLowerCase() ? `${shown} <${address}>` : shown;
 }
 

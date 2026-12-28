@@ -612,6 +612,14 @@ test('pathological HTML, RTF and headers stay fast', { timeout: 20000 }, () => {
   assert.ok(Date.now() - started < 15000, `took ${Date.now() - started} ms`);
 });
 
+test('mailToText quotes names with special characters', () => {
+  const from = (name) => mailToText({ from: { name, address: 'erika@example.org' }, text: '' }).split('\n')[0];
+  assert.equal(from('Erika Musterfrau'), 'Von: Erika Musterfrau <erika@example.org>');
+  assert.equal(from('Musterfrau, Erika'), 'Von: "Musterfrau, Erika" <erika@example.org>');
+  assert.equal(from('Erika "Rika" Musterfrau'), 'Von: "Erika \\"Rika\\" Musterfrau" <erika@example.org>');
+  assert.equal(from('Team\\Erika'), 'Von: "Team\\\\Erika" <erika@example.org>');
+});
+
 test('mailToText renders headers, body and attachments', T, () => {
   const mail = readMail('Unterlagen.eml', emlFixture());
   const text = mailToText(mail);

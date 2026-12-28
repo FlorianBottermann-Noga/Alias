@@ -110,9 +110,21 @@ test('French rules leave German and English sentences alone', () => {
 });
 
 test('no catastrophic backtracking on long runs', () => {
-  for (const s of ['A-'.repeat(20000), 'A'.repeat(40000), 'rue '.repeat(10000), "d'A".repeat(13000)]) {
+  const leads = ['Adresse' + '  à'.repeat(60), 'Die' + '\t\tBei'.repeat(60)].map((s) => `${s}  12 rue des Lilas, 75002 Paris`);
+  for (const s of ['A-'.repeat(20000), 'A'.repeat(40000), 'rue '.repeat(10000), "d'A".repeat(13000), ...leads]) {
     const t = Date.now();
     detectPatterns(s);
     assert.ok(Date.now() - t < 3000, `took ${Date.now() - t} ms for ${s.slice(0, 4)}…`);
+  }
+});
+
+test('the lead of an address is read in one way only', () => {
+  // "[ \t]*:?[ \t]+" inside a repeated group splits two blanks in two ways:
+  // the time doubles with every repetition.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.join(__dirname, '..', 'src', 'protect');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    assert.ok(!fs.readFileSync(path.join(dir, f), 'utf8').includes('[ \\t]*:?[ \\t]+'), f);
   }
 });

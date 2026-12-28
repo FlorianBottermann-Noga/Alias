@@ -39,7 +39,8 @@ Das macht GitHub (`.github/workflows/release.yml`):
    frischen Rechnern mit `install.ps1` und `install.sh`, startet Alias,
    installiert es noch einmal darüber und entfernt es wieder. Die Bilder
    `started-windows` und `started-ubuntu` zeigen das Fenster. Veröffentlicht
-   wird nichts. Den Zweig danach löschen.
+   wird nichts. Auf demselben Zweig prüft `interface.yml` die Oberfläche unter
+   Windows, hell, dunkel und in allen Sprachen. Den Zweig danach löschen.
 2. Veröffentlichen, wenn der Stand in `main` ist:
    ```powershell
    git tag v0.34.0

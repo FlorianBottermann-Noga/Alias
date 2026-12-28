@@ -42,7 +42,7 @@ jobs:
       - name: Name model, pdf.js and dictionaries (checked against their SHA-256)
         if: steps.vendor.outputs.cache-hit != 'true'
         shell: bash
-        run: npm run model -- --download && npm run pdfjs -- --download && npm run dictionaries -- --download
+        run: bash scripts/ci-vendor.sh
       - run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v7
         with:

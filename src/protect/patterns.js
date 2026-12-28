@@ -396,6 +396,6 @@ function detectPatterns(text) {
 const STREET_INNER_PREP = /[ \t](?:in|im|am|an|auf|bei|beim|zur|zum|nach|aus|von|vom|vor|hinter|neben|gegenüber)(?:[ \t]+(?:der|dem|den|die|das))?[ \t]+(?=\p{Lu})/u;
 // Words that start a street's name before a lower-case preposition.
 const STREET_NAME_START = new RegExp(String.raw`(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Gg]asse|[Rr]ing|[Uu]fer|[Dd]amm|[Cc]haussee|${STREET_WORD})$`, 'u');
-const ADDRESS_LEAD = /^(?:(?:Anschrift|Adresse|Wohnanschrift|Postanschrift|Lieferanschrift|Lieferadresse|Rechnungsadresse|Wohnadresse|Meldeadresse|Wohnort|Firmensitz|Sitz|Standort|Die|Der|Das|Meine|Unsere|Ihre|Seine|Deine|Laut|Unter|Nach|Bei|Von)[ \t]*:?[ \t]+)+(?=\p{Lu})/u;
+const ADDRESS_LEAD = /^(?:(?:Anschrift|Adresse|Wohnanschrift|Postanschrift|Lieferanschrift|Lieferadresse|Rechnungsadresse|Wohnadresse|Meldeadresse|Wohnort|Firmensitz|Sitz|Standort|Die|Der|Das|Meine|Unsere|Ihre|Seine|Deine|Laut|Unter|Nach|Bei|Von)(?:[ \t]*:)?[ \t]+)+(?=\p{Lu})/u;
 
 module.exports = { detectPatterns, resolveSpans, validSpan, luhn, ibanValid, MAX_FINDINGS, NAME_HEAD, PARTICLES };

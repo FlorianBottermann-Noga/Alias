@@ -425,7 +425,7 @@ function detectFrench(text, scan, hits, c) {
   }
   for (const h of hits) {
     if (h.kind !== 'ADDRESS') continue;
-    const lead = /^(?:(?:Adresse|Domicile|Demeurant|Domiciliée?|Logement|Lieu|Siège|Habite|au|à)[ \t]*:?[ \t]+)+(?=[\p{Lu}\d])/u.exec(text.slice(h.start, h.end));
+    const lead = /^(?:(?:Adresse|Domicile|Demeurant|Domiciliée?|Logement|Lieu|Siège|Habite|au|à)(?:[ \t]*:)?[ \t]+)+(?=[\p{Lu}\d])/u.exec(text.slice(h.start, h.end));
     if (lead && h.start + lead[0].length < h.end) h.start += lead[0].length;
   }
 }

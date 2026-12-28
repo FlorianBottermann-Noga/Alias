@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.34.1 – 2026-12-28
+
+Kleine Korrekturen, nachdem GitHub den Code auf Schwachstellen geprüft hat. An der Bedienung ändert sich nichts.
+
+- **Erkennung:** Eine Regel für französische Adressen konnte bei sehr ungewöhnlichem Text extrem langsam werden. Sie ist jetzt eindeutig geschrieben, ebenso die gleich gebaute deutsche Regel. Gefunden wird dasselbe wie vorher.
+- **E-Mails:** Steht in einem Absendernamen ein umgekehrter Schrägstrich, zeigt Alias den Namen jetzt richtig in Anführungszeichen.
+- **Bau der Pakete:** Die Werkzeuge, mit denen Setup und Linux-Paket gebaut werden, benutzen neue Fassungen von tar, minimatch und semver ohne bekannte Lücken. In der installierten App waren sie nie enthalten.
+
 ## 0.34.0 – 2026-12-28
 
 Alias lässt sich jetzt mit einem einzigen Befehl installieren, unter Windows und unter Linux.

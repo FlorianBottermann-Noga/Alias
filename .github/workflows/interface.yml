@@ -1,0 +1,65 @@
+# The interface tests on a clean Windows: the whole app against mock services,
+# in both designs, and in all languages. Runs before a release (branch
+# release-check/*) and by hand.
+name: Interface
+
+on:
+  push:
+    branches: ['release-check/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: dark, theme: dark, script: 'smoke:shield' }
+          - { name: light, theme: light, script: 'smoke:shield' }
+          - { name: languages, theme: light, script: 'smoke:i18n' }
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Electron itself (its checksums are part of the npm package)
+        run: node node_modules/electron/install.js
+      - uses: actions/cache@v6
+        id: vendor
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('model-assets.json', 'pdfjs-assets.json', 'dictionaries-assets.json') }}
+          enableCrossOsArchive: true
+      - name: Name model, pdf.js and dictionaries (checked against their SHA-256)
+        if: steps.vendor.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-vendor.sh
+      - name: A screen the window fits on
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: npm run ${{ matrix.script }}
+        shell: bash
+        env:
+          SMOKE_THEME: ${{ matrix.theme }}
+          SMOKE_OUT: ${{ github.workspace }}/out
+        run: |
+          mkdir -p out
+          timeout 1500 npm run ${{ matrix.script }} > out/run.txt 2> out/err.txt && code=0 || code=$?
+          grep -hE '"passed"|"failed"' out/run.txt || true
+          grep -h -B1 '"ok": false' out/run.txt | grep name || true
+          if [ $code -ne 0 ]; then tail -20 out/err.txt; fi
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: interface-${{ matrix.name }}
+          path: out
+          retention-days: 3

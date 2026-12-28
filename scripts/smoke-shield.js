@@ -1801,6 +1801,9 @@ async function run() {
   check('the mark goes when sharing stops', Boolean(await waitFor(async () => !(await status(confId)).media, 3000)));
   await confWc.executeJavaScript(`window.__share = navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => 'shared', (e) => e.name); true`, true);
   await waitFor(() => isOpen('#share'), 5000);
+  // Open for main too: until then it takes the picture of the page behind the
+  // sheet, and a sheet closed that fast counts as open a moment later.
+  await waitFor(() => dockApp.getTabs().overlayOpen, 3000);
   await ui(`document.querySelector('#share-cancel').click()`);
   const cancelled = await within(confWc.executeJavaScript('window.__share', true), 8000);
   check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError', cancelled);
@@ -2868,12 +2871,15 @@ async function filesStep(base) {
   const gotTxt = await waitFor(() => fs.readdirSync(downloads).find((n) => n.startsWith('Antwort für Kunigunde')), 15000);
   check('a downloaded answer gets the real values back (name and content)', gotTxt && fs.readFileSync(path.join(downloads, gotTxt), 'utf8').includes('Zusammenfassung für Kunigunde Ochsenknecht.'), fs.readdirSync(downloads));
   wc.downloadURL(`${base}/antwort.docx`);
-  const gotDocx = await waitFor(async () => {
+  // The file is there first with the placeholders, then with the real values.
+  let gotDocx = null;
+  const docxDone = await waitFor(() => {
     const p = path.join(downloads, 'Antwort.docx');
-    if (!fs.existsSync(p)) return null;
-    try { return readZip(fs.readFileSync(p)).find((e) => e.name === 'word/document.xml').data.toString('utf8'); } catch (_) { return null; }
+    if (!fs.existsSync(p)) return false;
+    try { gotDocx = readZip(fs.readFileSync(p)).find((e) => e.name === 'word/document.xml').data.toString('utf8'); } catch (_) { return false; }
+    return gotDocx.replace(/<[^>]+>/g, '') === 'Lieber Kunigunde Ochsenknecht,';
   }, 15000);
-  check('also in Word files, even with the placeholder split', gotDocx && gotDocx.replace(/<[^>]+>/g, '') === 'Lieber Kunigunde Ochsenknecht,', gotDocx);
+  check('also in Word files, even with the placeholder split', Boolean(docxDone), gotDocx);
   await ui(`window.dock.getState()`);
   check('the download list says so', (await state()).downloads.some((d) => d.restored > 0));
 
