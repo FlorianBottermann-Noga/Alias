@@ -18,16 +18,16 @@ const wait = async () => {};
 const read = (file) => fs.readFileSync(file);
 
 /** Stands for Electron's safeStorage of one Windows account; both of its APIs share one format. */
-function account(name = 'A') {
+function account(name = 'A', mark = 'v10') {
   const key = crypto.createHash('sha256').update(name).digest();
   const wrap = (text) => {
     const iv = crypto.randomBytes(12);
     const c = crypto.createCipheriv('aes-256-gcm', key, iv);
     const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
-    return Buffer.concat([Buffer.from('v10'), iv, body, c.getAuthTag()]);
+    return Buffer.concat([Buffer.from(mark), iv, body, c.getAuthTag()]);
   };
   const unwrap = (b) => {
-    if (b.subarray(0, 3).toString() !== 'v10') throw new Error('Error while decrypting');
+    if (b.subarray(0, 3).toString() !== mark) throw new Error('Error while decrypting');
     const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(3, 15));
     d.setAuthTag(b.subarray(-16));
     return Buffer.concat([d.update(b.subarray(15, -16)), d.final()]).toString('utf8');
@@ -40,7 +40,7 @@ function account(name = 'A') {
     async decryptStringAsync(b) { this.calls += 1; if (this.down) throw new Error('unavailable'); return { result: unwrap(b), shouldReEncrypt: this.renew }; },
   };
 }
-const open = (dir, safe, more = {}) => AccountCrypt.open(dir, safe, { wait, ...more });
+const open = (dir, safe, more = {}) => AccountCrypt.open(dir, safe, { wait, platform: 'win32', ...more });
 const inNewFormat = (file) => read(file).subarray(0, MAGIC.length).equals(MAGIC);
 
 test('first start: a key is made, protected by the account, and the next start opens the same files', async () => {
@@ -298,4 +298,37 @@ test('nothing calls the synchronous safeStorage methods (removed in Electron 46)
     if (/safeStorage\s*\.\s*(encryptString|decryptString|isEncryptionAvailable)\s*\(/.test(fs.readFileSync(path.join(root, e), 'utf8').replace(/^\s*\/\/.*$/gm, ''))) hits.push(e);
   }
   assert.deepEqual(hits, []);
+});
+
+// Linux: Electron says "available" without a keyring too and then uses a password built into Chromium ("v10").
+test('Linux with a keyring: everything as on Windows', async () => {
+  const dir = tmp();
+  const safe = account('A', 'v11');
+  const a = await open(dir, safe, { platform: 'linux' });
+  assert.equal(a.isEncryptionAvailable(), true);
+  const box = a.encryptString('Max Mustermann');
+  assert.equal((await open(dir, safe, { platform: 'linux' })).decryptString(box), 'Max Mustermann');
+});
+
+test('Linux without a keyring: nothing is stored, although the system says it could', async () => {
+  const dir = tmp();
+  const a = await open(dir, account('A', 'v10'), { platform: 'linux' });
+  assert.equal(a.isEncryptionAvailable(), false);
+  assert.equal(a.waiting, false, 'there is nothing to wait for');
+  assert.throws(() => a.encryptString('Max Mustermann'));
+  assert.equal(fs.existsSync(path.join(dir, KEY_FILE)), false);
+});
+
+test('Linux, keyring missing later: existing files stay untouched and open again once it is back', async () => {
+  const dir = tmp();
+  const safe = account('A', 'v11');
+  const a = await open(dir, safe, { platform: 'linux' });
+  fs.writeFileSync(path.join(dir, 'shield.bin'), a.encryptString('{"x":1}'));
+  const before = [KEY_FILE, 'shield.bin'].map((f) => read(path.join(dir, f)));
+  const b = await open(dir, account('B', 'v10'), { platform: 'linux' });
+  assert.equal(b.isEncryptionAvailable(), false);
+  assert.equal(b.waiting, true, 'the user is told');
+  assert.deepEqual([KEY_FILE, 'shield.bin'].map((f) => read(path.join(dir, f))), before);
+  const c = await open(dir, safe, { platform: 'linux' });
+  assert.equal(c.decryptString(read(path.join(dir, 'shield.bin'))), '{"x":1}');
 });

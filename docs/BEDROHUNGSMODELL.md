@@ -26,7 +26,7 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
 | **Der KI- oder Webdienst** (und wer später seine Protokolle, Trainingsdaten oder ein Datenleck liest) | Ersetzt persönliche Angaben auf deinem PC durch Platzhalter wie `[[PERSON_K7QM2X]]`, bevor die Anfrage hinausgeht, und zwar in jeder ausgehenden Anfrage eines geschützten Tabs: getippter Text, Formular- und JSON-Daten, Suchparameter, die Adresse, der `Referer`, Textteile von Uploads, Dateinamen und die Dateien selbst als pseudonymisierte Kopien. Antworten zeigen die echten Angaben nur in Alias wieder. | Verbergen, wer du bist: Bist du angemeldet, kennt der Dienst dein Konto. Er sieht auch deine IP-Adresse, den Aufbau und das Thema deines Textes und innerhalb eines Dienstes für dieselbe Person denselben Platzhalter. |
 | **Tracker und andere Dritte, die eine Seite lädt** | Dieselbe Prüfung gilt für jede Art von Anfrage, also auch für Skripte, Bilder und Zählpixel, nicht nur für die Chat-Anfrage. | Sie sperren. Alias ist kein Werbe- oder Trackerblocker. Browser-Tabs entfernen nur Cookies von Drittanbietern. |
 | **Versehen beim Tippen** | In geschützten Tabs sieht die Seite deine Tastenanschläge nicht: Du schreibst in der rechten Leiste von Alias, siehst, was ersetzt wird, und fügst nur den geschützten Text ein. | Für dich entscheiden. Was du sendest, bestimmst du. |
-| **Andere Programme und Menschen am selben PC** | Verschlüsselt Zuordnungen, Listen und Dokumente mit Windows DPAPI, also gebunden an dein Windows-Konto, auf Wunsch ein zweites Mal unter einem App-Passwort (scrypt, AES-256-GCM). Hält sein Fenster aus Bildschirmfotos und Bildschirmteilen heraus. Echte Angaben unter *Zuordnungen* erst nach Windows Hello. | Vor Schadsoftware schützen, die unter deinem Konto läuft, während Alias entsperrt ist, oder vor jemandem, der dein Windows-Passwort kennt. |
+| **Andere Programme und Menschen am selben PC** | Verschlüsselt Zuordnungen, Listen und Dokumente mit Windows DPAPI, also gebunden an dein Windows-Konto, auf Wunsch ein zweites Mal unter einem App-Passwort (scrypt, AES-256-GCM). Hält sein Fenster aus Bildschirmfotos und Bildschirmteilen heraus. Echte Angaben unter *Zuordnungen* erst nach Windows Hello. Unter Linux: der Schlüsselbund statt DPAPI, das App-Passwort statt Windows Hello und kein Schutz vor Bildschirmfotos. | Vor Schadsoftware schützen, die unter deinem Konto läuft, während Alias entsperrt ist, oder vor jemandem, der dein Windows-Passwort kennt. |
 | **Manipulierte Updates** | Die installierte App installiert ein Update nur, wenn sein Manifest zwei gültige Signaturen trägt (Ed25519 und ML-DSA-65), mit Schlüsseln, die in der App festgelegt sind, und prüft die SHA-256-Summe des Installers. | Den Installer per Authenticode signieren, noch nicht. Prüfe vor der ersten Installation die SHA-256-Summe in `SHA256SUMS.txt`. |
 
 ## Wo der Schutz endet
@@ -79,12 +79,12 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
   Absender und Inhalt geprüft, die installierte App startet nicht mit
   Fernsteuerungs-Schaltern, der Installer setzt die Electron-Fuses. Alias hat
   keine npm-Abhängigkeiten zur Laufzeit.
-- **Keine eigene Kryptografie:** nur die Verfahren von Node und Windows. Die
+- **Keine eigene Kryptografie:** nur die Verfahren von Node, Chromium und dem System. Die
   Übersicht steht in [CRYPTO.md](CRYPTO.md) und `cbom.cdx.json`.
 
 ## Nicht abgedeckt
 
-- Ein kompromittiertes Windows-Konto oder ein kompromittierter PC, etwa durch
+- Ein kompromittiertes Benutzerkonto oder ein kompromittierter PC, etwa durch
   Schadsoftware, Keylogger oder einen Debugger.
 - Die Sicherheit der Dienste selbst und was sie mit dem pseudonymisierten
   Text tun.

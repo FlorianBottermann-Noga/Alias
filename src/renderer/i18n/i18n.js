@@ -152,18 +152,24 @@
 
   // -------------------------------------------------------------- create ---
 
-  function create(lang, dicts) {
+  /**
+   * systemTexts: texts that differ on this system (linux.js TEXTS: German key
+   * → { de, en, fr, es }); they win over the dictionaries, German included.
+   */
+  function create(lang, dicts, systemTexts) {
     const language = LANGUAGES.includes(lang) ? lang : 'de';
+    const own = new Map(Object.entries(systemTexts || {}).map(([k, v]) => [normalize(k), v[language]]));
     const map = new Map();
     if (language !== 'de') {
       for (const d of dicts || []) {
         for (const [k, v] of Object.entries(d)) map.set(normalize(k), v);
       }
     }
+    for (const [k, v] of own) map.set(k, v);
     const missing = new Set();
 
     function lookup(key) {
-      if (language === 'de') return key;
+      if (language === 'de') return own.size && own.has(normalize(key)) ? own.get(normalize(key)) : key;
       const v = map.get(key) !== undefined ? map.get(key) : map.get(normalize(key));
       if (v === undefined) { missing.add(key); return key; }
       return v;
@@ -203,14 +209,14 @@
      */
     function tm(message) {
       const text = String(message == null ? '' : message);
-      if (language === 'de' || !text) return text;
+      if ((language === 'de' && !own.size) || !text) return text;
       const key = normalize(text);
       if (map.has(key)) return map.get(key);
       for (const p of patternList()) {
         const m = p.re.exec(key);
         if (m) return format(p.value, Object.fromEntries(p.names.map((n, i) => [n, m[i + 1]])));
       }
-      if (/[äöüÄÖÜß]/.test(text)) missing.add(text);
+      if (language !== 'de' && /[äöüÄÖÜß]/.test(text)) missing.add(text);
       return text;
     }
 
@@ -240,9 +246,10 @@
 
     /** Translates the static texts below a DOM node (default: the whole body). */
     function translateDocument(rootNode) {
-      if (language === 'de') return;
+      if (language === 'de' && !own.size) return;
       const top = rootNode || document.body;
       for (const item of collect(domAdapter, top)) {
+        if (language === 'de' && !own.has(item.key)) continue;
         if (!has(item.key)) { missing.add(item.key); continue; }
         const value = lookup(item.key);
         if (item.kind === 'attr') item.node.setAttribute(item.name, value);

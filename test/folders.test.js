@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Folders } = require('../src/main/folders');
+const { Folders, isLinuxSystemFolder } = require('../src/main/folders');
 
 const crypt = {
   isEncryptionAvailable: () => true,
@@ -55,6 +55,9 @@ async function withUnreadable(dirs, fn) {
   try { return await fn(); } finally { fs.promises.readdir = real; }
 }
 
+// As in folders.js: Linux tells "Briefe" from "briefe".
+const statusKey = (p) => (process.platform === 'linux' ? path.resolve(p) : path.resolve(p).toLowerCase());
+
 test('a folder that cannot be read once: no copy is deleted, nothing is made again', async () => {
   const { folders, folder, root, out, scan } = setup();
   fs.writeFileSync(path.join(root, 'a.txt'), 'eins');
@@ -67,14 +70,14 @@ test('a folder that cannot be read once: no copy is deleted, nothing is made aga
   await withUnreadable([root], scan);
   assert.deepEqual(copies(), [true, true]);
   assert.deepEqual(Object.keys(folders.filesOf(folder)).sort(), ['Unterordner\\b.txt', 'a.txt'].map((p) => p.split('\\').join(path.sep)).sort());
-  assert.equal(folders.status.get(path.resolve(root).toLowerCase()).error, 'Der Ordner ist nicht erreichbar.');
+  assert.equal(folders.status.get(statusKey(root)).error, 'Der Ordner ist nicht erreichbar.');
   assert.equal(folders.queue.length, 0);
 
   // A folder inside does not answer: what lies in it stays, the rest is looked at as usual.
   fs.rmSync(path.join(root, 'a.txt'));
   await withUnreadable([path.join(root, 'Unterordner')], scan);
   assert.deepEqual(copies(), [false, true]);
-  assert.equal(folders.status.get(path.resolve(root).toLowerCase()).error, null);
+  assert.equal(folders.status.get(statusKey(root)).error, null);
 
   // Readable again: an original that is really gone loses its copy.
   fs.writeFileSync(path.join(root, 'a.txt'), 'eins');
@@ -120,4 +123,19 @@ test('a file still in work when Alias locks or stops: its result is thrown away,
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(fs.existsSync(path.join(out, 'a.txt')), false);
   assert.equal(folders.filesOf(folder)['a.txt'], undefined);
+});
+
+test('whole folders of the user are refused under the name the system gives them', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'alias-places-'));
+  const documents = path.join(base, 'Dokumente');
+  fs.mkdirSync(path.join(documents, 'Briefe'), { recursive: true });
+  const store = { settings: { folders: [] }, fingerprint: () => 'fp', documents: () => ({ size: 0 }), saveSoon() {} };
+  const folders = new Folders({ store, guard: {}, dir: base, crypt, places: [documents], onChange() {} });
+  assert.match(folders.problemWith(documents), /Unterordner/);
+  assert.equal(folders.problemWith(path.join(documents, 'Briefe')), null);
+});
+
+test('system folders of Linux are refused, USB sticks and the user\'s own folders are not', () => {
+  for (const p of ['/etc', '/etc/ssl', '/usr/share', '/var/lib', '/home', '/media', '/lib64', '/run/user/1000', '/run']) assert.equal(isLinuxSystemFolder(p), true, p);
+  for (const p of ['/home/max/Briefe', '/media/max/STICK', '/mnt/daten', '/run/media/max/STICK', '/etcetera', '/srv/daten', 'C:\\etc']) assert.equal(isLinuxSystemFolder(p), false, p);
 });

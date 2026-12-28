@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.33.0 – 2026-12-28
+
+Alias läuft jetzt auch unter Linux, zuerst für Ubuntu. Unter Windows bleibt alles, wie es ist.
+
+- **Start unter Linux:** Alias läuft aus dem Quellcode. Die Schritte stehen in der README unter „Linux“. Ein Paket zum Installieren gibt es noch nicht.
+- **Verschlüsselung:** Den Schlüssel bewahrt unter Linux der Schlüsselbund deines Benutzerkontos auf. Fehlt er, speichert Alias keine Zuordnungen, Listen und Dokumente auf der Festplatte und sagt es dir. Vorhandene Dateien bleiben unangetastet.
+- **Ehrliche Texte:** Einstellungen, Hinweise und Hilfe nennen unter Linux nur, was es dort gibt, in allen vier Sprachen. Der Schalter für Bildschirmaufnahmen fehlt, weil Linux diesen Schutz nicht bietet.
+- **App-Sperre:** Sie sperrt sich unter Linux mit dem Bildschirm und im Ruhezustand. Auf Wunsch sperrt sie sich auch nach einer Zeit ohne Eingabe. Unter Wayland, dem Standard von Ubuntu, fragt Alias dafür GNOME, weil Electron diese Zeit dort nicht kennt. Statt Windows Hello fragt Alias nach dem Passwort der App-Sperre.
+- **Downloads:** Unter Linux fragt Alias auch bei Dateien wie .deb, .AppImage und .sh, ob du sie behalten willst.
+- **Geschützte Ordner:** Alias erkennt Ordner wie „Schreibtisch“ und „Dokumente“ unter dem Namen, den das System ihnen gibt, und lehnt Systemordner wie `/etc` ab. Unter Linux sind „Briefe“ und „briefe“ zwei verschiedene Ordner.
+- **Sandbox:** `npm run setup:linux` erlaubt Alias unter Ubuntu die Sandbox, die Webseiten einsperrt. Alias schaltet sie nie aus.
+
 ## 0.32.0 – 2026-12-25
 
 Neue Grundlage für die Verschlüsselung deiner gespeicherten Daten, bereit für Electron 46.

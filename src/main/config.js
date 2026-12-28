@@ -13,6 +13,7 @@ module.exports = {
   APP_ID: 'io.github.artifactdock', // kept: taskbar grouping and installer
   DATA_DIR: 'ArtifactDock', // %APPDATA% folder, kept from the first name
   IS_MAC: process.platform === 'darwin',
+  IS_LINUX: process.platform === 'linux',
 
   PATHS: {
     icon: path.join(ROOT, 'assets', 'icon.png'),

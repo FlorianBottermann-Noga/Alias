@@ -18,7 +18,7 @@ Der Name: Ein *Alias* ist ein zweiter Name, unter dem man auftritt. So gehen dei
 - **Sichtbar:** Bevor etwas hinausgeht, zeigt die rechte Leiste genau, was der Dienst bekommt. Ein Klick schaltet einen Fund ab oder schützt, was Alias übersehen hat.
 - **Umkehrbar:** Antworten am Bildschirm, kopierter Text und heruntergeladene Dateien bekommen die echten Angaben zurück. Der Dienst nie.
 
-**[Download für Windows](#download)** · [Wie gut Alias erkennt](#wie-gut-erkennt-alias) · [Bedrohungsmodell](docs/BEDROHUNGSMODELL.md) · [Ehrliche Grenzen](#ehrliche-grenzen-der-pseudonymisierung)
+**[Download für Windows](#download)** · [Unter Linux starten](#linux) · [Wie gut Alias erkennt](#wie-gut-erkennt-alias) · [Bedrohungsmodell](docs/BEDROHUNGSMODELL.md) · [Ehrliche Grenzen](#ehrliche-grenzen-der-pseudonymisierung)
 
 ## Erste Schritte
 
@@ -60,7 +60,7 @@ Dann schreibst du im geschützten Tab in der rechten Leiste und siehst unter „
 - **Downloads** mit Fortschritt (Symbol unten in der Seitenleiste neben dem Zahnrad, immer da, oder `Strg+Umschalt+J`): anhalten, fortsetzen, abbrechen, öffnen, im Ordner zeigen, den Ordner „Downloads“ öffnen. Ein Punkt am Symbol zeigt eine fertige Datei. Die Liste gilt nur bis zum Beenden.
 - Benachrichtigungen anklicken öffnet den passenden Tab; Ungelesen-Zähler in der Seitenleiste und auf dem Taskleisten-Symbol.
 - Berechtigungen wie im Browser: einmal fragen, Entscheidung pro Seite merken. *Freigaben zurücksetzen* im Tab-Menü vergisst diese Entscheidungen für den Tab. Die Seite fragt dann wieder. Welche Freigaben gemerkt sind, steht unter *Einstellungen → Tabs*.
-- Helles und dunkles Design, folgt Windows; das Logo wechselt mit (im hellen Design schwarz-grau, im dunklen weiß-grau, auch in der Taskleiste). Gestaltungsregeln: [docs/DESIGN.md](docs/DESIGN.md).
+- Helles und dunkles Design, folgt dem System; das Logo wechselt mit (im hellen Design schwarz-grau, im dunklen weiß-grau, auch in der Taskleiste). Gestaltungsregeln: [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Sicher surfen in Browser-Tabs
 
@@ -312,7 +312,7 @@ Alias zeigt die offiziellen Web-Versionen, ohne vorgetäuschte Browser-Kennung (
 
 ## Datenschutz
 
-Alias hat keinen Server und keine Telemetrie. Von sich aus fragt die installierte App nur einmal am Tag nach Updates (abschaltbar, siehe *Updates*); dabei erfährt die Ablage der Releases nur deine IP-Adresse. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
+Alias hat keinen Server und keine Telemetrie. Von sich aus fragt die installierte App nur einmal am Tag nach Updates (abschaltbar, siehe *Updates*); dabei erfährt die Ablage der Releases nur deine IP-Adresse. Für Verantwortliche nach der DSGVO (Datenverzeichnis, technische und organisatorische Maßnahmen, Vorlage für das Verzeichnis von Verarbeitungstätigkeiten, Hilfe zur Datenschutz-Folgenabschätzung, KI-Verordnung): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Die Namenserkennung läuft vollständig lokal; das Modell ist im Installer enthalten und lädt nie etwas nach. Vor jedem Laden prüft Alias jede Modelldatei gegen ihre Prüfsumme (SHA-256); ist eine verändert, bleibt die Namenserkennung aus und die Pseudonymisierung sagt es dir. Welche Verschlüsselung Alias wofür nutzt und wie sie gegen Quantencomputer dasteht: [docs/CRYPTO.md](docs/CRYPTO.md). Gespeichert wird in `%APPDATA%\ArtifactDock`, unter Linux in `~/.config/ArtifactDock` (der Ordner behält den ersten Namen des Projekts, damit Tabs, Anmeldungen und Zuordnungen erhalten bleiben):
 
 - `tabs.json`: Tab-Liste (Link, Name, Farbe, Site-Icon, Pseudonymisierung an/aus, angeheftet), Berechtigungs-Entscheidungen, Einstellungen (inkl. globaler Schalter, Seitenleiste)
 - `account.bin`: der Schlüssel für die folgenden Dateien, geschützt durch dein Windows-Konto (DPAPI). Willst du den Datenordner sichern, sichere ihn immer als Ganzes: Ohne `account.bin` und `Local State` lassen sich die anderen Dateien nicht öffnen.
@@ -339,6 +339,38 @@ Einen Dienst-Tab zu entfernen löscht seine Anmeldung und seine Zuordnungen. **E
 3. Starte den Installer. Er ist noch nicht signiert, deshalb warnt Windows SmartScreen beim ersten Start: Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 
 Windows 10 und 11, 64 Bit. Der Installer enthält alles, was Alias braucht, auch das lokale Namensmodell. Nur das Diktat lädt sein Sprachmodell einmal herunter, wenn du es einrichtest. Die installierte App hält sich mit signierten Updates selbst aktuell (siehe unten). Den Installer selbst bauen: siehe [Entwicklung](#entwicklung).
+
+### Linux
+
+Alias läuft unter Linux aus dem Quellcode, getestet für Ubuntu. Ein Paket zum Installieren gibt es noch nicht. Du brauchst [Git](https://git-scm.com) und [Node.js](https://nodejs.org) 26:
+
+```bash
+git clone https://github.com/FlorianBottermann-Noga/SlowAutomaticsAlias.git
+cd SlowAutomaticsAlias
+npm install
+npm run model -- --download
+npm run pdfjs -- --download
+npm run dictionaries -- --download
+npm run setup:linux             # einmalig: erlaubt Alias die Sandbox des Browsers (ab Ubuntu 24.04)
+npm run shortcut                # Eintrag im Anwendungsmenü
+npm start
+```
+
+`npm run setup:linux` schreibt eine AppArmor-Regel für genau diese Kopie und fragt über `sudo` nach deinem Passwort. Ohne sie verbietet Ubuntu die Sandbox, die Webseiten einsperrt, und Electron bricht beim Start ab. Alias schaltet die Sandbox nie aus.
+
+Was unter Linux anders ist:
+
+| Thema | Unter Linux |
+| --- | --- |
+| **Verschlüsselung** | Den Schlüssel bewahrt der Schlüsselbund deines Benutzerkontos auf (GNOME-Schlüsselbund oder KWallet) statt DPAPI. Ohne Schlüsselbund speichert Alias keine Zuordnungen, Listen und Dokumente auf der Festplatte und sagt es dir. Fragt der Schlüsselbund nach einem Passwort, ist es meist dein Anmeldepasswort. |
+| **Bildschirmfotos und Bildschirmteilen** | Linux bietet keinen Weg, ein Fenster davon auszunehmen. Wer deinen Bildschirm sieht, sieht auch Alias. |
+| **Echte Angaben anzeigen** | Windows Hello gibt es nicht. Alias fragt nach dem Passwort der App-Sperre, wenn du eines festgelegt hast. Sonst zeigt es die Angaben sofort. |
+| **App-Sperre** | Sperrt sich mit dem Bildschirm, wenn die Oberfläche das meldet (GNOME und KDE Plasma tun es), und im Ruhezustand. Das Sperren nach einer Zeit ohne Eingabe geht unter X11 und mit GNOME. Andere Oberflächen verraten diese Zeit unter Wayland nicht. |
+| **Downloads** | Programmdateien wie `.deb`, `.AppImage` oder `.sh` werden angehalten, bis du **Behalten** wählst. Es gibt keine Kennzeichnung „aus dem Internet“, kein SmartScreen und keine Windows-Sandbox. |
+| **Rechtschreibung** | Nur mit den mitgelieferten Wörterbüchern. |
+| **Updates** | Mit `git pull` und `npm install`. |
+
+Von Windows nach Linux kommen deine Daten nicht durch Kopieren des Datenordners, denn der Schlüssel gehört zum Windows-Konto. *Dokumente* nimmst du mit der **Sicherung** mit. Deine Listen und *Meine Angaben* notierst du dir und gibst sie neu ein.
 
 ### Updates
 
@@ -367,6 +399,8 @@ npm run check:electron          # Ist Electron (und damit Chromium) die neueste 
 npm run update:electron         # Neuere Electron-Version übernehmen: installieren, alle Tests, Version und CHANGELOG fortschreiben
 npm run release:keys -- <Ordner> # Einmalig: Signaturschlüssel für Updates (außerhalb des Repositorys)
 npm run release:sign -- <Ordner> # Nach npm run dist: das signierte Update-Manifest dist\alias-update.json
+npm run setup:linux             # Linux, einmalig: AppArmor-Regel für die Sandbox des Browsers (ab Ubuntu 24.04)
+npm run shortcut                # Verknüpfung für diese Kopie (Windows), Eintrag im Anwendungsmenü (Linux)
 npm run dist                    # Windows-Installer in .\dist (mit den Nutzungsbedingungen zur Zustimmung)
 ```
 
@@ -417,7 +451,7 @@ Mehr zu Aufbau und Regeln: [CLAUDE.md](CLAUDE.md). Mitmachen: [CONTRIBUTING.md](
 
 - Siehe „Ehrliche Grenzen der Pseudonymisierung“ oben.
 - Der Tracking-Schutz sperrt Cookies, die Drittanbieter über Anfragen senden und setzen. Skripte in eingebetteten Seiten (`document.cookie`, lokaler Speicher) erfasst er nicht vollständig, und Werbung selbst wird nicht ausgeblendet. Für Artikel gibt es den Lesemodus. Für mehr Schutz: privater Tab.
-- Es gibt keine Prüfung gegen Listen gefährlicher Seiten (Safe Browsing), weil dafür besuchte Adressen an einen Dienst gehen müssten. Downloads prüft Windows SmartScreen beim Öffnen.
+- Es gibt keine Prüfung gegen Listen gefährlicher Seiten (Safe Browsing), weil dafür besuchte Adressen an einen Dienst gehen müssten. Unter Windows prüft SmartScreen Downloads beim Öffnen.
 - Keine Erweiterungen, kein Verlauf, keine Synchronisierung. Der Installer ist noch nicht per Authenticode signiert (SmartScreen warnt beim ersten Download); Updates prüft Alias über seine eigene, doppelte Signatur.
 - Die PQ-Anzeige gilt für die Verbindung zur Seite selbst (ihre Adresse), nicht für jeden eingebetteten Inhalt. Erzwingen lässt sich quantensichere Verschlüsselung nicht: Electron bietet keine Auswahl der Verfahren, und viele Seiten wären sonst nicht erreichbar.
 - Benachrichtigungen, die ein Dienst über einen Service Worker anzeigt, öffnen beim Anklicken nicht automatisch den Tab.

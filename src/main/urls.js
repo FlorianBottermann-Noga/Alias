@@ -49,9 +49,26 @@ function isExternalSafe(url) {
  * no reserved characters, no trailing dots or spaces, no device names
  * ("CON", "NUL" …), at most `max` characters; empty → the fallback.
  */
-function safeFileName(name, fallback = 'datei', max = 180) {
+// Linux allows 255 bytes per name, not 255 characters: "ü" takes two, a
+// Cyrillic letter too, an emoji four. Room is left for " (pseudonymisiert)".
+const MAX_NAME_BYTES = 220;
+function fitBytes(name, max = MAX_NAME_BYTES) {
+  if (Buffer.byteLength(name) <= max) return name;
+  const ext = (name.match(/\.[a-z0-9]{1,10}$/i) || [''])[0];
+  let stem = '';
+  let left = max - ext.length;
+  for (const c of name.slice(0, name.length - ext.length)) {
+    left -= Buffer.byteLength(c);
+    if (left < 0) break;
+    stem += c;
+  }
+  return stem.replace(/[. ]+$/, '') + ext;
+}
+
+function safeFileName(name, fallback = 'datei', max = 180, platform = process.platform) {
   let safe = String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, max).replace(/[. ]+$/, '');
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(safe)) safe = `_${safe}`;
+  if (platform === 'linux') safe = fitBytes(safe);
   return safe || fallback;
 }
 
@@ -250,9 +267,14 @@ const RISKY_EXTENSIONS = new Set([
   'xll', 'docm', 'xlsm', 'pptm', 'one', 'chm', 'gadget', 'diagcab',
 ]);
 
-function isRiskyFile(filename) {
+// What installs or starts programs on Linux.
+const RISKY_ON_LINUX = new Set([
+  'deb', 'rpm', 'appimage', 'run', 'sh', 'bash', 'desktop', 'flatpak', 'flatpakref', 'flatpakrepo', 'snap',
+]);
+
+function isRiskyFile(filename, platform = process.platform) {
   const m = String(filename || '').toLowerCase().trim().match(/\.([a-z0-9-]+)\s*$/);
-  return Boolean(m && RISKY_EXTENSIONS.has(m[1]));
+  return Boolean(m && (RISKY_EXTENSIONS.has(m[1]) || (platform === 'linux' && RISKY_ON_LINUX.has(m[1]))));
 }
 
 // A page whose process ended is loaded again once by itself, as a browser

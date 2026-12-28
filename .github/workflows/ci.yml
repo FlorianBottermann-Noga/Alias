@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       # Unit tests and the evaluation run on Node alone; no Electron binary needed.
@@ -26,3 +30,31 @@ jobs:
         run: npm test
       - name: Recognition report (rules and lists only)
         run: npm run eval
+
+  # The real app on a real Ubuntu: only there the sandbox rule of
+  # "npm run setup:linux" (AppArmor) can be checked. Containers have none.
+  linux-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Electron itself (its checksums are part of the npm package)
+        run: node node_modules/electron/install.js
+      - name: Window system and keyring
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb openbox dbus-daemon gnome-keyring libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+      - name: Allow the browser sandbox
+        run: |
+          echo "restricted by Ubuntu: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+          npm run setup:linux
+      - name: Alias starts, with the sandbox and a keyring, in every language
+        env:
+          LANGUAGE: de
+          XDG_CURRENT_DESKTOP: ubuntu:GNOME
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-linux.sh

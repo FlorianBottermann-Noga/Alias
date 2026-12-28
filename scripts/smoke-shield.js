@@ -413,6 +413,8 @@ const isOpen = (sel) => ui(`!document.querySelector(${JSON.stringify(sel)}).hidd
 // Notices: the ones that go by themselves (#toast) and the ones that must be
 // read (#notice-bar, under the top bar). The latter stay until ticked off.
 const NOTICES = "[...document.querySelectorAll('#toast .toast, #notice-bar .toast')]";
+const ON_LINUX = process.platform === 'linux';
+const readZipFile = (file) => require('../src/protect/zip').readZip(fs.readFileSync(file));
 const tickNotices = () => ui(`[...document.querySelectorAll('#notice-bar .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
 // Settings and help are a page in the main area; the path's first step leads back.
 const closePage = async () => {
@@ -732,8 +734,11 @@ async function run() {
   await ui(`(() => { const s = document.querySelector('#entries-search'); s.value = ${JSON.stringify(searchTerm)}; s.dispatchEvent(new Event('input')); })()`);
   check('entries: the search finds by the real value, showing placeholders only', Boolean(await waitFor(() => ui(`document.querySelectorAll('#shield-entries tr').length >= 1 && [...document.querySelectorAll('#shield-entries td.token')].some((td) => td.textContent === ${JSON.stringify(entriesVault[0] && entriesVault[0].token)})`), 3000))
     && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue));
+  const hidden = () => ui(`document.querySelectorAll('#shield-entries button[data-reveal]').length`);
+  const hiddenBefore = await hidden();
   await ui(`document.querySelector('#shield-entries button[data-reveal]').click()`);
-  check('entries: Windows Hello cancelled → still masked, a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => /abgebrochen/.test(n.textContent))`), 3000))
+  if (ON_LINUX) check('entries: no Windows Hello on Linux, no app lock set → the value shows', Boolean(await waitFor(async () => (await hidden()) < hiddenBefore, 3000)), { hiddenBefore, now: await hidden() });
+  else check('entries: Windows Hello cancelled → still masked, a notice says so', Boolean(await waitFor(() => ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => /abgebrochen/.test(n.textContent))`), 3000))
     && !(await ui(`document.querySelector('#shield-entries').innerText`)).includes(someValue) && helloAsked.length === 1);
   await ui(`document.querySelector('#entries-reveal-all').click()`);
   check('entries: confirmed → the values show', Boolean(await waitFor(() => ui(`document.querySelector('#shield-entries').innerText.includes(${JSON.stringify(someValue)})`), 3000)), helloAsked);
@@ -741,7 +746,7 @@ async function run() {
   await wait(300);
   await ui(`document.querySelector('#shield-entries button[data-reveal]') && document.querySelector('#shield-entries button[data-reveal]').click()`);
   await wait(300);
-  check('entries: one confirmation counts for a while', helloAsked.length === 2, helloAsked);
+  check('entries: one confirmation counts for a while', helloAsked.length === (ON_LINUX ? 0 : 2), helloAsked);
   await capture('shield-05b-entries');
   await ui(`document.querySelector('.page-nav-item[data-page="lists"]').click()`);
   check('lists: the learned term is in its category', Boolean(await waitFor(() => ui(`(() => { document.querySelector('.cat-item[data-cat="OTHER"]').click(); return document.querySelector('#list-entries').textContent.includes('Projekt Falke'); })()`), 3000)));
@@ -1116,8 +1121,10 @@ async function run() {
   await ui(`document.querySelector('.tab[data-id="${svcId}"] .row-switch').click()`);
   await wait(300);
   check('locked row switch changes nothing', (await state()).tabs.find((t) => t.id === svcId).protect !== true && Boolean((await status(svcId)).shield));
+  check('the name of the global switch is not cut off', await ui(`(() => { const t = document.querySelector('.pseudo-global-title'); return t.scrollWidth <= t.clientWidth; })()`), await ui(`(() => { const t = document.querySelector('.pseudo-global-title'); return [t.scrollWidth, t.clientWidth]; })()`));
   check('global stored', JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).settings.pseudoAll === true);
   await capture('shield-08-global-on');
+  const viewLowest = dockApp.getTabs().viewport.y; // two notices by now, one of them stays
   await tickNotices();
   // The add dialog says what is true now: the box is ticked and the switch above decides.
   await ui(`document.querySelector('#add-btn').click()`);
@@ -1129,7 +1136,7 @@ async function run() {
   })()`));
   await ui(`document.querySelector('#cancel-btn').click()`);
   await waitFor(() => ui(`document.querySelector('#overlay').hidden`), 3000);
-  check('the note ticked off: the page moves up again', Boolean(await waitFor(() => dockApp.getTabs().viewport.y < (viewLow || viewTop + 1), 3000)), { viewTop, viewLow, now: dockApp.getTabs().viewport });
+  check('the note ticked off: the page moves up again', Boolean(await waitFor(() => dockApp.getTabs().viewport.y < viewLowest, 3000)), { viewTop, viewLowest, now: dockApp.getTabs().viewport, left: await ui(`[...document.querySelectorAll('#notice-bar .toast')].map((n) => n.textContent.slice(0, 80))`) });
   await ui(`document.querySelector('#pseudo-all').click()`);
   check('global switch off', await waitFor(async () => (await state()).settings.pseudoAll === false, 2000));
   check('global off: the notice that it is on for all tabs goes with it', Boolean(await waitFor(() => ui(`!${NOTICES}.some((n) => /gerade für alle Tabs eingeschaltet/.test(n.textContent))`), 2000)));
@@ -1298,7 +1305,7 @@ async function run() {
   const txt = path.join(DATA, 'downloads', 'smoke-download.txt');
   let zone = '';
   try { zone = fs.readFileSync(`${txt}:Zone.Identifier`, 'utf8'); } catch (_) { /* none */ }
-  check('download marked as from the internet (SmartScreen)', /ZoneId=3/.test(zone), zone);
+  check('download marked as from the internet (SmartScreen; Windows only)', ON_LINUX ? zone === '' : /ZoneId=3/.test(zone), zone);
   dialogs.length = 0;
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'http://127.0.0.1:${port}/tool.exe')`);
   const asked = await waitFor(() => dialogs.find((d) => d && /tool\.exe/.test(d.message)), 5000);
@@ -1316,6 +1323,7 @@ async function run() {
   await ui(`document.querySelector('#downloads-list button[data-action="pause"]').click()`);
   check('download can be paused', Boolean(await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin').state === 'paused', 3000)));
   await capture('shield-14-downloads');
+  await waitFor(() => ui(`Boolean(document.querySelector('#downloads-list button[data-action="resume"]'))`), 3000);
   await ui(`(document.querySelector('#downloads-list button[data-action="resume"]') || {}).click?.()`);
   check('download can be resumed and completes', Boolean(await waitFor(async () => (await state()).downloads.find((x) => x.name === 'gross.bin').state === 'completed', 15000)), (await state()).downloads.find((x) => x.name === 'gross.bin'));
   check('completed download can be opened or shown', await waitFor(() => ui(`Boolean(document.querySelector('#downloads-list button[data-action="show"]'))`), 2000));
@@ -3184,7 +3192,8 @@ async function docsStep() {
   dialog.showSaveDialog = async (_w, opts) => ({ canceled: false, filePath: path.join(outWord, path.basename(opts.defaultPath)) });
   await ui(`document.querySelector('#lib-export').click()`);
   const wordFile = await waitFor(() => fs.readdirSync(outWord).find((n) => n.endsWith('(pseudonymisiert).docx')) || null, 8000);
-  const wordXml = wordFile ? require('../src/protect/zip').readZip(fs.readFileSync(path.join(outWord, wordFile))).find((e) => e.name === 'word/document.xml') : null;
+  // The name is there before the content is: read once it is complete.
+  const wordXml = wordFile ? await waitFor(() => { try { return readZipFile(path.join(outWord, wordFile)).find((e) => e.name === 'word/document.xml'); } catch (_) { return null; } }, 5000) : null;
   const wordText = wordXml ? wordXml.data.toString('utf8') : '';
   check('a text is exported as a Word file: placeholders, bold kept, no name', Boolean(wordFile) && /\[\[PERSON_/.test(wordText) && wordText.includes('<w:b/>') && !NAMES.test(wordText), wordFile);
   dialog.showSaveDialog = saveDialogBefore;
@@ -3695,6 +3704,12 @@ function a11yAudit(rootSelector) {
 // damaged download, a good one (ready, notice, restart), the switch, and that
 // the check carries no cookie and no version in its user agent.
 async function updateStep() {
+  if (ON_LINUX) { // updates are Windows installers
+    dockApp.getWindow().webContents.send('command', 'settings', 'general');
+    check('updates: on Linux Alias says how to get a new version', Boolean(await waitFor(() => ui(`document.querySelector('#update-status').textContent.includes('git pull')`), 3000)), await ui(`document.querySelector('#update-status').textContent`));
+    await closePage();
+    return;
+  }
   const crypto = require('crypto');
   const { session } = require('electron');
   const trustLib = require('../src/main/update-trust');

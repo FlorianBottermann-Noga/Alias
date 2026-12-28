@@ -5,6 +5,8 @@
 // locally (PowerShell, no network); the result only goes into the encrypted
 // shield settings and our own UI, never into logs.
 
+const fs = require('fs');
+const os = require('os');
 const { execFile } = require('child_process');
 const { powershell } = require('./winpaths');
 
@@ -36,8 +38,18 @@ function parseAccount(output, username = '') {
   return { name, emails };
 }
 
+/** Linux: the full name from the user database (first part of the comment field); no e-mail there. */
+function accountFromPasswd(text, username) {
+  const line = String(text || '').split('\n').find((l) => l.startsWith(`${username}:`));
+  const name = line ? (line.split(':')[4] || '').split(',')[0] : '';
+  return parseAccount(JSON.stringify({ name, emails: [] }), username);
+}
+
 /** Resolves to { name, emails }; empty on other systems or any error. */
 function lookupAccount({ timeout = 8000 } = {}) {
+  if (process.platform === 'linux') {
+    try { return Promise.resolve(accountFromPasswd(fs.readFileSync('/etc/passwd', 'utf8'), os.userInfo().username)); } catch (_) { return Promise.resolve({ name: '', emails: [] }); }
+  }
   if (process.platform !== 'win32') return Promise.resolve({ name: '', emails: [] });
   return new Promise((resolve) => {
     execFile(powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT],
@@ -46,4 +58,4 @@ function lookupAccount({ timeout = 8000 } = {}) {
   });
 }
 
-module.exports = { lookupAccount, parseAccount };
+module.exports = { lookupAccount, parseAccount, accountFromPasswd };

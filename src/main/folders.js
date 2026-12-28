@@ -34,7 +34,11 @@ const RESCAN_EVERY = 10 * 60 * 1000;
 const SKIP_FILE = /^(~\$|\.~lock|~WRL)|\.(tmp|temp|crdownload|part|partial|lnk)$|^(desktop\.ini|thumbs\.db|\.ds_store)$/i;
 const SKIP_DIR = /^(\.|\$recycle\.bin$|system volume information$|node_modules$)/i;
 
-const key = (p) => path.resolve(p).toLowerCase();
+// Windows and macOS do not tell "Briefe" from "briefe"; Linux does.
+const sameCase = process.platform === 'linux' ? (s) => s : (s) => s.toLowerCase();
+const key = (p) => sameCase(path.resolve(p));
+/** Folders of the system itself; USB sticks under /media, /mnt and /run/media are the user's. */
+const isLinuxSystemFolder = (p) => /^\/(?:(?:bin|boot|dev|etc|lib\w*|opt|proc|root|sbin|snap|sys|usr|var)(?:\/|$)|run(?!\/media\/)(?:\/|$)|(?:home|media|mnt|tmp)$)/.test(p);
 const inside = (child, parent) => {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -54,6 +58,9 @@ class Folders {
   constructor(deps) {
     Object.assign(this, deps);
     this.lock = deps.lock || null;
+    // The user's Desktop, Documents and Downloads as the system names them
+    // ("Schreibtisch" and "Dokumente" on a German Linux; moved to OneDrive).
+    this.places = deps.places || [];
     this.file = path.join(deps.dir, INDEX_FILE);
     this.index = { version: 1, folders: {} };
     this.running = false;
@@ -170,9 +177,9 @@ class Folders {
     if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return t('Diesen Ordner gibt es nicht.');
     if (path.dirname(p) === p) return t('Wähle einen bestimmten Ordner aus, nicht ein ganzes Laufwerk.');
     const home = os.homedir();
-    if (key(p) === key(home) || key(p) === key(path.join(home, 'Desktop')) || key(p) === key(path.join(home, 'Documents'))
-      || key(p) === key(path.join(home, 'Downloads'))) return t('Wähle einen Unterordner mit genau den Dateien, um die es geht. Ganze Ordner wie Desktop, Downloads, den Windows-Ordner „Dokumente“ oder deinen Benutzerordner kann Alias nicht schützen.');
-    if (/\\windows(\\|$)|\\program files/i.test(p)) return t('Systemordner kann Alias nicht schützen. Wähle einen anderen Ordner.');
+    const whole = [home, ...['Desktop', 'Documents', 'Downloads'].map((n) => path.join(home, n)), ...this.places];
+    if (whole.some((w) => key(w) === key(p))) return t('Wähle einen Unterordner mit genau den Dateien, um die es geht. Ganze Ordner wie Desktop, Downloads, den Windows-Ordner „Dokumente“ oder deinen Benutzerordner kann Alias nicht schützen.');
+    if (/\\windows(\\|$)|\\program files/i.test(p) || isLinuxSystemFolder(p)) return t('Systemordner kann Alias nicht schützen. Wähle einen anderen Ordner.');
     for (const f of this.folders) {
       if (key(f.path) === key(p)) return t('Dieser Ordner ist schon geschützt.');
       if (inside(p, f.path) || inside(f.path, p)) return t('Dieser Ordner liegt in einem geschützten Ordner, oder ein geschützter Ordner liegt in ihm.');
@@ -466,7 +473,7 @@ class Folders {
         }
       } else if (inside(p, f.out)) {
         const outRel = path.relative(f.out, p);
-        const hit = Object.entries(files).find(([, e]) => e.out && e.out.toLowerCase() === outRel.toLowerCase());
+        const hit = Object.entries(files).find(([, e]) => e.out && sameCase(e.out) === sameCase(outRel));
         if (hit) [rel, entry] = hit;
       }
       if (!entry || entry.status !== 'ok' || entry.fp !== fp) continue;
@@ -512,4 +519,4 @@ class Folders {
   }
 }
 
-module.exports = { Folders, inside };
+module.exports = { Folders, inside, isLinuxSystemFolder };

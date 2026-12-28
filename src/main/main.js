@@ -64,6 +64,7 @@ const spellingModule = require('./spelling');
 const { Reauth } = require('./reauth');
 const { AppLock } = require('./applock');
 const { AccountCrypt } = require('./account-crypt');
+const { ScreenLockWatch } = require('./screenlock');
 const { Speech } = require('./speech');
 const { Updater } = require('./updater');
 const { isHttps } = require('./speech-models');
@@ -136,6 +137,8 @@ let tabs = null;
 let shieldStore = null;
 // The Windows account's key for our own files (src/main/account-crypt.js).
 let accountCrypt = null;
+// Linux only: tells when the screen is locked (src/main/screenlock.js).
+const screenLock = config.IS_LINUX ? new ScreenLockWatch({ onLock: () => { if (lockState().withWindows) lockApp(); } }) : null;
 // The optional app lock (src/main/applock.js); null until the app is ready.
 let appLock = null;
 // Dictation (src/main/speech.js): Whisper in a hidden, network-less window.
@@ -245,8 +248,18 @@ function removeLeftSessions() {
  */
 let blockedDataTold = false;
 function warnBlockedData() {
-  if (blockedDataTold || !(store.blocked || shieldStore.blocked || accountCrypt.waiting)) return;
+  const noKeyring = config.IS_LINUX && !accountCrypt.waiting && !shieldStore.persistent;
+  if (blockedDataTold || !(store.blocked || shieldStore.blocked || accountCrypt.waiting || noKeyring)) return;
   blockedDataTold = true;
+  if (noKeyring) {
+    toast(t('Alias findet keinen Schlüsselbund. Deshalb speichert es Zuordnungen und Listen nur, bis du Alias beendest, und „Dokumente“ gar nicht. Installiere „gnome-keyring“ oder „KWallet“, melde dich mit deinem Passwort neu am PC an und starte Alias neu.'), 'error', null, true);
+    return;
+  }
+  if (config.IS_LINUX && accountCrypt.waiting) {
+    toast(t('Alias konnte deine gespeicherten Daten nicht öffnen, weil der Schlüsselbund deines Benutzerkontos gesperrt ist oder fehlt. Beende Alias, melde dich mit deinem Passwort am PC an und starte Alias neu. Deine Daten bleiben erhalten. Bis dahin fehlen Zuordnungen und Listen, und Alias speichert keine neuen.'), 'error',
+      noticeAction(t('Alias beenden'), () => app.quit()), true);
+    return;
+  }
   toast(t('Alias konnte seine gespeicherten Daten nicht lesen, weil ein anderes Programm die Datei gerade benutzt. Beende Alias und starte es neu. Bis dahin fehlen Tabs oder Zuordnungen, und Alias speichert nichts Neues.'), 'error',
     noticeAction(t('Alias beenden'), () => app.quit()), true);
 }
@@ -866,7 +879,7 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
   if (!pinned) {
     try { pinned = updateTrust.loadTrust(JSON.parse(fs.readFileSync(UPDATE_TRUST_FILE, 'utf8'))); } catch (_) { pinned = updateTrust.loadTrust(null); }
   }
-  updateReason = !packaged ? 'dev' : (pinned.ready ? null : 'setup');
+  updateReason = !packaged ? 'dev' : (pinned.ready && process.platform === 'win32' ? null : 'setup'); // updates are Windows installers
   const ses = session.fromPartition(UPDATE_PARTITION);
   ses.setUserAgent('SlowAutomatics-Alias-Update');
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
@@ -1073,6 +1086,7 @@ const lockState = () => ({
   enabled: Boolean(appLock && appLock.enabled),
   locked: isLocked(),
   withWindows: store.getSetting('lockWithWindows', true) !== false,
+  canFollowSystem: !config.IS_LINUX || Boolean(screenLock && screenLock.available),
   idle: lockIdle(),
 });
 
@@ -1081,12 +1095,12 @@ const lockState = () => ({
  * the PC – not while a tab uses the camera, microphone or screen sharing,
  * shows something full screen, or the user dictates.
  */
-function lockWhenIdle({ now = Date.now() } = {}) {
+function lockWhenIdle({ now = Date.now(), desktopIdle = 0 } = {}) {
   const minutes = lockIdle();
   if (!minutes || !appLock || !appLock.enabled || appLock.locked || !tabs) return;
   if (Object.values(tabs.statuses()).some((s) => s.media)) return;
   if (tabs.fullscreenId) return;
-  const idle = Math.min(powerMonitor.getSystemIdleTime(), (now - lastSpeechAt) / 1000);
+  const idle = Math.min(Math.max(powerMonitor.getSystemIdleTime(), desktopIdle), (now - lastSpeechAt) / 1000);
   if (idle >= minutes * 60) lockApp();
 }
 
@@ -1997,6 +2011,7 @@ if (!app.requestSingleInstanceLock()) {
       dir: dataDir,
       crypt: accountCrypt,
       lock: appLock,
+      places: ['desktop', 'documents', 'downloads'].map((n) => { try { return app.getPath(n); } catch (_) { return ''; } }).filter(Boolean),
       onChange: () => broadcastSoon(),
     });
     // "Dokumente": the encrypted library (src/main/library.js); opened once
@@ -2125,7 +2140,8 @@ if (!app.requestSingleInstanceLock()) {
     const lockWithWindows = () => { if (lockState().withWindows) lockApp(); };
     powerMonitor.on('lock-screen', lockWithWindows);
     powerMonitor.on('suspend', lockWithWindows);
-    setInterval(lockWhenIdle, 30 * 1000).unref();
+    if (screenLock) screenLock.start();
+    setInterval(async () => lockWhenIdle({ desktopIdle: screenLock ? await screenLock.idleSeconds() : 0 }), 30 * 1000).unref();
 
     nativeTheme.on('updated', () => {
       const w = getWindow();
@@ -2145,6 +2161,7 @@ if (!app.requestSingleInstanceLock()) {
     if (folders) folders.stop();
     if (library) library.stop();
     if (opener) opener.stopAll();
+    if (screenLock) screenLock.stop();
     if (shieldStore) shieldStore.flush();
     if (guard) guard.cleanTemp(true);
   });

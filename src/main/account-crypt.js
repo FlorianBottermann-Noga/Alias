@@ -22,6 +22,14 @@
 // only if the encryption works and this key still does not open. Then it is
 // set aside, never deleted.
 //
+// Linux: the key is kept by the keyring of the user account (GNOME Keyring,
+// KWallet). Without one Electron still says "available" and encrypts with a
+// password built into Chromium, which protects nothing (measured with
+// Electron 45). Its results start with "v10", those of a keyring with
+// "v11": Alias looks at that, not at what Electron says, and then stores
+// nothing at all. A locked keyring asks the user for its password: that
+// may take a while, so the time limit is longer there.
+//
 // Electron-free (safeStorage injected as `safe`), see test/account-crypt.test.js.
 
 const crypto = require('crypto');
@@ -35,7 +43,7 @@ const HEAD = MAGIC.length + 12 + 16; // magic, iv, tag
 const FILES = ['lock.bin', 'shield.bin', 'folders.bin', path.join('library', 'key.bin')];
 const TRIES = 3;
 const WAIT_MS = 200;
-const ANSWER_MS = 10 * 1000; // Windows does not answer at all: Alias starts without its files instead of never
+const ANSWER_MS = (process.platform === 'linux' ? 60 : 10) * 1000; // Windows does not answer at all: Alias starts without its files instead of never
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 /** The system's calls with a time limit; after one without an answer nobody waits again in this run. */
@@ -48,6 +56,13 @@ const limited = (safe, ms) => {
   });
   return Object.fromEntries(['isAsyncEncryptionAvailable', 'encryptStringAsync', 'decryptStringAsync'].map((name) => [name, call(name)]));
 };
+const UNPROTECTED = Buffer.from('v10'); // on Linux: Chromium's built-in password
+/** Whether what the system encrypts is really protected for this account. */
+async function reallyProtects(safe, platform) {
+  if (platform !== 'linux') return true;
+  const bytes = Buffer.from(await safe.encryptStringAsync('Alias'));
+  return !bytes.subarray(0, UNPROTECTED.length).equals(UNPROTECTED);
+}
 const digest = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const notNow = (text) => Object.assign(new Error(text), { code: 'ALIAS_NOT_NOW' });
 /** The file may be fine and only cannot be read at the moment: never replaced, never set aside. */
@@ -70,12 +85,12 @@ class AccountCrypt {
    * @param {string} dir  data folder
    * @param {{ isAsyncEncryptionAvailable, encryptStringAsync, decryptStringAsync }} safe  Electron safeStorage
    */
-  static async open(dir, safe, { files = FILES, wait = sleep, read = readSteady, write = writeDurable, answerMs = ANSWER_MS } = {}) {
+  static async open(dir, safe, { files = FILES, wait = sleep, read = readSteady, write = writeDurable, answerMs = ANSWER_MS, platform = process.platform } = {}) {
     const io = { safe: limited(safe, answerMs), wait, read, write };
     let key = null;
     try {
       fs.mkdirSync(dir, { recursive: true }); // the very first start
-      if (await io.safe.isAsyncEncryptionAvailable()) key = await openKey(path.join(dir, KEY_FILE), io);
+      if (await io.safe.isAsyncEncryptionAvailable() && await reallyProtects(io.safe, platform)) key = await openKey(path.join(dir, KEY_FILE), io);
     } catch (_) { /* not available */ }
     const self = new AccountCrypt(key);
     if (key) for (const name of files) await self.convert(path.join(dir, name), name, io);

@@ -18,7 +18,7 @@ The name: an *alias* is a second name you go by. That is how your details go to 
 - **Visible:** before anything leaves, the right panel shows exactly what the service receives. One click switches a finding off or protects something Alias missed.
 - **Reversible:** answers on screen, copied text and downloaded files get the real details back. The service never does.
 
-**[Download for Windows](#download)** · [How well it detects](#how-well-does-it-detect) · [Threat model](docs/THREAT-MODEL.md) · [Honest limits](#honest-limits)
+**[Download for Windows](#download)** · [Run it on Linux](#linux) · [How well it detects](#how-well-does-it-detect) · [Threat model](docs/THREAT-MODEL.md) · [Honest limits](#honest-limits)
 
 ## Getting started
 
@@ -60,7 +60,7 @@ Then you write in the right panel of the protected tab and see under "What the p
 - **Downloads** with progress (icon at the bottom of the sidebar next to the gear, always there, or `Ctrl+Shift+J`): pause, resume, cancel, open, show in folder, open the Downloads folder. A dot on the icon shows a finished file. The list only lasts until you quit.
 - Clicking a notification opens the matching tab; unread counters in the sidebar and on the taskbar icon.
 - Permissions as in a browser: ask once, remember the decision per site. *Reset permissions* in the tab menu forgets these decisions for the tab, and the site then asks again. Which permissions are remembered is shown under *Settings → Tabs*.
-- Light and dark theme, following Windows; the logo changes with it (black and grey in the light theme, white and grey in the dark one, also in the taskbar). Design rules: [docs/DESIGN.md](docs/DESIGN.md).
+- Light and dark theme, following the system; the logo changes with it (black and grey in the light theme, white and grey in the dark one, also in the taskbar). Design rules: [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Safe browsing in browser tabs
 
@@ -312,7 +312,7 @@ Alias shows the official web versions, without a faked browser identifier (servi
 
 ## Privacy
 
-Alias has no server and no telemetry. On its own, the installed app only asks for updates once a day (can be switched off, see *Updates*); the place where the releases are stored only learns your IP address. For controllers under the GDPR (data inventory, technical and organisational measures, a template for the record of processing activities, help with the data protection impact assessment, AI Act): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Name recognition runs entirely locally; the model is included in the installer and never downloads anything. Before every load Alias checks each model file against its checksum (SHA-256); if one has been changed, name recognition stays off and pseudonymisation tells you. Which encryption Alias uses for what, and how it holds up against quantum computers: [docs/CRYPTO.md](docs/CRYPTO.md). Data is stored in `%APPDATA%\ArtifactDock` (the folder keeps the project's first name so that tabs, sign-ins and mappings are preserved):
+Alias has no server and no telemetry. On its own, the installed app only asks for updates once a day (can be switched off, see *Updates*); the place where the releases are stored only learns your IP address. For controllers under the GDPR (data inventory, technical and organisational measures, a template for the record of processing activities, help with the data protection impact assessment, AI Act): [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md). Name recognition runs entirely locally; the model is included in the installer and never downloads anything. Before every load Alias checks each model file against its checksum (SHA-256); if one has been changed, name recognition stays off and pseudonymisation tells you. Which encryption Alias uses for what, and how it holds up against quantum computers: [docs/CRYPTO.md](docs/CRYPTO.md). Data is stored in `%APPDATA%\ArtifactDock`, on Linux in `~/.config/ArtifactDock` (the folder keeps the project's first name so that tabs, sign-ins and mappings are preserved):
 
 - `tabs.json`: tab list (link, name, colour, site icon, pseudonymisation on/off, pinned), permission decisions, settings (including the global switch, sidebar)
 - `account.bin`: the key for the following files, protected by your Windows account (DPAPI). If you back up the data folder, always back up all of it: without `account.bin` and `Local State` the other files cannot be opened.
@@ -339,6 +339,38 @@ Removing a service tab deletes its sign-in and its mappings. **Settings › Secu
 3. Run the installer. It is not code-signed yet, so Windows SmartScreen warns at the first start: click **More info**, then **Run anyway**.
 
 Windows 10 and 11, 64-bit. The installer holds everything Alias needs, the local name model included. Only dictation, if you set it up, downloads its speech model once. The installed app keeps itself up to date with signed updates (see below). To build the installer yourself, see [Development](#development).
+
+### Linux
+
+Alias runs on Linux from the source code, tested with Ubuntu. There is no installation package yet. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26:
+
+```bash
+git clone https://github.com/FlorianBottermann-Noga/SlowAutomaticsAlias.git
+cd SlowAutomaticsAlias
+npm install
+npm run model -- --download
+npm run pdfjs -- --download
+npm run dictionaries -- --download
+npm run setup:linux             # once: lets Alias use the browser sandbox (Ubuntu 24.04 and later)
+npm run shortcut                # entry in the application menu
+npm start
+```
+
+`npm run setup:linux` writes an AppArmor rule for exactly this copy and asks for your password through `sudo`. Without it Ubuntu forbids the sandbox that locks web pages in, and Electron stops at the start. Alias never switches the sandbox off.
+
+What is different on Linux:
+
+| Topic | On Linux |
+| --- | --- |
+| **Encryption** | The key is kept in the keyring of your user account (GNOME Keyring or KWallet) instead of DPAPI. Without a keyring Alias stores no mappings, lists or documents on disk and tells you. If the keyring asks for a password, it is usually your sign-in password. |
+| **Screenshots and screen sharing** | Linux offers no way to keep a window out of them. Everyone who sees your screen sees Alias. |
+| **Showing real details** | There is no Windows Hello. Alias asks for the app lock password, if you have set one, and otherwise shows the details at once. |
+| **App lock** | Locks together with the screen, if the desktop reports that (GNOME and KDE Plasma do), and when the PC goes to sleep. Locking after a time without input works on X11 and on GNOME; other desktops under Wayland do not tell the time. |
+| **Downloads** | Program files such as `.deb`, `.AppImage` or `.sh` are paused until you choose **Keep**. There is no mark "from the internet", no SmartScreen and no Windows Sandbox. |
+| **Spell checking** | With the bundled dictionaries only. |
+| **Updates** | With `git pull` and `npm install`. |
+
+Data does not move from Windows to Linux by copying the data folder, because the key belongs to the Windows account. Take *Documents* along with its **Backup**; note down your lists and *My details* and enter them again.
 
 ### Updates
 
@@ -367,6 +399,8 @@ npm run check:electron          # is Electron (and with it Chromium) the latest 
 npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG
 npm run release:keys -- <Ordner> # once: signing keys for updates (outside the repository)
 npm run release:sign -- <Ordner> # after npm run dist: the signed update manifest dist\alias-update.json
+npm run setup:linux             # Linux, once: AppArmor rule for the browser sandbox (Ubuntu 24.04 and later)
+npm run shortcut                # desktop shortcut for this copy (Windows), application menu entry (Linux)
 npm run dist                    # Windows installer in .\dist (with the terms of use for acceptance)
 ```
 
@@ -417,7 +451,7 @@ More on structure and rules: [CLAUDE.md](CLAUDE.md). Contributing: [CONTRIBUTING
 
 - See "Honest limits" above.
 - Tracking protection blocks cookies that third parties send and set through requests. It does not fully cover scripts in embedded pages (`document.cookie`, local storage), and ads themselves are not hidden; for articles there is reading mode. For more protection: a private tab.
-- There is no check against lists of dangerous sites (Safe Browsing), because that would mean sending visited addresses to a service. Windows SmartScreen checks downloads when they are opened.
+- There is no check against lists of dangerous sites (Safe Browsing), because that would mean sending visited addresses to a service. On Windows, SmartScreen checks downloads when they are opened.
 - No extensions, no history, no sync. The installer is not yet signed with Authenticode (SmartScreen warns at the first download); Alias checks updates through its own double signature.
 - The PQ indicator applies to the connection to the site itself (its address), not to every piece of embedded content. Quantum-safe encryption cannot be enforced: Electron offers no choice of algorithms, and many sites would otherwise be unreachable.
 - Notifications that a service shows through a service worker do not open the tab automatically when clicked.

@@ -26,7 +26,7 @@ default for every new tab; you switch it on per tab or for all tabs.
 | **The AI or web service** (and anyone who later reads its logs, training data or a leak) | Replaces personal data with placeholders such as `[[PERSON_K7QM2X]]` on your PC, before the request leaves, in every outgoing request of a protected tab: typed text, form and JSON bodies, query strings, the URL, the `Referer`, multipart text parts, file names and the files themselves (pseudonymised copies). Answers show the real values again in Alias only. | Hide who you are: if you are signed in, the service knows your account. It also sees your IP address, the structure and topic of your text, and the same placeholder for the same person within one service. |
 | **Trackers and other third parties a page loads** | The same interception covers every resource type (scripts, images, beacons), not only the chat request. | Block them. Alias is no ad or tracker blocker; browser tabs only strip third-party cookies. |
 | **Mistakes while typing** | In protected tabs the page never sees your keystrokes: you write in Alias' own panel, see what will be replaced and insert only the protected text. | Decide for you. You choose what to send. |
-| **Other programs and people on the same PC** | Encrypts the vault, lists and documents with Windows DPAPI (bound to your Windows account), optionally a second time under an app password (scrypt, AES-256-GCM). Keeps its window out of screenshots and screen sharing. Real values under *Mappings* only after Windows Hello. | Protect against malware running under your account while Alias is unlocked, or against someone with your Windows password. |
+| **Other programs and people on the same PC** | Encrypts the vault, lists and documents with Windows DPAPI (bound to your Windows account), optionally a second time under an app password (scrypt, AES-256-GCM). Keeps its window out of screenshots and screen sharing. Real values under *Mappings* only after Windows Hello. On Linux: the keyring instead of DPAPI, the app password instead of Windows Hello, and no protection from screenshots. | Protect against malware running under your account while Alias is unlocked, or against someone with your Windows password. |
 | **Tampered updates** | The installed app only installs an update whose manifest carries two valid signatures (Ed25519 and ML-DSA-65) under keys pinned in the app, and checks the installer's SHA-256. | Sign the installer with Authenticode yet. Check the SHA-256 in `SHA256SUMS.txt` before the first install. |
 
 ## Where the protection ends
@@ -70,12 +70,12 @@ default for every new tab; you switch it on per tab or for all tabs.
   for Alias' own pages, every IPC message checked for its sender and its
   arguments, the installed app refuses to start with remote-debugging
   switches, Electron fuses in the installer. No runtime npm dependencies.
-- **No own cryptography:** Node's and Windows' implementations only; the
+- **No own cryptography:** Node's, Chromium's and the system's implementations only; the
   inventory is in [CRYPTO.md](CRYPTO.md) and `cbom.cdx.json`.
 
 ## Out of scope
 
-- A compromised Windows account or PC (malware, keyloggers, a debugger).
+- A compromised user account or PC (malware, keyloggers, a debugger).
 - The security of the services themselves and what they do with the
   pseudonymised text.
 - Network observers beyond what TLS hides (Alias forces HTTPS in browser

@@ -30,6 +30,8 @@ Rechtsberatung**. Prüfe sie mit deiner oder deinem Datenschutzbeauftragten.
 
 Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
 (der Name stammt aus der ersten Version), sofern nicht anders angegeben.
+Unter Linux ist es `~/.config/ArtifactDock`; was dort anders ist, steht am
+Ende dieses Abschnitts.
 
 | Datei / Ort | Inhalt | Schutz |
 | --- | --- | --- |
@@ -48,6 +50,18 @@ Alles liegt unter deinem Windows-Konto, im Ordner `%APPDATA%\ArtifactDock`
 
 **Nicht gespeichert:** Protokolle mit Inhalten, der Ton des Diktats,
 Verläufe, Passwörter von Webseiten (dafür ist dein Passwort-Manager da).
+
+**Unter Linux** gibt es drei Unterschiede, die du in deiner Bewertung
+berücksichtigen solltest:
+
+- Statt DPAPI bewahrt der Schlüsselbund des Benutzerkontos (GNOME-Schlüsselbund
+  oder KWallet) den Schlüssel auf, der `account.bin` öffnet. Findet Alias
+  keinen Schlüsselbund, speichert es Zuordnungen, Listen und Dokumente nur im
+  Arbeitsspeicher und nie im Klartext auf der Festplatte.
+- Das Fenster lässt sich nicht von Bildschirmaufnahmen ausnehmen.
+- Windows Hello gibt es nicht. Vor dem Aufdecken echter Angaben fragt Alias
+  nach dem Passwort der App-Sperre, wenn eines festgelegt ist. Für
+  personenbezogene Daten anderer solltest du die App-Sperre deshalb einschalten.
 
 ## 3. Datenflüsse
 

@@ -15,6 +15,10 @@ const fs = require('fs');
 const path = require('path');
 const I18N = require('../renderer/i18n/i18n');
 
+// Texts that differ on Linux. ALIAS_SYSTEM=linux shows them anywhere (tests).
+const ON_LINUX = process.platform === 'linux' || process.env.ALIAS_SYSTEM === 'linux';
+const systemTexts = ON_LINUX ? require('../renderer/i18n/linux').TEXTS : null;
+
 const DICT_DIR = path.join(__dirname, '..', 'renderer', 'i18n');
 const SETTINGS = Object.freeze(['auto', 'de', 'en', 'fr', 'es']);
 
@@ -28,7 +32,7 @@ function dictionariesOf(lang) {
   return dictionaries.get(lang);
 }
 
-let current = I18N.create('de', []);
+let current = I18N.create('de', [], systemTexts);
 
 // Our own messages are keys of the dictionaries (some with {name} parts);
 // the English ones tell them apart whatever language is set.
@@ -59,7 +63,7 @@ function systemLanguages(app) {
 /** Sets the language from the setting; returns "de", "en", "fr" or "es". */
 function setLanguage(setting, preferred) {
   const lang = I18N.resolve(SETTINGS.includes(setting) ? setting : 'auto', preferred);
-  if (lang !== current.lang) current = I18N.create(lang, dictionariesOf(lang));
+  if (lang !== current.lang) current = I18N.create(lang, dictionariesOf(lang), systemTexts);
   return current.lang;
 }
 
@@ -75,5 +79,5 @@ module.exports = {
   tk: (key) => key,
   missing: () => [...current.missing],
   /** loadFile options for our pages: they read the language from the address. */
-  pageOptions: () => ({ query: { lang: current.lang } }),
+  pageOptions: () => ({ query: { lang: current.lang, ...(ON_LINUX ? { system: 'linux' } : {}) } }),
 };

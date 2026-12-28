@@ -47,7 +47,7 @@
   --radius: 8px;
   --radius-m: 12px;
   --radius-l: 16px;
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Ubuntu Sans", Ubuntu, "Noto Sans", sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --font-serif: "Cambria", "Georgia", serif;
   --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
@@ -960,6 +960,7 @@ body.page-open #topbar .actions { display: none; }
 }
 .pseudo-global-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .pseudo-global-title, .pseudo-global-sub { overflow: hidden; text-overflow: ellipsis; }
+:root[data-system="linux"] .pseudo-global-title { font-size: 12px; } /* its system fonts are wider */
 .pseudo-global-sub { font-size: 10.5px; font-weight: 400; color: var(--muted); }
 body.pseudo-all .pseudo-global-sub { color: inherit; }
 .pseudo-global:hover { background: var(--hover); color: var(--text); }
@@ -1388,7 +1389,7 @@ mark.pii:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
   background: var(--input-bg);
   white-space: pre-wrap;
   word-break: break-word;
-  font: 12px/1.6 "Cascadia Mono", Consolas, monospace;
+  font: 12px/1.6 "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
 }
 
 .inline-check {
@@ -1454,7 +1455,7 @@ mark.pii:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
   background: var(--input-bg);
 }
 .custom-engine label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.custom-engine code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; }
+.custom-engine code { font-family: "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; font-size: 11.5px; }
 .custom-engine .error { margin: 0; color: var(--danger); font-size: 12px; }
 
 .settings-row {
@@ -1585,7 +1586,7 @@ input[role="switch"]:disabled { opacity: 0.55; cursor: not-allowed; }
 #shield-entries { margin: 8px 0; max-height: 200px; overflow-y: auto; }
 table.entries { width: 100%; border-collapse: collapse; font-size: 12px; }
 table.entries td { padding: 4px 8px; border-bottom: 1px solid var(--border); word-break: break-word; }
-table.entries td.token { width: 1%; white-space: nowrap; font-family: "Cascadia Mono", Consolas, monospace; color: var(--muted); }
+table.entries td.token { width: 1%; white-space: nowrap; font-family: "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; color: var(--muted); }
 table.entries td.kind { width: 1%; white-space: nowrap; color: var(--muted); }
 table.entries .masked { letter-spacing: 1px; color: var(--muted); }
 .entries-tools { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
@@ -1681,10 +1682,10 @@ body.docs-open #topbar .actions { display: none; }
 body.reader-open #viewport { display: none; }
 #reader {
   --rd-paper: #fbf8f2; --rd-ink: #23201c; --rd-quiet: #6b635a; --rd-line: #ddd4c5; --rd-accent: #9a4c28; --rd-tint: rgba(35, 32, 28, 0.05);
-  --rd-serif: "Sitka Text", Cambria, Georgia, serif;
-  --rd-title: "Sitka Banner", "Sitka Heading", "Sitka Text", Cambria, Georgia, serif;
-  --rd-head: "Sitka Subheading", "Sitka Text", Cambria, Georgia, serif;
-  --rd-small: "Sitka Small", "Sitka Text", Cambria, Georgia, serif;
+  --rd-serif: "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif;
+  --rd-title: "Sitka Banner", "Sitka Heading", "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif;
+  --rd-head: "Sitka Subheading", "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif;
+  --rd-small: "Sitka Small", "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif;
   position: relative; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; scroll-padding-top: 24px;
   background: var(--rd-paper); color: var(--rd-ink); color-scheme: light; user-select: text;
 }
@@ -1722,8 +1723,8 @@ body.reader-open #viewport { display: none; }
 .reader-steps button:hover, .reader-choice button:hover { color: var(--rd-ink); }
 .reader-steps button:disabled { opacity: 0.4; cursor: default; }
 .reader-choice button[aria-checked="true"] { background: var(--rd-tint); color: var(--rd-ink); font-weight: 600; }
-.reader-choice button[data-reader-font="serif"] { font-family: "Sitka Text", Cambria, Georgia, serif; font-size: 13px; }
-.reader-a { font-family: "Sitka Text", Cambria, Georgia, serif; font-size: 17px; line-height: 1; }
+.reader-choice button[data-reader-font="serif"] { font-family: "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif; font-size: 13px; }
+.reader-a { font-family: "Sitka Text", Cambria, Georgia, "Noto Serif", "Liberation Serif", serif; font-size: 17px; line-height: 1; }
 .reader-a.small { font-size: 12.5px; }
 .reader-tool:focus-visible, .reader-steps button:focus-visible, .reader-choice button:focus-visible, .reader-toc-list button:focus-visible, .reader-doc a:focus-visible, .reader-table:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
 #reader input[role="switch"] { background: var(--rd-line); }
@@ -1768,8 +1769,8 @@ body.reader-open #viewport { display: none; }
 .reader-body ol > li::marker { font-variant-numeric: lining-nums; color: var(--rd-quiet); }
 .reader-body blockquote { margin: 1.2em 1.5em; font-size: .96em; font-style: italic; }
 .reader-body blockquote + blockquote { margin-top: -.5em; }
-.reader-body pre { margin: 1.2em 0; padding: 12px 14px; overflow-x: auto; font-family: "Cascadia Mono", Consolas, monospace; font-size: .74em; line-height: 1.5; font-variant-ligatures: none; background: var(--rd-tint); border-radius: 4px; overflow-wrap: normal; }
-.reader-body code { font-family: "Cascadia Mono", Consolas, monospace; font-size: .86em; font-variant-ligatures: none; }
+.reader-body pre { margin: 1.2em 0; padding: 12px 14px; overflow-x: auto; font-family: "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; font-size: .74em; line-height: 1.5; font-variant-ligatures: none; background: var(--rd-tint); border-radius: 4px; overflow-wrap: normal; }
+.reader-body code { font-family: "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; font-size: .86em; font-variant-ligatures: none; }
 .reader-body sup, .reader-body sub { font-size: .7em; line-height: 0; font-variant-numeric: lining-nums; }
 .reader-body hr { height: auto; margin: 1.6em 0; border: 0; text-align: center; color: var(--rd-quiet); }
 .reader-body hr::before { content: "∗  ∗  ∗"; font-size: .8em; letter-spacing: .3em; white-space: pre; }

@@ -7636,6 +7636,7 @@ function renderAppLock() {
   $('#applock-off').hidden = Boolean(lock.enabled) || lock.available === false;
   $('#applock-on').hidden = !lock.enabled;
   $('#applock-windows').checked = lock.withWindows !== false;
+  $('#applock-system').hidden = lock.canFollowSystem === false;
   $('#applock-idle').value = String(Number.isInteger(lock.idle) ? lock.idle : 15);
   if (applockMode === 'set' && lock.enabled) closeApplockForm();
 }

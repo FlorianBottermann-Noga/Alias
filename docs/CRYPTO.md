@@ -10,6 +10,8 @@ Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6
 - **Kryptoagilität.** Algorithmen-Namen und ihre Bewertung stehen an einer Stelle (`crypto-policy.js`, `integrity.js`: `ASSET_HASH`). Ein Wechsel ist dort eine Zeile.
 - **Datensparsamkeit zuerst.** Die TR-02102-1 rät, die Übertragung vertraulicher Daten auf das notwendige Maß zu reduzieren, weil verschlüsselte Daten heute mitgeschnitten und später entschlüsselt werden können („Store now, decrypt later“). Genau das leistet die Pseudonymisierung: Namen, Kontonummern und Gesundheitsangaben verlassen den PC nur als Platzhalter – unabhängig davon, wie gut der Anbieter verschlüsselt.
 
+- **Linux.** Wo unten DPAPI steht, tritt unter Linux der Schlüsselbund des Benutzerkontos ein (Secret Service: GNOME-Schlüsselbund, KWallet), ebenfalls über Electron `safeStorage`. Ohne Schlüsselbund verschlüsselt Chromium mit einem fest eingebauten Passwort und meldet trotzdem „verfügbar“. Das schützt nichts. Alias erkennt es am Anfang der verschlüsselten Daten („v10“ statt „v11“) und speichert dann nichts auf der Festplatte (`reallyProtects` in `src/main/account-crypt.js`).
+
 ## Inventar
 
 | ID | Komponente | Verfahren | Bibliothek | Quantenrisiko |

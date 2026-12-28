@@ -1,12 +1,22 @@
 # SlowAutomatics Alias – notes for contributors and coding agents
 
-Electron desktop app (Windows first): a sidebar of vertical tabs, each tab a
+Electron desktop app for Windows and Linux (Ubuntu first; see "Linux" below): a sidebar of vertical tabs, each tab a
 web page in its own `WebContentsView`, plus local **pseudonymisation** (in
 code: the "shield") that replaces personal data before it reaches cloud AI
 services. In the UI it is always called "Pseudonymisierung", never "Schild".
 
 SlowAutomatics Alias ("Alias"; formerly Paravent, before that ArtifactDock) is a standalone project. It is not part of, and does not depend
 on, any other project of the owner.
+
+## Linux
+
+Owner's requirement since 0.33.0: everything works on Windows **and** Linux.
+
+- **Texts:** German texts are written for Windows. A text that names Windows or one of its features gets a Linux version in `src/renderer/i18n/linux.js` (`TEXTS`, all four languages) or, if the feature does not exist there, goes on `NEVER_SHOWN` and its control is hidden (`data-only-system="windows"`). `test/i18n-linux.test.js` fails otherwise. Call sites stay unchanged. `ALIAS_SYSTEM=linux` shows the Linux texts on Windows.
+- **Encryption fails closed:** without a keyring Electron says "available" and uses a built-in password. `reallyProtects` in `account-crypt.js` looks at the result ("v10"/"v11"); never rely on `isAsyncEncryptionAvailable` alone.
+- **Sandbox:** never add `--no-sandbox`. Ubuntu needs `npm run setup:linux` (AppArmor rule, `scripts/linux-setup.js`).
+- **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), the updater. Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
+- **Paths** are case-sensitive (`sameCase` in `folders.js`).
 
 Tab kinds (`tab.kind`):
 
@@ -369,7 +379,8 @@ npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
 npm run pdfjs -- --download   # fetch pdf.js into vendor/pdfjs (SHA-256 checked against pdfjs-assets.json)
 npm run dictionaries -- --download   # fetch the Hunspell dictionaries (de, en-GB, en-US, fr, es) into vendor/dictionaries (pinned revision, SHA-256 checked against dictionaries-assets.json)
-npm run shortcut              # desktop shortcut for this development copy (current logo, Alias's AppUserModelID); Start menu shortcuts of this electron.exe get the logo too (else the taskbar shows Electron's)
+npm run setup:linux           # Linux, once per folder: AppArmor rule so that Electron may use its sandbox
+npm run shortcut              # Linux: application menu entry; Windows: desktop shortcut for this development copy (current logo, Alias's AppUserModelID); Start menu shortcuts of this electron.exe get the logo too (else the taskbar shows Electron's)
 npm run dist                  # verifies the model, pdf.js and the dictionaries, writes the installer's terms (RTF), builds the NSIS installer, writes dist/SHA256SUMS.txt
 npm run icons                 # assets/icon-dark.*, icon-light.*, icon.* (PNG, ICO) from the SVGs (strokeFor)
 npm run screenshots           # docs/images: hero, answer and animated demo (APNG) of the README, social preview; mock pages, made-up data (SHOT_LANG=de|en; needs vendor/model)
@@ -392,7 +403,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |
 | `src/main/tabs.js` | `TabManager`: views, visibility, popups, find, zoom, favicons |
 | `src/main/i18n.js` | Language of the main process (`t`, `tk`, setting "language": auto/de/en/fr/es, `pageOptions()` for our pages) |
-| `src/renderer/i18n/` | Languages of the interface: `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `<lang>-html.js`, `-renderer.js`, `-main.js`, `-protect.js` for en, fr, es (registered as `AliasDicts[lang]`) |
+| `src/main/screenlock.js` | Linux: tells when the screen is locked (`gdbus monitor` on logind, `LockedHint`); Electron-free, unit-tested |
+| `src/renderer/i18n/` | Languages of the interface (`linux.js`: texts that differ on Linux): `i18n.js` (core, shared with main), `page.js` (our pages: `?lang=`, translates the static HTML), dictionaries `<lang>-html.js`, `-renderer.js`, `-main.js`, `-protect.js` for en, fr, es (registered as `AliasDicts[lang]`) |
 | `src/main/field-overlay.js` | Alias's mark at the page's focused field (tag or mirror of the panel text), own `WebContentsView` above the page (`src/renderer/field.*`) |
 | `src/main/shield.js` | The shield: CDP `Fetch` interception, analysis, replacement, preview |
 | `src/main/shield-store.js` | Shield settings + one placeholder vault per partition (+ `persist:adk-documents` for folders and the library), HMAC secret and per-partition keys (domains), `adoptTokens`, retention (`purgeExpired`, `keepTokens`, `uploadDays` for the library), `relabel`/`merge`/`forget`/`report`/`entries`/`reveal`, encrypted `shield.bin` (`account-crypt.js`); Electron-free with an injected `crypt`, unit-tested |

@@ -1166,7 +1166,7 @@ function registerIpc(ctx) {
     const win = ctx.getWindow();
     if (!win) return;
     const n = Math.max(0, Math.min(99999, Math.floor(count)));
-    if (IS_MAC) { app.setBadgeCount(n); return; }
+    if (typeof win.setOverlayIcon !== 'function' || process.platform !== 'win32') { app.setBadgeCount(n); return; }
     const image = n && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')
       ? nativeImage.createFromDataURL(dataUrl) : null;
     win.setOverlayIcon(image, n ? t('{n} ungelesen', { n }) : '');
