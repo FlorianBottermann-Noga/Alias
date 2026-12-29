@@ -582,6 +582,8 @@ async function run() {
     }
     return null;
   })()`, true);
+  // The answer can be there before the preview has closed: no pointer reaches the page until then.
+  await waitFor(() => viewOf(id) && viewOf(id).visible, 5000);
   for (let i = 0; i < 3 && tokenBox; i++) {
     wc.sendInputEvent({ type: 'mouseMove', x: tokenBox.x + i, y: tokenBox.y });
     await new Promise((r) => setTimeout(r, 80));
@@ -1553,8 +1555,9 @@ async function run() {
   const retype = async (text) => {
     await ksWc.executeJavaScript(`(() => { const q = document.querySelector('#q'); q.value = ''; q.focus(); })()`, true);
     for (const ch of text) {
+      const before = suggestions.length;
       ksWc.sendInputEvent({ type: 'char', keyCode: ch });
-      await wait(45);
+      await waitFor(() => suggestions.length > before, 3000); // every state counts, on a slow computer too
     }
   };
   const typedBefore = suggestions.length;
