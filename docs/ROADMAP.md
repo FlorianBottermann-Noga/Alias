@@ -108,7 +108,6 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 6. `GrantFileProtocolExtraPrivileges` abschalten, sobald die Oberfläche über ein eigenes Protokoll statt `file://` lädt.
 7. Bild-in-Bild und Medien-Steuerung testen (nicht getestet).
 8. **Bildschirm teilen unter Linux mit Wayland** testen, dazu neuere Ubuntu-Versionen als 24.04 (nicht getestet).
-9. **Vorschläge beim Tippen:** Manche Suchfelder schicken jeden Zwischenstand ab. Das Namensmodell übersieht einen Namen gelegentlich in einem einzelnen Zwischenstand, obwohl es ihn davor und danach erkennt. Was ein früherer Zwischenstand desselben Textes schon als Person erkannt hat, soll deshalb geschützt bleiben.
-10. Test mit Menschen, die einen Bildschirmleser brauchen, und eine Prüfung nach BITV (`docs/BARRIEREFREIHEIT.md`).
+9. Test mit Menschen, die einen Bildschirmleser brauchen, und eine Prüfung nach BITV (`docs/BARRIEREFREIHEIT.md`).
 
 **Idee, noch nicht entschieden:** eine Liste „Diese Seiten immer pseudonymisieren“, damit bestimmte Seiten nie ungeschützt benutzt werden.
