@@ -44,8 +44,8 @@ Zugang zum GitHub-Konto, kein bestimmter Rechner und kein Schlüssel.
    `release-check/<name>` hochladen. GitHub baut das Setup für Windows und das
    Paket für Ubuntu, installiert beide auf frischen Rechnern mit `install.ps1`
    und `install.sh`, startet Alias, installiert es noch einmal darüber und
-   entfernt es wieder. Dazu kommt die Oberflächenprüfung unter Windows, hell,
-   dunkel und in allen Sprachen. Die Bilder `started-windows` und
+   entfernt es wieder. Dazu kommt die Oberflächenprüfung unter Windows und
+   Ubuntu, hell und dunkel, und in allen Sprachen. Die Bilder `started-windows` und
    `started-ubuntu` zeigen das Fenster. Signiert und veröffentlicht wird
    nichts. Den Zweig danach löschen.
 2. Veröffentlichen, wenn der Stand in `main` ist. Entweder im Browser:
@@ -88,10 +88,42 @@ installierte Version und sagt auf einer ersten Seite, was passiert
 (`test/installer.test.js`). `install.ps1` und das Update aus der App rufen es
 still auf und zeigen keine Seiten.
 
+Geänderte Abläufe probt man vorher: *Update* spielt Bauen, Signieren und
+Aktualisieren mit Wegwerfschlüsseln durch, ohne etwas zu veröffentlichen. Den
+Job `publish` selbst prüft nur ein eigenes privates Repository mit eigenen
+Wegwerfschlüsseln. Nie dafür das öffentliche Repository oder die echten
+Schlüssel benutzen.
+
 ## Electron aktuell halten
 
-Jedes Electron-Update (auch eine neue Hauptversion) wird sofort übernommen:
+Jedes Electron-Update (auch eine neue Hauptversion) wird zügig übernommen:
 Mit Electron kommen die Sicherheitskorrekturen von Chromium.
+
+**Das macht GitHub jeden Tag** (`.github/workflows/electron.yml`):
+
+1. Gibt es eine neue Version, legt der Ablauf den Zweig `electron/<version>`
+   an und erhöht dort Electron, die Version von Alias und das CHANGELOG.
+2. Auf diesem Zweig laufen alle Prüfungen unter Windows und Ubuntu: Unit-Tests,
+   Bauen und Installieren, Oberfläche, echte Internetseiten und ein echtes
+   Update von der jetzigen auf die neue Version. Was fehlschlägt, bekommt einen
+   zweiten Versuch.
+3. Danach kommt ein Pull Request mit den Ergebnissen. Ist etwas
+   fehlgeschlagen, ist er ein Entwurf und lässt sich nicht übernehmen.
+
+Übernehmen heißt noch nicht veröffentlichen: Nach *Squash and merge* bekommen
+alle die neue Version erst mit *Actions › New version › Run workflow*.
+
+- **Etwas ist fehlgeschlagen:** den Fehler auf dem Zweig beheben, die Prüfung
+  unter *Actions* auf diesem Zweig neu starten, dann *Ready for review*.
+- **Von vorn beginnen**, zum Beispiel weil `main` inzwischen weiter ist: den
+  Pull Request schließen und *Actions › Electron › Run workflow*.
+- **Es kommt nichts mehr:** GitHub schaltet geplante Abläufe ab, wenn 60 Tage
+  lang nichts im Repository passiert. Unter *Actions › Electron* wieder
+  einschalten.
+- **Nötige Einstellung:** *Settings › Actions › General › Allow GitHub Actions
+  to create and approve pull requests*.
+
+Dasselbe auf dem eigenen Rechner, etwa um einen Fehler zu suchen:
 
 ```powershell
 npm run update:electron              # prüfen; wenn neuer: installieren, alle Tests, Version + CHANGELOG + CBOM
@@ -100,8 +132,7 @@ npm run update:electron -- --commit  # dasselbe und lokal committen
 
 Exit-Code 1 heißt: ein Test schlägt mit der neuen Version fehl; sie bleibt
 installiert, damit der Fehler behoben werden kann (`--rollback` geht zurück).
-Die Protokolle liegen in `smoke-output\update-electron\`. Eine tägliche
-geplante Aufgabe (Claude) führt das aus, behebt Brüche und committet lokal.
+Die Protokolle liegen in `smoke-output\update-electron\`.
 
 ## Signierte Updates
 

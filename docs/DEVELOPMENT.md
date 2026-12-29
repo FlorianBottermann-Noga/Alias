@@ -22,6 +22,13 @@ npm start
 
 The licence applies here too: [LICENSE](../LICENSE).
 
+The maintainer sets the identity for commits once in every new copy, so that no private address gets into the history:
+
+```bash
+git config user.name "SlowAutomatics (Florian Bottermann-Noga)"
+git config user.email "Bottermann-Noga@SlowAutomatics.com"
+```
+
 ## Commands
 
 Requirement: [Node.js](https://nodejs.org) (tested with Node 26 and Electron 45).
@@ -40,7 +47,7 @@ npm run cbom                    # rewrite docs\cbom.cdx.json from the crypto inv
 npm run smoke                   # end-to-end test of the app (needs internet)
 npm run smoke:i18n              # offline: interface in English, French and Spanish, every page without German leftovers
 npm run check:electron          # is Electron (and with it Chromium) the latest version? Asks the npm registry
-npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG
+npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG (GitHub does this daily)
 npm run release:keys -- --repo <owner/name> # once: signing keys for updates, straight into the secrets of the GitHub environment "release"
 npm run setup:linux             # Linux, once: AppArmor rule for the browser sandbox (Ubuntu 24.04 and later)
 npm run shortcut                # desktop shortcut for this copy (Windows), application menu entry (Linux)
@@ -49,6 +56,22 @@ npm run dist:linux              # package for Ubuntu and Debian in dist (run it 
 ```
 
 The app also runs without the model; pseudonymisation then works only with patterns and lists and says so.
+
+## Tests on GitHub
+
+Nothing here needs a PC of one's own. Open *Actions*, choose the workflow, *Run workflow*, and pick the branch. In a terminal: `gh workflow run interface.yml --ref <branch>`.
+
+| Workflow | What it does | When |
+| --- | --- | --- |
+| CI | Unit tests on Windows and Ubuntu, Alias starts on Ubuntu in every language | every push to `main`, every pull request |
+| Interface | `smoke:shield` dark and light on Windows and Ubuntu, `smoke:i18n` on Windows | with every release, or by hand |
+| Internet | `smoke` with real pages on Windows and Ubuntu | with every new Electron, or by hand |
+| Installation | Installs the published release with the commands of the README | after every release, or by hand |
+| Update | A real update from one installed version to the next, with throwaway keys; changed files must be refused | with every new Electron, or by hand after changes to updater, setup or signing |
+| Electron | Looks for a new Electron, runs all of the above, opens a pull request | daily |
+| Release, New version | Builds, tests, signs and publishes a version | only when the maintainer publishes, see [RELEASE.md](RELEASE.md) |
+
+On your own Windows PC `smoke:shield` needs an unlocked screen, a closed Alias and about ten minutes without clicks, and it overwrites the clipboard. That is why the workflow is usually the easier way.
 
 ## Structure
 

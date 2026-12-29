@@ -369,7 +369,10 @@ Variante. Keine Farbe, kein Verlauf, keine Fläche, keine Logos von Anbietern.
 
 ## Sprache
 
-Deutsch, „du“, kurze Sätze. Knöpfe sagen, was passiert („Geschützt
+Deutsch, „du“, kurze Sätze. Jeder Text ist ohne Vorwissen und für sich allein
+verständlich: ein Gedanke je Satz, keine Einschübe mit Gedankenstrichen oder
+Klammern, volle Aufforderungen („Klicke“, „Füge … ein“) und keine Fachwörter
+ohne Erklärung. Knöpfe sagen, was passiert („Geschützt
 senden“, „Ordner hinzufügen…“); drei Punkte, wenn noch etwas
 folgt. Die Funktion heißt immer „Pseudonymisierung“, die Leiste rechts
 „rechte Leiste“ (Titel „Pseudonymisierung“).

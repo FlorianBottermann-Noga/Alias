@@ -8,6 +8,34 @@ services. In the UI it is always called "Pseudonymisierung", never "Schild".
 SlowAutomatics Alias ("Alias"; formerly Paravent, before that ArtifactDock) is a standalone project. It is not part of, and does not depend
 on, any other project.
 
+## What Alias should be
+
+The yardstick for every change: someone with hardly any experience of
+computers understands it at once, and someone who knows them well is not held
+back. So keep it simple: one place for each task, rare things further back
+(*Erweitert*), and nothing that dilutes the core, which is keeping personal
+data on one's own computer. Protection comes before convenience, and trust
+before features. All four languages are equally good.
+
+What was considered and deliberately left out is in `docs/ROADMAP.md`. Read it
+before proposing a feature.
+
+## Working in this repository
+
+- **Branches.** A push to `main` is public at once, and the install commands
+  read `install.ps1` and `install.sh` from there. Pushing to `main`, merging
+  and publishing need the maintainer's yes, and a yes counts for that one
+  version. A release reaches every installed copy within a day.
+- **No PC needed.** Every test runs on GitHub, on any branch
+  (`docs/DEVELOPMENT.md` › Tests on GitHub). Electron is checked there daily.
+- **Before every commit** look through the staged diff for personal data:
+  names, private e-mail addresses, the login name of the computer
+  (`$USERNAME`, `$USER`), local paths. What has been pushed cannot be taken
+  back. In reports give the number of finds, not the finds.
+- **Language.** The maintainer reads German: reports, pull requests and
+  `CHANGELOG.md` are in German, in plain words and short sentences.
+- **Other programs.** Never stop an Alias or Electron that you did not start.
+
 ## Linux
 
 Requirement since 0.33.0: everything works on Windows **and** Linux.
@@ -371,7 +399,7 @@ npm run places -- <dump dir> <alternatenames dir>   # rebuild src/protect/places
 npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/places-en.txt (UK, Ireland, US)
 npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # rebuild places-fr.txt (FR, BE, LU, MC, Quebec) and places-es.txt (ES, AD, Spanish-speaking Americas)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
-npm run update:electron       # newer Electron? install it, run every test, bump version + CHANGELOG + CBOM (-- --commit, --offline, --rollback)
+npm run update:electron       # newer Electron? install it, run every test, bump version + CHANGELOG + CBOM (-- --commit, --offline, --rollback); GitHub does this daily (electron.yml), here it is for repairs
 npm run release:keys -- --repo <owner/name> [--replace]   # once, done for 0.35.0: the update signing keys (Ed25519 + ML-DSA-65) straight into GitHub secrets, public halves into update-trust.json. Never --replace without the owner: installed copies would accept no update any more
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
 npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch Whisper into vendor/speech (dev; SHA-256 checked)
@@ -391,7 +419,10 @@ Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
 `SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_ONLY=a11y` / `SMOKE_ONLY=update` (smoke-shield: the accessibility or the update step alone). Electron's console output only shows up
 when redirected to a file (`npx electron scripts/smoke.js *> smoke.log`).
 
-Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
+Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing,
+or start the workflows *Interface* and *Internet* on the branch. On one's own
+Windows `smoke:shield` needs an unlocked screen and a closed Alias, and it
+overwrites the clipboard.
 
 ## Layout
 
@@ -448,6 +479,8 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
 | `install.ps1`, `install.sh`, `scripts/ci-install.*`, `scripts/ci-asks.js`, `.github/workflows/{release,new-version,interface,install}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines, runs the interface tests, signs, publishes and then installs the published release, which must ask for updates; `new-version.yml` sets the tag from a browser; a branch `release-check/*` does all but sign and publish (`docs/RELEASE.md`, `test/install.test.js`) |
+| `.github/workflows/electron.yml`, `scripts/electron-pr.js` | Daily: a new Electron goes on a branch `electron/<version>` (`update-electron.js --raise`), every test workflow runs on it, then a pull request with the results; a draft if one failed. Merges and publishes nothing (`test/electron-pr.test.js`) |
+| `.github/workflows/{internet,update-test}.yml`, `scripts/ci-update.*`, `scripts/ci-linux.sh` | `npm run smoke` on clean machines; a real update from one installed version to the next, with throwaway keys and a server on the test machine, changed files refused |
 | `README.md`, `README.de.md`, `docs/GUIDE.md`, `docs/HANDBUCH.md`, `docs/DEVELOPMENT.md` | READMEs: short, what a newcomer needs. Every feature in detail: GUIDE (English) and HANDBUCH (German), keep both in step. DEVELOPMENT: running from source, commands, structure |
 | `docs/THREAT-MODEL.md`, `docs/BEDROHUNGSMODELL.md` | Whom Alias protects against and whom not (English and German, keep both in step with the READMEs' limits) |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
@@ -1058,10 +1091,16 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   hand, with one's own login.
 - Branding: "SlowAutomatics Alias" (short: "Alias"), always marked as unofficial and not affiliated with
   Anthropic or any other provider. No provider logos.
+- **Source-available, never "open source".** The licence forbids commercial
+  use, so offers for OSI licences do not apply. LICENSE, the terms § 7, Über
+  Alias and both READMEs say the same about it; change them together.
 - **Nothing real in the repository.** Code, tests, corpora, docs, commit
   messages and screenshots contain only made-up data: names like "Max
   Mustermann", "Elfriede Wunderlich", "Kunigunde Ochsenknecht", domains
-  `example.org`/`.com`/`.net`, test IBANs. Never copy text that someone tried
+  `example.org`/`.com`/`.net`, test IBANs. French examples: "Jean Dupont",
+  "Marie Martin"; Spanish: "Juan Pérez", "María García"; English: invented
+  names such as "Eleanor Whitcombe" ("John Smith" and "Jane Doe" count as
+  generic in `famous.js` and are not replaced). Never copy text that someone tried
   in the app (or pasted while developing) into a test or corpus, not even
   changed a little; write new examples. Spread example places over the
   German-speaking countries instead of one region. `test/repo-hygiene.test.js`
@@ -1167,6 +1206,9 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
   after. Add sentences that show a fix to `test/corpus/de.txt` (made-up
   people only); never tune on `kontrolle.txt`, `kontrolle2.txt`, `kontrolle-en.txt`, `kontrolle-fr.txt` or `kontrolle-es.txt`. English fixes go to `test/corpus/en.txt`, French to `fr.txt`, Spanish to `es.txt`; German and English results must not get worse. Raise the floors in
   `test/eval.test.js` when results improve, never lower them to pass.
+- Detection rules never use inline case modifiers (`(?i:…)`): some versions of
+  V8 (Node 24, Node 26.13.1) lose matches with them. Use `anyCase()`
+  (`patterns-en.js`).
 - `contextBridge` globals are non-configurable: in the renderer the bridge is
   `const api = window.dock`, never `const dock = …`.
 - Electron 45: `clipboard.readText()/write()` are async; `write()` takes
@@ -1175,7 +1217,8 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
   PowerShell 5 `Set-Content`/`Out-File` (adds a BOM, mangles UTF-8). Regexes
   with backslashes: use the Edit tool, not heredocs/template strings.
 - Bump `version` in `package.json` and add a `CHANGELOG.md` entry per release.
-  Keep Electron on the latest release, majors too, without asking: `npm run update:electron`, then fix what breaks. Web apps
+  Keep Electron on the latest release, majors too: the workflow *Electron*
+  brings each one as a pull request; fix what breaks on its branch. Web apps
   check the Chromium version, and security fixes come with it.
 
 ## Known limits
@@ -1216,4 +1259,6 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
+- Not tested on Linux yet: sharing the screen under Wayland, Ubuntu newer
+  than 24.04, desktops other than GNOME.
 - The Windows setup is unsigned (Authenticode). A tag `v<version>` publishes without a further question and reaches every installed copy within a day: only with the owner's yes (docs/RELEASE.md).

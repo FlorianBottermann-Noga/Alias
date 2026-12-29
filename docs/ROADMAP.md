@@ -40,6 +40,10 @@ Alias ist kein Ersatz für Chrome oder Firefox, sondern ein Arbeitsplatz für KI
 - **Safe Browsing.** Ist in Electron nicht enthalten; jede Umsetzung schickt besuchte Adressen (oder Präfixe davon) an einen Dienst. Downloads prüft Windows SmartScreen über die Mark-of-the-Web.
 - **Erweiterungen.** Electron unterstützt nur einen kleinen Teil der Chrome-API; jede Erweiterung könnte die Pseudonymisierung umgehen und alle Seiten lesen.
 - **DRM (Widevine).** Electron bringt kein Widevine mit. Möglich wäre es nur mit der Electron-Ausgabe von castLabs und einer VMP-Signatur über deren Dienst; das bindet Alias an einen Anbieter und an Google-Lizenzbedingungen. Netflix, Disney+, Prime Video und Spotify öffnen deshalb im Standardbrowser (Tab-Menü).
+- **Eigener Quarantäne-Ordner für Downloads.** Eine Datei schadet erst, wenn man sie öffnet, und genau dort greift Alias ein: Rückfrage bei Programmdateien, Markierung „aus dem Internet“, Öffnen in der Windows-Sandbox. Ein zweiter Ort hieße nur, dass man seine Datei sucht. Downloads landen im normalen Ordner „Downloads“.
+- **Web-Filter und Sperrlisten.** Eine Sperre gälte nur in Alias und wäre mit jedem anderen Browser umgangen. Sie verwässert den Kern und widerspricht der Regel, dass Alias Seiten nicht filtert.
+- **Mehrfachauswahl und Favoriten in „Dokumente“.** Bisher nicht gebraucht; das Menü „…“ jeder Zeile reicht.
+- **Alias als Browser-Erweiterung oder Begleit-App.** Zurückgestellt. Eine Erweiterung sieht nur, was der Browser ihr zeigt, und könnte nicht verlässlich blockieren, was ungeprüft bleibt.
 - **Verlauf und Synchronisierung.** Ein gespeicherter Verlauf ist genau die Art Daten, die Alias vermeiden soll; Sync bräuchte einen Server.
 
 ## Plan 0.7–0.8: Isolation und quantensichere Kryptografie
@@ -85,7 +89,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 
 8. **P7 Signierte Updates von Anfang an hybrid:** Authenticode (für Windows nötig, klassisch) plus ein eigenes Update-Manifest mit **Ed25519 ‖ ML-DSA-65** (Konkatenation, beide müssen gültig sein, eigene Schlüssel nur dafür; TR-02102-1, 5.3.4). Prüfung in der App mit Electron-Bordmitteln vor jeder Installation, öffentliche Schlüssel fest eingebaut, Algorithmus-Kennungen im Manifest (austauschbar). Zustandsbehaftete Verfahren (LMS/XMSS) wären BSI-konform, sind aber für ein kleines Projekt fehleranfällig; SLH-DSA fehlt in Electron. Voraussetzung: Code-Signing-Zertifikat, Release-Ablage, Signierschlüssel.
    **Stand 0.24.0:** Manifest, Prüfung und Updater umgesetzt (`update-trust.js`, `updater.js`), automatische Updates mit Schalter (Voreinstellung an). Die Release-Ablage gibt es seit 0.34.0, die Schlüssel des Herausgebers seit 0.35.0 (Secrets auf GitHub, `docs/RELEASE.md`). Offen: Authenticode.
-9. Regel: Electron zeitnah aktualisieren (PQC in TLS kommt aus Chromium). Seit 0.24.0 vollständig automatisiert: `npm run update:electron` (Prüfen, Installieren, alle Tests, Version, CHANGELOG), täglich als geplante Aufgabe.
+9. Regel: Electron zeitnah aktualisieren (PQC in TLS kommt aus Chromium). Seit 0.24.0 automatisiert: `npm run update:electron` (Prüfen, Installieren, alle Tests, Version, CHANGELOG). Seit Dezember 2026 läuft das täglich auf GitHub und endet mit einem Pull Request (`docs/RELEASE.md`).
 
 ### Bewusst nicht
 
@@ -103,3 +107,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 5. **Content-Security-Policy-Prüfung** der eigenen Oberfläche bei jeder Änderung (ist streng; per Test absichern).
 6. `GrantFileProtocolExtraPrivileges` abschalten, sobald die Oberfläche über ein eigenes Protokoll statt `file://` lädt.
 7. Bild-in-Bild und Medien-Steuerung testen (nicht getestet).
+8. **Bildschirm teilen unter Linux mit Wayland** testen, dazu neuere Ubuntu-Versionen als 24.04 (nicht getestet).
+9. Test mit Menschen, die einen Bildschirmleser brauchen, und eine Prüfung nach BITV (`docs/BARRIEREFREIHEIT.md`).
+
+**Idee, noch nicht entschieden:** eine Liste „Diese Seiten immer pseudonymisieren“, damit bestimmte Seiten nie ungeschützt benutzt werden.
