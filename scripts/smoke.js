@@ -345,8 +345,10 @@ async function run() {
     && (await state()).tabs.filter((t) => t.url === wa.url).length === 2);
 
   // 17. "Abmelden" clears only that tab's session and keeps the tab.
-  await wa2Session.cookies.set({ url: 'https://web.whatsapp.com', name: 'smoke2', value: '1', expirationDate: Date.now() / 1000 + 3600 });
-  await waWc.session.cookies.set({ url: 'https://web.whatsapp.com', name: 'smoke1', value: '1', expirationDate: Date.now() / 1000 + 3600 });
+  //     The test cookies belong to another site: WhatsApp's page removes
+  //     cookies it does not know from its own.
+  await wa2Session.cookies.set({ url: 'https://example.org', name: 'smoke2', value: '1', expirationDate: Date.now() / 1000 + 3600 });
+  await waWc.session.cookies.set({ url: 'https://example.org', name: 'smoke1', value: '1', expirationDate: Date.now() / 1000 + 3600 });
   await dockApp.actions.signOutTab(wa2.id);
   check('sign out clears the session', (await wa2Session.cookies.get({ name: 'smoke2' })).length === 0);
   check('sign out keeps the tab', (await state()).tabs.some((t) => t.id === wa2.id));
