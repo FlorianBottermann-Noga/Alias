@@ -38,6 +38,9 @@ const PROGRESS_MS = 250;
 // keeps the connection open without sending would hold it for ever, and no
 // later check could start.
 const STALL_MS = 60 * 1000;
+// After "Jetzt neu starten" the setup starts the new version and is itself
+// still running for a moment: its file cannot be deleted yet.
+const CLEAN_AGAIN_MS = 30 * 1000;
 // How long the next try waits after the first, second and every further
 // failed download of the same release.
 const RETRY_AFTER_MS = Object.freeze([1, 4, 24].map((hours) => hours * 60 * 60 * 1000));
@@ -171,14 +174,16 @@ class Updater {
 
   fileOf(manifest) { return path.join(this.dir, manifest.file.name); }
 
-  /** Removes everything in dir except the given file names. */
+  /** Removes everything in dir except the given file names; false if something is still in use. */
   cleanup(keep = []) {
     let names = [];
-    try { names = fs.readdirSync(this.dir); } catch (_) { return; }
+    let gone = true;
+    try { names = fs.readdirSync(this.dir); } catch (_) { return gone; }
     for (const name of names) {
       if (keep.includes(name)) continue;
-      try { fs.rmSync(path.join(this.dir, name), { force: true, recursive: true }); } catch (_) { /* next time */ }
+      try { fs.rmSync(path.join(this.dir, name), { force: true, recursive: true }); } catch (_) { gone = false; }
     }
+    return gone;
   }
 
   /**
@@ -205,7 +210,11 @@ class Updater {
         }
       } catch (_) { /* stale or tampered: drop it */ }
     }
-    this.cleanup();
+    if (!this.cleanup()) {
+      // Only while nothing else happened: a check cleans up by itself.
+      const timer = (this.timers || globalThis).setTimeout(() => { if (this.status === 'idle' && !this.busy) this.cleanup(); }, CLEAN_AGAIN_MS);
+      if (timer && timer.unref) timer.unref();
+    }
     return this.snapshot();
   }
 
@@ -338,4 +347,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, RETRY_AFTER_MS, readLimited, matchesSync, started };
+module.exports = { Updater, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started };

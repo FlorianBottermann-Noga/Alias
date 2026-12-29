@@ -2367,7 +2367,10 @@ async function crashStep(id, tls) {
   const gone = `https://nowhere.invalid:${tls}/seite`;
   await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(gone)})`);
   const failed = await waitFor(async () => { const st = await status(id); return st.error && st.error.code !== 'crashed' ? st : null; }, 10000);
-  const bar = await ui(`document.querySelector('#address-input').value`);
+  // Our UI hears of it a moment later (main's broadcastSoon).
+  const address = () => ui(`document.querySelector('#address-input').value`);
+  await waitFor(async () => (await address()) === gone, 3000);
+  const bar = await address();
   check('failed load: the address bar keeps what failed, retry aims there', Boolean(failed) && bar === gone && failed.error.retry === gone && failed.url === gone, { bar, st: failed });
 
   // Program files gone while Alias runs: no "abgestürzt", no pointless retry.

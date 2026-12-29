@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const trustLib = require('../src/main/update-trust');
-const { Updater, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, RETRY_AFTER_MS, readLimited, matchesSync, started } = require('../src/main/updater');
+const { Updater, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started } = require('../src/main/updater');
 
 const PRODUCT = 'SlowAutomatics Alias';
 const FEED = 'https://updates.example.org/alias-update.json';
@@ -246,6 +246,35 @@ test('a downloaded update is ready again after a restart, a changed one is dropp
   const updated = updater('', { dir: dir2, version: '0.25.0' });
   assert.strictEqual((await updated.restore()).status, 'idle');
   assert.deepStrictEqual(fs.readdirSync(dir2), []);
+});
+
+test('a setup that is still running when it starts the new version is deleted a moment later', async (t) => {
+  const start = async () => {
+    const dir = tmp();
+    await updater(trustLib.sealEnvelope(manifest(), PRIVATE), { dir }).check();
+    const timers = handTimers();
+    const u = new Updater({ trust: TRUST, version: '0.25.0', product: PRODUCT, dir, timers, fetchFn: async () => { throw new Error('offline'); } });
+    // Windows does not delete a program that runs.
+    const real = fs.rmSync;
+    const busy = t.mock.method(fs, 'rmSync', (file, ...rest) => {
+      if (String(file).endsWith('.exe')) throw Object.assign(new Error('in use'), { code: 'EBUSY' });
+      return real(file, ...rest);
+    });
+    assert.strictEqual((await u.restore()).status, 'idle');
+    busy.mock.restore();
+    assert.deepStrictEqual(fs.readdirSync(dir), [manifest().file.name]);
+    assert.deepStrictEqual([...timers.waiting.values()].map((w) => w.ms), [CLEAN_AGAIN_MS]);
+    return { u, dir, timers };
+  };
+  const one = await start();
+  one.timers.fire();
+  assert.deepStrictEqual(fs.readdirSync(one.dir), []);
+  assert.strictEqual(one.timers.waiting.size, 0); // once, not for ever
+  // Something newer is there meanwhile: its files are not touched.
+  const two = await start();
+  two.u.set({ status: 'ready' });
+  two.timers.fire();
+  assert.deepStrictEqual(fs.readdirSync(two.dir), [manifest().file.name]);
 });
 
 test('an update that is ready stays ready when a later check fails', async () => {
