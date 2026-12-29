@@ -6,6 +6,7 @@ Namen bleiben jetzt auch beim Tippen in Suchfeldern durchgehend geschützt.
 
 - **Vorschläge beim Tippen:** Viele Suchfelder schicken schon beim Schreiben jeden Zwischenstand ab, um Vorschläge zu holen. In geschützten Tabs prüft Alias jeden davon. Selten übersah die Namenserkennung dabei einen Namen in einem einzelnen Zwischenstand, obwohl sie ihn kurz vorher schon erkannt hatte. Dann ging er ungeschützt hinaus. Jetzt bleibt ein einmal erkannter Name geschützt, bis du den Text abschickst.
 - **Beim Abschicken** ändert sich nichts: Alias prüft den ganzen Text und zeigt dir vorher, was die Seite bekommt.
+- **App-Sperre:** Meldete eine Seite genau beim Sperren noch einen neuen Titel, konnte Alias mit einem englischen Fehlerfenster stehen bleiben, bis man es wegklickte. Das passiert nicht mehr. Die Daten waren dabei schon gesperrt.
 - **Namenserkennung:** Schaltet Alias sie ab, weil eine Datei des Modells verändert wurde, nennt es jetzt immer diesen Grund. Bisher stand dort selten nur „ERR_FAILED“. Geschützt war dabei nichts weniger, denn die veränderte Datei wurde auch dann nicht benutzt. Außerdem kann ein beendetes Modell ein neu gestartetes nicht mehr anhalten.
 
 ## 0.35.0 – 2026-12-29

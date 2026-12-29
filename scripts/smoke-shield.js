@@ -3631,7 +3631,14 @@ async function privacyStep(tabId) {
   dockApp.getTabs().setMedia(tabId, null);
   dockApp.lockWhenIdle({ now: Date.now() + 60 * 1000 });
   check('idle: not locked right after dictating (speaking counts as activity)', !store.locked);
+  const closing = viewOf(tabId).wc;
+  const titleOf = () => dockApp.getTabs().store.find(tabId).title;
+  const titleBefore = titleOf();
   dockApp.lockWhenIdle({ now: Date.now() + 16 * 60 * 1000 });
+  // The page reports a title while it is being closed: the vault is shut already.
+  let late = closing.listenerCount('page-title-updated') ? null : 'nobody listens';
+  try { closing.emit('page-title-updated', {}, 'Elfriede Wunderlich – Mock-KI'); } catch (err) { late = err.message; }
+  check('locked: the late title of a closing page changes nothing', store.locked && late === null && titleOf() === titleBefore, { late, title: titleOf() });
   const busy = Object.entries(dockApp.getTabs().statuses()).filter(([, st]) => st.media).map(([id]) => id);
   check('idle: locked after 15 minutes without input', store.locked && Boolean(await waitFor(() => ui(`!document.querySelector('#lock-gate').hidden`), 5000)), { busy, fullscreen: dockApp.getTabs().fullscreenId });
   powerMonitor.getSystemIdleTime = realIdle;

@@ -362,8 +362,12 @@ class TabManager {
       this.retryCrashed(id);
     });
     wc.on('page-title-updated', (_e, rawTitle) => {
+      // A page Alias is closing can still report a title. When Alias has just
+      // locked, the vault is shut by then: restoring it would throw, and
+      // Electron would hold the whole app with an error box.
+      const e = current();
       const tab = tabOf();
-      if (!tab) return;
+      if (!e || !tab) return;
       // Chat titles may contain placeholders; show the real names.
       // tabs.json keeps the title with placeholders (main shows it restored).
       const protect = this.protectOf(tab);
@@ -374,8 +378,7 @@ class TabManager {
       // itself) is shown, but not saved.
       const leaks = protect && this.shield.titleLeaks(id, rawTitle);
       const stored = leaks ? '' : protect ? cleanPageTitle(rawTitle, { stripUnread: isService }) : name;
-      const e = current();
-      if (e) e.storedTitle = stored;
+      e.storedTitle = stored;
       if (!tab.customTitle && stored && tab.title !== stored) this.store.update(id, { title: stored });
       update({ pageTitle: name, unread: tab.kind === 'service' ? unreadFrom(title) : 0 });
     });
