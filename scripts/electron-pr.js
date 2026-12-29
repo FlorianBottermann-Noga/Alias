@@ -119,6 +119,8 @@ function pullRequest({ version, electron, changelog, tests, repo = REPO }) {
       '2. **Freigeben:** Ist alles bestanden, klicke auf *Ready for review* und dann auf *Squash and merge*.',
     ]),
     '',
+    'Zeigt GitHub hier *Approve workflows to run* an: Das ist nicht nötig, alle Prüfungen sind oben schon aufgeführt.',
+    '',
     `Von vorn beginnen: diesen Pull Request schließen und [Electron](https://github.com/${repo}/actions/workflows/electron.yml) mit *Run workflow* starten.`,
   ];
   return { ok, title: `${version}: Electron ${electron}`, body: `${lines.join('\n')}\n` };
