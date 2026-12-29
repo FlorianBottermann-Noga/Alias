@@ -48,10 +48,11 @@ jobs:
         shell: bash
         env:
           SMOKE_THEME: ${{ matrix.theme }}
+          SMOKE_TRACE: 1 # names every step, so a run that hangs shows where
           SMOKE_OUT: ${{ github.workspace }}/out
         run: |
           mkdir -p out
-          timeout 1500 npm run ${{ matrix.script }} > out/run.txt 2> out/err.txt && code=0 || code=$?
+          timeout 900 npm run ${{ matrix.script }} > out/run.txt 2> out/err.txt && code=0 || code=$?
           grep -hE '"passed"|"failed"' out/run.txt || true
           grep -h -B1 '"ok": false' out/run.txt | grep name || true
           if [ $code -ne 0 ]; then tail -20 out/err.txt; fi
@@ -102,12 +103,13 @@ jobs:
       - name: npm run smoke:shield
         env:
           SMOKE_THEME: ${{ matrix.theme }}
+          SMOKE_TRACE: 1 # names every step, so a run that hangs shows where
           SMOKE_OUT: ${{ github.workspace }}/out
           LANGUAGE: de
           XDG_CURRENT_DESKTOP: ubuntu:GNOME
         run: |
           mkdir -p out
-          timeout 1500 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-linux.sh smoke:shield > out/run.txt 2> out/err.txt && code=0 || code=$?
+          timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-linux.sh smoke:shield > out/run.txt 2> out/err.txt && code=0 || code=$?
           grep -hE '"passed"|"failed"' out/run.txt || true
           grep -h -B1 '"ok": false' out/run.txt | grep name || true
           if [ $code -ne 0 ]; then tail -20 out/err.txt; fi
