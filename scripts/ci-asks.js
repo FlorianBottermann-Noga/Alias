@@ -9,16 +9,21 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../src/main/config');
+const { Store, FILE_NAME } = require('../src/main/store');
 
 const data = path.join(process.platform === 'win32' ? process.env.APPDATA : path.join(process.env.HOME, '.config'), config.DATA_DIR);
-const file = path.join(data, 'tabs.json');
+const file = path.join(data, FILE_NAME);
 const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 function accept() {
-  const s = read();
-  s.settings.termsAccepted = { version: config.TERMS_VERSION, at: new Date().toISOString() };
-  delete s.settings.updateCheckedAt;
-  fs.writeFileSync(file, JSON.stringify(s, null, 2));
+  // Alias's own store: the file may be missing when Alias was stopped before
+  // it had anything to save.
+  fs.mkdirSync(data, { recursive: true });
+  const store = new Store(data);
+  delete store.data.settings.updateCheckedAt;
+  store.setSetting('termsAccepted', { version: config.TERMS_VERSION, at: new Date().toISOString() });
+  const { settings } = read();
+  if (settings.termsAccepted.version !== config.TERMS_VERSION || settings.updateCheckedAt) throw new Error('The settings were not saved.');
 }
 
 async function wait() {
