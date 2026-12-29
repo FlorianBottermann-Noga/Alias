@@ -1,6 +1,9 @@
 'use strict';
 
-// npm run update:electron [-- --commit] [--offline] [--rollback]
+// npm run update:electron [-- --commit] [--offline] [--rollback] [--raise]
+//
+// The daily check runs on GitHub (.github/workflows/electron.yml). This is the
+// same on one's own machine, for instance to repair what a new Electron broke.
 //
 // Keeps Electron (and with it Chromium) current in one go: asks the npm
 // registry for the latest release; if it is newer (patch, minor or major),
@@ -13,6 +16,8 @@
 //               refused if they had changes of their own before
 //   --offline   skip the end-to-end test that needs the internet
 //   --rollback  on a failed test, go back to the previous Electron
+//   --raise     no tests: only install, version, CHANGELOG and inventory. For
+//               the workflow, which runs the tests on several machines at once
 //
 // Exit codes: 0 current or updated, 1 a test failed (the new Electron stays
 // installed unless --rollback, so the failure can be fixed), 2 the app's
@@ -72,7 +77,7 @@ function electronVersions() {
 }
 
 function install(version, log) {
-  return sh('npm', ['install', '--save-dev', `electron@${version}`], { log })
+  return sh('npm', ['install', '--save-dev', '--ignore-scripts', `electron@${version}`], { log })
     && sh(process.execPath, [path.join(ROOT, 'node_modules', 'electron', 'install.js')], { log: `${log}.binary` });
 }
 
@@ -120,7 +125,7 @@ async function main() {
     return 3;
   }
   const versions = electronVersions();
-  const steps = [
+  const steps = args.has('--raise') ? [] : [
     ['npm test', 'npm', ['test'], {}],
     ['smoke:shield hell', 'npx', ['electron', 'scripts/smoke-shield.js'], { SMOKE_THEME: 'light' }],
     ['smoke:shield dunkel', 'npx', ['electron', 'scripts/smoke-shield.js'], { SMOKE_THEME: 'dark' }],
@@ -143,7 +148,7 @@ async function main() {
   const version = bumpVersion(before, current);
   changelog(version, current, versions);
   sh('npm', ['run', 'cbom'], { log: path.join(LOGS, 'cbom.log') });
-  console.log(`Alias ${version} mit Electron ${current} (Chromium ${versions.chrome || '?'}): alle Tests bestanden.`);
+  console.log(`Alias ${version} mit Electron ${current} (Chromium ${versions.chrome || '?'}): ${steps.length ? 'alle Tests bestanden' : 'ohne Tests'}.`);
   if (args.has('--commit')) {
     const message = `${version}: Electron ${current}\n\nElectron ${before} -> ${current} (Chromium ${versions.chrome || '?'}): Sicherheitskorrekturen\naus Chromium. Alle Tests ohne Fehler.\n`;
     const ok = sh('git', ['add', '--', ...RELEASE_FILES]) && sh('git', ['commit', '-q', '-m', message]);

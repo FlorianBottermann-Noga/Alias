@@ -1,0 +1,102 @@
+# Once a day: is there a new Electron, and with it a new Chromium? Then it is
+# taken over on a branch "electron/<version>", every test runs on that branch,
+# and a pull request with the results waits for the maintainer. Nothing is
+# merged and nothing is published here (docs/RELEASE.md).
+#
+# Code from npm runs only in the job without write access. It hands over four
+# files, nothing else.
+name: Electron
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch: # also takes a version again whose pull request was closed
+
+permissions:
+  contents: read
+
+concurrency: electron
+
+jobs:
+  raise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      electron: ${{ steps.look.outputs.electron }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: A new version without a pull request?
+        id: look
+        run: node scripts/electron-pr.js look
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Take it over (version, CHANGELOG.md, crypto inventory)
+        if: steps.look.outputs.electron
+        run: node scripts/update-electron.js --raise
+      - uses: actions/upload-artifact@v7
+        if: steps.look.outputs.electron
+        with:
+          name: raised
+          path: |
+            package.json
+            package-lock.json
+            CHANGELOG.md
+            docs/cbom.cdx.json
+          retention-days: 1
+          if-no-files-found: error
+
+  branch:
+    needs: raise
+    if: needs.raise.outputs.electron
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      ELECTRON: ${{ needs.raise.outputs.electron }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: raised
+          path: raised
+      - name: Commit the four files on a branch of their own
+        run: |
+          for f in package.json package-lock.json CHANGELOG.md docs/cbom.cdx.json; do cp "raised/$f" "$f"; done
+          rm -r raised
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "electron/$ELECTRON"
+          git commit -am "$(jq -r .version package.json): Electron $ELECTRON"
+          git push --force origin "electron/$ELECTRON"
+
+  # The tests are the workflows of this repository, started on the branch, so
+  # the pull request shows them as its checks.
+  test:
+    needs: [raise, branch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: electron/${{ needs.raise.outputs.electron }}
+          persist-credentials: false
+      - name: Every test, then the pull request
+        run: node scripts/electron-pr.js test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELECTRON: ${{ needs.raise.outputs.electron }}

@@ -1,0 +1,223 @@
+# A real update from one installed version to the next, as users get it: both
+# are built with throwaway keys made here, signed with the real release
+# scripts and handed out by an https server on the test machine itself.
+# Nothing is published, and nothing here is kept.
+#
+# If the version on this branch is higher than on main, the update goes from
+# main to this branch. Otherwise it goes from this branch to the same code
+# with the next number. Started by electron.yml, or by hand after changes to
+# the updater, the setup or the signing.
+name: Update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      old: ${{ steps.versions.outputs.old }}
+      new: ${{ steps.versions.outputs.new }}
+      old_ref: ${{ steps.versions.outputs.old_ref }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: From which version to which
+        id: versions
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch -q --depth 1 origin "$MAIN"
+          here=$(jq -r .version package.json)
+          main=$(git show FETCH_HEAD:package.json | jq -r .version)
+          if [ "$here" != "$main" ] && [ "$(printf '%s\n' "$here" "$main" | sort -V | tail -1)" = "$here" ]; then
+            old=$main new=$here ref=$(git rev-parse FETCH_HEAD)
+          else
+            old=$here new="${here%.*}.$((${here##*.} + 1))" ref=$GITHUB_SHA
+          fi
+          printf 'old=%s\nnew=%s\nold_ref=%s\n' "$old" "$new" "$ref" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: Throwaway keys and certificate for this run only
+        run: |
+          mkdir -p test-keys/tls
+          node scripts/ci-update.js keys test-keys
+          cp test-keys/update-trust.json update-trust.json
+          (set -a; . test-keys/throwaway.env; node scripts/release-check.js)
+          cd test-keys/tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 20 -subj '/CN=Update test CA' -keyout ca.key -out ca.crt -addext 'keyUsage=critical,keyCertSign'
+          openssl req -newkey rsa:2048 -nodes -subj '/CN=alias-update.test' -keyout server.key -out server.csr
+          printf 'subjectAltName=DNS:alias-update.test\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > ext
+          openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 15 -extfile ext -out server.crt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-keys
+          path: test-keys
+          retention-days: 1
+
+  build:
+    needs: keys
+    strategy:
+      matrix:
+        system: [windows, ubuntu]
+        which: [old, new]
+        include:
+          - { system: windows, os: windows-latest, script: dist }
+          - { system: ubuntu, os: ubuntu-24.04, script: 'dist:linux' }
+    name: ${{ matrix.which }} version for ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ matrix.which == 'old' && needs.keys.outputs.old || needs.keys.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.which == 'old' && needs.keys.outputs.old_ref || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-keys
+          path: test-keys
+      - name: Version and public halves of the throwaway keys
+        shell: bash
+        run: |
+          cp test-keys/update-trust.json update-trust.json && rm -r test-keys
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+      - uses: actions/cache@v6
+        id: vendor
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('model-assets.json', 'pdfjs-assets.json', 'dictionaries-assets.json') }}
+          enableCrossOsArchive: true
+      - if: steps.vendor.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-vendor.sh
+      - run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.which }}-${{ matrix.system }}
+          path: |
+            dist/*.exe
+            dist/*.deb
+            dist/SHA256SUMS.txt
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    needs: [keys, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEW: ${{ needs.keys.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-keys
+          path: test-keys
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: new-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums and signature, as for a release
+        run: |
+          cp test-keys/update-trust.json update-trust.json
+          npm version "$NEW" --no-git-tag-version --allow-same-version
+          rm dist/SHA256SUMS.txt && npm run -s checksums
+          (set -a; . test-keys/throwaway.env; node scripts/release-sign.js)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: feed
+          path: |
+            dist/alias-update.json
+            dist/SHA256SUMS.txt
+          retention-days: 1
+
+  windows:
+    needs: [keys, sign]
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [quit, restart, refuse]
+    name: Windows, ${{ matrix.scenario }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      OLD: ${{ needs.keys.outputs.old }}
+      NEW: ${{ needs.keys.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with: { name: test-keys, path: test-keys }
+      - uses: actions/download-artifact@v8
+        with: { name: old-windows, path: old }
+      - uses: actions/download-artifact@v8
+        with: { name: new-windows, path: new }
+      - run: Remove-Item new\SHA256SUMS.txt
+        shell: powershell
+      - uses: actions/download-artifact@v8
+        with: { name: feed, path: new }
+      - name: A screen the window fits on
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Update
+        shell: powershell
+        run: ./scripts/ci-update.ps1 -Scenario ${{ matrix.scenario }} -Old $env:OLD -New $env:NEW
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.scenario }}
+          path: pictures
+          retention-days: 1
+
+  ubuntu:
+    needs: [keys, sign]
+    name: Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OLD: ${{ needs.keys.outputs.old }}
+      NEW: ${{ needs.keys.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with: { name: test-keys, path: test-keys }
+      - uses: actions/download-artifact@v8
+        with: { name: old-ubuntu, path: old }
+      - uses: actions/download-artifact@v8
+        with: { name: new-ubuntu, path: new }
+      - run: rm new/SHA256SUMS.txt
+      - uses: actions/download-artifact@v8
+        with: { name: feed, path: new }
+      - name: Window system and keyring
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb openbox dbus-daemon gnome-keyring xdotool imagemagick libnss3-tools
+      - name: Update
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-update.sh "$OLD" "$NEW"
+        env:
+          XDG_CURRENT_DESKTOP: ubuntu:GNOME
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-ubuntu
+          path: pictures
+          retention-days: 1

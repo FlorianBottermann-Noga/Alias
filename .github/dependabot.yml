@@ -1,11 +1,15 @@
 version: 2
 updates:
-  # Electron brings Chromium: security fixes arrive with new Electron versions.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # New Electron versions come from .github/workflows/electron.yml, daily and
+    # with every test. Warnings about security holes stay on here.
+    ignore:
+      - dependency-name: electron
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
   - package-ecosystem: github-actions
     directory: /
     schedule:
