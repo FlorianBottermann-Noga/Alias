@@ -66,6 +66,7 @@ const { TERMS_VERSION } = require('../src/main/config');
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
+const skipped = []; // steps a foreign site did not let us test; also printed as "SKIPPED …"
 const check = (name, ok, detail) => {
   results.push({ name, ok: Boolean(ok), ...(detail !== undefined ? { detail } : {}) });
   if (process.env.SMOKE_TRACE) process.stderr.write(`${ok ? 'ok  ' : 'FAIL'} ${name}${!ok && detail !== undefined ? ` ${JSON.stringify(detail).slice(0, 300)}` : ''}\n`);
@@ -237,11 +238,15 @@ async function run() {
   await wait(1500);
   const claudeWc = views().get(claudeId).view.webContents;
   const windowsBefore = BrowserWindow.getAllWindows().length;
-  const clicked = await claudeWc.executeJavaScript(
-    `(() => { const b = [...document.querySelectorAll('button')].find((x) => /google/i.test(x.innerText)); if (b) b.click(); return Boolean(b); })()`, true);
-  check('google button found on claude.ai', clicked);
-  const popup = await waitFor(() => BrowserWindow.getAllWindows().find((w) => w !== win && !w.isDestroyed() && w.getParentWindow() === win), 10000);
-  check('google sign-in opens in-app popup', popup && BrowserWindow.getAllWindows().length === windowsBefore + 1);
+  const clicked = await waitFor(() => claudeWc.executeJavaScript(
+    `(() => { const b = [...document.querySelectorAll('button')].find((x) => /google/i.test(x.innerText)); if (b) b.click(); return Boolean(b); })()`, true).catch(() => false), 15000);
+  // claude.ai asks machines in data centres now and then whether they are a
+  // bot. That is theirs to ask: leave it alone, and say what was not tested.
+  const botCheck = !clicked && /^(just a moment|nur einen moment)/i.test(claudeWc.getTitle());
+  if (botCheck) skipped.push('Google sign-in: claude.ai showed its bot check');
+  else check('google button found on claude.ai', Boolean(clicked));
+  const popup = !botCheck && await waitFor(() => BrowserWindow.getAllWindows().find((w) => w !== win && !w.isDestroyed() && w.getParentWindow() === win), 10000);
+  if (!botCheck) check('google sign-in opens in-app popup', popup && BrowserWindow.getAllWindows().length === windowsBefore + 1);
   if (popup) {
     await waitFor(() => !popup.webContents.isLoading(), 15000);
     await wait(1500);
@@ -365,7 +370,8 @@ run()
     const failed = results.filter((r) => !r.ok);
     check('no UI console errors', consoleErrors.length === 0, consoleErrors.length ? consoleErrors : undefined);
     const failedAll = results.filter((r) => !r.ok);
-    console.log(JSON.stringify({ passed: results.length - failedAll.length, failed: failedAll.length, results: failedAll.length ? failedAll : results.map((r) => r.name), screenshots: OUT }, null, 2));
+    console.log(JSON.stringify({ passed: results.length - failedAll.length, failed: failedAll.length, skipped, results: failedAll.length ? failedAll : results.map((r) => r.name), screenshots: OUT }, null, 2));
+    for (const s of skipped) console.error(`SKIPPED ${s}`);
     failed.push(...failedAll.filter((r) => !failed.includes(r)));
     try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (_) { /* ignore */ }
     app.exit(failed.length ? 1 : 0);

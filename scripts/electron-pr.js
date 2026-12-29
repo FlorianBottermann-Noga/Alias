@@ -22,7 +22,7 @@ const REPO = process.env.GITHUB_REPOSITORY || 'FlorianBottermann-Noga/Alias';
 const TESTS = [
   ['ci.yml', 'Unit-Tests unter Windows und Ubuntu, Start von Alias unter Ubuntu'],
   ['release.yml', 'Setup und Paket gebaut und installiert, Oberfläche hell, dunkel und in allen Sprachen'],
-  ['internet.yml', 'Echte Internetseiten'],
+  ['internet.yml', 'Echte Internetseiten. Die Google-Anmeldung entfällt, wenn claude.ai dem Testrechner eine Bot-Prüfung zeigt'],
   ['update-test.yml', 'Echtes Update von der jetzigen auf die neue Version'],
 ];
 const EVERY = 30 * 1000;

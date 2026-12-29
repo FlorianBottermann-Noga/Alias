@@ -1,8 +1,9 @@
 # The end-to-end test that needs the internet (npm run smoke), on clean
 # machines: real pages load, sign-in pages open, the start screen, the terms.
 # Started by electron.yml, or by hand on any branch before a release. It signs
-# in nowhere and sends nothing to an AI service. A site that is down or turns
-# test machines away makes it fail although Alias is fine: look at the pictures.
+# in nowhere and sends nothing to an AI service. A site that is down makes it
+# fail although Alias is fine: look at the pictures. If claude.ai shows its bot
+# check, the step with the Google sign-in is skipped, and the run says so.
 name: Internet
 
 on:
@@ -53,6 +54,7 @@ jobs:
           timeout 900 "${start[@]}" > out/run.txt 2> out/err.txt && code=0 || code=$?
           grep -hE '"passed"|"failed"' out/run.txt || true
           grep -h -B1 '"ok": false' out/run.txt | grep name || true
+          grep -h '^SKIPPED' out/err.txt | tee -a "$GITHUB_STEP_SUMMARY" | sed 's/^/::notice::/' || true
           if [ $code -ne 0 ]; then tail -20 out/err.txt; fi
           exit $code
       - uses: actions/upload-artifact@v7

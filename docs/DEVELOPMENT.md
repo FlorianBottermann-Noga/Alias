@@ -65,7 +65,7 @@ Nothing here needs a PC of one's own. Open *Actions*, choose the workflow, *Run 
 | --- | --- | --- |
 | CI | Unit tests on Windows and Ubuntu, Alias starts on Ubuntu in every language | every push to `main`, every pull request |
 | Interface | `smoke:shield` dark and light on Windows and Ubuntu, `smoke:i18n` on Windows | with every release, or by hand |
-| Internet | `smoke` with real pages on Windows and Ubuntu | with every new Electron, or by hand |
+| Internet | `smoke` with real pages on Windows and Ubuntu. Skips the Google sign-in, and says so, when claude.ai shows the test machine its bot check | with every new Electron, or by hand |
 | Installation | Installs the published release with the commands of the README | after every release, or by hand |
 | Update | A real update from one installed version to the next, with throwaway keys; changed files must be refused | with every new Electron, or by hand after changes to updater, setup or signing |
 | Electron | Looks for a new Electron, runs all of the above, opens a pull request | daily |
