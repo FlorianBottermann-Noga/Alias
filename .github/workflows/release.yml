@@ -1,18 +1,43 @@
 # Builds the Windows setup and the Linux package, installs both with the
-# commands from the README on clean machines and, for a tag "v<version>",
-# publishes exactly these files as a release. A branch release-check/* does
-# everything except publishing.
+# commands from the README on clean machines, runs the interface tests and, for
+# a tag "v<version>", signs and publishes exactly these files as a release.
+# A branch release-check/* does everything except signing and publishing.
+#
+# The signing keys are secrets of the environment "release". GitHub gives them
+# only to runs for a tag "v*", never to a branch or a pull request
+# (docs/RELEASE.md). The jobs that get them run no code from npm.
 name: Release
 
 on:
   push:
     tags: ['v*']
     branches: ['release-check/**']
+  workflow_dispatch: # by new-version.yml, on the tag it made
 
 permissions:
   contents: read
 
+concurrency: release-${{ github.ref }}
+
 jobs:
+  keys:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: The signing keys fit the public keys in update-trust.json
+        run: node scripts/release-check.js
+        env:
+          ALIAS_RELEASE_ED25519: ${{ secrets.ALIAS_RELEASE_ED25519 }}
+          ALIAS_RELEASE_ML_DSA_65: ${{ secrets.ALIAS_RELEASE_ML_DSA_65 }}
+
   build:
     strategy:
       matrix:
@@ -27,10 +52,13 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - name: The tag is the version in package.json
+      - name: The tag is the version in package.json, and CHANGELOG.md has it
         if: github.ref_type == 'tag'
         shell: bash
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME"
+          grep -q "^## $version " CHANGELOG.md
       - run: npm ci --ignore-scripts
       - run: npm test
       - uses: actions/cache@v6
@@ -76,10 +104,43 @@ jobs:
     with:
       artifact: release
 
+  interface:
+    uses: ./.github/workflows/interface.yml
+
+  sign:
+    if: github.ref_type == 'tag'
+    needs: [keys, install, interface]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - name: Sign the update manifest (refused if the app would not accept it)
+        run: node scripts/release-sign.js
+        env:
+          ALIAS_RELEASE_ED25519: ${{ secrets.ALIAS_RELEASE_ED25519 }}
+          ALIAS_RELEASE_ML_DSA_65: ${{ secrets.ALIAS_RELEASE_ML_DSA_65 }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed
+          path: dist/alias-update.json
+          retention-days: 1
+          if-no-files-found: error
+
   publish:
     if: github.ref_type == 'tag'
-    needs: install
+    needs: sign
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -87,6 +148,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: release
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed
           path: release
       - name: Publish the release
         env:
@@ -99,9 +164,15 @@ jobs:
             printf 'Free for private use, public authorities and non-profit organisations. Commercial use needs a licence, see [LICENSE](https://github.com/%s/blob/main/LICENSE).\n\n## Änderungen\n' "$GITHUB_REPOSITORY"
             awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
           } > notes.md
-          # With update keys the release stays a draft until alias-update.json is
-          # signed and attached (docs/RELEASE.md): installed copies ask the latest
-          # release for that file.
-          draft=
-          if jq -e '.feed and (.keys | length > 0)' update-trust.json > /dev/null; then draft=--draft; fi
-          gh release create "$GITHUB_REF_NAME" release/* $draft --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
+          # Setup, package, SHA256SUMS.txt and alias-update.json: installed copies
+          # ask the latest release for the last one, so it is never missing there.
+          test "$(ls release | wc -l)" -eq 4
+          # gh uploads into a draft and publishes it once every file is there.
+          gh release create "$GITHUB_REF_NAME" release/* --latest --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
+
+  # The published release from the internet: the commands of the README, and
+  # Alias asks it for updates.
+  published:
+    if: github.ref_type == 'tag'
+    needs: publish
+    uses: ./.github/workflows/install.yml

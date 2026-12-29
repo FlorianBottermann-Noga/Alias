@@ -1,79 +1,52 @@
 'use strict';
 
 // Shared by scripts/release-keys.js, release-check.js and release-sign.js:
-// where the release keys live, the passphrase prompt, reading and trying the
-// keys, update-trust.json. test/release-tools.test.js.
+// the names of the two secrets that hold the release keys, making, reading and
+// trying the keys, update-trust.json. test/release-tools.test.js.
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const readline = require('readline');
-const { Writable } = require('stream');
 const { exportPublic, REQUIRED_ALGS } = require('../src/main/update-trust');
 
 const ROOT = path.join(__dirname, '..');
 const TRUST_FILE = path.join(ROOT, 'update-trust.json');
-const KEY_FILES = Object.freeze({ ed25519: 'alias-release-ed25519.pem', 'ml-dsa-65': 'alias-release-ml-dsa-65.pem' });
-const MIN_PASSPHRASE = 12;
+// Secrets of the GitHub environment "release" (docs/RELEASE.md). Only a run
+// for a version tag gets them, as environment variables of the same name.
+const ENVIRONMENT = 'release';
+const TAGS = 'v*';
+const SECRETS = Object.freeze({ ed25519: 'ALIAS_RELEASE_ED25519', 'ml-dsa-65': 'ALIAS_RELEASE_ML_DSA_65' });
 
-/** True if dir is the repository or inside it (keys must never land there). */
-function insideRepo(dir) {
-  const rel = path.relative(ROOT, path.resolve(dir));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+function readTrust(file = TRUST_FILE) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return { feed: null, keys: [] }; }
 }
 
-function readTrust() {
-  try { return JSON.parse(fs.readFileSync(TRUST_FILE, 'utf8')); } catch (_) { return { feed: null, keys: [] }; }
+function writeTrust(data, file = TRUST_FILE) {
+  fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-function writeTrust(data) {
-  fs.writeFileSync(TRUST_FILE, `${JSON.stringify(data, null, 2)}\n`);
-}
-
-/**
- * Asks for a line without echoing it (the passphrase). readline writes into
- * the void: after Backspace or an arrow key it would repeat the question
- * together with everything typed so far.
- */
-function askHidden(question, { input = process.stdin, output = process.stdout } = {}) {
-  return new Promise((resolve, reject) => {
-    const nowhere = new Writable({ write(chunk, encoding, done) { done(); } });
-    const rl = readline.createInterface({ input, output: nowhere, terminal: true, historySize: 0 });
-    let answered = false;
-    rl.on('close', () => { if (!answered) { output.write('\n'); reject(new Error('Abgebrochen.')); } });
-    rl.question(question, (answer) => { answered = true; output.write('\n'); rl.close(); resolve(answer); });
-    output.write(question);
+/** One new key pair for every required algorithm, in memory only: [{ alg, key, spki }]. */
+function makeKeys() {
+  return REQUIRED_ALGS.map((alg) => {
+    const pair = crypto.generateKeyPairSync(alg);
+    return { alg, key: pair.privateKey, spki: exportPublic(pair.publicKey) };
   });
 }
 
-/** The passphrase: ALIAS_RELEASE_PASSPHRASE, else asked (twice when confirm). */
-async function passphrase({ confirm = false } = {}) {
-  const fromEnv = process.env.ALIAS_RELEASE_PASSPHRASE;
-  if (fromEnv) return fromEnv;
-  if (!process.stdin.isTTY) throw new Error('No terminal: set ALIAS_RELEASE_PASSPHRASE.');
-  const first = await askHidden('Passphrase der Release-Schlüssel: ');
-  if (confirm) {
-    const second = await askHidden('Noch einmal: ');
-    if (first !== second) throw new Error('Die Eingaben stimmen nicht überein.');
-  }
-  return first;
+/** The private key as one line (a secret of several lines is masked badly in GitHub's logs). */
+function secretOf(key) {
+  return key.export({ type: 'pkcs8', format: 'der' }).toString('base64');
 }
 
-/**
- * Both private keys from dir, opened with the passphrase:
- * [{ alg, key, spki }]. Says in plain words what is wrong.
- */
-function loadKeys(dir, pass) {
+/** Both private keys from the environment variables: [{ alg, key, spki }]. Never says what was in them. */
+function keysFromEnv(env = process.env) {
   return REQUIRED_ALGS.map((alg) => {
-    const file = path.join(dir, KEY_FILES[alg]);
-    let pem;
-    try { pem = fs.readFileSync(file, 'utf8'); } catch (_) { throw new Error(`${file} fehlt oder lässt sich nicht lesen.`); }
-    if (!pem.includes('BEGIN ENCRYPTED PRIVATE KEY')) throw new Error(`${file} ist kein geschützter Schlüssel.`);
+    const name = SECRETS[alg];
+    const value = String(env[name] || '').trim();
+    if (!value) throw new Error(`Das Secret ${name} fehlt. Es liegt in der Umgebung "${ENVIRONMENT}" des Repositorys und kommt nur bei Versions-Tags an (docs/RELEASE.md).`);
     let key;
-    try { key = crypto.createPrivateKey({ key: pem, passphrase: pass }); } catch (_) {
-      throw new Error(`${KEY_FILES[alg]} lässt sich nicht öffnen: Die Passphrase stimmt nicht, oder die Datei ist beschädigt.`);
-    }
-    if (key.asymmetricKeyType !== alg) throw new Error(`${KEY_FILES[alg]} enthält einen anderen Schlüssel.`);
+    try { key = crypto.createPrivateKey({ key: Buffer.from(value, 'base64'), format: 'der', type: 'pkcs8' }); } catch (_) { throw new Error(`Das Secret ${name} enthält keinen lesbaren Schlüssel.`); }
+    if (key.asymmetricKeyType !== alg) throw new Error(`Das Secret ${name} enthält einen anderen Schlüssel.`);
     return { alg, key, spki: exportPublic(crypto.createPublicKey(key)) };
   });
 }
@@ -86,7 +59,7 @@ function tryKeys(keys, spkis) {
     const ok = (spkis[alg] || []).some((spki) => {
       try { return crypto.verify(null, message, crypto.createPublicKey({ key: Buffer.from(spki, 'base64'), format: 'der', type: 'spki' }), sig); } catch (_) { return false; }
     });
-    if (!ok) throw new Error(`${KEY_FILES[alg]} passt nicht zu den öffentlichen Schlüsseln in update-trust.json.`);
+    if (!ok) throw new Error(`Das Secret ${SECRETS[alg]} passt nicht zu den öffentlichen Schlüsseln in update-trust.json.`);
   }
 }
 
@@ -112,4 +85,4 @@ function argValue(args, name) {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-module.exports = { ROOT, TRUST_FILE, KEY_FILES, MIN_PASSPHRASE, insideRepo, readTrust, writeTrust, askHidden, passphrase, loadKeys, tryKeys, pinned, readSums, argValue };
+module.exports = { ROOT, TRUST_FILE, ENVIRONMENT, TAGS, SECRETS, readTrust, writeTrust, makeKeys, secretOf, keysFromEnv, tryKeys, pinned, readSums, argValue };

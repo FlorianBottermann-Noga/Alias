@@ -3,8 +3,9 @@
 ## Vor dem Veröffentlichen
 
 1. Version in `package.json` (und `package-lock.json`) erhöhen, Abschnitt in
-   `CHANGELOG.md` mit Datum.
-2. Alle Tests, jeweils mit 0 Fehlern:
+   `CHANGELOG.md` mit Datum. Das geht auch auf github.com.
+2. Alle Tests, jeweils mit 0 Fehlern. Unit-Tests und Oberfläche prüft GitHub
+   vor jedem Release noch einmal selbst, `npm run smoke` (mit Internet) nicht:
    ```powershell
    npm test
    $env:SMOKE_THEME='light'; npm run smoke:shield
@@ -30,28 +31,38 @@
    Erkennung geändert: `npm run eval:model` und die Tabelle „How well does it
    detect?“ / „Wie gut erkennt Alias?“ in beiden READMEs anpassen.
 
-## Bauen, prüfen, veröffentlichen
+## Bauen, prüfen, signieren, veröffentlichen
 
-Das macht GitHub (`.github/workflows/release.yml`):
+Das macht GitHub allein (`.github/workflows/release.yml`). Nötig ist nur ein
+Zugang zum GitHub-Konto, kein bestimmter Rechner und kein Schlüssel.
 
-1. Vorab probieren: einen Zweig `release-check/<name>` hochladen. GitHub baut
-   das Setup für Windows und das Paket für Ubuntu, installiert beide auf
-   frischen Rechnern mit `install.ps1` und `install.sh`, startet Alias,
-   installiert es noch einmal darüber und entfernt es wieder. Die Bilder
-   `started-windows` und `started-ubuntu` zeigen das Fenster. Veröffentlicht
-   wird nichts. Auf demselben Zweig prüft `interface.yml` die Oberfläche unter
-   Windows, hell, dunkel und in allen Sprachen. Den Zweig danach löschen.
-2. Veröffentlichen, wenn der Stand in `main` ist:
+1. Vorab probieren, wenn sich viel geändert hat: einen Zweig
+   `release-check/<name>` hochladen. GitHub baut das Setup für Windows und das
+   Paket für Ubuntu, installiert beide auf frischen Rechnern mit `install.ps1`
+   und `install.sh`, startet Alias, installiert es noch einmal darüber und
+   entfernt es wieder. Dazu kommt die Oberflächenprüfung unter Windows, hell,
+   dunkel und in allen Sprachen. Die Bilder `started-windows` und
+   `started-ubuntu` zeigen das Fenster. Signiert und veröffentlicht wird
+   nichts. Den Zweig danach löschen.
+2. Veröffentlichen, wenn der Stand in `main` ist. Entweder im Browser:
+   *Actions › New version › Run workflow*. Oder im Terminal:
    ```powershell
-   git tag v0.34.0
-   git push origin v0.34.0
+   git tag v0.35.0
+   git push origin v0.35.0
    ```
-   Derselbe Ablauf legt zum Schluss das Release an, mit Setup, Paket,
-   `SHA256SUMS.txt` und dem Abschnitt aus `CHANGELOG.md`. Schlägt eine
-   Prüfung fehl, gibt es kein Release. Tag und `version` in `package.json`
-   müssen übereinstimmen.
-3. Danach unter *Actions › Installation › Run workflow* die Befehle aus der
-   README gegen das veröffentlichte Release prüfen.
+   Beides startet denselben Ablauf: Schlüssel prüfen, bauen, installieren,
+   Oberfläche prüfen, signieren, veröffentlichen. Er dauert etwa eine halbe
+   Stunde und fragt nicht noch einmal nach. Schlägt eine Prüfung fehl, gibt es
+   kein Release. Tag, `version` in `package.json` und der Abschnitt in
+   `CHANGELOG.md` müssen zusammenpassen.
+3. Zum Schluss installiert GitHub das veröffentlichte Release mit den Befehlen
+   aus der README und wartet, bis Alias dort nach Updates gefragt und die
+   signierte Antwort angenommen hat (Job `published`). Dasselbe von Hand:
+   *Actions › Installation › Run workflow*.
+
+Schlägt ein Lauf aus einem Grund fehl, der nichts mit Alias zu tun hat:
+*Re-run failed jobs*. Steckt der Fehler im Code: beheben, die Version in
+`package.json` erhöhen und neu veröffentlichen.
 
 Die Befehle in der README holen `install.ps1` und `install.sh` immer aus
 `main` und das Setup oder Paket aus dem neuesten Release. Heißen die Dateien
@@ -99,45 +110,41 @@ installiert wird mit dem Installationsbefehl. Ohne Adresse und Schlüssel
 bleiben Updates aus: Wer einen solchen Build hat (alles vor 0.35), holt den
 ersten Build mit Schlüsseln noch von Hand.
 
-**Einmalig: die Release-Schlüssel.** In einem eigenen Fenster, nie in einem
-Protokoll oder Chat:
+**Die Release-Schlüssel** liegen als Secrets in der Umgebung `release` des
+Repositorys (*Settings › Environments › release*): `ALIAS_RELEASE_ED25519` und
+`ALIAS_RELEASE_ML_DSA_65`.
+
+- **Wer sie bekommt:** nur ein Lauf für ein Tag `v*`. Das erzwingt GitHub über
+  die Umgebung, nicht nur der Ablauf. Zweige, Pull Requests und Forks bekommen
+  sie nie. Die beiden Jobs mit Schlüsseln führen keinen Code aus npm aus.
+- **Wer sie lesen kann:** niemand, auch der Besitzer nicht. Es gibt keine
+  weitere Kopie.
+- **Wie sicher das ist:** so sicher wie das GitHub-Konto. Wer es übernimmt,
+  kann ein Update signieren lassen. Das Konto braucht deshalb einen zweiten
+  Faktor und sicher aufbewahrte Wiederherstellungscodes.
+
+Angelegt wurden sie einmal, für 0.35.0:
 
 ```powershell
-npm run release:keys -- E:\alias-keys --feed https://github.com/FlorianBottermann-Noga/Alias/releases/latest/download/alias-update.json
-npm run release:check -- F:\alias-keys   # die zweite Kopie prüfen
+npm run release:keys -- --repo FlorianBottermann-Noga/Alias
 ```
 
-- Der Ordner muss außerhalb des Repositorys liegen (das Skript verweigert es
-  sonst), am besten auf einem USB-Stick, mit einer zweiten Kopie auf einem
-  anderen Datenträger an einem anderen Ort. Die Schlüssel sind mit einer
-  Passphrase geschützt (mindestens 12 Zeichen). Sie gehört nicht auf den Stick.
-- Das Skript liest die Schlüssel zur Probe vom Stick zurück und trägt erst
-  dann die öffentlichen Hälften und die Adresse in `update-trust.json` ein.
-  Diese Datei wird committet und ist im App-Archiv.
-- **Wer die Schlüssel oder die Passphrase verliert, kann den bisherigen
-  Installationen kein Update mehr geben.** Alias läuft dort weiter, bleibt
-  aber auf seiner Version, bis jemand den Installationsbefehl ausführt.
-- **Gerät ein Schlüssel in fremde Hände:** sofort neue Schlüssel anlegen und
-  ein Release damit veröffentlichen. Schaden kann nur, wer beide Schlüssel,
-  die Passphrase und Zugang zum Repository hat.
-- Schlüsselwechsel: `npm run release:keys` mit einem neuen Ordner hängt
-  neue Schlüssel an; ein Release, noch mit den alten signiert, bringt sie zu
-  allen. Danach können die alten aus `update-trust.json` entfernt werden.
+Das Skript erzeugt die Schlüssel nur im Arbeitsspeicher, übergibt sie `gh` und
+schreibt die öffentlichen Hälften und die Update-Adresse in
+`update-trust.json`. Diese Datei wird committet und ist im App-Archiv.
+Vorhandene Schlüssel überschreibt es nicht.
 
-**Bei jedem Release.** Sobald `update-trust.json` Schlüssel hat, legt der Tag
-nur einen **Entwurf** an. Signiert werden die Dateien, die GitHub gebaut hat:
+**Wenn die Secrets verloren gehen** (Repository, Umgebung oder Konto gelöscht):
+Alias läuft überall weiter, bekommt aber keine Updates mehr. Dann neue
+Schlüssel mit `--replace` anlegen und ein Release veröffentlichen. Alle müssen
+den Installationsbefehl noch einmal selbst ausführen.
 
-```powershell
-gh release download v0.35.0 --dir dist --clobber
-npm run release:sign -- E:\alias-keys
-gh release upload v0.35.0 dist/alias-update.json
-gh release edit v0.35.0 --draft=false --latest
-```
+**Wenn jemand Fremdes Zugang zum Konto hatte:** Konto sichern, unbekannte Tags
+und Releases entfernen, danach dasselbe wie bei einem Verlust.
 
-`release:sign` lehnt ab, wenn das Setup nicht zu `SHA256SUMS.txt` passt, das
-Linux-Paket fehlt oder die App die Signatur nicht annehmen würde. Den Entwurf
-nie ohne `alias-update.json` veröffentlichen: Installierte Kopien fragen
-immer das neueste Release danach.
+Ein geplanter Wechsel ohne Neuinstallation braucht ein Release, das noch mit
+den alten Schlüsseln signiert ist und die neuen öffentlichen Hälften schon
+mitbringt. Dafür gibt es noch kein Skript.
 
 ## Prüfsumme kontrollieren (für Nutzer)
 

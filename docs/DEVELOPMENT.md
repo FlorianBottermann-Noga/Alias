@@ -41,8 +41,7 @@ npm run smoke                   # end-to-end test of the app (needs internet)
 npm run smoke:i18n              # offline: interface in English, French and Spanish, every page without German leftovers
 npm run check:electron          # is Electron (and with it Chromium) the latest version? Asks the npm registry
 npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG
-npm run release:keys -- <folder> # once: signing keys for updates (outside the repository)
-npm run release:sign -- <folder> # after npm run dist: the signed update manifest dist\alias-update.json
+npm run release:keys -- --repo <owner/name> # once: signing keys for updates, straight into the secrets of the GitHub environment "release"
 npm run setup:linux             # Linux, once: AppArmor rule for the browser sandbox (Ubuntu 24.04 and later)
 npm run shortcut                # desktop shortcut for this copy (Windows), application menu entry (Linux)
 npm run dist                    # Windows setup in dist (with the terms of use for acceptance)

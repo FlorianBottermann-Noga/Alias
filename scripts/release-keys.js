@@ -1,59 +1,74 @@
 'use strict';
 
-// npm run release:keys -- <folder outside the repository> [--feed <https url>]
+// npm run release:keys -- --repo <owner/name> [--replace]
 //
-// Makes the two signing keys for updates (Ed25519 and ML-DSA-65, see
-// src/main/update-trust.js), writes them passphrase-protected (PKCS#8,
-// AES-256) into the folder, and pins their public halves in
-// update-trust.json. Existing keys there stay (key rotation: a release signed
-// with the old keys can ship the new ones). The folder must be outside the
-// repository; keep it offline (USB stick) and make a second copy, checked with
-// npm run release:check. Without these keys no update can be signed, and an
-// app built with other keys will refuse every update. The keys are read back
-// from the folder and tried before update-trust.json changes.
+// Once: makes the two signing keys for updates (Ed25519 and ML-DSA-65, see
+// src/main/update-trust.js) and stores them as secrets of the GitHub
+// environment "release". They exist only in the memory of this process: not on
+// the disk, not on the screen, not in a log. gh (signed in as the owner of the
+// repository) encrypts them before they leave this PC, and GitHub never shows
+// a secret again. The public halves and the address of alias-update.json go
+// into update-trust.json, which is committed.
 //
-// --feed sets where the app looks for alias-update.json, e.g.
-// https://github.com/<owner>/<repo>/releases/latest/download/alias-update.json
+// The environment gives its secrets only to runs for a tag "v*": GitHub itself
+// refuses branches and pull requests, whatever a workflow file says.
+//
+// There is no other copy. If the secrets are lost, or replaced (--replace),
+// installed copies accept no further update until the install command is run
+// again by hand. So existing secrets are never overwritten without --replace.
 
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { keyIdOf, REQUIRED_ALGS } = require('../src/main/update-trust');
+const { execFileSync } = require('child_process');
+const { keyIdOf } = require('../src/main/update-trust');
 const tools = require('./release-tools');
 
-async function main() {
-  const args = process.argv.slice(2);
-  const dir = args.find((a) => !a.startsWith('--') && a !== tools.argValue(args, '--feed'));
-  const feed = tools.argValue(args, '--feed');
-  if (!dir) throw new Error('Ordner für die Schlüssel fehlt: npm run release:keys -- <Ordner außerhalb des Repositorys> [--feed <https-Adresse>]');
-  if (tools.insideRepo(dir)) throw new Error('Der Ordner liegt im Repository. Schlüssel gehören nach außen, am besten auf einen USB-Stick.');
-  if (feed !== undefined && !/^https:\/\/\S+$/.test(feed)) throw new Error('--feed muss eine https-Adresse sein.');
-  fs.mkdirSync(dir, { recursive: true });
-  for (const alg of REQUIRED_ALGS) {
-    const file = path.join(dir, tools.KEY_FILES[alg]);
-    if (fs.existsSync(file)) throw new Error(`${file} gibt es schon. Nichts überschrieben.`);
+/** Runs gh; input goes to its stdin, never into the arguments (other programs can read those). */
+function runGh(args, input) {
+  try {
+    return execFileSync('gh', args, { input: input === undefined ? '' : input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new Error('gh fehlt (https://cli.github.com). Danach: gh auth login');
+    throw new Error(`gh ${args.slice(0, 3).join(' ')}: ${String(err.stderr || '').trim().split('\n')[0] || 'fehlgeschlagen'}`);
   }
-  const pass = await tools.passphrase({ confirm: true });
-  if (pass.length < tools.MIN_PASSPHRASE) throw new Error(`Die Passphrase braucht mindestens ${tools.MIN_PASSPHRASE} Zeichen.`);
-
-  for (const alg of REQUIRED_ALGS) {
-    const pair = crypto.generateKeyPairSync(alg);
-    const pem = pair.privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: pass });
-    fs.writeFileSync(path.join(dir, tools.KEY_FILES[alg]), pem, { mode: 0o600, flag: 'wx', flush: true });
-  }
-  const keys = tools.loadKeys(dir, pass);
-  tools.tryKeys(keys, tools.pinned({ keys }));
-  const trust = tools.readTrust();
-  trust.keys = Array.isArray(trust.keys) ? trust.keys : [];
-  for (const { alg, spki } of keys) {
-    trust.keys.push({ alg, spki });
-    console.log(`${alg}: Schlüssel ${keyIdOf(Buffer.from(spki, 'base64'))} -> ${path.join(dir, tools.KEY_FILES[alg])}`);
-  }
-  if (feed !== undefined) trust.feed = feed;
-  tools.writeTrust(trust);
-  console.log(`Öffentliche Schlüssel in ${tools.TRUST_FILE} eingetragen${trust.feed ? `; Update-Adresse: ${trust.feed}` : '; noch keine Update-Adresse (--feed)'}.`);
-  console.log('Bewahre den Ordner offline auf und mach eine zweite Kopie auf einem anderen Datenträger. Prüfe sie mit: npm run release:check -- <Ordner der Kopie>');
-  console.log('Ohne die Schlüssel oder ohne die Passphrase kann niemand mehr ein Update für diese Installationen signieren.');
 }
 
-main().catch((err) => { console.error(err.message); process.exit(1); });
+/** The environment exists and serves tags "v*" and nothing else. */
+function prepareEnvironment(repo, gh) {
+  const env = `repos/${repo}/environments/${tools.ENVIRONMENT}`;
+  gh(['api', '-X', 'PUT', env, '--input', '-'], JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } }));
+  const policies = () => JSON.parse(gh(['api', `${env}/deployment-branch-policies`])).branch_policies.map((p) => `${p.type} ${p.name}`);
+  const wanted = `tag ${tools.TAGS}`;
+  if (!policies().includes(wanted)) gh(['api', '-X', 'POST', `${env}/deployment-branch-policies`, '--input', '-'], JSON.stringify({ name: tools.TAGS, type: 'tag' }));
+  const now = policies();
+  if (now.length !== 1 || now[0] !== wanted) throw new Error(`Die Umgebung "${tools.ENVIRONMENT}" lässt mehr zu als Versions-Tags: ${now.join(', ')}. Nichts gespeichert.`);
+}
+
+function main({ args = process.argv.slice(2), gh = runGh, trustFile = tools.TRUST_FILE, log = console.log } = {}) {
+  const repo = tools.argValue(args, '--repo');
+  const replace = args.includes('--replace');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '')) throw new Error('Repository fehlt: npm run release:keys -- --repo <Besitzer/Name>');
+  const trust = tools.readTrust(trustFile);
+  if (!replace && Array.isArray(trust.keys) && trust.keys.length) throw new Error('update-trust.json hat schon Schlüssel. Mit neuen nehmen installierte Kopien keine Updates mehr an. Wenn das so sein soll: --replace');
+  prepareEnvironment(repo, gh);
+  const names = Object.values(tools.SECRETS);
+  const stored = () => JSON.parse(gh(['secret', 'list', '--env', tools.ENVIRONMENT, '--repo', repo, '--json', 'name'])).map((s) => s.name);
+  if (!replace && stored().some((n) => names.includes(n))) throw new Error('Die Schlüssel gibt es schon als Secrets. Nichts überschrieben. Wenn sie wirklich ersetzt werden sollen: --replace');
+
+  const keys = tools.makeKeys();
+  tools.tryKeys(keys, tools.pinned({ keys }));
+  for (const { alg, key } of keys) gh(['secret', 'set', tools.SECRETS[alg], '--env', tools.ENVIRONMENT, '--repo', repo], tools.secretOf(key));
+  const there = stored();
+  if (!names.every((n) => there.includes(n))) throw new Error('GitHub hat nicht beide Secrets gespeichert. update-trust.json ist unverändert.');
+
+  trust.feed = `https://github.com/${repo}/releases/latest/download/alias-update.json`;
+  trust.keys = keys.map(({ alg, spki }) => ({ alg, spki }));
+  tools.writeTrust(trust, trustFile);
+  for (const { alg, spki } of keys) log(`${alg}: Schlüssel ${keyIdOf(Buffer.from(spki, 'base64'))} -> Secret ${tools.SECRETS[alg]}`);
+  log(`Öffentliche Hälften und Update-Adresse stehen in update-trust.json: ${trust.feed}`);
+  log('Eine weitere Kopie der Schlüssel gibt es nicht.');
+}
+
+if (require.main === module) {
+  try { main(); } catch (err) { console.error(err.message); process.exit(1); }
+}
+
+module.exports = { main };

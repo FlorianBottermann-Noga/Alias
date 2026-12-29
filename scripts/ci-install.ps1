@@ -43,6 +43,15 @@ foreach ($round in 'first installation', 'installed again') {
 }
 
 $exe = ((Get-Installed).DisplayIcon -replace ',\d+$', '').Trim('"')
+if (-not $env:ALIAS_INSTALL_FROM) {
+  node scripts/ci-asks.js accept
+  Start-Process -FilePath $exe
+  Wait-Window | Out-Null
+  node scripts/ci-asks.js wait
+  if ($LASTEXITCODE) { throw 'Alias did not ask for updates.' }
+  Get-Process -Name $name | Stop-Process -Force
+  Start-Sleep -Seconds 3
+}
 $uninstaller = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
 Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S', '/currentuser' -Wait
 foreach ($i in 1..30) { if (-not (Test-Path $exe)) { break }; Start-Sleep -Seconds 1 }

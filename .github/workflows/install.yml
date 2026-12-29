@@ -1,7 +1,8 @@
 # Installs Alias on clean machines with the commands from the README, starts
 # it, installs it once more over itself and removes it again. Called by
-# release.yml with the files just built; started by hand it takes the
-# published release from the internet, exactly as a user does.
+# release.yml with the files just built. Without them (after publishing, or
+# started by hand) it takes the published release from the internet, exactly as
+# a user does, and waits until Alias has asked that release for updates.
 name: Installation
 
 on:
@@ -10,7 +11,7 @@ on:
     inputs:
       artifact:
         type: string
-        required: true
+        default: ''
 
 permissions:
   contents: read

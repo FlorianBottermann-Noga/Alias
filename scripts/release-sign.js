@@ -1,11 +1,11 @@
 'use strict';
 
-// npm run release:sign -- <key folder> [--url <https url of the installer>]
+// node scripts/release-sign.js [--url <https url of the installer>]
 //
-// With the files of the release in dist (docs/RELEASE.md: built on GitHub, not
-// here): writes dist/alias-update.json, the signed manifest of
+// Run by .github/workflows/release.yml for a version tag, with the files of the
+// release in dist and the keys as secrets (scripts/release-keys.js): writes dist/alias-update.json, the signed manifest of
 // dist/SlowAutomatics-Alias-Setup-<version>.exe (size, SHA-256, download
-// address), signed with both release keys (scripts/release-keys.js). It is
+// address), signed with both release keys. It is
 // checked against update-trust.json before it is written, so a release the
 // app would refuse never leaves this script. The setup must match
 // SHA256SUMS.txt, and the Linux package must be listed there too: Alias on
@@ -15,7 +15,7 @@
 // update-trust.json. For a GitHub feed ".../releases/latest/download/alias-update.json"
 // it is ".../releases/download/v<version>/<installer>" (the fixed release,
 // not "latest", so a later release cannot swap the file under a manifest).
-// Publish the installer, SHA256SUMS.txt and alias-update.json in that release.
+// The installer, SHA256SUMS.txt and alias-update.json are published together.
 
 const fs = require('fs');
 const path = require('path');
@@ -32,10 +32,8 @@ function installerUrl(feed, version, name) {
   return new URL(encodeURIComponent(name), feed).href;
 }
 
-async function main() {
+function main() {
   const args = process.argv.slice(2);
-  const dir = args.find((a) => !a.startsWith('--') && a !== tools.argValue(args, '--url'));
-  if (!dir) throw new Error('Ordner der Schlüssel fehlt: npm run release:sign -- <Ordner> [--url <https-Adresse des Installers>]');
   const version = pkg.version;
   const name = `SlowAutomatics-Alias-Setup-${version}.exe`;
   const file = path.join(tools.ROOT, 'dist', name);
@@ -57,14 +55,12 @@ async function main() {
     released: new Date().toISOString(),
     file: { name, size: bytes.length, sha256, url },
   };
-  const keys = tools.loadKeys(dir, await tools.passphrase());
-  const envelope = trustLib.sealEnvelope(manifest, keys, { product: PRODUCT });
+  const envelope = trustLib.sealEnvelope(manifest, tools.keysFromEnv(), { product: PRODUCT });
   trustLib.openEnvelope(envelope, trust, { product: PRODUCT }); // throws if the app would refuse it
   const out = path.join(tools.ROOT, 'dist', 'alias-update.json');
   fs.writeFileSync(out, envelope);
   console.log(`${out}: Version ${version}, ${bytes.length} Bytes, SHA-256 ${manifest.file.sha256}`);
   console.log(`Installer-Adresse: ${url}`);
-  console.log(`Häng alias-update.json an den Entwurf des Releases v${version} an und veröffentliche ihn erst danach.`);
 }
 
-main().catch((err) => { console.error(err.message); process.exit(1); });
+try { main(); } catch (err) { console.error(err.message); process.exit(1); }

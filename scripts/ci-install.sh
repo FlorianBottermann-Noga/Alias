@@ -37,6 +37,13 @@ for round in 'first installation' 'installed again'; do
   stop_alias
 done
 
+if [ -z "${ALIAS_INSTALL_FROM:-}" ]; then
+  node scripts/ci-asks.js accept
+  "$program" >/dev/null 2>&1 &
+  node scripts/ci-asks.js wait
+  stop_alias
+fi
+
 desktop-file-validate /usr/share/applications/slowautomatics-alias.desktop 2>/dev/null || true
 grep -E '^(Name|Exec|StartupWMClass)=' /usr/share/applications/slowautomatics-alias.desktop
 sudo apt-get remove -y slowautomatics-alias >/dev/null

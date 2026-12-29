@@ -1,12 +1,13 @@
 # Änderungen
 
-## 0.35.0 – 2026-12-28
+## 0.35.0 – 2026-12-29
 
 Alias hält sich jetzt selbst aktuell. Dieses eine Mal holst du die neue Version noch mit dem Installationsbefehl.
 
 - **Automatische Updates unter Windows:** Alias sucht einmal am Tag nach einer neuen Version und installiert sie, wenn du Alias beendest. Jede Version trägt zwei digitale Unterschriften. Stimmt eine nicht, verwirft Alias sie.
 - **Nachricht unter Linux:** Alias sagt dir, wenn es eine neue Version gibt. Den Befehl dafür kopierst du in den Einstellungen mit einem Klick.
 - **Deine Wahl:** Unter Einstellungen › Allgemein › Updates kannst du die Suche abschalten. GitHub erfährt dabei nur deine IP-Adresse.
+- **Veröffentlichung:** GitHub baut, prüft, signiert und veröffentlicht jede neue Version selbst. Die Schlüssel für die Unterschriften liegen dort als Secrets, die nur eine neue Version benutzen darf. Was das für die Sicherheit bedeutet, steht im [Bedrohungsmodell](docs/BEDROHUNGSMODELL.md).
 
 ## 0.34.1 – 2026-12-28
 

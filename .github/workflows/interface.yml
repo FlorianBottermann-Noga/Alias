@@ -1,11 +1,10 @@
 # The interface tests on a clean Windows: the whole app against mock services,
-# in both designs, and in all languages. Runs before a release (branch
-# release-check/*) and by hand.
+# in both designs, and in all languages. Called by release.yml, or started by
+# hand.
 name: Interface
 
 on:
-  push:
-    branches: ['release-check/**']
+  workflow_call:
   workflow_dispatch:
 
 permissions:

@@ -372,9 +372,7 @@ npm run places:en -- <GB.txt> <IE.txt> <cities1000.txt>   # rebuild src/protect/
 npm run places:fr-es -- <folder with FR/BE/LU/ES[/AD].txt> <cities1000.txt>   # rebuild places-fr.txt (FR, BE, LU, MC, Quebec) and places-es.txt (ES, AD, Spanish-speaking Americas)
 npm run check:electron        # is the bundled Electron/Chromium the latest release? (asks the npm registry)
 npm run update:electron       # newer Electron? install it, run every test, bump version + CHANGELOG + CBOM (-- --commit, --offline, --rollback)
-npm run release:keys -- <dir outside the repo> [--feed <url>]   # once: the update signing keys (Ed25519 + ML-DSA-65), public halves into update-trust.json
-npm run release:check -- <key dir>  # do these keys (a second copy) open and fit update-trust.json?
-npm run release:sign -- <key dir>   # with the release's files in dist: dist/alias-update.json, the signed update manifest
+npm run release:keys -- --repo <owner/name> [--replace]   # once, done for 0.35.0: the update signing keys (Ed25519 + ML-DSA-65) straight into GitHub secrets, public halves into update-trust.json. Never --replace without the owner: installed copies would accept no update any more
 npm run model -- --download   # fetch the NER model into vendor/model (SHA-256 checked)
 npm run speech -- --download [--tier large|small|base|all] [--measure]   # fetch Whisper into vendor/speech (dev; SHA-256 checked)
 npm run eval:speech           # dictation measured with Windows' voices (Electron, offline; needs vendor/speech + vendor/model)
@@ -438,7 +436,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/renderer/icons.js` | The one icon set (`data-icon`, `AliasIcons.svg`), UMD, `test/icons.test.js` |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
 | `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed; the updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
-| `scripts/update-electron.js`, `scripts/release-keys.js`, `release-sign.js` | Keeping Electron current in one command; the release keys and the signed manifest (`release-tools.js` shared) |
+| `scripts/update-electron.js`, `scripts/release-keys.js`, `release-check.js`, `release-sign.js` | Keeping Electron current in one command; the release keys (GitHub secrets), their check and the signed manifest (`release-tools.js` shared, `test/release-tools.test.js`) |
 | `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, German institutions `orgs-de.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
@@ -449,7 +447,7 @@ Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing.
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
-| `install.ps1`, `install.sh`, `scripts/ci-install.*`, `.github/workflows/{release,install}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines and publishes; a branch `release-check/*` does all but publish (`docs/RELEASE.md`, `test/install.test.js`) |
+| `install.ps1`, `install.sh`, `scripts/ci-install.*`, `scripts/ci-asks.js`, `.github/workflows/{release,new-version,interface,install}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines, runs the interface tests, signs, publishes and then installs the published release, which must ask for updates; `new-version.yml` sets the tag from a browser; a branch `release-check/*` does all but sign and publish (`docs/RELEASE.md`, `test/install.test.js`) |
 | `README.md`, `README.de.md`, `docs/GUIDE.md`, `docs/HANDBUCH.md`, `docs/DEVELOPMENT.md` | READMEs: short, what a newcomer needs. Every feature in detail: GUIDE (English) and HANDBUCH (German), keep both in step. DEVELOPMENT: running from source, commands, structure |
 | `docs/THREAT-MODEL.md`, `docs/BEDROHUNGSMODELL.md` | Whom Alias protects against and whom not (English and German, keep both in step with the READMEs' limits) |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
@@ -566,8 +564,10 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   `updateCheckedAt`), install on `will-quit` or `restartToUpdate`
   (`/S --updated [--force-run]`, detached). Tests use
   `setUpdaterForTests({ trust, spawnFn, quit })` – never start a real
-  installer. Release side: `npm run release:keys` (keys outside the repo,
-  passphrase-protected), `npm run release:sign` (dist/alias-update.json).
+  installer. Release side: the private keys are secrets of the GitHub
+  environment `release`, given only to runs for a tag `v*`; there is no other
+  copy (`scripts/release-keys.js`). `release.yml` tries them first
+  (`release-check.js`) and signs at the end (`release-sign.js`).
   A download that failed waits before the next try (`RETRY_AFTER_MS`: 1 h,
   4 h, a day, per release file); the button "Jetzt prüfen" does not wait
   (`check({ force: true })`). A download ends after `STALL_MS` without a
@@ -1213,4 +1213,4 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
-- The Windows setup is unsigned (Authenticode). With update keys in `update-trust.json` a tag only makes a draft release: sign and attach `alias-update.json` before publishing (docs/RELEASE.md).
+- The Windows setup is unsigned (Authenticode). A tag `v<version>` publishes without a further question and reaches every installed copy within a day: only with the owner's yes (docs/RELEASE.md).

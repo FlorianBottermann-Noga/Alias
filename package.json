@@ -38,8 +38,6 @@
     "check:electron": "node scripts/check-electron.js",
     "update:electron": "node scripts/update-electron.js",
     "release:keys": "node scripts/release-keys.js",
-    "release:check": "node scripts/release-check.js",
-    "release:sign": "node scripts/release-sign.js",
     "checksums": "node scripts/checksums.js"
   },
   "build": {
