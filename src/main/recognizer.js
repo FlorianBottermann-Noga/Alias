@@ -186,7 +186,7 @@ class Recognizer {
     if (this.win || this.state === 'missing') return;
     this.setupSession();
     this.setState('loading');
-    this.win = new BrowserWindow({
+    const win = new BrowserWindow({
       show: false,
       width: 320,
       height: 200,
@@ -201,9 +201,13 @@ class Recognizer {
         backgroundThrottling: false,
       },
     });
-    this.win.webContents.on('render-process-gone', () => this.stop('error', tk('Die Namenserkennung wurde unerwartet beendet.')));
-    this.win.on('closed', () => { this.win = null; });
-    this.win.loadURL(HOST_URL).catch((err) => this.stop('error', String(err.message || err)));
+    this.win = win;
+    // Only the window in use counts: closed while it still loads, a former one
+    // reports ERR_FAILED afterwards. That must neither stop its successor nor
+    // replace the reason it was closed for (a changed model file).
+    win.webContents.on('render-process-gone', () => { if (this.win === win) this.stop('error', tk('Die Namenserkennung wurde unerwartet beendet.')); });
+    win.on('closed', () => { if (this.win === win) this.win = null; });
+    win.loadURL(HOST_URL).catch((err) => { if (this.win === win) this.stop('error', String(err.message || err)); });
   }
 
   stop(state = 'idle', detail = '') {

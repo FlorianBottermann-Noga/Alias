@@ -106,3 +106,39 @@ test('recognizer: a lock while the model still loads counts as well', async () =
   assert.equal(r.cache.size, 0);
   r.stop();
 });
+
+/** Real windows report an aborted load a moment after they were closed. */
+async function withSlowLoads(fn) {
+  const real = FakeWindow.prototype.loadURL;
+  FakeWindow.prototype.loadURL = function loadURL() {
+    return new Promise((_resolve, reject) => { this.once('closed', () => setImmediate(() => reject(new Error("ERR_FAILED (-2) loading 'adk-model://local/app/index.html'")))); });
+  };
+  try { await fn(); } finally { FakeWindow.prototype.loadURL = real; }
+}
+
+test('recognizer: a changed model file stays the reason, not the load it aborted', () => withSlowLoads(async () => {
+  const r = new Ready({ dir: __dirname });
+  r.warmUp();
+  r.rejectAsset('runtime/transformers.min.js', 'changed');
+  for (let i = 0; i < 5; i++) await turn();
+  assert.equal(r.state, 'error');
+  assert.match(r.detail, /verändert/);
+  await assert.rejects(r.recognize(TEXT), /verändert/);
+  r.stop();
+}));
+
+test('recognizer: the aborted load of a former window does not stop the new one', () => withSlowLoads(async () => {
+  const r = new Ready({ dir: __dirname });
+  r.warmUp();
+  const former = windows.at(-1);
+  r.stop('idle');
+  r.warmUp();
+  const win = windows.at(-1);
+  assert.notEqual(win, former);
+  for (let i = 0; i < 5; i++) await turn();
+  assert.equal(r.win, win);
+  assert.equal(win.destroyed, false);
+  win.say('model:status', 'ready');
+  assert.equal(r.state, 'ready');
+  r.stop();
+}));
