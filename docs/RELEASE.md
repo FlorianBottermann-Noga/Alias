@@ -2,8 +2,12 @@
 
 ## Vor dem Veröffentlichen
 
-1. Version in `package.json` (und `package-lock.json`) erhöhen, Abschnitt in
-   `CHANGELOG.md` mit Datum. Das geht auch auf github.com.
+1. Version erhöhen, an drei Stellen: `package.json`, `package-lock.json`
+   (steht dort zweimal) und `docs/cbom.cdx.json`. Dazu ein Abschnitt in
+   `CHANGELOG.md` mit Datum. Im Terminal machen das
+   `npm version <Version> --no-git-tag-version` und `npm run cbom`, auf
+   github.com änderst du die Dateien von Hand. Fehlt die Version in
+   `CHANGELOG.md` oder `docs/cbom.cdx.json`, wird nichts veröffentlicht.
 2. Alle Tests, jeweils mit 0 Fehlern. Unit-Tests und Oberfläche prüft GitHub
    vor jedem Release noch einmal selbst, `npm run smoke` (mit Internet) nicht:
    ```powershell
