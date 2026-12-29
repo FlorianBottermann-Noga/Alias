@@ -25,6 +25,7 @@
 const { analyze, apply, tokensFor, normalize, isProse, findTerm } = require('../protect/engine');
 const { resolveSpans } = require('../protect/patterns');
 const { isKind } = require('../protect/kinds');
+const { TypingMemory } = require('../protect/typing');
 const { rewriteBody, rewriteString, rewriteUrl, rewriteForm, bodyText, multipartFiles, decodePercent, decodeFormValue } = require('../protect/body');
 const { isPromptEndpoint, authKind } = require('../protect/providers');
 const { buildMatchers, findProfile } = require('../protect/profile');
@@ -129,7 +130,7 @@ class Shield {
       id: tabId, wc, partition,
       typed: [], submits: [], decisions: new Map(), pendingReviews: new Map(), renavigated: new Set(), mainFrameId: null,
       replaced: 0, blocked: 0, live: null, draft: null, uploadsAllowed: false, closing: false, released: new Map(), allowed: new Map(), signInHint, warned: new Map(),
-      approved: [], approvedUntil: 0,
+      approved: [], approvedUntil: 0, typing: new TypingMemory(),
       contextId: null, shared: new Map(), sharedPending: new Set(),
     };
     this.tabs.set(tabId, tab);
@@ -408,6 +409,7 @@ class Shield {
     this.onTyped(tabId, text);
     tab.submits = tab.submits.filter((x) => Date.now() - x.at < SUBMIT_TTL);
     tab.submits.push({ text: sent, at: Date.now() });
+    if (tab.typing) tab.typing.forget(sent);
     // The live count is about text still in the field: once sent it is
     // over, and a count still pending must not bring it back.
     Shield.endLive(tab);
@@ -529,10 +531,14 @@ class Shield {
     }
     const vault = this.store.vault(tab.partition);
     const decided = this.decision(tab, s);
+    const submitted = user && !forceUser && (prompt || this.isSubmitted(tab, s));
+    // Still being typed: a name an earlier state of this text was found to
+    // hold stays protected, also where the model misses it this once.
+    if (user && !submitted && !suggest && tab.typing) modelHits = [...modelHits, ...tab.typing.recall(s)];
     const spans = decided
       ? decided.spans
       : analyze(s, { mode, modelHits, vault, kinds: settings.kinds, presets: settings.presets, dictionary: settings.dictionary, exceptions: settings.exceptions, profile: this.profileMatchers(), allow: forceUser ? [] : this.allowedOf(tab), suggest });
-    const submitted = user && !forceUser && (prompt || this.isSubmitted(tab, s));
+    if (user && !submitted && !suggest && !decided && tab.typing) tab.typing.learn(s, spans);
     const wanted = settings.preview === 'always' || (settings.preview === 'found' && (spans.some((x) => !x.suggest) || modelMissing));
     // Typed but not sent yet (suggestions, drafts): neutral placeholders.
     const draft = user && !forceUser && !submitted && !decided;
@@ -1370,6 +1376,7 @@ class Shield {
     for (const tab of [...this.tabs.values(), this.docs].filter(Boolean)) {
       tab.typed = [];
       tab.submits = [];
+      if (tab.typing) tab.typing.clear();
       tab.decisions.clear();
       tab.released.clear();
       tab.allowed.clear();

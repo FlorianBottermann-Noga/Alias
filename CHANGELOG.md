@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.35.1 – 2026-12-29
+
+Namen bleiben jetzt auch beim Tippen in Suchfeldern durchgehend geschützt.
+
+- **Vorschläge beim Tippen:** Viele Suchfelder schicken schon beim Schreiben jeden Zwischenstand ab, um Vorschläge zu holen. In geschützten Tabs prüft Alias jeden davon. Selten übersah die Namenserkennung dabei einen Namen in einem einzelnen Zwischenstand, obwohl sie ihn kurz vorher schon erkannt hatte. Dann ging er ungeschützt hinaus. Jetzt bleibt ein einmal erkannter Name geschützt, bis du den Text abschickst.
+- **Beim Abschicken** ändert sich nichts: Alias prüft den ganzen Text und zeigt dir vorher, was die Seite bekommt.
+
 ## 0.35.0 – 2026-12-29
 
 Alias hält sich jetzt selbst aktuell. Dieses eine Mal holst du die neue Version noch mit dem Installationsbefehl.

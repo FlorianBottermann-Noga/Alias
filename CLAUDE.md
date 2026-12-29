@@ -755,7 +755,10 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    The request
    continues with the new body/URL. Typed but not yet sent text (`plan.draft`)
    uses `vault.draft()`: known values keep their token, new ones become a
-   neutral `[[KIND]]` and are not stored (no half names in the vault).
+   neutral `[[KIND]]` and are not stored (no half names in the vault). What one typed state was found to
+   hold stays protected in the next ones until the text is sent
+   (`src/protect/typing.js`, per tab, in memory only): the model can miss a
+   name in a single state.
    Anything that cannot be checked is blocked (fail-closed). Unreadable
    bodies (binary, file parts, bodies the browser does not hand over –
    files from disk show up as empty `postDataEntries`) are never

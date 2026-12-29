@@ -1536,13 +1536,34 @@ async function run() {
   await ksWc.executeJavaScript(`document.querySelector('#q').focus()`, true);
   ksWc.focus();
   const question = 'Was weisst du ueber Hiltrud Pfannenstiel aus Bielefeld?';
-  for (const ch of question) {
+  // The first key gets lost while the window still takes the focus: again then.
+  for (let n = 0; n < 10 && !(await ksWc.executeJavaScript(`document.querySelector('#q').value`)); n++) {
+    ksWc.sendInputEvent({ type: 'char', keyCode: question[0] });
+    await wait(200);
+  }
+  for (const ch of question.slice(1)) {
     ksWc.sendInputEvent({ type: 'char', keyCode: ch });
     await wait(45); // a quick typist, no pause
   }
   await waitFor(() => suggestions.some((s) => s.endsWith('Bielefeld?')), 5000);
   const leakedWhileTyping = suggestions.filter((s) => /Hiltrud|Pfannenstiel/.test(s));
   check('suggestions while typing never carry the full name', leakedWhileTyping.length === 0, { leakedWhileTyping: leakedWhileTyping.slice(-5), count: suggestions.length });
+  // This one the model misses for a single keystroke ("… Pfannenstiel aus B"),
+  // before and after it knows the name: what was found stays protected.
+  const retype = async (text) => {
+    await ksWc.executeJavaScript(`(() => { const q = document.querySelector('#q'); q.value = ''; q.focus(); })()`, true);
+    for (const ch of text) {
+      ksWc.sendInputEvent({ type: 'char', keyCode: ch });
+      await wait(45);
+    }
+  };
+  const typedBefore = suggestions.length;
+  await retype(question.slice(1));
+  await waitFor(() => suggestions.slice(typedBefore).some((s) => s.endsWith('Bielefeld?')), 5000);
+  const flickered = suggestions.slice(typedBefore).filter((s) => /Hiltrud|Pfannenstiel/.test(s));
+  check('suggestions while typing: a name found once stays protected at every key', suggestions.length - typedBefore > 40 && flickered.length === 0, { flickered: flickered.slice(-5), count: suggestions.length - typedBefore });
+  await retype(question);
+  await waitFor(() => suggestions.at(-1) && suggestions.at(-1).startsWith('Was') && suggestions.at(-1).endsWith('Bielefeld?'), 5000);
   const partial = suggestions.filter((s) => /Hil|Pfa/.test(s) && !/\[\[PERSON_/.test(s));
   if (process.env.SMOKE_TRACE) process.stderr.write(`  suggestions with name parts in clear: ${JSON.stringify(partial)}\n  all: ${JSON.stringify(suggestions.slice(10))}\n`);
   ksWc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
