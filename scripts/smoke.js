@@ -28,6 +28,8 @@ fs.writeFileSync(path.join(DATA, 'artifacts.json'), JSON.stringify({
   window: { x: 120, y: 80, width: 1180, height: 760, maximized: false },
 }));
 app.setPath('userData', DATA);
+// The texts checked here are the German ones, whatever this machine speaks.
+app.getPreferredSystemLanguages = () => ['de-DE'];
 if (process.env.SMOKE_THEME) nativeTheme.themeSource = process.env.SMOKE_THEME;
 
 // Collect problems of our own UI (not of the loaded web pages).

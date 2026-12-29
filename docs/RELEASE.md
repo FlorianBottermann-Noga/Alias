@@ -9,7 +9,9 @@
    github.com änderst du die Dateien von Hand. Fehlt die Version in
    `CHANGELOG.md` oder `docs/cbom.cdx.json`, wird nichts veröffentlicht.
 2. Alle Tests, jeweils mit 0 Fehlern. Unit-Tests und Oberfläche prüft GitHub
-   vor jedem Release noch einmal selbst, `npm run smoke` (mit Internet) nicht:
+   vor jedem Release selbst. Die Prüfung mit echten Internetseiten startest du
+   vorher unter *Actions › Internet › Run workflow*, weil sie auch scheitert,
+   wenn nur eine fremde Seite gerade streikt. Auf dem eigenen Rechner:
    ```powershell
    npm test
    $env:SMOKE_THEME='light'; npm run smoke:shield
@@ -17,7 +19,6 @@
    Remove-Item Env:SMOKE_THEME
    npm run smoke
    npm run smoke:i18n
-   npm run update:electron
    ```
 3. **Keine echten Daten:** `npm test` prüft Benutzerpfade, E-Mail-Adressen,
    Schlüsseldateien und Dateigrößen (`test/repo-hygiene.test.js`). Zusätzlich

@@ -43,7 +43,7 @@ Alias ist kein Ersatz für Chrome oder Firefox, sondern ein Arbeitsplatz für KI
 - **Eigener Quarantäne-Ordner für Downloads.** Eine Datei schadet erst, wenn man sie öffnet, und genau dort greift Alias ein: Rückfrage bei Programmdateien, Markierung „aus dem Internet“, Öffnen in der Windows-Sandbox. Ein zweiter Ort hieße nur, dass man seine Datei sucht. Downloads landen im normalen Ordner „Downloads“.
 - **Web-Filter und Sperrlisten.** Eine Sperre gälte nur in Alias und wäre mit jedem anderen Browser umgangen. Sie verwässert den Kern und widerspricht der Regel, dass Alias Seiten nicht filtert.
 - **Mehrfachauswahl und Favoriten in „Dokumente“.** Bisher nicht gebraucht; das Menü „…“ jeder Zeile reicht.
-- **Alias als Browser-Erweiterung oder Begleit-App.** Zurückgestellt. Eine Erweiterung sieht nur, was der Browser ihr zeigt, und könnte nicht verlässlich blockieren, was ungeprüft bleibt.
+- **Alias als Browser-Erweiterung oder Begleit-App.** Zurückgestellt. Erweiterungen können den Inhalt einer Anfrage nicht verlässlich ändern, und genau das ist der Kern von Alias.
 - **Verlauf und Synchronisierung.** Ein gespeicherter Verlauf ist genau die Art Daten, die Alias vermeiden soll; Sync bräuchte einen Server.
 
 ## Plan 0.7–0.8: Isolation und quantensichere Kryptografie
