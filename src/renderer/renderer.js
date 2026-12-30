@@ -1929,7 +1929,7 @@ function startShare(payload) {
   else if (openSheet) { api.shareAnswer(payload.requestId, null); return; } // another question is open
   if (pageOpen) closePage();
   if (docsOpen) closeDocs();
-  shareReq = { requestId: payload.requestId, audio: Boolean(payload.audio), choice: null };
+  shareReq = { requestId: payload.requestId, audio: Boolean(payload.audio), computerSound: Boolean(payload.computerSound), choice: null };
   $('#share-sub').textContent = t('„{title}“ möchte etwas von deinem Bildschirm zeigen. Was soll zu sehen sein?', { title: payload.title });
   $('#share-warn').hidden = !payload.protect;
   const list = $('#share-list');
@@ -1937,7 +1937,7 @@ function startShare(payload) {
   const group = (name, items, kind) => {
     if (!items.length) return;
     list.append(el('h3', 'share-group', name));
-    const grid = el('div', kind === 'tab' ? 'share-tabs' : 'share-grid');
+    const grid = el('div', kind === 'tab' || kind === 'system' ? 'share-tabs' : 'share-grid');
     grid.setAttribute('role', 'listbox');
     grid.setAttribute('aria-label', name);
     for (const item of items) {
@@ -1949,6 +1949,8 @@ function startShare(payload) {
       b.dataset.id = item.id;
       if (kind === 'tab') {
         b.append(el('strong', '', item.title || item.host), el('small', '', item.self ? t('{host} · dieser Tab', { host: item.host }) : item.host));
+      } else if (kind === 'system') {
+        b.append(el('strong', '', item.name), el('small', '', item.note));
       } else {
         const img = el('img');
         img.alt = '';
@@ -1965,6 +1967,7 @@ function startShare(payload) {
   group(t('Tabs'), payload.tabs || [], 'tab');
   group(t('Fenster'), payload.windows || [], 'window');
   group(t('Bildschirme'), payload.screens || [], 'screen');
+  if (payload.system) group(t('Fenster und Bildschirme'), [{ id: 'system', name: t('Fenster oder ganzer Bildschirm'), note: t('Dein System fragt dich danach, was genau.') }], 'system');
   if (!list.children.length) list.append(el('p', 'fine', t('Gerade gibt es nichts, was sich teilen lässt.')));
   // One Tab stop for all choices (the arrow keys move between them).
   $$('#share-list .share-item').forEach((b, index) => { b.tabIndex = index ? -1 : 0; });
@@ -1984,10 +1987,10 @@ function pickShare(kind, id) {
     b.classList.toggle('selected', on);
     b.setAttribute('aria-selected', String(on));
   }
-  // Sound: a tab's own sound, or the whole computer's with a screen
-  // (Windows has no sound of a single window).
+  // Sound: a tab's own sound, or on Windows the whole computer's with a screen
+  // (there is no sound of a single window).
   const audioRow = $('#share-audio-row');
-  const canAudio = shareReq.audio && (kind === 'tab' || kind === 'screen');
+  const canAudio = shareReq.audio && (kind === 'tab' || (kind === 'screen' && shareReq.computerSound));
   audioRow.hidden = !canAudio;
   $('#share-audio-label').textContent = kind === 'screen' ? t('Ton des PCs teilen') : t('Ton des Tabs teilen');
   if (!canAudio) $('#share-audio').checked = false;

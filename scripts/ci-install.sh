@@ -1,11 +1,11 @@
 #!/bin/bash
 # Used by .github/workflows/install.yml on a clean Ubuntu: the install command
-# as a user runs it, then once more over the installation, then the removal.
-# Without ALIAS_INSTALL_FROM everything comes from the published release.
+# as a user runs it, then once more over the installation, several starts, then
+# the removal. Without ALIAS_INSTALL_FROM everything comes from the published
+# release. With CI_WAYLAND=1 all of it under Wayland (ci-desktop.sh).
 set -euo pipefail
 program='/opt/SlowAutomatics Alias/slowautomatics-alias'
-openbox >/dev/null 2>&1 &
-eval "$(printf 'ci' | gnome-keyring-daemon --unlock --components=secrets)"
+. "$(dirname "$0")/ci-desktop.sh"
 
 install_alias() {
   if [ -n "${ALIAS_INSTALL_FROM:-}" ]; then sh < install.sh
@@ -16,11 +16,14 @@ stop_alias() {
   for _ in $(seq 20); do pgrep -f "^$program" >/dev/null || return 0; sleep 1; done
   echo 'Alias does not quit.'; return 1
 }
+window_within() { # seconds
+  for _ in $(seq "$1"); do alias_window && return 0; sleep 1; done
+  return 1
+}
 
 for round in 'first installation' 'installed again'; do
   install_alias
-  for _ in $(seq 60); do xdotool search --onlyvisible --class slowautomatics-alias >/dev/null 2>&1 && break; sleep 1; done
-  xdotool search --onlyvisible --class slowautomatics-alias >/dev/null || { echo 'No window of Alias after 60 seconds.'; exit 1; }
+  window_within 60 || { echo "$round: no window of Alias after 60 seconds."; picture started.png; exit 1; }
   sleep 8
   pid=$(pgrep -o -f "^$program")
   # Ubuntu's rule for the sandbox is in force, and the sandbox is on.
@@ -30,12 +33,26 @@ for round in 'first installation' 'installed again'; do
   # The keyring protects the key of the stored data.
   test -s "$HOME/.config/ArtifactDock/account.bin"
   if [ "$round" = 'first installation' ]; then
-    import -window root started.png
+    picture started.png
     # Installing over a running Alias must be refused, not done.
     if install_alias; then echo 'Running Alias not noticed.'; exit 1; fi
   fi
   stop_alias
 done
+
+# A single start proves nothing: under Wayland the window stayed hidden only
+# now and then (src/main/first-show.js), on 2 of 58 starts of 0.35.1 with an
+# idle computer, but on 31 of 49 with a busy one. So keep it busy.
+starts=10 shown=0 busy=()
+for _ in $(seq "$(nproc)"); do (while :; do :; done) & busy+=($!); done
+for _ in $(seq $starts); do
+  "$program" >/dev/null 2>&1 &
+  if window_within 20; then shown=$((shown + 1)); fi
+  stop_alias
+done
+kill "${busy[@]}"
+echo "The window appeared on $shown of $starts starts ($XDG_SESSION_TYPE)."
+test "$shown" = "$starts"
 
 if [ -z "${ALIAS_INSTALL_FROM:-}" ]; then
   node scripts/ci-asks.js accept

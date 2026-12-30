@@ -86,12 +86,12 @@ async function capture(name) {
   const win = dockApp.getWindow();
   const bounds = win.getBounds();
   const scale = screen.getDisplayMatching(bounds).scaleFactor;
-  const sources = await desktopCapturer.getSources({
+  // A window that has just appeared is not in the list at once.
+  const source = await waitFor(async () => (await desktopCapturer.getSources({
     types: ['window'],
     thumbnailSize: { width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) },
-  });
-  const source = sources.find((s) => s.id === win.getMediaSourceId());
-  if (!source || source.thumbnail.isEmpty()) return check(`screenshot ${name}`, false, 'window not capturable');
+  })).find((s) => s.id === win.getMediaSourceId() && !s.thumbnail.isEmpty()), 5000);
+  if (!source) return check(`screenshot ${name}`, false, 'window not capturable');
   fs.writeFileSync(path.join(OUT, `${name}.png`), source.thumbnail.toPNG());
 }
 
@@ -104,7 +104,7 @@ const visibleView = () => [...views().entries()].filter(([, e]) => e.visible).ma
 async function run() {
   await app.whenReady();
   const win = await waitFor(() => dockApp.getWindow());
-  await waitFor(() => win.isVisible());
+  check('the window is shown', Boolean(await waitFor(() => win.isVisible())));
   win.setAlwaysOnTop(true);
   await waitFor(() => !win.webContents.isLoading());
 

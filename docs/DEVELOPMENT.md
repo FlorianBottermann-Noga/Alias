@@ -45,6 +45,8 @@ npm run eval:model              # the same with the local model (Electron, offli
 npm run smoke:shield            # end-to-end test (pseudonymisation, sidebar, browser security, PQ indicator, downloads, sandbox) against local test servers (offline)
 npm run cbom                    # rewrite docs\cbom.cdx.json from the crypto inventory
 npm run smoke                   # end-to-end test of the app (needs internet)
+npm run smoke:start             # offline: starts Alias ten times, its window must appear each time
+npm run smoke:gnome             # on GitHub only: second start and screen sharing on GNOME under Wayland
 npm run smoke:i18n              # offline: interface in English, French and Spanish, every page without German leftovers
 npm run check:electron          # is Electron (and with it Chromium) the latest version? Asks the npm registry
 npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG (GitHub does this daily)
@@ -63,13 +65,15 @@ Nothing here needs a PC of one's own. Open *Actions*, choose the workflow, *Run 
 
 | Workflow | What it does | When |
 | --- | --- | --- |
-| CI | Unit tests on Windows and Ubuntu, Alias starts on Ubuntu in every language | every push to `main`, every pull request |
-| Interface | `smoke:shield` dark and light on Windows and Ubuntu, `smoke:i18n` on Windows | with every release, or by hand |
+| CI | Unit tests on Windows and Ubuntu. Alias starts ten times in a row and in every language on Ubuntu, under X11 and Wayland. Second start and screen sharing on GNOME | every push to `main`, every pull request |
+| Interface | `smoke:shield` dark and light on Windows and on Ubuntu under X11 and Wayland, `smoke:i18n` on Windows | with every release, or by hand |
 | Internet | `smoke` with real pages on Windows and Ubuntu. Skips the Google sign-in, and says so, when claude.ai shows the test machine its bot check | with every new Electron, or by hand |
-| Installation | Installs the published release with the commands of the README | after every release, or by hand |
-| Update | A real update from one installed version to the next, with throwaway keys; changed files must be refused | with every new Electron, or by hand after changes to updater, setup or signing |
+| Installation | Installs the published release with the commands of the README, on Ubuntu under X11 and Wayland, and starts it ten times | after every release, or by hand |
+| Update | A real update from one installed version to the next, with throwaway keys; changed files must be refused. On Ubuntu under X11 and Wayland | with every new Electron, or by hand after changes to updater, setup or signing |
 | Electron | Looks for a new Electron, runs all of the above, opens a pull request | daily |
 | Release, New version | Builds, tests, signs and publishes a version | only when the maintainer publishes, see [RELEASE.md](RELEASE.md) |
+
+Wayland is tested on Ubuntu 24.04 and 26.04, X11 on 24.04. Ubuntu 26.04 has no X11 desktop any more.
 
 On your own Windows PC `smoke:shield` needs an unlocked screen, a closed Alias and about ten minutes without clicks, and it overwrites the clipboard. That is why the workflow is usually the easier way.
 
@@ -112,4 +116,4 @@ third_party/licenses/  Licence texts of model and runtime, note on the place lis
 model-assets.json  Sources, sizes and SHA-256 of the model files (likewise pdfjs-, dictionaries- and speech-assets.json)
 ```
 
-More on structure and rules: [CLAUDE.md](../CLAUDE.md). Contributing: [CONTRIBUTING.md](../CONTRIBUTING.md). Reporting security vulnerabilities: [SECURITY.md](../SECURITY.md). Publishing a release: [docs/RELEASE.md](RELEASE.md). Changes: [CHANGELOG.md](../CHANGELOG.md). What is planned and what is deliberately not: [docs/ROADMAP.md](ROADMAP.md).
+More on structure and rules: [CLAUDE.md](../CLAUDE.md). Contributing: [CONTRIBUTING.md](../CONTRIBUTING.md). Reporting security vulnerabilities: [SECURITY.md](../SECURITY.md). Publishing a release: [docs/RELEASE.md](RELEASE.md). Checking the Linux package from another program: [docs/PAKET-PRUEFEN.md](PAKET-PRUEFEN.md) (German). Changes: [CHANGELOG.md](../CHANGELOG.md). What is planned and what is deliberately not: [docs/ROADMAP.md](ROADMAP.md).

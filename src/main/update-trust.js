@@ -13,7 +13,10 @@
 // only if, for EVERY algorithm in REQUIRED_ALGS, a signature verifies under a
 // public key pinned in update-trust.json (hybrid: classical and post-quantum
 // must both hold, BSI TR-02102-1). The manifest names the installer's size
-// and SHA-256; nothing else is taken from the network unchecked. Algorithm
+// and SHA-256 ("file"); nothing else is taken from the network unchecked.
+// Since 0.36.0 it names the Linux package too ("deb"), for other programs that
+// install it (docs/PAKET-PRUEFEN.md). Copies before that ignore the field, so
+// neither the format nor "file" may change. Algorithm
 // names travel with the signatures, so the set can change later (crypto
 // agility) by shipping new pinned keys in a release signed with the old ones.
 
@@ -27,6 +30,7 @@ const MAX_ENVELOPE_BYTES = 64 * 1024;
 const MAX_INSTALLER_BYTES = 1536 * 1024 * 1024;
 const VERSION = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.exe$/;
+const packageName = (version) => `slowautomatics-alias_${version}_amd64.deb`;
 
 function codeError(code, detail = '') {
   const err = new Error(detail ? `${code}: ${detail}` : code);
@@ -84,13 +88,17 @@ function checkManifest(m, { product } = {}) {
   if (product && m.product !== product) fail('product');
   if (typeof m.version !== 'string' || !VERSION.test(m.version)) fail('version');
   if (typeof m.released !== 'string' || Number.isNaN(Date.parse(m.released))) fail('released');
-  const f = m.file;
-  if (!f || typeof f !== 'object') fail('file');
-  if (typeof f.name !== 'string' || !FILE_NAME.test(f.name)) fail('file name');
-  if (!Number.isInteger(f.size) || f.size < 1 || f.size > MAX_INSTALLER_BYTES) fail('file size');
-  if (typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256)) fail('file sha256');
-  if (typeof f.url !== 'string' || !/^https:\/\/[^\s]+$/.test(f.url)) fail('file url');
-  try { new URL(f.url); } catch (_) { fail('file url'); }
+  const checkFile = (f, what, nameOk) => {
+    if (!f || typeof f !== 'object') fail(what);
+    if (typeof f.name !== 'string' || !nameOk(f.name)) fail(`${what} name`);
+    if (!Number.isInteger(f.size) || f.size < 1 || f.size > MAX_INSTALLER_BYTES) fail(`${what} size`);
+    if (typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256)) fail(`${what} sha256`);
+    if (typeof f.url !== 'string' || !/^https:\/\/[^\s]+$/.test(f.url)) fail(`${what} url`);
+    try { new URL(f.url); } catch (_) { fail(`${what} url`); }
+  };
+  checkFile(m.file, 'file', (name) => FILE_NAME.test(name));
+  // Missing in the manifests before 0.36.0; Alias itself does not need it.
+  if (m.deb !== undefined) checkFile(m.deb, 'deb', (name) => name === packageName(m.version));
   return m;
 }
 
@@ -153,6 +161,7 @@ module.exports = {
   MAX_ENVELOPE_BYTES,
   VERSION,
   FILE_NAME,
+  packageName,
   codeError,
   keyIdOf,
   exportPublic,

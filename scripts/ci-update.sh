@@ -2,25 +2,23 @@
 # A real update on a clean Ubuntu (.github/workflows/update-test.yml): the old
 # version is installed with install.sh, refuses a changed manifest, notices
 # the new release by itself, and the install command puts it over the old one.
+# With CI_WAYLAND=1 all of it under Wayland (ci-desktop.sh).
 set -euo pipefail
 old=$1 new=$2
 program='/opt/SlowAutomatics Alias/slowautomatics-alias'
 data="$HOME/.config/ArtifactDock" work="$RUNNER_TEMP/update-work"
 mkdir -p "$work" pictures "$HOME/.pki/nssdb"
-openbox >/dev/null 2>&1 &
-eval "$(printf 'ci' | gnome-keyring-daemon --unlock --components=secrets)"
+. "$(dirname "$0")/ci-desktop.sh"
 
 say() { echo "$(date +%H:%M:%S)  $*"; }
-picture() { import -window root "pictures/linux-$1.png"; }
 wait_for() { # what, seconds, command
   local what=$1 seconds=$2; shift 2
   for _ in $(seq "$seconds"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done
-  picture failed; cat "$work/requests.log" 2>/dev/null || true; ls -la "$data/updates" 2>/dev/null || true
+  picture pictures/linux-failed.png; cat "$work/requests.log" 2>/dev/null || true; ls -la "$data/updates" 2>/dev/null || true
   echo "After $seconds seconds still not: $what"; exit 1
 }
-window() { xdotool search --onlyvisible --class slowautomatics-alias; }
 stopped() { ! pgrep -f "^$program"; }
-start_alias() { (setsid "$program" >/dev/null 2>&1 </dev/null &); wait_for 'a window of Alias' 60 window; sleep 3; say 'Alias runs'; }
+start_alias() { (setsid "$program" >/dev/null 2>&1 </dev/null &); wait_for 'a window of Alias' 60 alias_window; sleep 3; say 'Alias runs'; }
 stop_alias() { pkill -f "^$program" || true; wait_for 'Alias has quit' 30 stopped; say 'Alias closed'; }
 is_version() { local v; v=$(dpkg-query -W -f '${Version}' slowautomatics-alias); test "$v" = "$1" || { echo "Installed: $v, expected: $1"; exit 1; }; }
 requests() { grep -cE "$1" "$work/requests.log" 2>/dev/null || true; }
@@ -37,7 +35,7 @@ trap 'kill $server 2>/dev/null || true' EXIT
 wait_for 'the server' 20 test -e "$work/ready"
 
 ALIAS_INSTALL_FROM="$PWD/old" sh < install.sh
-wait_for 'a window of Alias' 60 window
+wait_for 'a window of Alias' 60 alias_window
 sleep 6
 is_version "$old"
 stop_alias
@@ -55,7 +53,7 @@ say 'changed manifest: refused'
 echo good > "$work/mode"
 start_alias
 wait_for 'Alias knows the new version' 240 test -s "$data/updates/pending.json"
-sleep 1; picture told
+sleep 1; picture pictures/linux-told.png
 test "$(ls "$data/updates")" = pending.json
 test "$(requests '\.(deb|exe)')" = 0
 say 'the new version is announced, nothing downloaded'
@@ -63,8 +61,8 @@ stop_alias
 is_version "$old"
 
 ALIAS_INSTALL_FROM="$PWD/new" sh < install.sh
-wait_for 'a window of Alias' 60 window
-sleep 8; picture after
+wait_for 'a window of Alias' 60 alias_window
+sleep 8; picture pictures/linux-after.png
 is_version "$new"
 nothing_kept || { echo 'The old note was not cleaned up.'; exit 1; }
 stop_alias

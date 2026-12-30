@@ -14,6 +14,8 @@ module.exports = {
   DATA_DIR: 'ArtifactDock', // %APPDATA% folder, kept from the first name
   IS_MAC: process.platform === 'darwin',
   IS_LINUX: process.platform === 'linux',
+  // As Chromium decides whether only the desktop itself may list screens and windows.
+  IS_WAYLAND: process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland' && Boolean(process.env.WAYLAND_DISPLAY),
 
   PATHS: {
     icon: path.join(ROOT, 'assets', 'icon.png'),

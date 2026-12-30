@@ -1,7 +1,7 @@
 {
   "name": "slowautomatics-alias",
   "productName": "SlowAutomatics Alias",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "description": "SlowAutomatics Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
   "main": "src/main/main.js",
   "desktopName": "slowautomatics-alias.desktop",
@@ -24,6 +24,8 @@
     "smoke": "electron scripts/smoke.js",
     "smoke:shield": "electron scripts/smoke-shield.js",
     "smoke:i18n": "electron scripts/smoke-i18n.js",
+    "smoke:start": "node scripts/smoke-start.js",
+    "smoke:gnome": "electron scripts/smoke-gnome.js",
     "eval:speech": "electron scripts/eval-speech.js",
     "model": "node scripts/model-assets.js",
     "speech": "node scripts/speech-assets.js",

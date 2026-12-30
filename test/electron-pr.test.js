@@ -55,8 +55,28 @@ test('pull request: a failed or unfinished test makes it a draft and names the j
   assert.match(make(second).body, /im zweiten Versuch bestanden/);
 });
 
+test('pull request: what passed only the second time is named, with its first failure', () => {
+  const tests = passed();
+  Object.assign(tests[0], { attempt: 2, first: [{ name: 'ubuntu-26.04, Wayland', url: 'https://example.org/job/9' }] });
+  const { ok, body } = make(tests);
+  assert.equal(ok, true);
+  assert.match(body, /Erst im zweiten Versuch bestanden[\s\S]*- \[ubuntu-26\.04, Wayland\]\(https:\/\/example\.org\/job\/9\)/);
+  assert.doesNotMatch(make(passed()).body, /Erst im zweiten/);
+});
+
 test('every test workflow can be started on a branch', () => {
   for (const [file] of TESTS) assert.match(read(`.github/workflows/${file}`), /\n {2}workflow_dispatch:/, file);
+});
+
+test('a new Electron meets Wayland in every workflow with a window, on both versions of Ubuntu', () => {
+  const started = new Set(TESTS.map(([file]) => file));
+  for (const file of ['ci.yml', 'interface.yml', 'install.yml', 'update-test.yml']) {
+    const text = read(`.github/workflows/${file}`);
+    assert.match(text, /CI_WAYLAND: \$\{\{ matrix\.system == 'Wayland' && '1' \|\| '' \}\}/, file);
+    assert.match(text, /\{ os: ubuntu-26\.04, system: Wayland \}|os: \[ubuntu-24\.04, ubuntu-26\.04\]\n\s+system: \[X11, Wayland\]/, file);
+    // Started by electron-pr.js itself, or as a part of the trial release.
+    assert.ok(started.has(file) || (started.has('release.yml') && read('.github/workflows/release.yml').includes(`uses: ./.github/workflows/${file}`)), file);
+  }
 });
 
 test('electron.yml: read-only by default, no code from npm next to write access, nothing merged or published', () => {

@@ -10,6 +10,8 @@
 //     On the branch electron/<version>: starts every test workflow, waits for
 //     them, repeats once what failed, and opens the pull request with the
 //     results. If something still fails, it is a draft and cannot be merged.
+//     What passed only the second time is named too: some faults, above all
+//     under Wayland, come only now and then.
 //
 // It never merges and never publishes.
 
@@ -20,10 +22,10 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const REPO = process.env.GITHUB_REPOSITORY || 'FlorianBottermann-Noga/Alias';
 const TESTS = [
-  ['ci.yml', 'Unit-Tests unter Windows und Ubuntu, Start von Alias unter Ubuntu'],
-  ['release.yml', 'Setup und Paket gebaut und installiert, Oberfläche hell, dunkel und in allen Sprachen'],
+  ['ci.yml', 'Unit-Tests unter Windows und Ubuntu, Start von Alias unter Ubuntu mit X11, Wayland und GNOME'],
+  ['release.yml', 'Setup und Paket gebaut und installiert, Oberfläche hell, dunkel und in allen Sprachen, unter Ubuntu auch mit Wayland'],
   ['internet.yml', 'Echte Internetseiten. Die Google-Anmeldung entfällt, wenn claude.ai dem Testrechner eine Bot-Prüfung zeigt'],
-  ['update-test.yml', 'Echtes Update von der jetzigen auf die neue Version'],
+  ['update-test.yml', 'Echtes Update von der jetzigen auf die neue Version, unter Ubuntu auch mit Wayland'],
 ];
 const EVERY = 30 * 1000;
 const AT_MOST = 200 * 60 * 1000;
@@ -71,6 +73,7 @@ async function runTests(branch, sha) {
       t.ok = run.conclusion === 'success';
       if (!t.ok && t.attempt === 1) {
         console.log(`${t.file}: fehlgeschlagen, zweiter Versuch`);
+        t.first = t.failed;
         gh('run', 'rerun', t.id, '--failed');
         t.attempt = 2;
         continue;
@@ -94,6 +97,7 @@ function result(t) {
 function pullRequest({ version, electron, changelog, tests, repo = REPO }) {
   const ok = tests.length > 0 && tests.every((t) => t.done && t.ok);
   const failed = tests.flatMap((t) => (t.done && t.ok ? [] : t.failed || []));
+  const unsteady = tests.flatMap((t) => (t.done && t.ok ? t.first || [] : []));
   const lines = [
     ok ? 'Es gibt ein neues Electron. **Alle Prüfungen sind bestanden.**'
       : 'Es gibt ein neues Electron, aber **nicht alle Prüfungen sind bestanden**. Dieser Pull Request ist deshalb ein Entwurf. Bitte übernimm ihn so nicht.',
@@ -103,6 +107,7 @@ function pullRequest({ version, electron, changelog, tests, repo = REPO }) {
     ...tests.map((t) => `| ${t.title} | ${result(t)} |`),
     '',
     ...(failed.length ? ['Fehlgeschlagen:', '', ...failed.map((j) => `- [${j.name}](${j.url})`), ''] : []),
+    ...(unsteady.length ? ['**Erst im zweiten Versuch bestanden.** Das kann am Testrechner liegen. Es kann aber auch ein Fehler sein, der nur manchmal auftritt. Sieh dir vor dem Übernehmen an, was beim ersten Mal schiefging:', '', ...unsteady.map((j) => `- [${j.name}](${j.url})`), ''] : []),
     `**Neu in Alias ${version}**`,
     '',
     newest(changelog),

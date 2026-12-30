@@ -85,7 +85,7 @@ const lang = () => ui('document.documentElement.lang');
 async function run() {
   await app.whenReady();
   const win = await waitFor(() => dockApp.getWindow());
-  await waitFor(() => win.isVisible());
+  check('the window is shown', Boolean(await waitFor(() => win.isVisible())));
   await waitFor(() => ui(`!document.querySelector('#terms-gate').classList.contains('pending')`), 8000);
 
   // 1. The terms screen: switch to English before accepting.

@@ -113,9 +113,10 @@ jobs:
 
   sign:
     needs: [keys, build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04 # its openssl knows ML-DSA, so check-package.py checks both signatures
     timeout-minutes: 10
     env:
+      OLD: ${{ needs.keys.outputs.old }}
       NEW: ${{ needs.keys.outputs.new }}
     steps:
       - uses: actions/checkout@v7
@@ -137,6 +138,7 @@ jobs:
           npm version "$NEW" --no-git-tag-version --allow-same-version
           rm dist/SHA256SUMS.txt && npm run -s checksums
           (set -a; . test-keys/throwaway.env; node scripts/release-sign.js)
+          python3 scripts/check-package.py --trust update-trust.json --installed "$OLD" dist/alias-update.json "dist/slowautomatics-alias_${NEW}_amd64.deb"
       - uses: actions/upload-artifact@v7
         with:
           name: feed
@@ -187,8 +189,15 @@ jobs:
 
   ubuntu:
     needs: [keys, sign]
-    name: Ubuntu
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, system: X11 }
+          - { os: ubuntu-24.04, system: Wayland }
+          - { os: ubuntu-26.04, system: Wayland }
+    name: ${{ matrix.os }}, ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       OLD: ${{ needs.keys.outputs.old }}
@@ -210,14 +219,15 @@ jobs:
       - name: Window system and keyring
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends xvfb openbox dbus-daemon gnome-keyring xdotool imagemagick libnss3-tools
+          sudo apt-get install -qy --no-install-recommends ${{ matrix.system == 'X11' && 'xvfb openbox xdotool imagemagick' || 'weston' }} dbus-daemon gnome-keyring libnss3-tools
       - name: Update
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-update.sh "$OLD" "$NEW"
+        run: ${{ matrix.system == 'X11' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} dbus-run-session -- bash scripts/ci-update.sh "$OLD" "$NEW"
         env:
+          CI_WAYLAND: ${{ matrix.system == 'Wayland' && '1' || '' }}
           XDG_CURRENT_DESKTOP: ubuntu:GNOME
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pictures-ubuntu
+          name: pictures-${{ matrix.os }}-${{ matrix.system }}
           path: pictures
           retention-days: 1

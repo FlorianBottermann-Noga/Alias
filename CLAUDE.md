@@ -45,6 +45,13 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
 - **Sandbox:** never add `--no-sandbox`. Ubuntu needs `npm run setup:linux` (AppArmor rule, `scripts/linux-setup.js`).
 - **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), installing updates (the updater only tells about a newer version, `installs: false`, status `newer`). Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
 - **Paths** are case-sensitive (`sameCase` in `folders.js`).
+- **Wayland** is Ubuntu's default, and Electron runs on it natively (`config.IS_WAYLAND`). What differs, measured on Weston and on GNOME 46 and 50:
+  - A hidden window has no surface, so `ready-to-show` often never comes: show a window only through `whenReadyToShow` (`first-show.js`), never on that event alone (`test/first-show.test.js` looks for it).
+  - No program can take the keyboard: `focus()` only marks the window, and one minimised in the dock stays minimised (`isMinimized()` is false for it). Bring the window forward only through `bringForward` (`bring-forward.js`).
+  - `desktopCapturer.getSources` opens a dialog of the desktop, every time. Ask only after the user chose "Fenster oder ganzer Bildschirm" in our sheet (`screenshare.js`), never to look around.
+  - Windows have no position (`getBounds()` says something, `setPosition` does nothing), and `minimize()` followed at once by `restore()` leaves the window minimised.
+  - Chromium drops every key until a page has been drawn for the first time, and that can take seconds. Tests wait until a key arrives (`keysArrive` in `smoke-shield.js`).
+  - Faults come only now and then, so tests start Alias several times. Tests: `smoke:start`, `smoke:shield` and `smoke:i18n` with `CI_WAYLAND=1` (Weston), `smoke:gnome` with `CI_WAYLAND=gnome` (`scripts/ci-desktop.sh`), on Ubuntu 24.04 and 26.04, also with the installed package and a real update. `smoke` still needs X11 there, its screenshots come from the desktop.
 
 Tab kinds (`tab.kind`):
 
@@ -389,6 +396,8 @@ npm start                     # run the app
 npm test                      # unit tests (node:test, no Electron): test/*.test.js
 npm run smoke:shield          # offline end-to-end test: shield, sidebar, web security, downloads (mock servers)
 npm run smoke                 # end-to-end test of the real app (needs internet)
+npm run smoke:start           # offline: starts Alias ten times, its window must appear each time
+npm run smoke:gnome           # GitHub only (ci.yml): second start and screen sharing on a GNOME without a screen
 npm run smoke:i18n            # offline: switches to English, French, Spanish, checks every page for German left, back to German
 node scripts/i18n-scan.js     # texts of the UI without English (French/Spanish counted, --all lists them), German literals not passed through t()
 node scripts/i18n-scan.js --keys fr   # the keys French (or es) still lacks, as JSON
@@ -416,7 +425,7 @@ npm run checksums             # dist/SHA256SUMS.txt for the installers of this v
 ```
 
 Smoke options: `SMOKE_TRACE=1` (print each check), `SMOKE_THEME=light|dark`,
-`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_ONLY=a11y` / `SMOKE_ONLY=update` (smoke-shield: the accessibility or the update step alone). Electron's console output only shows up
+`SMOKE_EMPTY=1`, `SMOKE_OUT=<dir>`, `SMOKE_PICTURES=0` (smoke-shield without screenshots; no step may rely on the pause they make), `SMOKE_ONLY=a11y` / `SMOKE_ONLY=update` (smoke-shield: the accessibility or the update step alone). Electron's console output only shows up
 when redirected to a file (`npx electron scripts/smoke.js *> smoke.log`).
 
 Run `npm test`, `npm run smoke:shield` and `npm run smoke` before committing,
@@ -429,6 +438,8 @@ overwrites the clipboard.
 | Path | Role |
 | --- | --- |
 | `src/main/main.js` | Lifecycle, window, shortcuts, `actions.*`, state broadcast, preview requests |
+| `src/main/first-show.js` | `whenReadyToShow`: shows a window created with `show: false`, also where `ready-to-show` never comes (Wayland); Electron-free, unit-tested |
+| `src/main/bring-forward.js` | `bringForward`: window to the front with the keyboard (second start, notification click, question before quitting), also under Wayland; Electron-free, unit-tested |
 | `src/main/config.js` | Constants (paths, hosts, partitions, search engines, theme) |
 | `src/main/urls.js` | Pure link/title helpers – Electron-free, unit-tested |
 | `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |
@@ -466,8 +477,9 @@ overwrites the clipboard.
 | `src/main/disk.js` | `readSteady` (a data file another program holds for a moment is tried again) and `writeDurable` (tmp, fsync, rename); used by `store.js` and `shield-store.js`; `test/disk.test.js` |
 | `src/renderer/icons.js` | The one icon set (`data-icon`, `AliasIcons.svg`), UMD, `test/icons.test.js` |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
-| `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed; the updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
+| `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed. The manifest names the setup (`file`) and the Linux package (`deb`, for other programs, `docs/PAKET-PRUEFEN.md`). Never change the format or `file`: released copies would accept no update any more (`test/package.test.js` asks a frozen copy of the 0.35.1 check). The updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-check.js`, `release-sign.js` | Keeping Electron current in one command; the release keys (GitHub secrets), their check and the signed manifest (`release-tools.js` shared, `test/release-tools.test.js`) |
+| `scripts/check-package.py` | How another program checks the Linux package: Python and openssl, no code of Alias. Run on every release and by `test/package.test.js` (Linux only) |
 | `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, German institutions `orgs-de.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
@@ -480,7 +492,7 @@ overwrites the clipboard.
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
 | `install.ps1`, `install.sh`, `scripts/ci-install.*`, `scripts/ci-asks.js`, `.github/workflows/{release,new-version,interface,install}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines, runs the interface tests, signs, publishes and then installs the published release, which must ask for updates; `new-version.yml` sets the tag from a browser; a branch `release-check/*` does all but sign and publish (`docs/RELEASE.md`, `test/install.test.js`) |
 | `.github/workflows/electron.yml`, `scripts/electron-pr.js` | Daily: a new Electron goes on a branch `electron/<version>` (`update-electron.js --raise`), every test workflow runs on it, then a pull request with the results; a draft if one failed. Merges and publishes nothing (`test/electron-pr.test.js`) |
-| `.github/workflows/{internet,update-test}.yml`, `scripts/ci-update.*`, `scripts/ci-linux.sh` | `npm run smoke` on clean machines; a real update from one installed version to the next, with throwaway keys and a server on the test machine, changed files refused |
+| `.github/workflows/{internet,update-test}.yml`, `scripts/ci-update.*`, `scripts/ci-linux.sh`, `scripts/ci-desktop.sh` | `npm run smoke` on clean machines; the desktop of the Linux tests (X11, Weston, GNOME); a real update from one installed version to the next, with throwaway keys and a server on the test machine, changed files refused |
 | `README.md`, `README.de.md`, `docs/GUIDE.md`, `docs/HANDBUCH.md`, `docs/DEVELOPMENT.md` | READMEs: short, what a newcomer needs. Every feature in detail: GUIDE (English) and HANDBUCH (German), keep both in step. DEVELOPMENT: running from source, commands, structure |
 | `docs/THREAT-MODEL.md`, `docs/BEDROHUNGSMODELL.md` | Whom Alias protects against and whom not (English and German, keep both in step with the READMEs' limits) |
 | `docs/DATENSCHUTZ.md`, `docs/BARRIEREFREIHEIT.md` | For controllers under the GDPR (inventory, TOM, records template, DPIA help, AI Act, CRA) and the accessibility statement (WCAG 2.2 AA / EN 301 549, self-assessed, not audited); keep them in step with features |
@@ -1260,6 +1272,7 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Tracking protection strips cookie headers only; `document.cookie` and
   storage inside third-party iframes are not blocked. `siteOf` uses a short
   multi-label suffix list, not the full Public Suffix List.
-- Not tested on Linux yet: sharing the screen under Wayland, Ubuntu newer
-  than 24.04, desktops other than GNOME.
+- Not tested on Linux yet: desktops other than GNOME, a real screen with a
+  graphics card. Under Wayland outside GNOME nobody tells the time without
+  input, so the app lock does not lock by itself there.
 - The Windows setup is unsigned (Authenticode). A tag `v<version>` publishes without a further question and reaches every installed copy within a day: only with the owner's yes (docs/RELEASE.md).

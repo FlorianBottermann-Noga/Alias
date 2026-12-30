@@ -1,5 +1,32 @@
 # Änderungen
 
+## 0.36.0 – 2026-12-30
+
+Das Paket für Ubuntu und Debian ist jetzt digital unterschrieben. An der Bedienung ändert sich nichts.
+
+- **Unterschrift für das Linux-Paket:** Bisher trug nur das Setup für Windows die zwei digitalen Unterschriften. Für das Linux-Paket gab es nur eine Prüfsumme aus demselben Release. Jetzt gelten die Unterschriften für beide.
+- **Für andere Programme:** Ein Programm kann damit prüfen, ob das Paket wirklich vom Herausgeber von Alias kommt, und es dann selbst aktualisieren. Wie das geht, steht mit einem fertigen Beispiel in [PAKET-PRUEFEN.md](docs/PAKET-PRUEFEN.md).
+- **Updates unter Windows:** Installierte Versionen ab 0.35.0 nehmen neue Versionen weiterhin an.
+
+## 0.35.3 – 2026-12-30
+
+Alias kommt unter Ubuntu mit Wayland besser zurecht. Unter Windows ändert sich nichts.
+
+- **Alias noch einmal starten:** Läuft Alias schon, bringt ein weiterer Start sein Fenster nach vorn, und du kannst gleich losschreiben. Bisher blieb es unter Wayland hinter anderen Fenstern oder unten in der Leiste. Dasselbe gilt, wenn du auf eine Benachrichtigung klickst.
+- **Bildschirm teilen:** Alias zeigt jetzt zuerst seine eigene Auswahl. Einen Tab teilst du direkt dort. Möchtest du ein Fenster oder den ganzen Bildschirm zeigen, fragt dich danach dein System, was genau. Bisher kam die Frage des Systems immer zuerst, auch wenn du nur einen Tab teilen wolltest.
+- **Ton beim Teilen:** Unter Linux bietet Alias den Ton des Computers nicht mehr an, denn dort lässt er sich nicht übertragen. Der Ton eines Tabs geht weiterhin.
+- **Mehr Prüfungen auf GitHub:** Die ganze Oberfläche, das installierte Paket und ein echtes Update laufen dort jetzt auch unter Wayland, mit Ubuntu 24.04 und 26.04. Dazu kommt eine Prüfung mit GNOME, der Oberfläche von Ubuntu. Alles läuft auch bei jeder neuen Version von Electron.
+
+## 0.35.2 – 2026-12-30
+
+Unter Ubuntu erscheint das Fenster von Alias jetzt bei jedem Start.
+
+- **Unsichtbares Fenster unter Linux:** Ubuntu zeigt seine Oberfläche normalerweise mit Wayland. Dort blieb das Fenster von Alias oft unsichtbar. Alias lief, aber zu sehen war nichts. Alias wartete auf ein Zeichen von Electron, das unter Wayland nicht zuverlässig kommt. Jetzt zeigt es sein Fenster, sobald die Seite geladen ist, spätestens nach zehn Sekunden.
+- **Noch einmal starten hilft:** Läuft Alias schon und sein Fenster ist nicht zu sehen, bringt ein weiterer Start es nach vorn.
+- **Prüfung auf GitHub:** Alias wird dort jetzt auch unter Wayland gestartet, zehnmal hintereinander. Bisher lief dort unter Linux nur das ältere X11, und mit dem trat der Fehler nicht auf.
+
+Unter Windows ändert sich nichts.
+
 ## 0.35.1 – 2026-12-29
 
 Namen bleiben jetzt auch beim Tippen in Suchfeldern durchgehend geschützt.

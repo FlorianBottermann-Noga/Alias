@@ -112,3 +112,56 @@ test('closing the window cancels an open picker', async () => {
   await done;
   assert.equal(got, undefined);
 });
+
+// Wayland: listing windows and screens opens a dialog of the desktop.
+function setupWayland(getSources) {
+  let asked = 0;
+  const s = setup({ systemPicker: true, getSources: async () => { asked += 1; return getSources(); } });
+  return { ...s, asked: () => asked };
+}
+async function answered(s, choice) {
+  let got = 'nothing yet';
+  const done = s.share.handle(request(), (streams) => { got = streams; });
+  await tick();
+  const before = s.asked();
+  s.share.answer(s.sent[0].arg.requestId, choice);
+  await done;
+  return { got, before };
+}
+
+test('Wayland: our sheet comes first, a tab is shared without the dialog of the desktop', async () => {
+  const s = setupWayland(() => SOURCES);
+  const { got, before } = await answered(s, { kind: 'tab', id: 't2', audio: true });
+  assert.equal(before, 0, 'the dialog is not open before the user chose');
+  assert.equal(s.asked(), 0);
+  assert.deepEqual(got, { video: FRAME, audio: FRAME });
+  const p = s.sent[0].arg;
+  assert.equal(p.system, true);
+  assert.deepEqual([p.windows, p.screens], [[], []]);
+});
+
+test('Wayland: a window or screen is asked for once, and goes to the page without sound', async () => {
+  const s = setupWayland(() => [SOURCES[0]]);
+  const { got, before } = await answered(s, { kind: 'system', id: 'system', audio: true });
+  assert.equal(before, 0);
+  assert.equal(s.asked(), 1);
+  assert.deepEqual(got, { video: SOURCES[0] });
+});
+
+test('Wayland: the dialog of the desktop cancelled shares nothing', async () => {
+  for (const cancelled of [() => [], () => { throw new Error('Failed to get sources.'); }]) {
+    const { got } = await answered(setupWayland(cancelled), { kind: 'system', id: 'system' });
+    assert.equal(got, undefined);
+  }
+});
+
+test('elsewhere there is no such entry, and it cannot be chosen', async () => {
+  const s = setup();
+  let got = 'nothing yet';
+  const done = s.share.handle(request(), (streams) => { got = streams; });
+  await tick();
+  assert.equal(s.sent[0].arg.system, false);
+  s.share.answer(s.sent[0].arg.requestId, { kind: 'system', id: 'system' });
+  await done;
+  assert.equal(got, undefined);
+});

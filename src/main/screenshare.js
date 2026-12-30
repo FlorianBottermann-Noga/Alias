@@ -6,6 +6,10 @@
 // Alias's sheet #share lets the user pick a tab, a window or a screen, and
 // only that goes to the page. Nothing is shared without that choice.
 //
+// Under Wayland no program may list the windows and screens. Asking for them
+// opens a dialog of the desktop, in which the user picks one. So the sheet
+// comes first there, with the tabs and one entry for that dialog.
+//
 // Electron-free: desktopCapturer, the window and the tabs come in as deps,
 // so the choice logic is unit-tested (test/screenshare.test.js).
 
@@ -15,8 +19,9 @@ const THUMB = { width: 320, height: 180 };
 /**
  * What the page gets for the user's choice: Electron's `Streams`, or null
  * (nothing / not available any more). Pure.
- *   choice   { kind: 'tab'|'window'|'screen', id, audio }
- *   sources  desktopCapturer sources of this request
+ *   choice   { kind: 'tab'|'window'|'screen'|'system', id, audio }
+ *   sources  desktopCapturer sources of this request ('system': what the
+ *            user picked in the dialog of the desktop, or nothing)
  *   frameOf  (tabId) => WebFrameMain of that tab's page, or null
  */
 function streamsFor(choice, { sources = [], frameOf = () => null, audioRequested = false } = {}) {
@@ -27,6 +32,7 @@ function streamsFor(choice, { sources = [], frameOf = () => null, audioRequested
     if (!frame) return null;
     return audio ? { video: frame, audio: frame } : { video: frame };
   }
+  if (choice.kind === 'system') return sources[0] ? { video: sources[0] } : null;
   if (choice.kind !== 'window' && choice.kind !== 'screen') return null;
   const source = sources.find((s) => s.id === choice.id);
   if (!source) return null;
@@ -42,6 +48,8 @@ function streamsFor(choice, { sources = [], frameOf = () => null, audioRequested
  * @param {() => Electron.BrowserWindow|null} deps.getWindow
  * @param {(name: string, arg: object) => void} deps.command      opens the sheet in our UI
  * @param {(opts: object) => Promise<Electron.DesktopCapturerSource[]>} deps.getSources
+ * @param {boolean} [deps.systemPicker]   Wayland: getSources opens the dialog of the desktop
+ * @param {boolean} [deps.computerSound]  can the computer's whole sound be shared? (Windows only)
  * @param {(wc) => string|null} deps.tabOf                          tab id of a page
  * @param {() => Array<{id, title, host, frame}>} deps.liveTabs     tabs that can be shared
  * @param {(tabId: string) => {title, host, protect}|null} deps.describe
@@ -79,7 +87,9 @@ function createScreenShare(deps) {
       mine = true;
       const info = deps.describe(tabId) || { title: '', host: '', protect: false };
       const win = deps.getWindow();
-      const sources = await deps.getSources({ types: ['screen', 'window'], thumbnailSize: THUMB, fetchWindowIcons: false });
+      const listSources = () => deps.getSources({ types: ['screen', 'window'], thumbnailSize: THUMB, fetchWindowIcons: false });
+      const system = Boolean(deps.systemPicker);
+      const sources = system ? [] : await listSources();
       const own = win && typeof win.getMediaSourceId === 'function' ? win.getMediaSourceId() : null;
       const thumb = (s) => (s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : '');
       const screens = sources.filter((s) => s.id.startsWith('screen:'));
@@ -96,6 +106,8 @@ function createScreenShare(deps) {
         host: info.host || '',
         protect: Boolean(info.protect),
         audio: Boolean(request.audioRequested),
+        computerSound: Boolean(deps.computerSound),
+        system,
         tabs: tabs.map((tab) => ({ id: tab.id, title: tab.title, host: tab.host, self: tab.id === tabId })),
         windows: windows.map((s) => ({ id: s.id, name: s.name, thumb: thumb(s) })),
         screens: screens.map((s, i) => ({ id: s.id, name: screens.length > 1 ? t('Bildschirm {n}', { n: i + 1 }) : t('Ganzer Bildschirm'), thumb: thumb(s) })),
@@ -106,7 +118,9 @@ function createScreenShare(deps) {
         const tab = deps.liveTabs().find((x) => x.id === tid);
         return tab ? tab.frame : null;
       };
-      finish(streamsFor(choice, { sources, frameOf, audioRequested: request.audioRequested }));
+      if ((choice.kind === 'system') !== system && choice.kind !== 'tab') { finish(null); return; }
+      const picked = choice.kind === 'system' ? await listSources() : sources;
+      finish(streamsFor(choice, { sources: picked, frameOf, audioRequested: request.audioRequested }));
     } catch (_) {
       finish(null);
     } finally {
