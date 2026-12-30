@@ -188,6 +188,18 @@
       es: 'Documentos no se puede abrir con esta cuenta de usuario. Puedes crear Documentos de nuevo y cargar una copia de seguridad. El contenido anterior queda intacto.',
     },
     'Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.': {
+      de: 'Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.',
+      en: 'From now on, Alias always pseudonymises your name and email address from your user account. You can check and add to both under “My details”.',
+      fr: 'Désormais, Alias pseudonymise toujours votre nom et votre adresse e-mail issus du compte utilisateur. Vous pouvez les vérifier et les compléter sous « Mes informations ».',
+      es: 'A partir de ahora, Alias seudonimiza siempre tu nombre y tu dirección de correo electrónico de la cuenta de usuario. Puedes revisar y completar ambos en «Mis datos».',
+    },
+    'Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.': {
+      de: 'Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.',
+      en: 'From now on, Alias always pseudonymises your email address from your user account. Under “My details” you can check it and add more details.',
+      fr: 'Désormais, Alias pseudonymise toujours votre adresse e-mail issue du compte utilisateur. Sous « Mes informations », vous pouvez la vérifier et ajouter d’autres données.',
+      es: 'A partir de ahora, Alias seudonimiza siempre tu dirección de correo electrónico de la cuenta de usuario. En «Mis datos» puedes comprobarla y añadir más datos.',
+    },
+    'Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Windows-Konto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.': {
       de: 'Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.',
       en: 'From now on Alias always pseudonymises your name from the user account. Under “My details” you can check it and add more details.',
       fr: 'Désormais, Alias pseudonymise toujours votre nom issu du compte utilisateur. Sous « Mes informations », vous pouvez le vérifier et ajouter d’autres données.',

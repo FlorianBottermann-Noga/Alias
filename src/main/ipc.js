@@ -195,7 +195,7 @@ function registerIpc(ctx) {
   on('tab:back', [isId], (id) => tabs.goBack(id));
   on('tab:forward', [isId], (id) => tabs.goForward(id));
   on('tab:zoom', [isId, isNum], (id, step) => tabs.zoom(id, Math.sign(step)));
-  on('tab:open-external', [isId], (id) => ctx.openExternal(tabs.currentUrl(id)));
+  on('tab:open-external', [isId], (id) => tabs.openOutside(id, tabs.currentUrl(id)));
   on('tab:menu', [isId], (id) => menus.showTabMenu(ctx, id));
   on('tab:stop', [isId], (id) => tabs.stop(id));
   on('tab:mute', [isId, isBool], (id, muted) => ctx.actions.setMuted(id, muted));

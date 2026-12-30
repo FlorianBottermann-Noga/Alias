@@ -47,6 +47,18 @@ test('"none" is remembered too, and nothing is asked while Alias is locked', asy
   assert.equal(asks, 1);
 });
 
+test('a question that ends without the user (Alias locked) sends none and is asked again', async () => {
+  let asks = 0;
+  let canceled = true;
+  const certs = createClientCerts({ ask: async (o) => { asks += 1; return canceled ? { response: o.cancelId, canceled } : { response: 0 }; }, ready: () => true });
+  const session = {};
+  const list = [cert('Erika Musterfrau', 'aa')];
+  assert.equal(await certs.choose(fakeWc(session), 'https://intern.example/', list), null);
+  canceled = false;
+  assert.equal((await certs.choose(fakeWc(session), 'https://intern.example/', list)).fingerprint, 'aa');
+  assert.equal(asks, 2);
+});
+
 test('handle never lets the default through and answers the request', async () => {
   const certs = createClientCerts({ ask: async () => ({ response: 0 }), ready: () => true });
   let prevented = false;

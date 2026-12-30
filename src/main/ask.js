@@ -14,7 +14,9 @@
 // Until it is loaded, after the terms are declined or without a visible
 // window, the Windows message box stands in. A question still open when our
 // UI reloads, crashes, the app locks or the window closes is answered with
-// its cancelId, and our UI is told to take it off the screen (`ask:cancel`).
+// its cancelId and `canceled: true`, and our UI is told to take it off the screen
+// (`ask:cancel`). Whoever remembers an answer looks at `canceled` first: nobody
+// has answered.
 
 const { dialog } = require('electron');
 
@@ -59,7 +61,7 @@ function payloadOf(id, options) {
   };
 }
 
-/** Like dialog.showMessageBox(window, options): resolves { response, checkboxChecked }. */
+/** Like dialog.showMessageBox(window, options): resolves { response, checkboxChecked, canceled? }. */
 function ask(options = {}) {
   if (answerForTests) return Promise.resolve(answerForTests(options));
   const win = ui ? ui.getWindow() : null;
@@ -97,7 +99,7 @@ function cancelAll() {
   const ids = [...pending.keys()];
   const open = [...pending.values()];
   pending.clear();
-  for (const q of open) q.resolve({ response: q.cancelId, checkboxChecked: false });
+  for (const q of open) q.resolve({ response: q.cancelId, checkboxChecked: false, canceled: true });
   if (ids.length && ui) {
     try { ui.send('ask:cancel', ids); } catch (_) { /* the window is gone */ }
   }

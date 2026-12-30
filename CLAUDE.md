@@ -68,7 +68,10 @@ Tab kinds (`tab.kind`):
   decisions in memory, and their session is cleared when the last tab with
   that key closes. Links opened from a private tab inherit the key.
   A new one is blank (`config.BLANK_URL`, `status.blank`): no view content
-  is loaded until the user navigates; the stored `url` follows navigation.
+  is loaded until the user navigates; the stored `url` follows navigation,
+  also an address the page sets itself (`history.pushState`: `keepPlace`,
+  written up to 2 s later with `store.saveSoon`; a protected tab keeps only
+  the pseudonymised address).
   The search engine comes from `resolveSearchEngine()` (built-in list in
   `config.SEARCH_ENGINES` or the user's own, setting `customSearch`).
 
@@ -91,7 +94,8 @@ messages, a red `.section-unread` counter like a tab row's.
 `tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
 `sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
 …`SIDEBAR_MAX`, `#sidebar-resizer`: drag, dblclick, arrow keys; dragged
-far left it collapses). Ctrl+1–9 and Ctrl+Tab follow `sidebarOrder`.
+far left it collapses). Ctrl+1–9 and Ctrl+Tab follow `sidebarOrder`, and
+so does the tab shown after the active one closes (`store.remove`).
 While the sidebar is dragged the views are hidden behind a *quiet* overlay
 (`enterOverlay(true)`: snapshot, title bar unchanged) so the pointer never
 lands in a page; the drag listens on `window`, not via pointer capture.
@@ -231,8 +235,10 @@ takes `showMessageBox` options plus `tone` ('primary' | 'danger' |
 channel: "Passwort vergessen?" asks on the lock screen); `cancelWaiting`
 (our page committed a new document: `did-navigate`, never
 did-start-loading/-navigation, which a PDF iframe or a refused drop fire
-too) and locking end open ones as cancel and send `ask:cancel` so our UI
-drops them; before the UI is loaded or the terms are accepted it falls
+too) and locking end open ones as cancel with `canceled: true` and send
+`ask:cancel` so our UI drops them (nobody has answered then: whoever
+remembers an answer must check `canceled` first); before the UI is loaded
+or the terms are accepted it falls
 back to the native box (without `tone`/`icon`). Button indexes are the
 caller's: an empty label keeps its place, no button. The renderer's `#ask`
 (`showNextAsk`, `askUser(options)` for its own questions, never
@@ -480,7 +486,7 @@ overwrites the clipboard.
 | `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed. The manifest names the setup (`file`) and the Linux package (`deb`, for other programs, `docs/PAKET-PRUEFEN.md`). Never change the format or `file`: released copies would accept no update any more (`test/package.test.js` asks a frozen copy of the 0.35.1 check). The updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-check.js`, `release-sign.js` | Keeping Electron current in one command; the release keys (GitHub secrets), their check and the signed manifest (`release-tools.js` shared, `test/release-tools.test.js`) |
 | `scripts/check-package.py` | How another program checks the Linux package: Python and openssl, no code of Alias. Run on every release and by `test/package.test.js` (Linux only) |
-| `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
+| `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` and the switches for parts of the Linux sandbox …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
 | `src/protect/mail.js`, `richdoc.js` | E-mails (.msg via CFB, .eml/MIME): head, text, attachments (nested mails too); the rich document model `{ v: 1, blocks, runs }` ↔ DOCX, HTML, Markdown, text (`src/renderer/editor.js` is the editor and its pure helpers, shared with main) |
 | `src/protect/` | Pure shield logic (kinds, patterns, places by context `places.js` + GeoNames lists `places.txt` (DE/AT/CH), `places-en.txt` (UK/IE/US), `places-fr.txt` (FR/BE/LU/MC, Quebec cities) and `places-es.txt` (ES/AD, Latin American cities), English, French and Spanish patterns `patterns-en.js`, `patterns-fr.js`, `patterns-es.js`, German institutions `orgs-de.js`, the language of a sentence `language.js` (only decides which rules read ambiguous words; detection always runs in every language), special categories `special.js`, well-known names `famous.js`, vault, engine, body rewriting, providers, files: `files.js`, `ooxml.js`, `zip.js`, `imagemeta.js`) – Electron-free, unit-tested |
 | `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
@@ -517,6 +523,8 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
     `e.view.webContents` afterwards; `dropped()` closes a browser tab
     (`onPageClosed`) and rebuilds a service at most once a minute.
     A tab a link opened only for a download closes again (`emptied`).
+    A load the user stopped before a page showed is no download: the tab
+    keeps its address and says so (`stoppedEarly`, error code `stopped`).
   - **"Diese Seite verlassen?"** (`will-prevent-unload`): Electron needs the
     answer inside the event, Alias's dialog answers later. So what Alias
     started (reload, address, back/forward; `willLeave` → `e.redo`) stays
@@ -530,8 +538,10 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   - **Client certificates**: `client-cert.js`, see the table above.
   - A link that leaves a protected tab for the normal browser is not
     handed over when its address holds a protected value
-    (`shield.linkLeaks`, `tabs.leavesClean`); a link from a protected
-    service tab that opens as a browser tab stays protected.
+    (`shield.linkLeaks`, `tabs.leavesClean`): every way out goes through
+    `tabs.openOutside`, never `openExternal` directly. What opens as a new
+    tab (link, search, private tab) from a protected tab stays protected;
+    a sign-in window passes on the tab it belongs to.
 - Data files: `tabs.json` and `shield.bin` are read with `readSteady`.
   A file that exists but cannot be read (another program holds it) sets
   `store.blocked` / `shieldStore.blocked`: nothing is written over it,
@@ -544,8 +554,11 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   a protected value after all is shown but not saved
   (`shield.titleLeaks`), and clearing a tab's own name saves
   `tabs.titleToStore(id)`, never the restored title.
-- A sheet sent to our UI while it loads again (`review`, `files`,
-  `share`) is cancelled at once (`command()` with `uiLoaded` false).
+- A sheet sent to our UI while it loads again or Alias is locked (`review`,
+  `files`, `share`) is cancelled at once (`command()`).
+- Nothing with a real value stays above the lock screen: the hover tip, the
+  mark at the text field and an open context menu (`menus.closeOpen`) close
+  with the lock, and what arrives late is not shown.
 
 - `app.enableSandbox()` for every renderer; `<webview>` is refused
   (`will-attach-webview`).

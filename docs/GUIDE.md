@@ -51,7 +51,7 @@ Browser tabs are meant for any site and are therefore secured further. Service, 
 - **Private tabs** (mask icon in the *Browser tabs* section, `Ctrl+Shift+N` or right-click on a link → *Open link in private tab*): a session of their own, in memory only. Cookies, sign-ins, cache, permissions and pseudonymisation mappings never reach the disk, and the tab itself is not saved. When you close the last private tab of a session, everything is gone. Links from a private tab open privately again.
 - **Downloads:** files that can run programs (`.exe`, `.msi`, `.ps1`, `.bat`, Office with macros …) are paused until you choose **Keep**. Every downloaded file gets the Windows "from the internet" mark, so that SmartScreen and Office's Protected View check it when it is opened.
 - **Open in sandbox** (download list): the file is opened in a throwaway Windows VM, as a read-only copy, without network and without clipboard. When you close the sandbox, everything in it is gone; your PC stays untouched. Ideal for files you don't fully trust. Requirement: Windows Pro, Enterprise or Education with the "Windows Sandbox" feature switched on (Start → "Turn Windows features on or off"). Alias does not switch it on itself.
-- **Links from services and AI answers** open in your normal browser by default. In **Settings** you can choose a browser tab or a **private tab** instead: without your sign-ins, and it forgets everything when closed. Good for links that an AI or a chat contact sends you.
+- **Links from services and AI answers** open in your normal browser by default. In **Settings** you can choose a browser tab or a **private tab** instead: without your sign-ins, and it forgets everything when closed. Good for links that an AI or a chat contact sends you. From a tab with pseudonymisation, new tabs open with pseudonymisation too. If an address holds a protected detail, Alias does not pass it on to your normal browser and tells you so.
 - HTTPS first and tracking protection are on by default and can be switched off in **Settings** (`Ctrl+,`) under *Security and privacy*.
 - Every page runs in an isolated sandbox of the operating system; the installed program file is hardened too (see *The installed program*).
 
@@ -242,7 +242,7 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | `Ctrl+Shift+L` | Lock Alias (with app lock) |
 | `Esc` (while dictating) | Stop dictation |
 | `Ctrl+F` | Find on page |
-| `Ctrl+1` … `Ctrl+9` | Go to the 1st to 9th tab (sidebar order) |
+| `Ctrl+1` … `Ctrl+9` | Go to the 1st to 9th tab (sidebar order), also on French keyboards without Shift; there `Ctrl+6` makes the page smaller |
 | `Ctrl+Shift+B` | Collapse/expand sidebar |
 | `F2` (in the sidebar) | Rename tab |
 | `P` (in the sidebar) | Pseudonymisation of the selected tab on/off |

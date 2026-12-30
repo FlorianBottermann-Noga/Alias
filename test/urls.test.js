@@ -83,6 +83,35 @@ test('addressToUrl tells links from searches', () => {
   assert.throws(() => urls.addressToUrl('  ', s), /Adresse/);
 });
 
+test('addressToUrl: an e-mail address is searched, not opened as a sign-in', () => {
+  const s = 'https://duckduckgo.com/?q=%s';
+  assert.equal(urls.addressToUrl('max.mustermann@example.com', s), 'https://duckduckgo.com/?q=max.mustermann%40example.com');
+  assert.equal(urls.addressToUrl('mailto:max@example.com', s), 'https://duckduckgo.com/?q=mailto%3Amax%40example.com');
+  assert.equal(urls.addressToUrl('Frage: schreib an max@example.com', s).startsWith('https://duckduckgo.com/'), true);
+});
+
+test('addressToUrl: an address with a password never reaches the search engine', () => {
+  const s = 'https://duckduckgo.com/?q=%s';
+  assert.equal(urls.addressToUrl('max:geheim@example.com/x', s), 'https://max:geheim@example.com/x');
+  assert.equal(urls.addressToUrl('max:geheim@192.168.178.1', s), 'https://max:geheim@192.168.178.1/');
+  assert.equal(urls.addressToUrl('max:geheim@localhost:8080', s), 'https://max:geheim@localhost:8080/');
+  assert.equal(urls.addressToUrl('max:ge@heim@example.com', s), 'https://max:ge%40heim@example.com/');
+  for (const text of ['max:geheim@nas', 'max:geheim@nas/', 'max:ge/heim@example.com', 'max:ge#heim@example.com', ':geheim@nas']) {
+    assert.throws(() => urls.addressToUrl(text, s), /Adresse/, text);
+  }
+  // No sign-in: the "@" belongs to the path.
+  assert.equal(urls.addressToUrl('localhost:3000/@vite/client', s), 'http://localhost:3000/@vite/client');
+});
+
+test('addressToUrl: addresses with an ending in another script', () => {
+  const s = 'https://duckduckgo.com/?q=%s';
+  assert.equal(urls.addressToUrl('пример.рф', s), 'https://xn--e1afmkfd.xn--p1ai/');
+  assert.equal(urls.addressToUrl('xn--e1afmkfd.xn--p1ai/seite', s), 'https://xn--e1afmkfd.xn--p1ai/seite');
+  assert.equal(urls.addressToUrl('例え.テスト', s), 'https://xn--r8jz45g.xn--zckzah/');
+  assert.equal(urls.addressToUrl('münchen.de', s), 'https://xn--mnchen-3ya.de/');
+  assert.equal(urls.addressToUrl('St.Pölten', s), 'https://duckduckgo.com/?q=St.P%C3%B6lten');
+});
+
 test('normalizeSearchTemplate checks own search engines', () => {
   assert.equal(urls.normalizeSearchTemplate('https://example.org/s?q=%s'), 'https://example.org/s?q=%s');
   assert.equal(urls.normalizeSearchTemplate('example.org/s?q={searchTerms}'), 'https://example.org/s?q=%s');
@@ -115,7 +144,7 @@ test('isLocalHost: own machine and network, not the internet', () => {
   for (const h of ['localhost', 'app.localhost', 'nas.local', 'fritz.box.lan', '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.178.1', '169.254.1.1', '::1', '[::1]', 'intranet']) {
     assert.equal(urls.isLocalHost(h), true, h);
   }
-  for (const h of ['example.org', '172.32.0.1', '8.8.8.8', '11.0.0.1', 'localhost.example.com', '']) {
+  for (const h of ['example.org', '172.32.0.1', '8.8.8.8', '11.0.0.1', 'localhost.example.com', '2001:db8::1', '[2001:db8::1]', '']) {
     assert.equal(urls.isLocalHost(h), false, h);
   }
 });

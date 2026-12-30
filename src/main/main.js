@@ -366,15 +366,11 @@ async function suggestProfileFromAccount() {
   const found = await account.lookupAccount().catch(() => ({ name: '', emails: [] }));
   if (!shieldStore) return;
   shieldStore.setAccountChecked();
-  const profile = { ...shieldStore.settings.profile };
-  let added = false;
-  if (found.name && !profile.name) { profile.name = found.name; added = true; }
-  const emails = new Set(profile.emails);
-  for (const e of found.emails) if (!emails.has(e)) { emails.add(e); added = true; }
-  if (!added) return;
-  shieldStore.setProfile({ ...profile, emails: [...emails] });
+  const { profile, notice } = account.addAccount(shieldStore.settings.profile, found);
+  if (!notice) return;
+  shieldStore.setProfile(profile);
   broadcast();
-  toast(t('Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.'), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
+  toast(t(notice), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
 }
 
 /** The search engine of the address bar: { id, name, search }. */
@@ -457,11 +453,11 @@ const actions = {
   /** New browser tab with a link or a search ('' = an empty tab). */
   openWebTab(input, { from = null, background = false, privateKey = null, after = null, protect: wanted = false, typed = false } = {}) {
     let url;
-    try { url = input ? addressToUrl(input, searchEngine().search) : BLANK_URL; } catch (_) { return; }
+    try { url = input ? addressToUrl(input, searchEngine().search) : BLANK_URL; } catch (err) { toast(err.message, 'error'); return; }
     const source = from && store.find(from);
-    // Links from a protected browser tab stay protected (`wanted`: so do
-    // links from a protected service tab, see openServiceLink).
-    const protect = wanted || Boolean(source && source.kind === 'web' && source.protect);
+    // What comes from a protected tab stays protected: the new tab gets the
+    // same switch (the global one covers both anyway).
+    const protect = wanted || Boolean(source && source.protect);
     const tab = store.add({
       url, kind: 'web', activate: !background, after: source ? source.id : after,
       protect,
@@ -476,9 +472,9 @@ const actions = {
     if (!input && !background) command('focus-address');
   },
 
-  /** Private browser tab: own in-memory session, nothing is saved. */
-  openPrivateTab(input = '', { typed = false } = {}) {
-    actions.openWebTab(input, { privateKey: newPrivateKey(), typed });
+  /** Private browser tab: own in-memory session, nothing is saved. from: the tab a link comes from. */
+  openPrivateTab(input = '', { typed = false, from = null } = {}) {
+    actions.openWebTab(input, { privateKey: newPrivateKey(), typed, from });
   },
 
   /** After the HTTPS-First warning: load the plain http address after all. */
@@ -629,12 +625,12 @@ const actions = {
     const target = linkTarget();
     // A link from a tab with pseudonymisation keeps it in a tab of Alias.
     // In the normal browser there is none: a link with a protected value
-    // in its address is not handed over (tabs.leavesClean says so).
+    // in its address is not handed over (tabs.openOutside says so).
     const source = store.find(fromId);
     const protect = Boolean(source && protectOf(source));
     if (target === 'private') actions.openWebTab(url, { privateKey: newPrivateKey(), after: fromId, protect });
     else if (target === 'web') actions.openWebTab(url, { after: fromId, protect });
-    else if (tabs.leavesClean(fromId, url)) openExternal(url);
+    else tabs.openOutside(fromId, url);
   },
 
   async removeTab(id) {
@@ -996,6 +992,7 @@ function lockNow() {
   cancelWaiting();
   appLock.lock();
   reauth.reset();
+  menus.closeOpen(); // it may show a selected name, above the lock screen
   for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
   tabs.destroyAll();
   if (speech) speech.suspend();
@@ -1077,6 +1074,7 @@ async function confirmRemake(yes = t('Neu erstellen')) {
 function closePrivateTab(tab) {
   const partition = TabManager.partitionOf(tab);
   tabs.destroy(tab.id);
+  tabs.forget(tab.id);
   store.remove(tab.id);
   uploadsAllowed.delete(tab.id);
   if (!partitionInUse(partition, tab.id)) {
@@ -1530,7 +1528,12 @@ const WAITING_SHEETS = new Set(['review', 'files', 'share']);
 
 function command(name, arg) {
   const w = getWindow();
-  if (!w || !termsAccepted() || isLocked()) return;
+  if (!w || !termsAccepted() || isLocked()) {
+    // Alias locked while the sheet was being prepared (the list of windows
+    // to share takes a moment): it ends as "cancel" too, see below.
+    if (WAITING_SHEETS.has(name)) setImmediate(cancelWaiting);
+    return;
+  }
   if (!uiLoaded) {
     // Our page is loading again (after its crash, a language switch) and
     // would never show this: a sheet that waits ends as "cancel" instead of
@@ -1672,6 +1675,14 @@ function handleShortcut(event, input, source = null) {
   // F6 / Shift+F6: to the next / previous part of the window (sidebar, top
   // bar, page, right panel), also out of a tab's page.
   else if (key === 'F6' && !mod && !input.alt) command('region', { back: Boolean(input.shift), fromTab: inPage });
+  // The number row by its place: without Shift, French keyboards give
+  // "&", "é" … instead of digits. Last, so a key that means something above
+  // ("-" is on the 6 there) keeps that meaning.
+  else if (mod && !input.shift && !input.alt && /^Digit\d$/.test(input.code || '')) {
+    const n = Number(input.code.slice(-1));
+    if (n) tabs.activateIndex(n - 1);
+    else if (active) tabs.zoom(active, 0);
+  }
   else handled = false;
 
   if (handled) event.preventDefault();
@@ -2102,7 +2113,7 @@ if (!app.requestSingleInstanceLock()) {
       getWindow,
       onChange: broadcastSoon,
       onInput: handleShortcut,
-      onContextMenu: (id, wc, params) => menus.showPageMenu(ctx, id, wc, params),
+      onContextMenu: (id, wc, params, from) => menus.showPageMenu(ctx, id, wc, params, from),
       openExternal,
       onOpenTab: (url, opts) => actions.openWebTab(url, opts),
       onServiceLink: (url, fromId) => actions.openServiceLink(url, fromId),

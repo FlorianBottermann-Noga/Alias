@@ -51,7 +51,7 @@ Browser-Tabs sind für beliebige Seiten gedacht und deshalb zusätzlich abgesich
 - **Private Tabs** (Masken-Symbol im Bereich *Browser-Tabs*, `Strg+Umschalt+N` oder Rechtsklick auf einen Link → *Link in privatem Tab öffnen*): eigene Sitzung nur im Arbeitsspeicher. Cookies, Anmeldungen, Cache, Berechtigungen und Zuordnungen der Pseudonymisierung landen nicht auf der Festplatte, der Tab selbst wird nicht gespeichert. Schließt du den letzten privaten Tab einer Sitzung, ist alles weg. Links aus einem privaten Tab öffnen sich wieder privat.
 - **Downloads:** Dateien, die Programme ausführen können (`.exe`, `.msi`, `.ps1`, `.bat`, Office mit Makros …), werden angehalten, bis du **Behalten** wählst. Jede heruntergeladene Datei bekommt die Windows-Kennzeichnung „aus dem Internet“, damit SmartScreen und die geschützte Ansicht von Office sie beim Öffnen prüfen.
 - **In Windows-Sandbox öffnen** (Download-Liste): Die Datei wird in einer Wegwerf-VM von Windows geöffnet: als schreibgeschützte Kopie, ohne Netzwerk und ohne Zwischenablage. Schließt du die Sandbox, ist alles darin weg; dein PC bleibt unberührt. Ideal für Dateien, denen du nicht ganz traust. Voraussetzung: Windows Pro, Enterprise oder Education mit eingeschalteter Funktion „Windows-Sandbox“ (Start → „Windows-Features aktivieren oder deaktivieren“). Alias schaltet sie nicht selbst ein.
-- **Links aus Diensten und KI-Antworten** öffnen standardmäßig in deinem normalen Browser. In den **Einstellungen** kannst du stattdessen einen Browser-Tab oder einen **privaten Tab** wählen: ohne deine Anmeldungen, der beim Schließen alles vergisst. Das ist gut für Links, die eine KI oder ein Chat-Kontakt schickt.
+- **Links aus Diensten und KI-Antworten** öffnen standardmäßig in deinem normalen Browser. In den **Einstellungen** kannst du stattdessen einen Browser-Tab oder einen **privaten Tab** wählen: ohne deine Anmeldungen, der beim Schließen alles vergisst. Das ist gut für Links, die eine KI oder ein Chat-Kontakt schickt. Aus einem Tab mit Pseudonymisierung öffnen sich neue Tabs auch mit Pseudonymisierung. Steht in einer Adresse eine geschützte Angabe, gibt Alias sie nicht an deinen normalen Browser weiter und sagt es dir.
 - HTTPS zuerst und Tracking-Schutz sind voreingestellt und lassen sich in den **Einstellungen** (`Strg+,`) unter *Sicherheit und Datenschutz* abschalten.
 - Jede Seite läuft in einer abgeschotteten Sandbox des Betriebssystems; die installierte Programmdatei ist zusätzlich gehärtet (siehe *Das installierte Programm*).
 
@@ -242,7 +242,7 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | `Strg+Umschalt+L` | Alias sperren (mit App-Sperre) |
 | `Esc` (beim Diktat) | Diktat beenden |
 | `Strg+F` | Auf der Seite suchen |
-| `Strg+1` … `Strg+9` | Zum 1. bis 9. Tab (Reihenfolge der Seitenleiste) |
+| `Strg+1` … `Strg+9` | Zum 1. bis 9. Tab (Reihenfolge der Seitenleiste), auch auf französischen Tastaturen ohne Umschalttaste; dort verkleinert `Strg+6` die Seite |
 | `Strg+Umschalt+B` | Seitenleiste ein-/ausklappen |
 | `F2` (in der Seitenleiste) | Tab umbenennen |
 | `P` (in der Seitenleiste) | Pseudonymisierung des ausgewählten Tabs ein/aus |

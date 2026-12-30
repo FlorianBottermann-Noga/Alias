@@ -17,10 +17,27 @@ function compact(items) {
   return out;
 }
 
+// The menu on screen. It lies above everything, the lock screen too, and may
+// show a selected text or a name the spell checker suggests.
+let open = null;
+function show(menu, options) {
+  open = menu;
+  menu.popup({
+    ...options,
+    callback: () => { if (open === menu) open = null; if (options.callback) options.callback(); },
+  });
+}
+
+/** Alias locks: an open menu closes. */
+function closeOpen() {
+  if (!open) return;
+  try { open.closePopup(); } catch (_) { /* locking goes on whatever happens here */ }
+}
+
 function popup(ctx, items) {
   const menu = compact(items);
   const win = ctx.getWindow();
-  if (menu.length && win) Menu.buildFromTemplate(menu).popup({ window: win });
+  if (menu.length && win) show(Menu.buildFromTemplate(menu), { window: win });
 }
 
 function editItems(params) {
@@ -35,8 +52,12 @@ function editItems(params) {
   ];
 }
 
-/** Right-click inside a page (tab, sign-in popup or our own input fields). */
-function showPageMenu(ctx, id, wc, params) {
+/**
+ * Right-click inside a page (tab, sign-in popup or our own input fields).
+ * from: the tab a link or a search comes from (a sign-in popup has no id of
+ * its own); the new tab takes over its protection and its private session.
+ */
+function showPageMenu(ctx, id, wc, params, from = id) {
   // Our own fields (right panel, editor): Alias's spell checker
   // (src/main/spelling.js) with known names first and its own encrypted
   // dictionary. The suggestions take a moment, so the menu opens after them.
@@ -44,6 +65,7 @@ function showPageMenu(ctx, id, wc, params) {
   if (!id && own && params.misspelledWord && ctx.spelling) {
     const word = params.misspelledWord;
     ctx.spelling.suggest(word).catch(() => []).then((suggestions) => {
+      if (ctx.isLocked()) return; // locked meanwhile: no names above the lock screen
       const items = [];
       for (const s of suggestions) items.push({ label: s, click: () => { wc.replaceMisspelling(s); ctx.actions.afterCorrection(word, s); } });
       if (!suggestions.length) items.push({ label: t('Keine Vorschläge'), enabled: false });
@@ -69,9 +91,9 @@ function showPageMenu(ctx, id, wc, params) {
   }
   if (params.linkURL && /^https?:/i.test(params.linkURL)) {
     items.push(
-      { label: t('Link in neuem Browser-Tab öffnen'), click: () => ctx.actions.openWebTab(params.linkURL, { from: id }) },
-      { label: t('Link in privatem Tab öffnen'), click: () => ctx.actions.openPrivateTab(params.linkURL) },
-      { label: t('Link im Standardbrowser öffnen'), click: () => ctx.openExternal(params.linkURL) },
+      { label: t('Link in neuem Browser-Tab öffnen'), click: () => ctx.actions.openWebTab(params.linkURL, { from }) },
+      { label: t('Link in privatem Tab öffnen'), click: () => ctx.actions.openPrivateTab(params.linkURL, { from }) },
+      { label: t('Link im Standardbrowser öffnen'), click: () => ctx.tabs.openOutside(from, params.linkURL) },
       { label: t('Link-Adresse kopieren'), click: () => clipboard.writeText(params.linkURL) },
       { type: 'separator' },
     );
@@ -81,7 +103,7 @@ function showPageMenu(ctx, id, wc, params) {
   } else if (params.selectionText) {
     const text = params.selectionText.trim().slice(0, 200);
     items.push({ label: t('Kopieren'), role: 'copy' });
-    if (text) items.push({ label: t('Im Web suchen: „{text}“', { text: text.length > 30 ? `${text.slice(0, 30)}…` : text }), click: () => ctx.actions.openWebTab(text, { from: id, typed: true }) });
+    if (text) items.push({ label: t('Im Web suchen: „{text}“', { text: text.length > 30 ? `${text.slice(0, 30)}…` : text }), click: () => ctx.actions.openWebTab(text, { from, typed: true }) });
     items.push({ type: 'separator' });
   }
   if (id) {
@@ -112,7 +134,7 @@ function showTabMenu(ctx, id) {
     },
     { label: t('Drucken…'), click: () => ctx.actions.print(id) },
     { label: t('Als PDF speichern…'), click: () => ctx.actions.savePdf(id) },
-    { label: t('Im Standardbrowser öffnen'), click: () => ctx.openExternal(ctx.tabs.currentUrl(id)) },
+    { label: t('Im Standardbrowser öffnen'), click: () => ctx.tabs.openOutside(id, ctx.tabs.currentUrl(id)) },
     { label: t('Adresse der Seite kopieren'), click: () => clipboard.writeText(ctx.tabs.currentUrl(id)) },
     { type: 'separator' },
     {
@@ -184,7 +206,7 @@ function chooseFromMenu(ctx, items, at) {
       callback: () => setTimeout(() => finish(null), 150),
     };
     if (at) { options.x = Math.round(at.x); options.y = Math.round(at.y); }
-    Menu.buildFromTemplate(menu).popup(options);
+    show(Menu.buildFromTemplate(menu), options);
   });
 }
 
@@ -202,4 +224,4 @@ function showAppMenu(ctx) {
   ]);
 }
 
-module.exports = { showPageMenu, showTabMenu, showAppMenu, chooseFromMenu, setChooserForTests };
+module.exports = { showPageMenu, showTabMenu, showAppMenu, chooseFromMenu, closeOpen, setChooserForTests };

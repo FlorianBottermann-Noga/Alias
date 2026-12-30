@@ -9,7 +9,7 @@ const { cleanProfile, isEmpty, buildMatchers, findProfile } = require('../src/pr
 const { analyze, apply } = require('../src/protect/engine');
 const { Vault } = require('../src/protect/vault');
 const { defaultKinds } = require('../src/protect/kinds');
-const { parseAccount } = require('../src/main/account');
+const { parseAccount, addAccount } = require('../src/main/account');
 
 const PROFILE = {
   name: 'Max Mustermann-Müller',
@@ -124,6 +124,27 @@ test('parseAccount drops a name that arrived garbled', () => {
   // An umlaut in the wrong encoding: saved like this, the real name would never match.
   assert.equal(parseAccount('{"name":"J\uFFFDrg M\uFFFDller","emails":[]}', 'jm').name, '');
   assert.equal(parseAccount('{"name":"Jörg Müller","emails":[]}', 'jm').name, 'Jörg Müller');
+});
+
+test('addAccount: the notice names only what the account really gave', () => {
+  const empty = { name: '', emails: [], place: 'Musterstadt' };
+  const name = 'Max Mustermann';
+  const emails = ['max.mustermann@example.org'];
+  const both = addAccount(empty, { name, emails });
+  assert.deepEqual(both.profile, { name, emails, place: 'Musterstadt' });
+  assert.match(both.notice, /deinen Namen und deine E-Mail-Adresse/);
+  // A local account has no e-mail address.
+  const only = addAccount(empty, { name, emails: [] });
+  assert.match(only.notice, /immer deinen Namen aus dem Windows-Konto/);
+  assert.doesNotMatch(only.notice, /E-Mail/);
+  // A name the user wrote is kept.
+  const mail = addAccount({ ...empty, name: 'Max M.' }, { name, emails });
+  assert.equal(mail.profile.name, 'Max M.');
+  assert.match(mail.notice, /immer deine E-Mail-Adresse aus dem Windows-Konto/);
+  assert.doesNotMatch(mail.notice, /Namen/);
+  assert.equal(addAccount({ name, emails }, { name, emails }).notice, '');
+  assert.equal(addAccount(empty, { name: '', emails: [] }).notice, '');
+  assert.deepEqual(empty, { name: '', emails: [], place: 'Musterstadt' }, 'the stored details are not changed in place');
 });
 
 test('parseAccount keeps only a real name and valid e-mails', () => {

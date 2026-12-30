@@ -93,6 +93,38 @@ test('remove picks a neighbour as the new active tab', () => {
   assert.equal(store.activeId, null);
 });
 
+test('remove picks the neighbour the sidebar shows, first within the section', () => {
+  const store = new Store(tempDir());
+  // Added in turns, so the order in the file is not the one in the sidebar.
+  const chat1 = store.add({ url: 'https://chat1.example/', kind: 'service' });
+  const web1 = store.add({ url: 'https://web1.example/', kind: 'web' });
+  const chat2 = store.add({ url: 'https://chat2.example/', kind: 'service' });
+  const web2 = store.add({ url: 'https://web2.example/', kind: 'web' });
+  store.setActive(web1.id);
+  store.remove(web1.id);
+  assert.equal(store.activeId, web2.id, 'the next browser tab, not the service added after it');
+  store.setActive(chat2.id);
+  store.remove(chat2.id);
+  assert.equal(store.activeId, chat1.id, 'the last of its section: the one before it');
+  store.remove(chat1.id);
+  assert.equal(store.activeId, web2.id, 'its section is empty: the nearest other tab');
+});
+
+test('saveSoon: many changes, one write; an earlier save writes them too', () => {
+  const dir = tempDir();
+  const store = new Store(dir);
+  const tab = store.add({ url: 'https://karten.example/', kind: 'web' });
+  store.update(tab.id, { url: 'https://karten.example/ort/1' }, { soon: true });
+  const { retry } = store;
+  assert.ok(retry);
+  store.update(tab.id, { url: 'https://karten.example/ort/2' }, { soon: true });
+  assert.equal(store.retry, retry, 'one timer for all of them');
+  assert.equal(new Store(dir).find(tab.id).url, 'https://karten.example/');
+  store.setWindowState({ width: 900, height: 700 });
+  assert.equal(new Store(dir).find(tab.id).url, 'https://karten.example/ort/2');
+  assert.equal(store.retry || null, null, 'nothing left to write');
+});
+
 test('reorder never loses tabs', () => {
   const store = new Store(tempDir());
   const a = store.add({ url: 'https://a.example/' });
