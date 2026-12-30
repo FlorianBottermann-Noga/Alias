@@ -210,7 +210,7 @@ Stand Dezember 2026:
 | --- | --- | --- |
 | **Microsoft Trusted Signing** (Azure) | Azure-Konto, Identitätsprüfung, geringe Monatsgebühr | Von Microsoft (heute „Artifact Signing“), eingebaut in electron-builder (`win.azureSignOptions`). Einzelpersonen nimmt der Dienst nur in den USA und Kanada an; aus Deutschland nur Organisationen (auch Einzelunternehmen, über die Organisations-Prüfung). Kein kostenloses Azure-Abo. |
 | **OV-Zertifikat** einer Zertifizierungsstelle | Zertifikat auf Hardware-Token oder in einem Cloud-HSM, Identitätsprüfung | Jährliche Kosten. Seit 2023 nicht mehr als Datei erhältlich. |
-| **SignPath Foundation** (kostenlos für Open Source) | Projekt unter einer von der OSI anerkannten Open-Source-Lizenz | Kommt nur infrage, wenn Alias unter eine solche Lizenz gestellt wird. |
+| **SignPath Foundation** (kostenlos für Open Source) | Projekt unter einer von der OSI anerkannten Open-Source-Lizenz | Seit dem 30. Dezember 2026 erfüllt (GPL 3). Ein Antrag ist noch nicht gestellt. |
 
 Für jede Signatur gilt: Der Name im Zertifikat ist für jeden sichtbar, der
 die Datei prüft. Bei einer Person ist das der eigene Name, bei einer Firma

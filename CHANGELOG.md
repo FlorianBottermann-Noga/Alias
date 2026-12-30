@@ -4,6 +4,11 @@
 
 Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stellen, die es bisher übersah, und bewahrt deine Änderungen zuverlässiger auf. Die Erkennung kann weiterhin Fehler machen: Prüfe das Ergebnis, bevor du etwas absendest.
 
+**Open Source**
+
+- **Neue Lizenz:** Alias steht jetzt unter der GNU General Public License, Version 3. Jeder darf es kostenlos nutzen, ändern und weitergeben, auch beruflich. Das gilt auch für alle früheren Versionen.
+- **Nutzungsbedingungen:** Sie nennen die neue Lizenz. Alias fragt deshalb beim nächsten Start noch einmal nach deiner Zustimmung.
+
 **Schutz beim Senden**
 
 - **Adressen und Formulare:** Alias prüft jetzt auch Adressen, die in einer anderen Adresse stecken, Text neben einer hochgeladenen Datei und sehr lange Texte.
