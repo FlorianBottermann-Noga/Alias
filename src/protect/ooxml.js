@@ -401,7 +401,7 @@ function readPart(xml, name) {
       out.headers.push({ start: el.inner, end, parts: headerParts(line), was: line.length });
     } else if (FORMULAS.has(local)) {
       const text = contentText(raw);
-      if (/["![]/.test(text)) out.formulas.push({ start: el.inner, end, text });
+      if (/["'![]/.test(text)) out.formulas.push({ start: el.inner, end, text });
     } else if (local === 'author' && up === 'authors') {
       out.values.push({ start: el.inner, end, text: decode(raw), kind: 'PERSON', controls, hidden: true });
     } else if (/^(?:coreProperties|Properties)$/.test(root) && Object.prototype.hasOwnProperty.call(META, local)) {
