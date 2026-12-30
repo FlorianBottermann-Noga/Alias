@@ -52,6 +52,9 @@ class FieldOverlay {
   forget(id) {
     this.fields.delete(id);
     this.mirrors.delete(id);
+    // At once, not after a drawing that is still running: the mark can hold
+    // the text being written, and it lies above the lock screen.
+    if (this.shown && this.shown.id === id) this.hide();
     this.update();
   }
 

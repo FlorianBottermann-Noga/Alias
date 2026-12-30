@@ -39,6 +39,7 @@ const TAB_KEYS = ['id', 'kind', 'url', 'title', 'customTitle', 'addedAt', 'prote
 const PRIVATE_KEY = /^[a-z0-9-]{1,40}$/;
 const KINDS = ['artifact', 'service', 'web'];
 const MAX_ICON = 60000;
+const SAVE_SOON_MS = 2000;
 
 function defaults() {
   return { version: FILE_VERSION, tabs: [], activeId: null, window: null, permissions: {}, settings: {} };
@@ -133,9 +134,15 @@ class Store {
     } catch (_) {
       // A virus scanner holding the file, a full disk: the tabs stay in
       // memory and are written with the next change or this retry.
-      this.retry = setTimeout(() => this.save(), 2000);
-      if (this.retry.unref) this.retry.unref();
+      this.saveSoon();
     }
+  }
+
+  /** Written within SAVE_SOON_MS, or with the next save() before that. */
+  saveSoon() {
+    if (this.retry) return;
+    this.retry = setTimeout(() => this.save(), SAVE_SOON_MS);
+    if (this.retry.unref) this.retry.unref();
   }
 
   write() {
@@ -189,8 +196,12 @@ class Store {
     return tab;
   }
 
-  /** @param {{ unsettled?: boolean }} [opts] a new url as typed into a protected tab */
-  update(id, changes, { unsettled = false } = {}) {
+  /**
+   * @param {{ unsettled?: boolean, soon?: boolean }} [opts]
+   *   unsettled: a new url as typed into a protected tab
+   *   soon: written a moment later (saveSoon), for changes that come in rows
+   */
+  update(id, changes, { unsettled = false, soon = false } = {}) {
     const tab = this.find(id);
     if (!tab) return null;
     if ('url' in changes) {
@@ -205,18 +216,22 @@ class Store {
     const clean = sanitizeTab(tab);
     for (const key of Object.keys(tab)) if (!(key in clean)) delete tab[key];
     Object.assign(tab, clean);
-    this.save();
+    if (soon) this.saveSoon(); else this.save();
     return tab;
   }
 
   remove(id) {
-    const index = this.data.tabs.findIndex((t) => t.id === id);
-    if (index === -1) return;
-    this.data.tabs.splice(index, 1);
+    const tab = this.find(id);
+    if (!tab) return;
     if (this.data.activeId === id) {
-      const next = this.data.tabs[index] || this.data.tabs[index - 1] || null;
+      // The neighbour as the sidebar shows it, first within its section.
+      const order = sidebarOrder(this.data.tabs);
+      const section = order.filter((x) => sectionOf(x) === sectionOf(tab));
+      const beside = (list) => list[list.indexOf(tab) + 1] || list[list.indexOf(tab) - 1] || null;
+      const next = beside(section) || beside(order);
       this.data.activeId = next ? next.id : null;
     }
+    this.data.tabs.splice(this.data.tabs.indexOf(tab), 1);
     this.save();
   }
 

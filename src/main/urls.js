@@ -101,14 +101,20 @@ function addressToUrl(input, searchTemplate) {
   // speak plain http; everything else defaults to https.
   const plainHttp = noSpace && (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#].*)?$/.test(text)
     || /^localhost(?::\d+)?(?:[/?#].*)?$/i.test(text));
-  const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
-    || (noSpace && /^[^\s/]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(text))
-    || plainHttp;
-  if (looksLikeUrl) {
+  const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  // "name:password@host": whatever the host looks like, the password must
+  // not reach the search engine.
+  const secret = noSpace && !/^mailto:/i.test(text) && /^[^/?#:]*:.+@./.test(text);
+  // An e-mail address is looked up, not opened as "example.com, signed in as …".
+  const email = /^(?:mailto:)?[^\s/:@?#]+@[^\s/:@?#]+$/i.test(text);
+  // Endings in other scripts too ("пример.рф", "xn--p1ai"). None with an
+  // umlaut or accent: "St.Pölten" is a search.
+  const domain = /^[^\s/]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+|(?:(?!\p{Script=Latin})[\p{L}\p{M}]){2,})(?::\d+)?(?:[/?#].*)?$/iu;
+  if (full || secret || plainHttp || (noSpace && !email && domain.test(text))) {
     try { return normalizeUrl(plainHttp ? `http://${text}` : text); } catch (err) {
       // A full link that cannot be opened is never sent to the search
       // engine: it may be an internal address with a key in it.
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) throw err;
+      if (full || secret) throw err;
     }
   }
   return searchTemplate.replace('%s', encodeURIComponent(text));
@@ -191,6 +197,7 @@ function isLocalHost(hostname) {
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.lan')
     || h.endsWith('.home.arpa') || h.endsWith('.internal')) return true;
   if (h === '::1' || /^f[cd][0-9a-f]{2}:/i.test(h) || /^fe80:/i.test(h)) return true;
+  if (h.includes(':')) return false; // any other IPv6 address is on the internet
   const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (m) {
     const [a, b] = [Number(m[1]), Number(m[2])];

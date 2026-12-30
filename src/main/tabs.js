@@ -97,6 +97,7 @@ class TabManager {
     this.views = new Map(); // id -> { view, partition, visible, status }
     // Last automatic reload after a crash, per tab (kept across rebuilt views).
     this.crashRetries = new Map();
+    this.muted = new Set(); // ids the user muted (kept across rebuilt views)
     this.pageCloses = new Map(); // id -> when its page last closed itself
     this.popups = new Map(); // sign-in window -> id of the tab it belongs to (or null)
     this.opening = false; // a link is being opened as a new tab right now
@@ -198,12 +199,13 @@ class TabManager {
       fromLink: this.opening,
       status: {
         ready: false, loading: !isBlankUrl(start), error: null, canGoBack: false, canGoForward: false,
-        pageTitle: '', unread: 0, url: start, zoom: 0, find: null, audible: false, muted: false,
+        pageTitle: '', unread: 0, url: start, zoom: 0, find: null, audible: false, muted: this.muted.has(tab.id),
         // An empty browser tab: nothing is loaded until the user types.
         blank: isBlankUrl(start),
       },
     };
     this.views.set(tab.id, e);
+    if (e.status.muted) e.wc.setAudioMuted(true);
     this.wire(tab.id, e.wc);
 
     const load = () => {
@@ -279,6 +281,7 @@ class TabManager {
     wc.on('did-start-navigation', (details) => {
       if (!details || !details.isMainFrame || details.isSameDocument) return;
       const e = current();
+      if (e) e.stopped = false;
       if (e && !e.booting && /^(?:https?|file):/i.test(details.url || '')) e.attempt = details.url;
     });
     const booting = () => Boolean((this.views.get(id) || {}).booting);
@@ -292,7 +295,9 @@ class TabManager {
       // The load ended without ever showing a page: the address was a
       // download, or a link another program opens.
       const e = current();
-      if (e && !e.booting && !e.committed && !e.status.error && !e.status.blank) this.emptied(id);
+      if (!e || e.booting || e.committed || e.status.error || e.status.blank) return;
+      if (e.stopped) this.stoppedEarly(id, e);
+      else this.emptied(id);
     });
     wc.on('did-navigate', () => {
       const e = current();
@@ -320,11 +325,25 @@ class TabManager {
     wc.on('leave-html-full-screen', () => this.setFullscreen(id, false));
     wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
       update(history());
+      const e = current();
+      const tab = tabOf();
+      if (!isMainFrame || !e || !tab) return;
+      e.place = url;
+      if (!this.shield.isProtected(id)) {
+        if (!this.protectOf(tab)) this.keepPlace(id, url);
+        return;
+      }
       // Single-page apps put the question into the address themselves
       // (history.pushState): in protected tabs it gets placeholders too.
-      if (!isMainFrame || !this.shield.isProtected(id)) return;
       this.shield.pseudonymiseUrl(id, url)
-        .then((next) => { if (next && !wc.isDestroyed()) wc.send('shield:url', url, next); })
+        .then((next) => {
+          if (next && !wc.isDestroyed()) wc.send('shield:url', url, next);
+          // Only the checked address is kept, and only if the page has not
+          // moved on. A value the user let through on purpose is not kept:
+          // tabs.json is plain text.
+          const address = next || url;
+          if (current() === e && e.place === url && !this.shield.linkLeaks(id, address).length) this.keepPlace(id, address);
+        })
         .catch(() => { /* the requests themselves are still checked */ });
     });
     // Only a successful load ends an HTTPS-First attempt (error pages count
@@ -526,6 +545,17 @@ class TabManager {
   /** The tab is gone for good (not rebuilt): what was only kept for it goes too. */
   forget(id) {
     this.crashRetries.delete(id);
+    this.muted.delete(id);
+  }
+
+  /**
+   * The page changed its own address (history.pushState): a browser tab
+   * reopens there. Written a moment later, some pages do it all the time.
+   */
+  keepPlace(id, url) {
+    const tab = this.store.find(id);
+    if (!tab || tab.kind !== 'web' || tab.private || tab.url === url || !/^https?:/i.test(url)) return;
+    this.store.update(id, { url }, { soon: true });
   }
 
   /** The page is sending a form right now (from the tab preload). */
@@ -538,6 +568,11 @@ class TabManager {
   noteGesture(id) {
     const e = this.views.get(id);
     if (e) e.gestureAt = Date.now();
+  }
+
+  /** An address from a tab goes to the normal browser or another program, checked first. */
+  openOutside(id, url) {
+    if (this.leavesClean(id, url)) this.openExternal(url);
   }
 
   /**
@@ -558,7 +593,8 @@ class TabManager {
   // window.open() from a page or a sign-in popup. Sign-in popups of known
   // providers stay in the app (they need their opener). In browser tabs other
   // new windows become new tabs; elsewhere they open in the normal browser.
-  handleWindowOpen(id, { url, disposition, features }, guarded = false) {
+  // ownerId: for a sign-in window (id null) the tab it belongs to.
+  handleWindowOpen(id, { url, disposition, features }, guarded = false, ownerId = id) {
     const tab = id && this.store.find(id);
     // A sign-in window has no pseudonymisation. Opened by a protected tab it
     // must be a sign-in page itself, not just any page of a sign-in host
@@ -588,6 +624,12 @@ class TabManager {
     }
     const open = () => {
       const from = id && this.store.find(id);
+      // "Trotzdem öffnen" after the protected tab was closed: nothing can
+      // check the address any more.
+      if (id && !from && shielded) {
+        if (this.onNotice) this.onNotice(t('Diesen Tab gibt es nicht mehr.'), 'warning');
+        return;
+      }
       // Tabs made inside these calls know that a link opened them.
       this.opening = true;
       try {
@@ -595,8 +637,8 @@ class TabManager {
           this.onOpenTab(url, { from: id, background: disposition === 'background-tab' });
         } else if (from && this.onServiceLink && /^https?:/i.test(url)) {
           this.onServiceLink(url, id);
-        } else if (isExternalSafe(url) && this.leavesClean(id, url)) {
-          this.openExternal(url);
+        } else if (isExternalSafe(url)) {
+          this.openOutside(ownerId, url);
         }
       } finally { this.opening = false; }
     };
@@ -628,7 +670,7 @@ class TabManager {
     const wc = child.webContents;
     const opener = openerId && this.store.find(openerId);
     const shielded = guarded || Boolean(opener && TabManager.protectFn(opener));
-    wc.setWindowOpenHandler((details) => this.handleWindowOpen(null, details, shielded));
+    wc.setWindowOpenHandler((details) => this.handleWindowOpen(null, details, shielded, ownerId));
     wc.on('did-create-window', (c, details) => this.wirePopup(c, details && details.url, null, shielded, ownerId));
     if (shielded) {
       // Nothing in this window is pseudonymised: it may only show sign-in
@@ -656,11 +698,14 @@ class TabManager {
     }
     wc.on('page-title-updated', (e) => e.preventDefault());
     followUserAgent(wc, url);
-    wc.on('context-menu', (_e, params) => this.onContextMenu(null, wc, params));
+    wc.on('context-menu', (_e, params) => this.onContextMenu(null, wc, params, ownerId));
   }
 
   /** Returns a promise that settles once the page is gone (its data can be deleted then). */
   destroy(id) {
+    // The tip shows a real value of its page and lies above everything of
+    // ours, the lock screen too.
+    this.hideTip();
     // Its sign-in windows go with it (also when Alias locks: destroyAll).
     for (const [child, owner] of [...this.popups]) {
       if (owner === id && !child.isDestroyed()) child.destroy();
@@ -722,6 +767,18 @@ class TabManager {
       if (this.store.activeId === id) this.activate(id, { focus: false });
       else this.ensureView(tab);
     }
+    this.applyVisibility();
+    this.onChange();
+  }
+
+  /**
+   * The user stopped a load before a page showed: no download (emptied).
+   * The tab keeps its address, "Neu laden" and "Erneut versuchen" load it.
+   */
+  stoppedEarly(id, e) {
+    const tab = this.store.find(id);
+    const url = e.attempt || (tab ? tab.url : '');
+    Object.assign(e.status, { loading: false, url, error: { code: 'stopped', description: '', url, retry: url } });
     this.applyVisibility();
     this.onChange();
   }
@@ -1080,13 +1137,16 @@ class TabManager {
 
   stop(id) {
     const e = this.entry(id);
-    if (e && !e.view.webContents.isDestroyed()) e.view.webContents.stop();
+    if (!e || e.view.webContents.isDestroyed()) return;
+    e.stopped = true; // the load ends on purpose (did-stop-loading)
+    e.view.webContents.stop();
   }
 
   setMuted(id, muted) {
     const e = this.entry(id);
     if (!e || e.view.webContents.isDestroyed()) return;
     e.view.webContents.setAudioMuted(Boolean(muted));
+    if (muted) this.muted.add(id); else this.muted.delete(id);
     e.status.muted = Boolean(muted);
     this.onChange();
   }

@@ -55,7 +55,7 @@ test('main process: no tab, shortcut, command or UI channel before acceptance', 
   // The app lock (src/main/applock.js) closes the same doors.
   assert.match(main, /unlocked: \(\) => termsAccepted\(\) && !isLocked\(\),/);
   assert.match(main, /function handleShortcut\(event, input, source = null\) \{\n[^\n]*!termsAccepted\(\) \|\| isLocked\(\)\) return;/);
-  assert.match(main, /function command\(name, arg\) \{\n[^\n]*\n {2}if \(!w \|\| !termsAccepted\(\) \|\| isLocked\(\)\) return;/);
+  assert.match(main, /function command\(name, arg\) \{\n[^\n]*\n {2}if \(!w \|\| !termsAccepted\(\) \|\| isLocked\(\)\) \{[^}]*\n {4}return;/);
   assert.match(main, /if \(started && store\.activeId\) tabs\.activate/);
   // Account lookup and watched folders wait for acceptance too.
   assert.doesNotMatch(main, /createWindow\(\);\n\s*suggestProfileFromAccount\(\);/);

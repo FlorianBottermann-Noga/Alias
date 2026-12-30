@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const asker = require('../src/main/ask');
+const { createPermissions } = require('../src/main/permissions');
 
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -62,12 +63,32 @@ test('cancelAll (UI reloaded or crashed, app locked) ends every open question an
   const b = asker.ask({ message: 'B?', buttons: ['Verwerfen', 'Behalten'], cancelId: 0 });
   const ids = sent.filter((m) => m.channel === 'ask').map((m) => m.payload.id);
   asker.cancelAll();
-  assert.deepEqual(await a, { response: 1, checkboxChecked: false });
-  assert.deepEqual(await b, { response: 0, checkboxChecked: false });
+  assert.deepEqual(await a, { response: 1, checkboxChecked: false, canceled: true }, 'marked: nobody has answered');
+  assert.deepEqual(await b, { response: 0, checkboxChecked: false, canceled: true });
   assert.equal(asker.openCount(), 0);
   assert.deepEqual(sent.at(-1), { channel: 'ask:cancel', payload: ids }, 'our UI is told which ones to close');
   asker.cancelAll();
   assert.equal(sent.filter((m) => m.channel === 'ask:cancel').length, 1, 'nothing open: nothing sent');
+});
+
+test('a permission question that ends without the user refuses once and remembers nothing', async () => {
+  const origin = 'https://konferenz.example';
+  for (const partition of ['persist:web', 'privat-1']) {
+    const saved = [];
+    const store = { tabs: [], getPermission: () => undefined, setPermission: (...args) => saved.push(args) };
+    const permissions = createPermissions({ store, getWindow: () => null });
+    const wc = { getURL: () => `${origin}/raum` };
+    let asks = 0;
+    let result = { response: 1, checkboxChecked: false, canceled: true };
+    permissions.setPromptForTests(async () => { asks += 1; return result; });
+    const request = () => permissions.requestForTests(partition, wc, 'media', { requestingUrl: `${origin}/raum`, mediaTypes: ['audio'] });
+    assert.equal(await request(), false);
+    assert.deepEqual(saved, []);
+    result = { response: 1, checkboxChecked: false };
+    assert.equal(await request(), false);
+    assert.equal(asks, 2, 'asked again after the lock');
+    if (partition === 'privat-1') { await request(); assert.equal(asks, 2, 'a real "Verbieten" is remembered'); } else assert.deepEqual(saved, [[origin, 'media', false]]);
+  }
 });
 
 test('the taskbar button blinks when Alias is not in front', async () => {

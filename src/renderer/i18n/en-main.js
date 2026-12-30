@@ -64,6 +64,8 @@
   'Pseudonymisierung für diesen Browser-Tab eingeschaltet. Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in diesem Tab nicht mehr erkennt, melde dich dort neu an.': 'Pseudonymisation switched on for this browser tab. Protected browser tabs have sign-ins of their own. If a site no longer recognises you in this tab, sign in again there.',
   'Geschützte Browser-Tabs haben eigene Anmeldungen. Wenn eine Seite dich in einem Browser-Tab nicht mehr erkennt, melde dich neu an.': 'Protected browser tabs have sign-ins of their own. If a site no longer recognises you in a browser tab, sign in again.',
   'Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.': 'From now on, Alias always pseudonymises your name and email address from your Windows account. You can check and add to both under “My details”.',
+  'Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Windows-Konto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.': 'From now on, Alias always pseudonymises your name from your Windows account. Under “My details” you can check it and add more details.',
+  'Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.': 'From now on, Alias always pseudonymises your email address from your Windows account. Under “My details” you can check it and add more details.',
   'Seite': 'Page',
   'Als PDF speichern': 'Save as PDF',
   'Als PDF gespeichert: „{name}“.': 'Saved as PDF: “{name}”.',

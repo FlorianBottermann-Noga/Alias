@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
 const { powershell } = require('./winpaths');
+const { tk } = require('./i18n');
 
 const SCRIPT = [
   "$ErrorActionPreference = 'SilentlyContinue'",
@@ -38,6 +39,21 @@ function parseAccount(output, username = '') {
   return { name, emails };
 }
 
+/**
+ * What of the account is new to "Meine Angaben": { profile, notice }. The
+ * notice names only what was really added ('' for nothing): a local account
+ * has no e-mail, and Alias must not say it protects one.
+ */
+function addAccount(profile, found) {
+  const name = Boolean(found.name && !profile.name);
+  const known = profile.emails || [];
+  const emails = found.emails.filter((e) => !known.includes(e));
+  const notice = name && emails.length ? tk('Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.')
+    : name ? tk('Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Windows-Konto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.')
+      : emails.length ? tk('Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.') : '';
+  return { profile: { ...profile, name: name ? found.name : profile.name, emails: [...known, ...emails] }, notice };
+}
+
 /** Linux: the full name from the user database (first part of the comment field); no e-mail there. */
 function accountFromPasswd(text, username) {
   const line = String(text || '').split('\n').find((l) => l.startsWith(`${username}:`));
@@ -58,4 +74,4 @@ function lookupAccount({ timeout = 8000 } = {}) {
   });
 }
 
-module.exports = { lookupAccount, parseAccount, accountFromPasswd };
+module.exports = { lookupAccount, parseAccount, accountFromPasswd, addAccount };

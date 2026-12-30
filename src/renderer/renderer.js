@@ -100,6 +100,7 @@ const ERROR_MESSAGES = {
   '-137': t('Alias hat die Adresse nicht gefunden. Prüfe, ob sie richtig geschrieben ist.'),
   '-20': t('Die Pseudonymisierung hat das Laden dieser Seite blockiert, um deine Angaben zu schützen. Wenn Alias dazu einen Hinweis zeigt, nennt der Hinweis den Grund.'),
   crashed: t('Die Seite ist abgestürzt. Klicke auf „Erneut versuchen“, um sie neu zu laden.'),
+  stopped: t('Du hast das Laden dieser Seite gestoppt. Klicke auf „Erneut versuchen“, um sie zu laden.'),
   'program-missing': t('Die Programmdateien von Alias wurden verschoben oder gelöscht, während Alias lief. Beende Alias und starte es neu. Bis dahin kann Alias keine Seiten öffnen.'),
   shield: t('Die Pseudonymisierung konnte nicht starten. Zu deiner Sicherheit lädt Alias die Seite deshalb nicht.'),
 };
@@ -253,6 +254,7 @@ function errorTitle(error) {
   const code = Number(error.code);
   if (error.code === 'https-only') return t('Keine sichere Verbindung');
   if (error.code === 'program-missing') return t('Alias muss neu gestartet werden');
+  if (error.code === 'stopped') return t('Laden gestoppt');
   if (code <= -200 && code >= -299) return t('Unsichere Verbindung blockiert');
   return t('Die Seite konnte nicht geladen werden');
 }
@@ -8137,8 +8139,6 @@ api.onCommand((name, arg) => {
   else if (name === 'review') startReview(arg);
   else if (name === 'files') startFiles(arg);
   else if (name === 'share') startShare(arg);
-  else if (name === 'shield-panel') openPage('shield');
-  else if (name === 'shield-folders') openPage('files');
   else if (name === 'settings') openPage(typeof arg === 'string' ? arg : 'general');
   else if (name === 'help') openPage('help');
   else if (name === 'rename') startRename(arg);
