@@ -9,7 +9,7 @@ const { cleanProfile, isEmpty, buildMatchers, findProfile } = require('../src/pr
 const { analyze, apply } = require('../src/protect/engine');
 const { Vault } = require('../src/protect/vault');
 const { defaultKinds } = require('../src/protect/kinds');
-const { parseAccount } = require('../src/main/account');
+const { parseAccount, addAccount } = require('../src/main/account');
 
 const PROFILE = {
   name: 'Max Mustermann-Müller',
@@ -91,17 +91,66 @@ test('guard marks what may block a request', () => {
   assert.deepEqual(guard('am 7.3.1985 bei der Muster GmbH in 93065 Musterstadt'), []);
 });
 
-test('analyze replaces all spellings by one placeholder', () => {
-  const vault = new Vault();
-  const text = 'ich bin max mustermann-mueller (Mustermann-Müller, Max), mail max.mustermann@example.org, tel +49 761 123456';
+test('analyze replaces every spelling; each comes back as it was written', () => {
+  const vault = new Vault(null, { personMemory: true });
+  const text = 'ich bin max mustermann-mueller (Mustermann-Müller, Max), mail Max.Mustermann@example.org, tel +49 761 123456, Musterstr. 12 a';
   const spans = analyze(text, { mode: 'text', vault, kinds: defaultKinds(), profile: matchers });
   const r = apply(text, spans, vault);
   assert.doesNotMatch(r.text, /muster|123456/i);
+  // One person, one placeholder: the spellings differ in the letter behind it.
   const persons = [...new Set(r.text.match(/\[\[PERSON_\w+\]\]/g))];
-  assert.equal(persons.length, 1);
-  assert.equal(vault.restore(persons[0]), 'Max Mustermann-Müller');
+  assert.equal(persons.length, 2);
+  assert.equal(new Set(persons.map((t) => t.slice(0, 15))).size, 1);
+  assert.equal(vault.valueOf(`${persons[0].slice(0, 15)}]]`), 'Max Mustermann-Müller');
   assert.match(r.text, /\[\[EMAIL_\w+\]\]/);
   assert.match(r.text, /\[\[PHONE_\w+\]\]/);
+  assert.equal(vault.restore(r.text), text);
+});
+
+const all = (profile, text) => findProfile(text, buildMatchers(profile), 'text').map((x) => text.slice(x.start, x.end));
+
+test('names with accents: with, without, written out and in two characters', () => {
+  assert.ok(all({ name: 'Juan Pérez García' }, 'Soy Juan Perez Garcia').includes('Juan Perez Garcia'));
+  assert.ok(all({ name: 'Juan Perez Garcia' }, 'Soy Juan Pérez García').includes('Juan Pérez García'));
+  assert.ok(all({ name: 'Chloé Lefèvre' }, 'chloe.lefevre').includes('chloe.lefevre'));
+  assert.ok(all({ name: 'Jean Dupônt' }, 'Je suis Jean Dupo\u0302nt.').includes('Jean Dupo\u0302nt'));
+  assert.ok(all({ name: 'Siobhán O\'Neill' }, 'Siobhan O’Neill').includes('Siobhan O’Neill'));
+  for (const text of ['Joerg Mueller', 'Jorg Muller', 'Jörg Müller', 'Jo\u0308rg Mu\u0308ller']) {
+    assert.ok(all({ name: 'Jörg Müller' }, text).includes(text), text);
+  }
+});
+
+test('French, Belgian, Spanish and Luxembourg phones with and without the country code', () => {
+  assert.deepEqual(all({ phones: ['06 12 34 56 78'] }, '+33 6 12 34 56 78, 0033612345678, 06.12.34.56.78'), ['+33 6 12 34 56 78', '0033612345678', '06.12.34.56.78']);
+  assert.deepEqual(all({ phones: ['+33 6 12 34 56 78'] }, '06 12 34 56 78'), ['06 12 34 56 78']);
+  assert.deepEqual(all({ phones: ['0470 12 34 56'] }, '+32 470 12 34 56'), ['+32 470 12 34 56']);
+  assert.deepEqual(all({ phones: ['612 345 678'] }, '+34 612 345 678 / 99612345678'), ['+34 612 345 678']);
+  assert.deepEqual(all({ phones: ['+34 612 345 678'] }, '612 345 678'), ['612 345 678']);
+  assert.deepEqual(all({ phones: ['+352 621 123 456'] }, '621 123 456'), ['621 123 456']);
+});
+
+test('French and Spanish streets with their short forms', () => {
+  assert.deepEqual(all({ street: '12 avenue des Tilleuls' }, '12, av. des Tilleuls'), ['12, av. des Tilleuls']);
+  assert.deepEqual(all({ street: '3 boulevard Saint-Michel' }, '3 bd Saint Michel'), ['3 bd Saint Michel']);
+  assert.deepEqual(all({ street: 'Calle Mayor 12' }, 'C/ Mayor, 12'), ['C/ Mayor, 12']);
+});
+
+test('a birthday is read in four languages and found in all of them; else as it was typed', () => {
+  const text = '14. März 1985, 14.3.1985, 14.3.85, 14 mars 1985, 14 de marzo de 1985, 14/03/1985, 1985-03-14, 14 March 1985, March 14, 1985';
+  const forms = ['14. März 1985', '14.3.1985', '14.3.85', '14 mars 1985', '14 de marzo de 1985', '14/03/1985', '1985-03-14', '14 March 1985', 'March 14, 1985'];
+  for (const birthday of forms) assert.deepEqual(all({ birthday }, text), forms, birthday);
+  assert.deepEqual(all({ birthday: 'Frühjahr 1985' }, 'geboren im Frühjahr 1985, nicht 1985'), ['Frühjahr 1985']);
+  assert.deepEqual(all({ birthday: '31.14.1985' }, 'am 31.14.1985'), ['31.14.1985']);
+});
+
+test('a surname that is an everyday word: alone only with a capital, and it stops no request', () => {
+  const own = buildMatchers({ name: 'Max Lange' });
+  assert.deepEqual(findProfile('Wie lange dauert das? /ratgeber/wie-lange-dauert-der-umzug', own), []);
+  assert.deepEqual(findProfile('Herr Lange', own).map((x) => [x.start, x.guard]), [[5, false]]);
+  assert.deepEqual(findProfile('max.lange', own).map((x) => x.guard), [true]);
+  assert.deepEqual(findProfile('/sommer-angebote', buildMatchers({ name: 'Max Sommer' })).filter((x) => x.guard), []);
+  // A rare surname still does, in lower case too.
+  assert.deepEqual(findProfile('ochsenknecht', buildMatchers({ name: 'Kunigunde Ochsenknecht' })).map((x) => x.guard), [true]);
 });
 
 test('"Nie ersetzen" does not apply to the own data', () => {
@@ -124,6 +173,27 @@ test('parseAccount drops a name that arrived garbled', () => {
   // An umlaut in the wrong encoding: saved like this, the real name would never match.
   assert.equal(parseAccount('{"name":"J\uFFFDrg M\uFFFDller","emails":[]}', 'jm').name, '');
   assert.equal(parseAccount('{"name":"Jörg Müller","emails":[]}', 'jm').name, 'Jörg Müller');
+});
+
+test('addAccount: the notice names only what the account really gave', () => {
+  const empty = { name: '', emails: [], place: 'Musterstadt' };
+  const name = 'Max Mustermann';
+  const emails = ['max.mustermann@example.org'];
+  const both = addAccount(empty, { name, emails });
+  assert.deepEqual(both.profile, { name, emails, place: 'Musterstadt' });
+  assert.match(both.notice, /deinen Namen und deine E-Mail-Adresse/);
+  // A local account has no e-mail address.
+  const only = addAccount(empty, { name, emails: [] });
+  assert.match(only.notice, /immer deinen Namen aus dem Windows-Konto/);
+  assert.doesNotMatch(only.notice, /E-Mail/);
+  // A name the user wrote is kept.
+  const mail = addAccount({ ...empty, name: 'Max M.' }, { name, emails });
+  assert.equal(mail.profile.name, 'Max M.');
+  assert.match(mail.notice, /immer deine E-Mail-Adresse aus dem Windows-Konto/);
+  assert.doesNotMatch(mail.notice, /Namen/);
+  assert.equal(addAccount({ name, emails }, { name, emails }).notice, '');
+  assert.equal(addAccount(empty, { name: '', emails: [] }).notice, '');
+  assert.deepEqual(empty, { name: '', emails: [], place: 'Musterstadt' }, 'the stored details are not changed in place');
 });
 
 test('parseAccount keeps only a real name and valid e-mails', () => {

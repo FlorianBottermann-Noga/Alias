@@ -28,7 +28,7 @@ test('no local user paths in the repository', { skip: !files && 'not a git check
   for (const f of files.filter((x) => TEXT.test(x) && !FOREIGN.test(x))) {
     const s = read(f);
     for (const m of s.matchAll(/[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)([^\\/\s"'`<>%$)]+)/g)) {
-      if (!/^(Public|Default|All Users|<name>|WDAGUtilityAccount|mmustermann)$/i.test(m[1])) bad.push(`${f}: ${m[0]}`);
+      if (!/^(Public|Default|All Users|<name>|WDAGUtilityAccount|mmustermann|Benutzer)$/i.test(m[1])) bad.push(`${f}: ${m[0]}`);
     }
     for (const m of s.matchAll(/\/(?:home|Users)\/([a-z][\w.-]+)\//g)) {
       if (!/^(runner|user|example|max|petra)$/i.test(m[1])) bad.push(`${f}: ${m[0]}`);

@@ -68,7 +68,7 @@ const { ScreenLockWatch } = require('./screenlock');
 const { whenReadyToShow } = require('./first-show');
 const { bringForward } = require('./bring-forward');
 const { Speech } = require('./speech');
-const { Updater } = require('./updater');
+const { Updater, checkDue } = require('./updater');
 const { isHttps } = require('./speech-models');
 const updateTrust = require('./update-trust');
 const childProcess = require('child_process');
@@ -78,6 +78,7 @@ const { Recognizer, registerScheme } = require('./recognizer');
 const { FileGuard } = require('./files');
 const pdfModule = require('./pdf');
 const { DocOpener } = require('./doc-open');
+const { KeptChanges } = require('./kept-changes');
 const { Folders } = require('./folders');
 const { Library } = require('./library');
 const { createUploads } = require('./uploads');
@@ -166,6 +167,7 @@ let opener = null; // "Mit Word öffnen" (src/main/doc-open.js)
 const docsUnsaved = { text: false, edit: false };
 let lockTimer = null; // locking waits (at most LOCK_WAIT_MS) for the typed text
 let quitConfirmed = false; // the question about unsaved changes was answered
+let restartAfterEdit = false; // that question came from "Jetzt neu starten": the update goes on after it
 let uiAlive = () => false; // our UI is loaded and running (set by createWindow)
 const LOCK_WAIT_MS = 500;
 let uploads = null;
@@ -365,15 +367,11 @@ async function suggestProfileFromAccount() {
   const found = await account.lookupAccount().catch(() => ({ name: '', emails: [] }));
   if (!shieldStore) return;
   shieldStore.setAccountChecked();
-  const profile = { ...shieldStore.settings.profile };
-  let added = false;
-  if (found.name && !profile.name) { profile.name = found.name; added = true; }
-  const emails = new Set(profile.emails);
-  for (const e of found.emails) if (!emails.has(e)) { emails.add(e); added = true; }
-  if (!added) return;
-  shieldStore.setProfile({ ...profile, emails: [...emails] });
+  const { profile, notice } = account.addAccount(shieldStore.settings.profile, found);
+  if (!notice) return;
+  shieldStore.setProfile(profile);
   broadcast();
-  toast(t('Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.'), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
+  toast(t(notice), 'info', { id: 'shield-panel', label: t('Meine Angaben') });
 }
 
 /** The search engine of the address bar: { id, name, search }. */
@@ -456,11 +454,11 @@ const actions = {
   /** New browser tab with a link or a search ('' = an empty tab). */
   openWebTab(input, { from = null, background = false, privateKey = null, after = null, protect: wanted = false, typed = false } = {}) {
     let url;
-    try { url = input ? addressToUrl(input, searchEngine().search) : BLANK_URL; } catch (_) { return; }
+    try { url = input ? addressToUrl(input, searchEngine().search) : BLANK_URL; } catch (err) { toast(err.message, 'error'); return; }
     const source = from && store.find(from);
-    // Links from a protected browser tab stay protected (`wanted`: so do
-    // links from a protected service tab, see openServiceLink).
-    const protect = wanted || Boolean(source && source.kind === 'web' && source.protect);
+    // What comes from a protected tab stays protected: the new tab gets the
+    // same switch (the global one covers both anyway).
+    const protect = wanted || Boolean(source && source.protect);
     const tab = store.add({
       url, kind: 'web', activate: !background, after: source ? source.id : after,
       protect,
@@ -475,9 +473,9 @@ const actions = {
     if (!input && !background) command('focus-address');
   },
 
-  /** Private browser tab: own in-memory session, nothing is saved. */
-  openPrivateTab(input = '', { typed = false } = {}) {
-    actions.openWebTab(input, { privateKey: newPrivateKey(), typed });
+  /** Private browser tab: own in-memory session, nothing is saved. from: the tab a link comes from. */
+  openPrivateTab(input = '', { typed = false, from = null } = {}) {
+    actions.openWebTab(input, { privateKey: newPrivateKey(), typed, from });
   },
 
   /** After the HTTPS-First warning: load the plain http address after all. */
@@ -628,12 +626,12 @@ const actions = {
     const target = linkTarget();
     // A link from a tab with pseudonymisation keeps it in a tab of Alias.
     // In the normal browser there is none: a link with a protected value
-    // in its address is not handed over (tabs.leavesClean says so).
+    // in its address is not handed over (tabs.openOutside says so).
     const source = store.find(fromId);
     const protect = Boolean(source && protectOf(source));
     if (target === 'private') actions.openWebTab(url, { privateKey: newPrivateKey(), after: fromId, protect });
     else if (target === 'web') actions.openWebTab(url, { after: fromId, protect });
-    else if (tabs.leavesClean(fromId, url)) openExternal(url);
+    else tabs.openOutside(fromId, url);
   },
 
   async removeTab(id) {
@@ -854,6 +852,12 @@ function startUsing() {
   startRetention();
   startUpdates();
   send('library-changed');
+  takeKept();
+}
+
+/** Changes saved in another program that could not go into "Dokumente" at the time; our UI is there to say so. */
+function takeKept() {
+  if (started && uiLoaded && opener && !isLocked()) opener.takeKept();
 }
 
 // -------------------------------------------------------------- updates ---
@@ -931,7 +935,7 @@ async function checkForUpdates({ manual = false } = {}) {
 
 function startUpdates() {
   if (!updater || !updater.available || updateTimers) return;
-  const due = () => autoUpdate() && Date.now() - Number(store.getSetting('updateCheckedAt', 0) || 0) >= UPDATE_EVERY_MS;
+  const due = () => autoUpdate() && checkDue(Number(store.getSetting('updateCheckedAt', 0) || 0), UPDATE_EVERY_MS);
   const tick = () => { if (due()) checkForUpdates().catch(() => {}); };
   updateTimers = [setTimeout(tick, UPDATE_FIRST_MS), setInterval(tick, 60 * 60 * 1000)];
   for (const timer of updateTimers) if (timer.unref) timer.unref();
@@ -940,6 +944,9 @@ function startUpdates() {
 
 /** "Jetzt neu starten": installer started (it runs the new version), Alias quits. */
 function restartToUpdate() {
+  // Unsaved changes first: the installer ends a running Alias after a second
+  // or two, also while the question is still open.
+  if (holdForUnsavedEdit({ restart: true })) return true;
   if (!updater || !updater.install({ restart: true })) {
     toast(t('Alias konnte das Update nicht starten. Versuche es später noch einmal.'), 'error');
     return false;
@@ -992,6 +999,7 @@ function lockNow() {
   cancelWaiting();
   appLock.lock();
   reauth.reset();
+  menus.closeOpen(); // it may show a selected name, above the lock screen
   for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
   tabs.destroyAll();
   if (speech) speech.suspend();
@@ -1013,6 +1021,7 @@ function afterUnlock() {
   }
   if (spelling) spelling.changed();
   if (opener) opener.resume();
+  takeKept();
   send('library-changed');
   broadcast();
 }
@@ -1031,9 +1040,10 @@ function setDocsUnsaved(state) {
  * and quits itself after the first two (quitAfterEdit). Not while locked or
  * without a living UI: nobody could answer.
  */
-function holdForUnsavedEdit() {
+function holdForUnsavedEdit({ restart = false } = {}) {
   const w = getWindow();
   if (!docsUnsaved.edit || quitConfirmed || !w || !uiAlive() || !termsAccepted() || isLocked()) return false;
+  restartAfterEdit = restart;
   bringForward(w);
   send('library-leave');
   return true;
@@ -1043,7 +1053,9 @@ function holdForUnsavedEdit() {
 function quitAfterEdit() {
   quitConfirmed = true;
   docsUnsaved.edit = false;
-  app.quit();
+  if (!restartAfterEdit) { app.quit(); return; }
+  restartAfterEdit = false;
+  if (!restartToUpdate()) quitConfirmed = false; // the update did not start: Alias goes on
 }
 
 /**
@@ -1070,6 +1082,7 @@ async function confirmRemake(yes = t('Neu erstellen')) {
 function closePrivateTab(tab) {
   const partition = TabManager.partitionOf(tab);
   tabs.destroy(tab.id);
+  tabs.forget(tab.id);
   store.remove(tab.id);
   uploadsAllowed.delete(tab.id);
   if (!partitionInUse(partition, tab.id)) {
@@ -1523,7 +1536,12 @@ const WAITING_SHEETS = new Set(['review', 'files', 'share']);
 
 function command(name, arg) {
   const w = getWindow();
-  if (!w || !termsAccepted() || isLocked()) return;
+  if (!w || !termsAccepted() || isLocked()) {
+    // Alias locked while the sheet was being prepared (the list of windows
+    // to share takes a moment): it ends as "cancel" too, see below.
+    if (WAITING_SHEETS.has(name)) setImmediate(cancelWaiting);
+    return;
+  }
   if (!uiLoaded) {
     // Our page is loading again (after its crash, a language switch) and
     // would never show this: a sheet that waits ends as "cancel" instead of
@@ -1648,7 +1666,8 @@ function handleShortcut(event, input, source = null) {
   else if ((mod && key === 'r') || key === 'F5') { if (active) tabs.reload(active); }
   else if (key === 'Escape' && active && inPage && tabs.isLoading(active)) { tabs.stop(active); handled = true; }
   else if (mod && key === 'Tab') tabs.cycle(input.shift ? -1 : 1);
-  else if (mod && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
+  // Without Shift: Ctrl+Shift+7 and 8 make a list, on French keyboards that is a digit, too.
+  else if (mod && !input.shift && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
   else if (mod && key === 'f') command('find');
   else if (mod && !input.shift && key === 'l') command('focus-address');
   else if (mod && key === ',') command('settings');
@@ -1665,6 +1684,14 @@ function handleShortcut(event, input, source = null) {
   // F6 / Shift+F6: to the next / previous part of the window (sidebar, top
   // bar, page, right panel), also out of a tab's page.
   else if (key === 'F6' && !mod && !input.alt) command('region', { back: Boolean(input.shift), fromTab: inPage });
+  // The number row by its place: without Shift, French keyboards give
+  // "&", "é" … instead of digits. Last, so a key that means something above
+  // ("-" is on the 6 there) keeps that meaning.
+  else if (mod && !input.shift && !input.alt && /^Digit\d$/.test(input.code || '')) {
+    const n = Number(input.code.slice(-1));
+    if (n) tabs.activateIndex(n - 1);
+    else if (active) tabs.zoom(active, 0);
+  }
   else handled = false;
 
   if (handled) event.preventDefault();
@@ -2028,7 +2055,7 @@ if (!app.requestSingleInstanceLock()) {
       guard,
       store: shieldStore,
       fingerprint: () => shieldStore.fingerprint() + (recognizer.available ? '' : '-nomodel'),
-      composeText: (text, choices) => shield.composeDocument(text, choices),
+      composeText: (text, choices, options) => shield.composeDocument(text, choices, options),
       onChange: () => {
         if (!libraryTimer) libraryTimer = setTimeout(() => { libraryTimer = null; send('library-changed'); }, 120);
       },
@@ -2039,9 +2066,13 @@ if (!app.requestSingleInstanceLock()) {
         : t('„Dokumente“ ist wieder gespeichert.'), failing ? 'error' : 'info', null, failing),
     });
     // Documents opened with another app; saved there → back into the library.
-    DocOpener.cleanStale(require('os').tmpdir());
     opener = new DocOpener({
       tempDir: require('os').tmpdir(),
+      kept: new KeptChanges({ dir: path.join(dataDir, 'library', 'saved'), crypt: accountCrypt }),
+      ready: () => library.available,
+      // Words typed here and not saved yet: they are not written over, the change waits.
+      takeNow: (id, which, data) => (docsUnsaved.text ? null : library.takeNow(id, which, data)),
+      keep: (id, which, data, at) => library.keepBeside(id, which, data, at),
       read: (id, which) => library.fileOf(id, which),
       write: async (id, which, data) => {
         // A new original makes the pseudonymised version again: one the user
@@ -2054,8 +2085,13 @@ if (!app.requestSingleInstanceLock()) {
       exists: (id) => Boolean(library.item(id)),
       mark: markOfTheWeb,
       openPath: (file) => files.tryOpen(file),
-      onEvent: (ev) => send('library-opened', ev),
+      onEvent: (ev) => {
+        if (ev.type !== 'left') { send('library-opened', ev); return; }
+        toast(t('Alias konnte deine Änderungen aus einem anderen Programm nicht verschlüsseln. Sie liegen deshalb noch lesbar im Ordner für temporäre Dateien: „{name}“.', { name: path.basename(ev.file) }), 'warning',
+          noticeAction(t('Im Ordner zeigen'), () => files.show(ev.file)), true);
+      },
     });
+    opener.sweep();
     library.onRemove = (id) => opener.forget(id);
     // Retention keeps every placeholder a document or a folder copy uses
     // (null: cannot tell right now, nothing is deleted).
@@ -2095,7 +2131,7 @@ if (!app.requestSingleInstanceLock()) {
       getWindow,
       onChange: broadcastSoon,
       onInput: handleShortcut,
-      onContextMenu: (id, wc, params) => menus.showPageMenu(ctx, id, wc, params),
+      onContextMenu: (id, wc, params, from) => menus.showPageMenu(ctx, id, wc, params, from),
       openExternal,
       onOpenTab: (url, opts) => actions.openWebTab(url, opts),
       onServiceLink: (url, fromId) => actions.openServiceLink(url, fromId),
@@ -2137,7 +2173,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     {
       const w = getWindow();
-      if (w) w.webContents.once('did-finish-load', () => setTimeout(warnBlockedData, 800));
+      if (w) w.webContents.once('did-finish-load', () => setTimeout(() => { warnBlockedData(); takeKept(); }, 800));
     }
     startUsing();
     // With a password set, Alias locks with Windows (setting lockWithWindows).
@@ -2163,8 +2199,8 @@ if (!app.requestSingleInstanceLock()) {
     if (speech) speech.dispose();
     if (spelling) spelling.dispose();
     if (folders) folders.stop();
+    if (opener) opener.stopAll(); // hands over what was just saved in Word: before the library stops
     if (library) library.stop();
-    if (opener) opener.stopAll();
     if (screenLock) screenLock.stop();
     if (shieldStore) shieldStore.flush();
     if (guard) guard.cleanTemp(true);

@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "artifactdock",
       "name": "SlowAutomatics Alias",
-      "version": "0.36.1"
+      "version": "0.37.0"
     },
     "properties": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "name": "artifactdock:inventory:vault",
-        "value": "Zuordnungen der Pseudonymisierung (shield.bin) und Verzeichnis der geschützten Ordner (folders.bin) | Node.js crypto; Schlüssel (account.bin) per Electron safeStorage → Windows DPAPI | Quantenrisiko: low"
+        "value": "Zuordnungen der Pseudonymisierung (shield.bin), Verzeichnis der geschützten Ordner (folders.bin) und zurückgestellte Änderungen an Dokumenten (library/saved/*.bin) | Node.js crypto; Schlüssel (account.bin) per Electron safeStorage → Windows DPAPI | Quantenrisiko: low"
       },
       {
         "name": "artifactdock:inventory:library",

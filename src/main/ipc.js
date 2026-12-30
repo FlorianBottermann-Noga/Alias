@@ -17,7 +17,10 @@ const { DOCUMENTS } = require('./shield-store');
 const { SECTIONS } = require('./store');
 const { localStamp } = require('./library');
 const { markOfTheWeb } = require('./downloads');
-const { t, tm } = require('./i18n');
+const { t, tm, known } = require('./i18n');
+
+/** An error in our words, or '': one of the system is English and may hold a path. */
+const ownText = (err) => (err && known(err.message) ? tm(err.message) : '');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
 // its sandboxed world, it could send any message on any channel. So every
@@ -195,7 +198,7 @@ function registerIpc(ctx) {
   on('tab:back', [isId], (id) => tabs.goBack(id));
   on('tab:forward', [isId], (id) => tabs.goForward(id));
   on('tab:zoom', [isId, isNum], (id, step) => tabs.zoom(id, Math.sign(step)));
-  on('tab:open-external', [isId], (id) => ctx.openExternal(tabs.currentUrl(id)));
+  on('tab:open-external', [isId], (id) => tabs.openOutside(id, tabs.currentUrl(id)));
   on('tab:menu', [isId], (id) => menus.showTabMenu(ctx, id));
   on('tab:stop', [isId], (id) => tabs.stop(id));
   on('tab:mute', [isId, isBool], (id, muted) => ctx.actions.setMuted(id, muted));
@@ -263,13 +266,15 @@ function registerIpc(ctx) {
 
   const tabOfSender = (e) => tabs.idForWebContents(e.sender);
 
+  // Any length: a text left out here would leave as the page's own, with
+  // the light check only.
   listen('shield:typed', (e, text) => {
     const id = tabOfSender(e);
-    if (id && isText(MAX_TEXT)(text)) shield.onTyped(id, text);
+    if (id && typeof text === 'string') shield.onTyped(id, text);
   });
   listen('shield:submit', (e, text) => {
     const id = tabOfSender(e);
-    if (id && isText(MAX_TEXT)(text)) shield.onSubmit(id, text);
+    if (id && typeof text === 'string') shield.onSubmit(id, text);
   });
   // Pointer over a placeholder of a protected tab: show its real value in
   // our own tip above the page (never sent to the page).
@@ -300,8 +305,8 @@ function registerIpc(ctx) {
     const id = tabOfSender(e);
     const tab = id && store.find(id);
     if (!tab || !ctx.protectOf(tab) || !shield.composerOn) return;
-    if (!isText(MAX_TEXT)(text) || !isText(MAX_TEXT)(extra)) return;
-    if (store.activeId !== id) return;
+    if (typeof text !== 'string' || typeof extra !== 'string' || store.activeId !== id) return;
+    if (text.length > MAX_TEXT || extra.length > MAX_TEXT) { shield.tooLong(id, MAX_TEXT); return; }
     // The field may be in a frame of the page (chat widgets): the text goes
     // back to that frame.
     composeFrames.set(id, e.senderFrame || null);
@@ -404,7 +409,9 @@ function registerIpc(ctx) {
 
   // opts: { quick } – a first look without the name recognition;
   // { ticket } – a number of the UI's: what the recognition is doing comes
-  // back as 'composer-progress' (id, ticket, { phase, done, total }).
+  // back as 'composer-progress' (id, ticket, { phase, done, total });
+  // { links } – the addresses behind links in a text of "Dokumente".
+  // refused: why this text cannot be pseudonymised, in the user's language.
   handle('composer:check', async (e, id, text, choices, opts) => {
     if (!fromUi(e) || !isId(id) || typeof text !== 'string') return null;
     if (id !== DOCUMENTS_TAB) {
@@ -427,7 +434,14 @@ function registerIpc(ctx) {
         total: Number.isInteger(p.total) ? p.total : null,
       });
     };
-    return shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress });
+    const links = Array.isArray(o.links) && o.links.length <= 5000 && o.links.every((x) => typeof x === 'string' && x.length <= 2100) ? o.links : [];
+    try {
+      return await shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress, links });
+    } catch (err) {
+      const refused = ownText(err);
+      if (refused) return { refused };
+      throw err;
+    }
   });
 
   // "Zurückholen" in the panel: text with placeholders (pasted by the
@@ -456,7 +470,13 @@ function registerIpc(ctx) {
     const tab = store.find(id);
     const entry = tabs.entry(id);
     if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht geschützt. Deshalb hat Alias den Text nicht eingefügt.') };
-    const result = await shield.composeSubmit(id, text, choicesOf(choices));
+    let result;
+    try {
+      result = await shield.composeSubmit(id, text, choicesOf(choices));
+    } catch (err) {
+      // Nothing goes into the page; the reason, if it is one of ours.
+      return { ok: false, error: ownText(err) || t('Alias konnte den Text nicht pseudonymisieren. Der Text ist nicht auf der Seite.') };
+    }
     if (result.cancelled) return { ok: false, cancelled: true };
     const wc = entry.view.webContents;
     if (wc.isDestroyed()) return { ok: false };
@@ -602,12 +622,12 @@ function registerIpc(ctx) {
     const id = tabOfSender(e);
     const tab = id && store.find(id);
     if (!tab || !ctx.protectOf(tab) || !shield.isProtected(id) || store.activeId !== id) return null;
-    if (!Array.isArray(items) || !items.length || items.length > 50 || !items.every(isInput)) return null;
+    if (!Array.isArray(items) || !items.length || !items.every(isInput)) return null;
     const inputs = [];
     for (const x of items) {
       if (typeof x.path === 'string') {
-        // Only regular files the user dragged in (the preload names them).
-        try { if (!fs.statSync(x.path).isFile()) return null; } catch (_) { return null; }
+        // What the user dragged in (the preload names it); folders are left
+        // out, and more files than fit are counted, in uploads.js.
         inputs.push({ name: path.basename(x.path), path: x.path, type: x.type || '' });
       } else {
         inputs.push({ name: x.name, data: Buffer.from(x.bytes.buffer, x.bytes.byteOffset, x.bytes.length), type: x.type || '' });
@@ -834,7 +854,7 @@ function registerIpc(ctx) {
     const it = lib().item(id);
     if (it && which === 'original' && lib().handEdited(id) && !(await ctx.confirmRemake(t('Speichern und neu erstellen')))) return { cancelled: true };
     if (!lib()) return null;
-    try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: (err && err.message) || t('Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.') }; }
+    try { return await lib().saveEdit(id, which, doc); } catch (err) { return { error: ownText(err) || t('Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.') }; }
   });
   handle('library:open-external', async (e, id, which) => {
     if (!fromUi(e) || !isId(id) || !isWhich(which) || !lib() || !ctx.opener) return null;
@@ -846,7 +866,8 @@ function registerIpc(ctx) {
       if (!ok) return { cancelled: true };
       if (!lib()) return null;
     }
-    const r = await ctx.opener.start(id, which).catch((err) => ({ error: err && err.message }));
+    let r;
+    try { r = await ctx.opener.start(id, which); } catch (err) { return { error: ownText(err) || t('Das Dokument ließ sich nicht öffnen.') }; } // no room for the copy …
     if (r && r.error === 'missing') return { error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     if (r && r.error === 'stale') return { error: t('Dieses Dokument ist in einem anderen Programm noch in einer älteren Fassung geöffnet. Schließe es dort. Öffne es danach hier noch einmal.') };
     if (r && r.error) return { error: t('Windows konnte die Datei nicht öffnen: {reason}', { reason: r.error }) };
@@ -920,9 +941,10 @@ function registerIpc(ctx) {
     if (!file) return { ok: false, cancelled: true };
     if (!lib()) return null;
     let data;
-    try { data = await lib().backup(password); } catch (err) { return { ok: false, error: (err && err.message) || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.') }; }
+    const missing = [];
+    try { data = await lib().backup(password, { missing }); } catch (err) { return { ok: false, error: ownText(err) || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.') }; }
     try { await fs.promises.writeFile(file, data); } catch (_) { return NOT_SAVED(); }
-    return { ok: true, file, name: path.basename(file) };
+    return { ok: true, file, name: path.basename(file), missing };
   });
   // "Sicherung laden…": the file first, then its password. The chosen file is
   // kept here (never a path from our UI) until it is loaded or given up, so a
@@ -962,7 +984,7 @@ function registerIpc(ctx) {
       return { ok: true, ...r };
     } catch (err) {
       // The file stays chosen: the password can be typed again.
-      return { ok: false, error: (err && err.message) || t('Die Sicherung ließ sich nicht laden.') };
+      return { ok: false, error: ownText(err) || t('Die Sicherung ließ sich nicht laden.') };
     }
   });
   // A library this Windows account cannot open: set aside, start anew.
@@ -977,6 +999,7 @@ function registerIpc(ctx) {
   const restoreFilesAt = async (paths) => {
     const results = [];
     for (const file of paths.slice(0, 50)) {
+      let trouble = t('Die Datei ließ sich nicht lesen.');
       try {
         const data = fs.readFileSync(file);
         const r = await ctx.guard.restore({ name: path.basename(file), data }, (token) => shieldStore.lookup(token));
@@ -986,10 +1009,11 @@ function registerIpc(ctx) {
         const base = safeFileName(r.name.slice(0, r.name.length - ext.length), 'datei');
         let target = path.join(path.dirname(file), t('{base} (mit echten Angaben){ext}', { base, ext }));
         for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), t('{base} (mit echten Angaben {n}){ext}', { base, ext, n }));
+        trouble = t('Alias konnte die Datei nicht neben dem Original speichern. Kopiere das Original in einen anderen Ordner und versuche es dort noch einmal.');
         fs.writeFileSync(target, r.data);
         results.push({ name: path.basename(file), restored: r.restored, file: target, copy: path.basename(target) });
       } catch (err) {
-        results.push({ name: path.basename(file), error: (err && err.message && tm(err.message)) || t('Fehler') });
+        results.push({ name: path.basename(file), error: ownText(err) || trouble });
       }
     }
     const first = results.find((r) => r.file);
@@ -1025,7 +1049,8 @@ function registerIpc(ctx) {
   // Spell checking in our own fields (src/main/spelling.js): the words of a
   // paragraph go out, the misspelled ones come back.
   const isWordList = (x) => Array.isArray(x) && x.length <= 2000 && x.every((w) => typeof w === 'string' && w.length <= 100);
-  handle('spell:check', (e, words) => (fromUi(e) && isWordList(words) && ctx.spelling ? ctx.spelling.check(words) : []));
+  // One pasted key of 200 characters must not leave the whole paragraph unchecked.
+  handle('spell:check', (e, words) => (fromUi(e) && Array.isArray(words) && ctx.spelling ? ctx.spelling.check(words.slice(0, 2000).filter((w) => typeof w === 'string' && w.length <= 100)) : []));
   handle('spell:info', (e) => (fromUi(e) && ctx.spelling ? ctx.spelling.info() : null));
   // Zuordnungen: real values of the active tab's placeholders, after
   // Windows Hello (main.js revealEntries).

@@ -9,7 +9,8 @@ const { WinSpell, SOURCE, SCRIPT } = require('../src/main/winspell');
 /**
  * A stand-in for the PowerShell helper: answers like the C# loop.
  * behave(n) says how the n-th helper starts: 'ready', 'refused' (the COM
- * error line), 'silent' (never a word) or 'dies' (ends by itself at once).
+ * error line), 'silent' (never a word), 'dies' (ends by itself at once) or
+ * 'hangs' (starts, then never answers).
  */
 function fakeSpawn({ ready = true, answers = {}, behave = () => (ready ? 'ready' : 'refused') } = {}) {
   const calls = [];
@@ -30,6 +31,7 @@ function fakeSpawn({ ready = true, answers = {}, behave = () => (ready ? 'ready'
       while ((at = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, at);
         buf = buf.slice(at + 1);
+        if (how === 'hangs') continue;
         const [id, op, lang, payload] = line.split('\t');
         const fn = answers[op];
         proc.stdout.write(`${id}\t${fn ? fn(lang, payload) : '!unknown'}\n`);
@@ -37,7 +39,7 @@ function fakeSpawn({ ready = true, answers = {}, behave = () => (ready ? 'ready'
     });
     setImmediate(() => {
       if (how === 'dies') proc.emit('exit', 1);
-      else if (how !== 'silent') proc.stdout.write(how === 'ready' ? '0\tready\n' : '0\t!COMException\n');
+      else if (how !== 'silent') proc.stdout.write(how !== 'refused' ? '0\tready\n' : '0\t!COMException\n');
     });
     return proc;
   };
@@ -150,6 +152,26 @@ test('winspell: a helper that never answers or ends before it is ready counts as
   assert.equal(w.available, false);
   await assert.rejects(w.check('de-DE', ['Haus']));
   assert.equal(dying.calls.length, 1); // not started again for every request
+});
+
+test('winspell: a helper that hangs is ended, the next request gets a new one', { skip: process.platform !== 'win32' }, async () => {
+  const { spawnFn, calls, procs } = fakeSpawn({ answers: CHECK, behave: (n) => (n === 0 ? 'hangs' : 'ready') });
+  const w = new WinSpell({ spawnFn, requestMs: 30 });
+  await assert.rejects(w.check('de-DE', ['Hauss']), /timeout/);
+  assert.equal(procs[0].killed, true);
+  assert.equal(w.available, true);
+  assert.deepEqual(await w.check('de-DE', ['Hauss']), [0]);
+  assert.equal(calls.length, 2);
+  w.stop();
+});
+
+test('winspell: hanging again and again it counts as unavailable, no helper after helper', { skip: process.platform !== 'win32' }, async () => {
+  const { spawnFn, calls, procs } = fakeSpawn({ behave: () => 'hangs' });
+  const w = new WinSpell({ spawnFn, requestMs: 20 });
+  for (let i = 0; i < 5; i += 1) await assert.rejects(w.check('de-DE', ['Hauss']));
+  assert.equal(calls.length, 3);
+  assert.equal(w.available, false);
+  assert.ok(procs.every((p) => p.killed));
 });
 
 test('winspell: a write to a helper that just died does not throw', { skip: process.platform !== 'win32' }, async () => {

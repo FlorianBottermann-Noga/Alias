@@ -10,7 +10,17 @@ const french = require('./patterns-fr');
 const spanish = require('./patterns-es');
 const { detectGermanOrgs } = require('./orgs-de');
 
-const MAX_FINDINGS = 4000;
+// No finding is ever dropped for being one too many: what is over the limit
+// would go out readable. A text with more is refused as a whole.
+const MAX_FINDINGS = 200000;
+const tooMany = () => new Error('Alias hat hier zu viele persönliche Angaben gefunden, um sie alle sicher zu ersetzen. Teile den Text oder die Datei auf und versuche es noch einmal.');
+
+/**
+ * The text as the rules read it: no-break and other fixed spaces (Word, web
+ * pages, French typography) and the "\r" of a line break as plain spaces. As long
+ * as the original, so positions fit both; values are cut from the original.
+ */
+const plainSpaces = (text) => text.replace(/\r(?=\n)|[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
 
 const validBoundary = (text, i) => i === 0 || i === text.length
   || !(text.charCodeAt(i) >= 0xdc00 && text.charCodeAt(i) <= 0xdfff
@@ -63,12 +73,14 @@ function resolveSpans(text, candidates) {
       for (const part of fragments.reverse()) {
         // A fragment made only of spaces or punctuation protects nothing.
         if (!/[\p{L}\p{N}]/u.test(text.slice(part.start, part.end))) continue;
+        while (/\s/.test(text[part.start])) part.start++;
+        while (/\s/.test(text[part.end - 1])) part.end--;
         let at = i;
         while (at && accepted[at - 1].start >= part.end) at--;
         accepted.splice(at, 0, { ...x, ...part });
       }
     }
-    if (accepted.length > MAX_FINDINGS) break;
+    if (accepted.length > MAX_FINDINGS) throw tooMany();
   }
   return accepted;
 }
@@ -124,6 +136,8 @@ const IBAN_LENGTHS = {
   LU: 20, PL: 28, PT: 25, IE: 22, DK: 18, SE: 24, NO: 15, FI: 18, GR: 27, CZ: 24, SK: 24,
   HU: 28, RO: 24, BG: 22, HR: 21, SI: 19, EE: 20, LT: 20, LV: 21, CY: 28, MT: 31, IS: 26, TR: 26,
 };
+// Countries whose account numbers hold digits only.
+const IBAN_DIGITS = new Set(['DE', 'AT', 'BE', 'ES', 'PT', 'DK', 'NO', 'FI', 'SE', 'PL', 'CZ', 'SK', 'HU', 'HR', 'SI', 'EE', 'LT', 'IS']);
 
 // Top-level domains a bare domain ("musterseite.de") may end in. Not ones that
 // look like file endings or words (.py, .md, .sh, .ai, .es, .in, .is, .so,
@@ -138,12 +152,13 @@ const TLDS = new Set(['de', 'at', 'ch', 'li', 'lu', 'eu', 'com', 'org', 'net', '
 const URL_RE = /(?<![\p{L}\p{N}@._/-])(?:(https?:\/\/|www\.)[^\s<>"\u0000-\u001f]*|(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,4}[a-z]{2,10}(?![\p{L}\p{N}@-])(?:[/?#:][^\s<>"\u0000-\u001f]*)?)/giu;
 
 // A capitalised word, as used in names ("Müller", "O'Neill", "O’Connor",
-// "McLean", "Meyer-Lansky", "Jean-pierre").
+// "McLean", "Meyer-Lansky", "Jean-pierre"). At most five hyphens: a chain
+// without end ("Passwort-Passwort-…") would be read again from every word.
 const NAME_HEAD = String.raw`(?:[OD]['’](?=\p{Lu})|Ma?c(?=\p{Lu}))?`;
 // An apostrophe only inside a name: at its end it is a genitive ("Frau
 // Wunderlich’ Garten") and the name ends there.
 const NAME_LETTERS = String.raw`(?:[\p{Ll}\p{M}]|['’](?=\p{Ll}))`;
-const NAME = String.raw`${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40})*`;
+const NAME = String.raw`${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40}){0,5}`;
 // Name particles, also in chains: "van der", "de la", "von und zu".
 // Irish "Ó" ("Fergal Ó Duinnshléibhe"). "Ní", "Mac" pass as name words: a particle that is
 // also a name word makes the patterns backtrack without end ("Mac Mac Mac …").
@@ -151,21 +166,22 @@ const PARTICLE = 'von|van|vom|de|der|den|zu|zum|zur|di|da|del|della|la|le|du|ten
 const PARTICLES = String.raw`(?:${PARTICLE})(?:[ \t]+(?:und[ \t]+)?(?:${PARTICLE}))*`;
 // Up to three of them on one line: a name never runs on into the next line
 // ("Dr. med. Gesa Ulmenhorst\nFachärztin").
-const NAME_SEQ = String.raw`${NAME}(?:[ \t]+(?:${PARTICLES}[ \t]+)?${NAME}){0,2}`;
+const NAME_SEQ = String.raw`${NAME}(?:[ ](?:${PARTICLES}[ \t]+)?${NAME}){0,2}`;
 // Words that end a street name and a house number ("Lindenberger Höhe 17").
 const STREET_WORD = 'Höhe|Heide|Tor|Markt|Berg|Feld|Wall|Graben|Hof|Kamp|Busch|Hang|Garten|Mühle|Brücke|Steig|Pfad|Stieg|Bogen|Kreuz|Tal|Wiese|Grund|Brink|Kai|Deich|Hafen|Anger|Park|Kirchplatz|Landstraße|Chaussee|Promenade|Ufer|Siedlung|Hütte|Born|Eck|Winkel|Pforte|Stiege|Treppe|Terrasse|Rain|Rennweg';
 const HOUSE_NO = String.raw`[ \t]+\d{1,4}[ \t]?[a-z]?(?![\p{L}\p{N}])`;
 
 /** Rule-based findings: structured data plus names introduced by typical phrases. */
-function detectPatterns(text) {
+function detectPatterns(source) {
+  const text = plainSpaces(source);
   const hits = [];
   const scan = (re, kind, group = 0, validate = () => true) => {
     for (const m of text.matchAll(re)) {
       const value = m[group];
       if (!value || !validate(value, m)) continue;
       const start = m.index + (group ? m[0].lastIndexOf(value) : 0);
-      hits.push({ start, end: start + value.length, kind, source: 'pattern' });
-      if (hits.length > MAX_FINDINGS * 4) return;
+      hits.push({ start, end: start + value.trimEnd().length, kind, source: 'pattern' });
+      if (hits.length > MAX_FINDINGS * 4) throw tooMany();
     }
   };
 
@@ -186,25 +202,34 @@ function detectPatterns(text) {
     }
     else if (value.length <= m[1].length) continue; // "https://" alone
     hits.push({ start: m.index, end: m.index + value.length, kind: 'URL', source: 'pattern' });
-    if (hits.length > MAX_FINDINGS * 4) break;
+    if (hits.length > MAX_FINDINGS * 4) throw tooMany();
   }
 
-  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?:[  ]?[A-Z0-9]){11,32}/g)) {
-    const length = IBAN_LENGTHS[m[0].slice(0, 2)];
-    if (!length) continue;
+  let ibanEnd = 0;
+  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?=(?:[ \n]{0,2}[A-Z0-9]){11})/gi)) {
+    const country = m[0].slice(0, 2).toUpperCase();
+    const length = IBAN_LENGTHS[country];
+    if (!length || m.index < ibanEnd) continue;
     let value = '';
     let end = m.index;
-    while (end < text.length && value.length < length && /[ A-Z0-9 ]/.test(text[end])) {
-      if (!/[  ]/.test(text[end])) value += text[end];
-      end++;
+    for (let gap = 0; end < text.length && value.length < length && gap < 3 && /[A-Z0-9 \n]/i.test(text[end]); end++) {
+      if (/\s/.test(text[end])) gap++;
+      else { value += text[end]; gap = 0; }
     }
     if (value.length !== length) continue;
-    if (ibanValid(value)) hits.push({ start: m.index, end, kind: 'IBAN', source: 'pattern' });
-    else if (ibanNear(text, m.index, end)) {
+    const upper = value.toUpperCase();
+    // In lower case or over a line break only with the right check digits;
+    // lower case also has to end there, as an account number does: ids of web
+    // pages ("de89a4…") stay as they are.
+    if (value !== upper) {
+      if (!ibanValid(upper) || /[\p{L}\p{N}]/u.test(text[end] || '') || (IBAN_DIGITS.has(country) && /\D/.test(value.slice(2)))) continue;
+    } else if (!ibanValid(upper) && (/\n/.test(text.slice(m.index, end)) || !ibanNear(text, m.index, end))) {
       // A wrong check digit (a typo, an old number): still someone's account
       // when "IBAN" stands in the same paragraph close before or after it.
-      hits.push({ start: m.index, end, kind: 'IBAN', source: 'pattern' });
+      continue;
     }
+    hits.push({ start: m.index, end, kind: 'IBAN', source: 'pattern' });
+    ibanEnd = end;
   }
 
   scan(/\b(?:\d[ -]?){12,18}\d\b/g, 'CARD', 0, (v) => luhn(v.replace(/\D/g, '')));
@@ -242,26 +267,26 @@ function detectPatterns(text) {
   // "Am Alten Fährhaus 3a, 26721 Emden".
   const STREET = String.raw`[\p{Lu}][\p{L}'’.-]{1,40}(?:[ \t]+[\p{L}][\p{L}'’.-]{0,40}){0,3}${HOUSE_NO}`;
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])${STREET}(?=,?[ \t]*\d{5}[ \t]+\p{Lu})`, 'gu'), 'ADDRESS', 0, (v) => !/^(?:Tel|Fax|Zimmer|Raum|Haus)\b/.test(v));
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}\p{N}])\d{5}[ \t]+\p{Lu}[\p{L}-]{1,40}(?:[ \t]+\p{Lu}[\p{L}.-]{1,40})?,[ \t]*)${STREET}`, 'gu'), 'ADDRESS', 0, (v) => !/^(?:Tel|Fax|Zimmer|Raum|Haus)\b/.test(v));
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:wohnhaft(?:[ \t]+in)?|wohnt[ \t]+(?:in[ \t]+der|im|am|in)|Anschrift|Adresse|Wohnanschrift|Wohnort|Lieferadresse|Rechnungsadresse)[ \t]*:?[ \t]*)${STREET}`, 'gu'), 'ADDRESS');
+  scan(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}\p{N}])\d{5}[ \t]+\p{Lu}[\p{L}-]{1,40}(?:[ \t]+\p{Lu}[\p{L}.-]{1,40})?,[ \t]*)${STREET}`, 'gu'), 'ADDRESS', 0, (v) => !/^(?:Tel|Fax|Zimmer|Raum|Haus)\b/.test(v));
+  scan(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}])(?:wohnhaft(?:[ \t]+in)?|wohnt[ \t]+(?:in[ \t]+der|im|am|in)|Anschrift|Adresse|Wohnanschrift|Wohnort|Lieferadresse|Rechnungsadresse)(?:[ \t]*:)?[ \t]*)${STREET}`, 'gu'), 'ADDRESS');
   scan(/\b\d{5}\s+[\p{Lu}][\p{L}\p{M}'’-]{0,80}(?:[ -][\p{Lu}][\p{L}\p{M}'’-]{0,80}){0,2}/gu, 'ADDRESS');
   // After a label; parts separated by single spaces belong to it if they hold
   // a digit or are one letter ("3 O 123/24", "12 150362 W 012").
-  scan(/\b(?:Steuer-?ID|Steuernummer|Versicherungsnummer|Sozialversicherungsnummer|Rentenversicherungsnummer|Patienten(?:nummer|nr\.?)|Kunden(?:nummer|nr\.?)|Personalnummer|Aktenzeichen|Ausweisnummer|Passnummer|Führerscheinnummer|Matrikelnummer|Beitragsnummer|Auftragsnummer|Bestellnummer|Fallnummer|Schadennummer|Schadensnummer|Versicherungsscheinnummer|Mandantennummer|Kennzeichen|Ticketnummer|Sendungsnummer|Buchungsnummer|Reservierungsnummer|Belegnummer|Zählernummer|Vorgangsnummer)\s*[:#]?\s*(?:(?:ist|lautet|is)\s+)?([\p{L}\p{N}][\p{L}\p{N}/.-]*(?: (?:[A-Z]|[A-Z0-9/.-]*\d[A-Z0-9/.-]*)(?![\p{L}\p{N}]))*)/giu, 'ID', 1,
+  scan(/\b(?:Steuer-?ID|Steuernummer|Versicherungsnummer|Sozialversicherungsnummer|Rentenversicherungsnummer|Patienten(?:nummer|nr\.?)|Kunden(?:nummer|nr\.?)|Personalnummer|Aktenzeichen|Ausweisnummer|Passnummer|Führerscheinnummer|Matrikelnummer|Beitragsnummer|Auftragsnummer|Bestellnummer|Fallnummer|Schadennummer|Schadensnummer|Versicherungsscheinnummer|Mandantennummer|Kennzeichen|Ticketnummer|Sendungsnummer|Buchungsnummer|Reservierungsnummer|Belegnummer|Zählernummer|Vorgangsnummer)(?:\s*[:#])?\s*(?:(?:ist|lautet|is)\s+)?([\p{L}\p{N}][\p{L}\p{N}/.-]*(?: (?:[A-Z]|[A-Z0-9/.-]*\d[A-Z0-9/.-]*)(?![\p{L}\p{N}]))*)/giu, 'ID', 1,
     (v) => v.length >= 3 && v.length <= 40 && /\d/.test(v));
   // "… hat die Nummer AV-2023-11587", "meine Nummer der Bedarfsgemeinschaft ist …",
   // "Vertrag KF-20918844", "invoice INV-2026-311".
   // A phone number is no id: "phone number 07700 900123" (the PHONE rule has it).
-  scan(/(?<![\p{L}])(?:Nummer|Nr\.|number|no\.)(?:[ \t]+[\p{L}]+){0,4}?[ \t]*(?:[:#]|ist|lautet|is)?[ \t]*([A-Z0-9][A-Z0-9/._-]{3,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
+  scan(/(?<![\p{L}])(?:Nummer|Nr\.|number|no\.)(?:[ \t]+[\p{L}]+){0,4}?(?:[ \t]*(?:[:#]|ist|lautet|is))?[ \t]*([A-Z0-9][A-Z0-9/._-]{3,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
     (v, m) => /\d/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v)
       && !(/^0\d{2,4}$/.test(v) && /^[ \t]\d/.test(text.slice(m.index + m[0].length))));
-  scan(/(?<![\p{L}])(?:Vertrag|Rechnung|Auftrag|Bestellung|Police|Ticket|Vorgang|Fall|invoice|order|contract|ticket|case|policy)[ \t]*(?:Nr\.|No\.|#)?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/._-]{2,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
+  scan(/(?<![\p{L}])(?:Vertrag|Rechnung|Auftrag|Bestellung|Police|Ticket|Vorgang|Fall|invoice|order|contract|ticket|case|policy)(?:[ \t]*(?:Nr\.|No\.|#))?(?:[ \t]*[:#])?[ \t]*([A-Z0-9][A-Z0-9/._-]{2,30}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1,
     (v) => /\d/.test(v) && /^[A-Z0-9]/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,3}$/.test(v)
       && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v));
   // Any "…nummer", "…nr.", "…zeichen" label: "Kindergeldnummer: 215FK483920",
   // "Ihr Zeichen: HP-24-099172", "Steuer ID 47 120 836 594",
   // "Geschäftsnummer: 11 XVII 382/24", "case number Js 4471/25".
-  scan(/(?<![\p{L}])([\p{L}-]{2,40}(?:[Nn]ummer|[Nn]r\.?|[Zz]eichen)|[Ss]teuer[- ]?ID|ID|Flurstück|[Cc]ase number|[Rr]eference|[Rr]ef\.)[ \t]*[:#]?[ \t]*(?:(?:ist|lautet|is|von mir|von ihm|von ihr)[ \t]+)?((?:[A-Za-z]{1,3} )?[\p{Lu}\p{N}][\p{Lu}\p{N}ß/.-]*(?: (?:[A-Z]{1,5}|[A-Z0-9/.-]*\d[A-Z0-9/.-]*)(?![\p{L}\p{N}]))*)/gu, 'ID', 2,
+  scan(/(?<![\p{L}])([\p{L}-]{2,40}(?:[Nn]ummer|[Nn]r\.?|[Zz]eichen)|[Ss]teuer[- ]?ID|ID|Flurstück|[Cc]ase number|[Rr]eference|[Rr]ef\.)(?:[ \t]*[:#])?[ \t]*(?:(?:ist|lautet|is|von mir|von ihm|von ihr)[ \t]+)?((?:[A-Za-z]{1,3} )?[\p{Lu}\p{N}][\p{Lu}\p{N}ß/.-]*(?: (?:[A-Z]{1,5}|[A-Z0-9/.-]*\d[A-Z0-9/.-]*)(?![\p{L}\p{N}]))*)/gu, 'ID', 2,
     (v, m) => /\d/.test(v) && v.length >= 3 && v.length <= 40 && !/^\d{1,3}$/.test(v)
       && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(v)
       && !/^(?:Telefon|Tel|Handy|Mobil|Fax|Haus|Zimmer|Raum|Seiten|Ruf|Durchwahl|Bus|Linien|Zug|Gleis|Flug|Sitz|Platz|Etage|Post|Artikel|Modell|Versions|Kapitel|Paragraphen|Rand|Start|Ausgabe|Heft|Band|Lauf|Folge|Haus-)/i.test(m[1]));
@@ -288,19 +313,19 @@ function detectPatterns(text) {
   scan(/(?<![\p{L}\p{N}-])[A-ZÄÖÜ]{1,3}-[A-Z]{1,2}[ ]\d{1,4}[EH]?(?![\p{L}\p{N}])/gu, 'ID');
   // German pension insurance number without a label: 12 150362 W 012.
   scan(/(?<![\p{L}\p{N}])\d{2} ?[0-3]\d[01]\d\d{2} ?[A-Z] ?\d{3}(?![\p{L}\p{N}])/gu, 'ID');
-  scan(/\b(?:Geschäftszeichen|Vorgangsnummer|Mitgliedsnummer|Kontonummer|Vertragsnummer|Rechnungsnummer|Policennummer|Versichertennummer)[ \t]*[:#]?[ \t]*([\p{L}\d][\p{L}\d/_.-]{2,34}[\p{L}\d])/giu, 'ID', 1,
+  scan(/\b(?:Geschäftszeichen|Vorgangsnummer|Mitgliedsnummer|Kontonummer|Vertragsnummer|Rechnungsnummer|Policennummer|Versichertennummer)(?:[ \t]*[:#])?[ \t]*([\p{L}\d][\p{L}\d/_.-]{2,34}[\p{L}\d])/giu, 'ID', 1,
     (v) => /\d/.test(v));
   // Documents named without "…nummer": "Führerschein B072-QX19-4",
   // "Reisepass: C01X00T47". Case-sensitive: the value is capitals and digits.
-  scan(/(?<![\p{L}])(?:Führerschein|Fahrerlaubnis|Reisepass|Personalausweis|Ausweis|Aufenthaltstitel|Visum)(?:-?(?:Nr\.?|nummer))?[ \t]*[:#]?[ \t]*(?:(?:ist|lautet|Nr\.?)[ \t]+)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,20}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1);
+  scan(/(?<![\p{L}])(?:Führerschein|Fahrerlaubnis|Reisepass|Personalausweis|Ausweis|Aufenthaltstitel|Visum)(?:-?(?:Nr\.?|nummer))?(?:[ \t]*[:#])?[ \t]*(?:(?:ist|lautet|Nr\.?)[ \t]+)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{4,20}[A-Z0-9])(?![\p{L}\p{N}])/gu, 'ID', 1);
   // Pet chips (ISO 11784, 15 digits): "gechipt unter 276 098100223344".
-  scan(/(?<![\p{L}])(?:gechipt(?:[ \t]+unter)?|[Cc]hip(?:-?[Nn]ummer|-?Nr\.?)?|Transponder(?:nummer)?)[ \t]*[:#]?[ \t]*(\d{3}[ \t]?\d{12})(?!\d)/gu, 'ID', 1);
+  scan(/(?<![\p{L}])(?:gechipt(?:[ \t]+unter)?|[Cc]hip(?:-?[Nn]ummer|-?Nr\.?)?|Transponder(?:nummer)?)(?:[ \t]*[:#])?[ \t]*(\d{3}[ \t]?\d{12})(?!\d)/gu, 'ID', 1);
   // Birth dates are always replaced, even with "Datum" off: with the place of
   // birth or a name they point to one person ("geb. am 12.04.1979").
   const BIRTH_DATE = String.raw`(\d{1,2}\.[ \t]?\d{1,2}\.[ \t]?(?:19|20)?\d{2}|\d{1,2}\.[ \t]?(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \t]+(?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})(?![\p{N}])`;
   const births = [
     // "geb. am 12.04.1979", "Geburtsdatum: 1.2.1979", "born on 1990-05-03"
-    new RegExp(String.raw`(?<![\p{L}])(?:geb\.|geboren|Geburtsdatum|Geb\.-Datum|Geburtstag|date of birth|born|DOB)(?:[ \t]+(?:am|on|den))?[ \t]*[:,]?[ \t]*${BIRTH_DATE}`, 'giu'),
+    new RegExp(String.raw`(?<![\p{L}])(?:geb\.|geboren|Geburtsdatum|Geb\.-Datum|Geburtstag|date of birth|born|DOB)(?:[ \t]+(?:am|on|den))?(?:[ \t]*[:,])?[ \t]*${BIRTH_DATE}`, 'giu'),
     // "Ich bin am 12.03.1985 (in Kassel) geboren"
     new RegExp(String.raw`(?<![\p{L}])am[ \t]+${BIRTH_DATE}(?=(?:[ \t]+in[ \t]+\p{Lu}[\p{L}-]+)?[ \t]+geboren)`, 'giu'),
   ];
@@ -357,7 +382,7 @@ function detectPatterns(text) {
       // "I'm Catholic", "I'm Irish", "I'm Diabetic": no name
       && !(/^I/.test(m[0]) && english.NOT_SELF.test(v.split(/\s+/)[0])));
   scan(new RegExp(String.raw`\b(?:Name|Vorname|Nachname|Patient(?:in)?|Mandant(?:in)?|Kunde|Kundin|Ansprechpartner(?:in)?)\s*:\s*(${NAME_SEQ})`, 'gu'), 'PERSON', 1);
-  scan(new RegExp(String.raw`(?:^|\n)\s*(?:Viele|Liebe|Beste|Freundliche|Herzliche)\s+Grüße,?\s*\n\s*(${NAME_SEQ})\s*(?:\n|$)`, 'gu'), 'PERSON', 1);
+  scan(new RegExp(String.raw`(?:^|\n)[ \t]*(?:Viele|Liebe|Beste|Freundliche|Herzliche)\s+Grüße,?[ \t]*\n\s*(${NAME_SEQ})[ \t]*(?:\n|$)`, 'gu'), 'PERSON', 1);
   scan(new RegExp(String.raw`\b(?:Liebe|Lieber|Hallo|Hi|Sehr geehrte|Sehr geehrter|Dear)\s+(?:Frau\s+|Herr\s+|(?:Mr|Mrs|Ms|Miss|Mx|Dr)\.?\s+)?(${NAME_SEQ})\s*[,!]`, 'gu'), 'PERSON', 1,
     (v) => !/^(?:Damen|Herren|Team|Kolleg|Alle|All|Sir|Madam|Colleague|Hiring|Recruiting|Recruiter|Committee|Customer|Valued|Applicant|Admissions|Selection|Financial|Claims|Friends?|Members?|Neighbou?rs?|Parents?|Everyone|Editor|Board|Manager|Support)/.test(v));
 
@@ -398,4 +423,4 @@ const STREET_INNER_PREP = /[ \t](?:in|im|am|an|auf|bei|beim|zur|zum|nach|aus|von
 const STREET_NAME_START = new RegExp(String.raw`(?:[Ss]tra(?:ß|ss)e|[Ss]tr\.|[Ww]eg|[Aa]llee|[Pp]latz|[Gg]asse|[Rr]ing|[Uu]fer|[Dd]amm|[Cc]haussee|${STREET_WORD})$`, 'u');
 const ADDRESS_LEAD = /^(?:(?:Anschrift|Adresse|Wohnanschrift|Postanschrift|Lieferanschrift|Lieferadresse|Rechnungsadresse|Wohnadresse|Meldeadresse|Wohnort|Firmensitz|Sitz|Standort|Die|Der|Das|Meine|Unsere|Ihre|Seine|Deine|Laut|Unter|Nach|Bei|Von)(?:[ \t]*:)?[ \t]+)+(?=\p{Lu})/u;
 
-module.exports = { detectPatterns, resolveSpans, validSpan, luhn, ibanValid, MAX_FINDINGS, NAME_HEAD, PARTICLES };
+module.exports = { detectPatterns, resolveSpans, plainSpaces, validSpan, luhn, ibanValid, MAX_FINDINGS, NAME_HEAD, PARTICLES };

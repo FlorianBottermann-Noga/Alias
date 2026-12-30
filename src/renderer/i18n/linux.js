@@ -17,6 +17,12 @@
   else root.AliasLinuxTexts = api;
 })(typeof self !== 'undefined' ? self : this, () => {
   const TEXTS = {
+    '<0>Bildschirm teilen:</0> Alias zeigt dir, was du teilen kannst: einen Tab, ein Fenster oder einen ganzen Bildschirm. Ohne deine Auswahl wird nichts geteilt. Bei einem Tab kannst du seinen Ton mitschicken, bei einem Bildschirm den Ton des PCs.': {
+      de: '<0>Bildschirm teilen:</0> Alias zeigt dir, was du teilen kannst: einen Tab, ein Fenster oder einen ganzen Bildschirm. Ohne deine Auswahl wird nichts geteilt. Bei einem Tab kannst du seinen Ton mitschicken. Den Ton des PCs kann Alias unter Linux nicht übertragen.',
+      en: '<0>Sharing your screen:</0> Alias shows you what you can share: a tab, a window or a whole screen. Nothing is shared without your choice. With a tab you can send its sound along. On Linux, Alias cannot share the PC’s sound.',
+      fr: '<0>Partager l’écran :</0> Alias vous montre ce que vous pouvez partager : un onglet, une fenêtre ou un écran entier. Rien n’est partagé sans votre choix. Avec un onglet, vous pouvez transmettre son son. Sous Linux, Alias ne peut pas transmettre le son du PC.',
+      es: '<0>Compartir pantalla:</0> Alias te muestra lo que puedes compartir: una pestaña, una ventana o una pantalla completa. Sin tu elección no se comparte nada. Con una pestaña puedes enviar también su sonido. En Linux, Alias no puede compartir el sonido del PC.',
+    },
     'Füge links einen Text mit Platzhaltern wie <0/> ein, zum Beispiel die Antwort einer KI. Rechts siehst du ihn mit den echten Angaben. Alias erkennt an den Platzhaltern auch, zu welchem Dokument die Antwort gehört. Dann kannst du sie mit einem Klick bei diesem Dokument ablegen. Für eine Datei mit Platzhaltern klicke unten auf „Datei zurückholen…“ oder ziehe die Datei aus dem Datei-Explorer hierher. Alias speichert dann eine Kopie mit den echten Angaben.': {
       de: 'Füge links einen Text mit Platzhaltern wie <0/> ein, zum Beispiel die Antwort einer KI. Rechts siehst du ihn mit den echten Angaben. Alias erkennt an den Platzhaltern auch, zu welchem Dokument die Antwort gehört. Dann kannst du sie mit einem Klick bei diesem Dokument ablegen. Für eine Datei mit Platzhaltern klicke unten auf „Datei zurückholen…“ oder ziehe die Datei aus der Dateiverwaltung hierher. Alias speichert dann eine Kopie mit den echten Angaben.',
       en: 'Paste a text with placeholders such as <0/> on the left, for example an AI’s answer. On the right you see it with the real details. From the placeholders Alias also recognises which document the answer belongs to. You can then file it with that document in one click. For a file with placeholders, click “Restore a file…” below or drag the file here from your file manager. Alias then saves a copy with the real details.',
@@ -188,6 +194,18 @@
       es: 'Documentos no se puede abrir con esta cuenta de usuario. Puedes crear Documentos de nuevo y cargar una copia de seguridad. El contenido anterior queda intacto.',
     },
     'Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.': {
+      de: 'Alias pseudonymisiert ab jetzt immer deinen Namen und deine E-Mail-Adresse aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du beides prüfen und ergänzen.',
+      en: 'From now on, Alias always pseudonymises your name and email address from your user account. You can check and add to both under “My details”.',
+      fr: 'Désormais, Alias pseudonymise toujours votre nom et votre adresse e-mail issus du compte utilisateur. Vous pouvez les vérifier et les compléter sous « Mes informations ».',
+      es: 'A partir de ahora, Alias seudonimiza siempre tu nombre y tu dirección de correo electrónico de la cuenta de usuario. Puedes revisar y completar ambos en «Mis datos».',
+    },
+    'Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Windows-Konto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.': {
+      de: 'Alias pseudonymisiert ab jetzt immer deine E-Mail-Adresse aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du sie prüfen und weitere Angaben ergänzen.',
+      en: 'From now on, Alias always pseudonymises your email address from your user account. Under “My details” you can check it and add more details.',
+      fr: 'Désormais, Alias pseudonymise toujours votre adresse e-mail issue du compte utilisateur. Sous « Mes informations », vous pouvez la vérifier et ajouter d’autres données.',
+      es: 'A partir de ahora, Alias seudonimiza siempre tu dirección de correo electrónico de la cuenta de usuario. En «Mis datos» puedes comprobarla y añadir más datos.',
+    },
+    'Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Windows-Konto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.': {
       de: 'Alias pseudonymisiert ab jetzt immer deinen Namen aus dem Benutzerkonto. Unter „Meine Angaben“ kannst du ihn prüfen und weitere Angaben ergänzen.',
       en: 'From now on Alias always pseudonymises your name from the user account. Under “My details” you can check it and add more details.',
       fr: 'Désormais, Alias pseudonymise toujours votre nom issu du compte utilisateur. Sous « Mes informations », vous pouvez le vérifier et ajouter d’autres données.',

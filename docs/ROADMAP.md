@@ -1,6 +1,6 @@
 # Weiterentwicklung: Browser-Funktionen und Sicherheit
 
-Stand 0.28.0 (Dezember 2026; begonnen mit 0.6.0). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
+Stand 0.37.0 (Dezember 2026; begonnen mit 0.6.0). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
 
 ## Leitlinie
 
@@ -23,7 +23,7 @@ Alias ist kein Ersatz für Chrome oder Firefox, sondern ein Arbeitsplatz für KI
 | Downloads | Grundfunktion + Risiko | ✅ Fortschritt, Steuerung, Rückfrage bei Programmdateien, Mark-of-the-Web |
 | Navigation, Tabs | Grundfunktion | ✅ Stopp, Tabs durchsuchen, Drucken, PDF, Ton aus |
 | DevTools | für Entwickler | ✅ `F12`, Tab-Menü |
-| Passwörter | **delegieren** | ✅ keine eigene Speicherung, kein Autofill; Passkeys/Windows Hello funktionieren; Hinweis in Einstellungen und README |
+| Passwörter | **delegieren** | ✅ keine eigene Speicherung, kein Autofill; Passkeys/Windows Hello funktionieren; Hinweis in der Hilfe und in der README |
 | Sichere Updates | wichtig, braucht Signatur | ✅ seit 0.24: doppelt signiert (Ed25519 ‖ ML-DSA-65), täglich, Installation beim Beenden; offen: Authenticode |
 | Fuses / Härtung der Programmdatei | Pflicht für Electron-Apps | ✅ im Installer-Build |
 | Videokonferenzen, Streaming | Grundfunktion | ✅ Kamera/Mikrofon, eigene Auswahl zum Bildschirm teilen (Tab mit Ton, Fenster, Bildschirm), Vollbild, Wake Lock, rotes Symbol in der Seitenleiste |
@@ -100,7 +100,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 
 ## Nächste Schritte
 
-1. **Authenticode-Signatur des Installers** (SmartScreen beim ersten Download) und die Release-Ablage – die signierten, automatischen Updates selbst gibt es seit 0.24.0 (P7).
+1. **Authenticode-Signatur des Installers** (SmartScreen beim ersten Download). Die signierten, automatischen Updates selbst gibt es seit 0.24.0 (P7).
 2. **Public Suffix List** für die Erkennung von Drittanbietern (genauer als die kurze Liste in `urls.siteOf`), offline mitgeliefert.
 3. **Drittanbieter-Speicher** (`document.cookie`, `localStorage` in fremden iframes) zusätzlich einschränken, wenn Electron dafür eine stabile Schnittstelle bietet.
 4. **Lesezeichen** als schlanke Liste (lokal, exportierbar), falls angeheftete Tabs nicht reichen.

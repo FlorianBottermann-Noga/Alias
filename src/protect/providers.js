@@ -69,8 +69,13 @@ function authKind(url) {
   return AUTH_PATH.test(u.pathname) ? 'path' : null;
 }
 
+/** A host at a sign-in service that gives every customer one ("anyone.okta.com"). */
+function isAuthTenant(url) {
+  try { const { hostname } = new URL(url); return AUTH_HOST_SUFFIXES.some((s) => hostname.endsWith(s)); } catch (_) { return false; }
+}
+
 function isAuthRequest(url) {
   return authKind(url) !== null;
 }
 
-module.exports = { PROVIDERS, providerFor, isPromptEndpoint, isAuthRequest, authKind };
+module.exports = { PROVIDERS, providerFor, isPromptEndpoint, isAuthRequest, authKind, isAuthTenant };

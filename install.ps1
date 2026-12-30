@@ -14,6 +14,17 @@
   $releases = 'https://github.com/FlorianBottermann-Noga/Alias/releases'
   $german = (Get-UICulture).TwoLetterISOLanguageName -eq 'de'
   function Select-Text($en, $de) { if ($german) { $de } else { $en } }
+  # The entry among the installed apps: of this user, or of all users of the PC.
+  function Get-Alias($hive) {
+    $list = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, 'Registry64').OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall')
+    if (-not $list) { return }
+    foreach ($key in $list.GetSubKeyNames()) {
+      try { $app = $list.OpenSubKey($key) } catch { continue }
+      if ($app -and "$($app.GetValue('DisplayName'))" -like 'SlowAutomatics Alias*') {
+        return [pscustomobject]@{ Version = "$($app.GetValue('DisplayVersion'))"; Icon = "$($app.GetValue('DisplayIcon'))" }
+      }
+    }
+  }
 
   $temp = Join-Path ([IO.Path]::GetTempPath()) ('alias-' + [Guid]::NewGuid().ToString('N'))
   try {
@@ -48,11 +59,17 @@
     }
 
     Write-Host (Select-Text 'The checksum is right. Installing ...' 'Die Checksumme stimmt. Alias wird installiert ...')
-    $run = Start-Process -FilePath $setup -ArgumentList '/S', '/currentuser' -Wait -PassThru
-    $installed = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-      Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'SlowAutomatics Alias*' } | Select-Object -First 1
-    $exe = if ($installed) { ($installed.DisplayIcon -replace ',\d+$', '').Trim('"') }
-    if ($run.ExitCode -ne 0 -or -not $exe -or -not (Test-Path -LiteralPath $exe)) {
+    # Installed for all users before: that copy is updated, not a second one
+    # put beside it. The setup asks for the administrator rights itself.
+    $hive, $arguments = 'CurrentUser', @('/S', '/currentuser')
+    if (-not (Get-Alias 'CurrentUser') -and (Get-Alias 'LocalMachine')) {
+      $hive, $arguments = 'LocalMachine', @('/S')
+      Write-Host (Select-Text 'Alias is installed for all users of this PC. Windows may ask for your permission.' 'Alias ist auf diesem PC in allen Benutzerkonten installiert. Windows fragt vielleicht nach deiner Erlaubnis.')
+    }
+    $run = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru
+    $installed = Get-Alias $hive
+    $exe = if ($installed) { ($installed.Icon -replace ',\d+$', '').Trim('"') }
+    if ($run.ExitCode -ne 0 -or -not $exe -or $installed.Version -ne $version -or -not (Test-Path -LiteralPath $exe)) {
       throw (Select-Text "The setup did not finish (code $($run.ExitCode))." "Das Setup wurde nicht fertig (Code $($run.ExitCode)).")
     }
 

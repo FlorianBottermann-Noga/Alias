@@ -170,8 +170,12 @@ jobs:
           # Setup, package, SHA256SUMS.txt and alias-update.json: installed copies
           # ask the latest release for the last one, so it is never missing there.
           test "$(ls release | wc -l)" -eq 4
+          # An older version that finishes after a newer one never becomes the latest again.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          latest=true
+          if [ "$(printf '%s\n' "$newest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" != "$GITHUB_REF_NAME" ]; then latest=false; fi
           # gh uploads into a draft and publishes it once every file is there.
-          gh release create "$GITHUB_REF_NAME" release/* --latest --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --latest="$latest" --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
 
   # The published release from the internet: the commands of the README, and
   # Alias asks it for updates.

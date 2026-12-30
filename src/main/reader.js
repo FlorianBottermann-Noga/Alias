@@ -23,7 +23,9 @@
  * Runs in the page (isolated world) and must stay self-contained: no
  * closures over this module. Returns a compact tree of the visible body:
  * { t: tag, i: id, c: class, r: role, p: itemprop, h: href (a), o: 1 (ol),
- *   d: datetime (time), k: [children] } with text nodes as plain strings;
+ *   d: datetime (time), cs/rs: columns and rows a table cell covers, l: 1 (in
+ *   a <pre>: stands on a line of its own), k: [children] } with text nodes as
+ *   plain strings;
  * pictures as { t: 'img', s: address, a: alt, w, hh, rw, rh, c }.
  */
 function snapshotPage() {
@@ -33,6 +35,7 @@ function snapshotPage() {
   let nodes = 40000;
   let chars = 3000000;
   let pictures = 300;
+  let cut = false; // a limit was reached: something may be missing
   const web = (value) => {
     const raw = String(value || '').trim();
     if (!raw) return '';
@@ -92,12 +95,17 @@ function snapshotPage() {
     if (cls) node.c = cls.slice(0, 240);
     return node;
   };
-  const walk = (el, depth) => {
-    if (nodes-- <= 0 || depth > 80) return null;
+  const walk = (el, depth, inPre) => {
+    if (nodes-- <= 0 || depth > 80) { cut = true; return null; }
     const tag = String(el.tagName || '').toLowerCase();
     if (!tag || SKIP.has(tag)) return null;
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return null;
-    if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true })) return null;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true })) {
+      // An element with "display: contents" has no box and so counts as not
+      // visible; what is in it is. Many sites wrap their whole text that way.
+      const style = getComputedStyle(el);
+      if (style.display !== 'contents' || style.visibility !== 'visible') return null;
+    }
     if (tag === 'img') return picture(el);
     const node = { t: tag };
     if (el.id) node.i = String(el.id).slice(0, 120);
@@ -113,13 +121,21 @@ function snapshotPage() {
     }
     if (tag === 'ol') node.o = 1;
     if (tag === 'time') { const d = el.getAttribute('datetime'); if (d) node.d = d.slice(0, 40); }
+    if (tag === 'td' || tag === 'th') {
+      if (el.colSpan > 1) node.cs = Math.min(el.colSpan, 20);
+      if (el.rowSpan > 1) node.rs = Math.min(el.rowSpan, 300);
+      else if (el.rowSpan === 0) node.rs = 300; // down to the end of its section
+    }
+    if (inPre && /^(block|flex|grid|table-row)$/.test(getComputedStyle(el).display)) node.l = 1;
     const kids = [];
     for (const child of el.childNodes) {
       if (child.nodeType === 3) {
         const text = child.nodeValue || '';
-        if (text && chars > 0) { kids.push(text.slice(0, 20000)); chars -= text.length; }
+        if (!text) continue;
+        if (text.length > 20000 || chars <= 0) cut = true;
+        if (chars > 0) { kids.push(text.slice(0, 20000)); chars -= text.length; }
       } else if (child.nodeType === 1) {
-        const k = walk(child, depth + 1);
+        const k = walk(child, depth + 1, inPre || tag === 'pre');
         if (k) kids.push(k);
       }
     }
@@ -166,17 +182,20 @@ function snapshotPage() {
     }
     return out;
   };
+  const body = document.body ? walk(document.body, 0, false) : null;
   return {
     url: String(location.href).slice(0, 2000),
     title: String(document.title || '').slice(0, 400),
     lang: String(document.documentElement.lang || '').slice(0, 20),
-    dir: String(document.documentElement.dir || '').slice(0, 5),
+    // As it is shown: "dir" can stand on <html> or on <body>, or in the page's styles.
+    dir: document.body ? getComputedStyle(document.body).direction : '',
     ogTitle: meta('meta[property="og:title"]'),
     site: meta('meta[property="og:site_name"]'),
     author: meta('meta[name="author"]'),
     published: meta('meta[property="article:published_time"]', 'meta[itemprop="datePublished"]', 'meta[name="date"]'),
     ld: linked(),
-    body: document.body ? walk(document.body, 0) : null,
+    body,
+    cut,
   };
 }
 
@@ -228,6 +247,11 @@ const UNSEEN = /(^|\s)(sr-only|visually-hidden|visuallyhidden|screen-reader-text
 const BAD_PICTURE = /(sprite|icon|logo|avatar|emoji|spinner|loader|pixel|tracking|blank|placeholder|spacer|badge|button|1x1|gravatar)/i;
 // A short line that only points to other articles.
 const POINTER = /^(lesen sie (auch|mehr|dazu|hier)|mehr zum thema|mehr dazu|auch interessant|zum weiterlesen|weiterlesen|siehe auch:|read more|read also|see also:|related:|more on this|à lire aussi|lire aussi|lee también|leer más)(?![\p{L}\p{N}])/iu;
+// A heading above a list of other articles.
+const RELATED = /^(das könnte (sie|dich|euch) (auch )?interessieren|weitere (artikel|beiträge|meldungen)|ähnliche (artikel|beiträge)|you (may|might) also like|more (stories|articles)|sur le même sujet|articles (liés|similaires)|te puede interesar|artículos relacionados)(?![\p{L}\p{N}])/iu;
+// The link at the end of a teaser.
+const READ_MORE = /^(weiterlesen|mehr( lesen| erfahren| dazu)?|zum (ganzen )?artikel|(ganzen )?artikel lesen|read (more|on)|more|continue reading|read the (full |whole )?(article|story)|lire (la suite|l[’']article)|en savoir plus|leer más|seguir leyendo)[\s.…:»›>→]*$/iu;
+const FEW = 300; // text of a teaser: shorter than this
 const COMMAS = /[,;،、，]/g;
 
 const BLOCK_TAGS = new Set(['div', 'section', 'article', 'main', 'header', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -235,6 +259,8 @@ const BLOCK_TAGS = new Set(['div', 'section', 'article', 'main', 'header', 'p', 
   'th', 'caption', 'dl', 'dt', 'dd', 'hr', 'address', 'details', 'summary', 'center', 'fieldset', 'body', 'nav',
   'aside', 'footer', 'form', 'menu', 'hgroup']);
 const PARA_TAGS = new Set(['p', 'pre', 'td', 'blockquote', 'dd']);
+// In a list item these stand on their own; everything else is its text.
+const APART = new Set(['pre', 'figure', 'table', 'ul', 'ol', 'blockquote']);
 const CLEANED = new Set(['div', 'section', 'ul', 'ol', 'dl', 'table', 'details', 'p', 'li', 'figure']);
 
 const isNode = (x) => Boolean(x) && typeof x === 'object' && typeof x.t === 'string';
@@ -471,10 +497,102 @@ function attempt(snap, parent, flags) {
     return junkMemo.get(n);
   };
 
+  // Headings that are links. A teaser of another article goes, with its text:
+  // on this site, short and in a box of its own, or ending in "read more";
+  // anywhere under "Mehr zum Thema"; or with little below it but links. Any
+  // other is a section whose heading leads to what it is about (the tools of a
+  // list, the page's own address): it stays.
+  const gone = new Set();
+  const leading = new Set(); // sections that stay, but lead to other pages here
+  let teasers = 0; // a page of teasers has many
+  const isHeading = (n) => /^h[1-6]$/.test(n.t);
+  const headMemo = new WeakMap();
+  const headsIn = (n) => {
+    if (!isNode(n) || n.t === 'img' || dropped(n)) return 0;
+    if (isHeading(n)) return 1;
+    if (!headMemo.has(n)) headMemo.set(n, kidsOf(n).reduce((sum, k) => sum + headsIn(k), 0));
+    return headMemo.get(n);
+  };
+  // The page may have been opened with "?utm_source=…" behind its address.
+  const away = (n) => n.t === 'a' && isWeb(n.h) && noHash(n.h) !== pageUrl && noHash(n.h) !== pageUrl.split('?')[0];
+  const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+  const pageHost = hostOf(snap.url);
+  const here = (url) => { const host = hostOf(url); return host === pageHost || host.endsWith(`.${pageHost}`) || pageHost.endsWith(`.${host}`); };
+  const headLink = (h) => {
+    for (let p = parent.get(h); p && p !== top; p = parent.get(p)) if (away(p)) return p;
+    const a = firstOf(h, away);
+    return a && lengthOf(a) >= lengthOf(h) ? a : null;
+  };
+  const endsInMore = (n) => {
+    if (!isNode(n)) return false;
+    let last = null;
+    const find = (x) => { if (!isNode(x) || dropped(x)) return; if (x.t === 'a' && lengthOf(x) > 0) last = x; else kidsOf(x).forEach(find); };
+    find(n);
+    const words = last ? squash(textOf(last)).trim() : '';
+    return Boolean(words) && READ_MORE.test(words) && squash(textOf(n)).trim().endsWith(words);
+  };
+  const judge = (h, related) => {
+    const link = headLink(h);
+    // Its box: as far out as there is no other heading and little text.
+    let box = h;
+    let near = null; // the innermost box with text of its own
+    for (let up = parent.get(h); up && up !== top && headsIn(up) === 1; up = parent.get(up)) {
+      const more = lengthOf(up) - lengthOf(h);
+      if (more >= FEW && (up.t !== 'article' || firstOf(up, (x) => paragraphLike(x) && lengthOf(x) >= FEW))) break;
+      box = up;
+      if (more > 0 && !near) near = up;
+    }
+    if (near && near.t !== 'section' && here(link.h)) { gone.add(box); return true; }
+    // What stands below it, up to the next heading.
+    const below = [];
+    for (let at = h, open = true; open && !(near && at === box); at = parent.get(at)) {
+      const row = kidsOf(parent.get(at));
+      for (const k of row.slice(row.indexOf(at) + 1)) {
+        if (headsIn(k)) { open = false; break; }
+        below.push(k);
+      }
+      if (at === box) break;
+    }
+    const length = squash(below.map(textOf).join(' ')).trim().length;
+    const linkedLength = below.reduce((sum, k) => sum + linkTextOf(k), 0);
+    const more = here(link.h) ? below.findIndex(endsInMore) : -1;
+    if (length && !related && more < 0 && !(length < FEW && linkedLength > length / 2)) {
+      if (here(link.h)) leading.add(h);
+      return false;
+    }
+    gone.add(box);
+    let told = false; // a teaser has one paragraph of text; after it the article goes on
+    for (const [i, k] of below.entries()) {
+      const size = squash(textOf(k)).trim().length;
+      if (more < 0 && (size >= FEW || (told && size >= 40))) break;
+      if (size >= 40) told = true;
+      if (isNode(k)) gone.add(k);
+      if (i === more) break;
+    }
+    return true;
+  };
+  {
+    let related = null; // the heading "Mehr zum Thema" we are below
+    const look = (n) => {
+      // In a list item a heading is part of its text.
+      if (!isNode(n) || n.t === 'img' || n.t === 'li' || dropped(n)) return;
+      if (!isHeading(n)) { kidsOf(n).forEach(look); return; }
+      if (n === heading) return;
+      if (headLink(n)) {
+        if (judge(n, Boolean(related))) { teasers += 1; if (related) gone.add(related); }
+        return;
+      }
+      const words = squash(textOf(n)).trim();
+      related = RELATED.test(words) || POINTER.test(words) ? n : null;
+    };
+    look(top);
+  }
+
   // 5. The blocks.
   // Blocks: { k: 'h', l: 2–4, r } · { k: 'p', r, lead? } · { k: 'li', o?, d, r }
   // · { k: 'q', r } · { k: 'pre', x } · { k: 'img', i, a?, w?, h?, r? }
   // · { k: 't', rows: [[{ h?, r }]], r? } · { k: 'hr' };
+  // d on any other block than 'li': it belongs to the list item before it;
   // runs: [{ x: text, h?: href, b?, i?, c?, s?: 'p' | 'b' }].
   const pictures = [];
   const out = [];
@@ -484,22 +602,33 @@ function attempt(snap, parent, flags) {
   let cap = 0; // inside a caption that stands next to its picture
   let linked = 0; // inside a link to another page: a teaser
   let depth = 0; // list depth
-  let teasers = 0; // headings that are links; a page of teasers has many
-  let blurb = 0; // below such a heading: its short lines belong to the teaser
+  let item = null; // the list item being read: { mark: { o?, d }, begun }
   let loose = false; // reading a caption
-  const flush = (kind = 'p', extra = {}) => {
+  let cut = snap.cut === true; // too long to be shown whole
+  const push = (b) => {
+    if (item && b.k !== 'li' && !b.cap) {
+      // Code or a picture first: the item itself has no text then.
+      if (!item.begun) out.push({ k: 'li', ...item.mark, r: [] });
+      item.begun = true;
+      b.d = item.mark.d;
+    }
+    out.push(b);
+  };
+  // In a list item the first text is the item, later text belongs to it.
+  const flush = (kind = item && !item.begun && !cap ? 'li' : 'p', extra = {}) => {
     const clean = tidyRuns(runs);
     runs = [];
-    if (!clean.length) return;
-    if (kind === 'h' && (linked || clean.every((r) => r.h))) { teasers += 1; blurb = 1; return; }
-    if (linked) return;
-    if (blurb && kind !== 'h' && clean.reduce((sum, r) => sum + r.x.length, 0) < 300) return;
-    blurb = 0;
+    if (!clean.length || (linked && kind !== 'h')) return;
     const b = { k: kind, ...extra, r: clean };
+    if (kind === 'li') {
+      item.begun = true;
+      Object.assign(b, item.mark);
+      for (const r of clean) r.x = r.x.replace(/\n{2,}/g, '\n');
+    }
     if (zone) b.z = 1;
-    if (lead && kind === 'p') b.lead = 1;
+    if (lead && kind === 'p' && !item) b.lead = 1;
     if (cap && kind === 'p') b.cap = 1;
-    out.push(b);
+    push(b);
   };
   const usable = (n, framed) => {
     if (!isWeb(n.s) || n.s.length > 2000) return false;
@@ -517,7 +646,7 @@ function attempt(snap, parent, flags) {
     return true;
   };
   const picture = (n, caption) => {
-    if (linked || blurb || !usable(n, Boolean(caption))) return false;
+    if (linked || !usable(n, Boolean(caption))) return false;
     if (pictures.includes(n.s)) return false; // once is enough
     if (pictures.length >= MAX_PICTURES) return false;
     flush();
@@ -527,20 +656,21 @@ function attempt(snap, parent, flags) {
     if (Number(n.w) > 0 && Number(n.hh) > 0) { b.w = Math.round(Number(n.w)); b.h = Math.round(Number(n.hh)); }
     if (caption && caption.length) b.r = caption;
     if (zone) b.z = 1;
-    out.push(b);
+    push(b);
     return true;
   };
   // gap undefined: block children open blocks of their own. With a gap
   // (' ' or '\n') everything below stays one line of runs: captions,
   // cells, list items, headings.
   const inline = (n, f, gap) => {
-    if (typeof n === 'string') { runs.push(f ? { x: n, ...f } : { x: n }); return; }
-    if (!isNode(n) || dropped(n)) return;
+    // A line break in the source is a space, only <br> breaks the line.
+    if (typeof n === 'string') { runs.push({ x: squash(n), ...f }); return; }
+    if (!isNode(n) || dropped(n) || gone.has(n)) return;
     if (n.t === 'br') { runs.push({ x: '\n' }); return; }
-    if (n.t === 'img') { if (gap === undefined) picture(n, null); return; }
+    if (n.t === 'img') { if (gap === undefined || item) picture(n, null); return; }
     // In a caption a styled span is a part of its own: the text, then its source.
     if (BLOCK_TAGS.has(n.t) || (loose && n.t === 'span' && n.c)) {
-      if (gap === undefined) { block(n); return; }
+      if (gap === undefined || (item && APART.has(n.t))) { block(n); return; }
       if (junk(n)) return;
       runs.push({ x: gap });
       for (const k of kidsOf(n)) inline(k, f, gap);
@@ -549,7 +679,7 @@ function attempt(snap, parent, flags) {
     }
     let next = f;
     let teaser = 0;
-    if (n.t === 'a' && isWeb(n.h) && noHash(n.h) !== pageUrl) {
+    if (away(n)) {
       next = { ...f, h: n.h };
       teaser = lengthOf(n) > 0 ? 1 : 0; // a link around a picture alone is its large version
     } else if (n.t === 'strong' || n.t === 'b') next = { ...f, b: 1 };
@@ -564,46 +694,102 @@ function attempt(snap, parent, flags) {
   const gather = (nodes, gap, caption) => {
     const saved = runs;
     const was = loose;
+    const within = item;
     runs = [];
+    item = null;
     loose = Boolean(caption);
     for (const k of nodes) inline(k, undefined, gap);
     const result = tidyRuns(runs);
     runs = saved;
+    item = within;
     loose = was;
     return result;
   };
-  /** A table of data as rows of cells; a table used for layout is read as boxes. */
+  /** The text of a <pre>: a new line for each <br> and each element that stands on its own line. */
+  const codeOf = (n) => {
+    let text = '';
+    let turn = ''; // 'line': the next text begins a line; 'after': a line has ended
+    const add = (s) => {
+      if (!s) return;
+      if (turn && text && !text.endsWith('\n') && (turn === 'line' || !s.startsWith('\n'))) text += '\n';
+      turn = '';
+      text += s;
+    };
+    const read = (x) => {
+      if (typeof x === 'string') { add(x); return; }
+      if (!isNode(x) || x.t === 'img' || dropped(x)) return;
+      if (x.t === 'br') { add('\n'); return; }
+      const line = x !== n && (x.l === 1 || (BLOCK_TAGS.has(x.t) && x.t !== 'td' && x.t !== 'th'));
+      if (line) turn = 'line';
+      for (const k of kidsOf(x)) read(k);
+      if (line) turn = 'after';
+    };
+    read(n);
+    return text;
+  };
+  /** Text of a list item besides its pictures. */
+  const says = (n) => (typeof n === 'string' ? Boolean(n.trim())
+    : isNode(n) && n.t !== 'img' && !dropped(n) && (n.t !== 'figure' || Boolean(firstOf(n, (x) => APART.has(x.t) && x.t !== 'figure'))) && kidsOf(n).some(says));
+  /**
+   * A table of data as rows of cells; a table used for layout is read as
+   * boxes. A cell that covers several rows or columns is said again in each,
+   * so that every value stands under its own heading; a long one, and one
+   * that is alone in its row (a title in between), only once.
+   */
   const table = (n) => {
     const rows = [];
     let caption = null;
     let nested = false;
+    let width = 0; // columns that begin with a cell: "colspan=100" means the whole row
+    let count = 0;
+    let length = 0;
+    const span = (v, most) => (Number.isInteger(v) && v > 1 ? Math.min(v, most) : 1);
     const scan = (x) => {
+      let above = []; // by column: { cell, rows } still covered from above
       for (const k of kidsOf(x)) {
         if (!isNode(k) || dropped(k)) continue;
         if (k.t === 'caption') caption = gather(kidsOf(k), ' ');
         else if (k.t === 'thead' || k.t === 'tbody' || k.t === 'tfoot') scan(k);
         else if (k.t === 'tr') {
           const cells = [];
-          for (const c of kidsOf(k)) {
-            if (!isNode(c) || (c.t !== 'td' && c.t !== 'th')) continue;
+          const next = [];
+          const own = kidsOf(k).filter((c) => isNode(c) && (c.t === 'td' || c.t === 'th'));
+          let at = 0;
+          for (const c of own) {
             if (firstOf(c, (y) => y.t === 'table')) nested = true;
-            cells.push({ ...(c.t === 'th' ? { h: 1 } : {}), r: gather(kidsOf(c), '\n') });
+            while (above[at]) at += 1;
+            const cell = { ...(c.t === 'th' ? { h: 1 } : {}), r: gather(kidsOf(c), '\n') };
+            const size = cell.r.reduce((sum, run) => sum + run.x.length, 0);
+            const again = size > 200 ? { ...cell, r: [] } : cell;
+            width = Math.max(width, at + 1);
+            count += 1;
+            length += size;
+            const down = span(c.rs, 300) - 1;
+            for (let i = 0; i < span(c.cs, 20); i += 1, at += 1) {
+              cells[at] = i ? again : cell;
+              if (down) next[at] = { cell: again, rows: down };
+            }
           }
-          if (cells.length) rows.push(cells);
+          above.forEach((a, i) => {
+            if (!cells[i]) cells[i] = a.cell;
+            if (a.rows > 1 && !next[i]) next[i] = { cell: a.cell, rows: a.rows - 1 };
+          });
+          if (own.length === 1 && !above.some(Boolean)) cells.length = 1;
+          above = next;
+          if (own.length) rows.push(cells);
         }
       }
     };
     scan(n);
     if (nested || rows.length < 2 || rows.length > 300) return null;
-    const columns = Math.max(...rows.map((r) => r.length));
-    if (columns < 2 || columns > 12) return null;
-    const cells = rows.reduce((sum, r) => sum + r.length, 0);
-    const length = rows.reduce((sum, r) => sum + r.reduce((s, c) => s + c.r.reduce((x, run) => x + run.x.length, 0), 0), 0);
-    if (!length || length > 40000 || length / cells > 300) return null;
-    return { k: 't', rows, ...(caption && caption.length ? { r: caption } : {}) };
+    if (width < 2 || width > 12) return null;
+    if (!length || length > 40000 || length / count > 300) return null;
+    const even = rows.map((r) => Array.from({ length: Math.min(r.length, width) }, (_, i) => r[i] || { r: [] }));
+    return { k: 't', rows: even, ...(caption && caption.length ? { r: caption } : {}) };
   };
   const block = (n) => {
-    if (!isNode(n) || dropped(n) || out.length >= MAX_BLOCKS) return;
+    if (!isNode(n) || dropped(n) || gone.has(n)) return;
+    if (out.length >= MAX_BLOCKS) { cut = true; return; }
     if (n === heading) { flush(); out.push({ k: '#' }); return; }
     flush();
     if (n !== top && metaName(n) && lengthOf(n) <= 140 && !(heading && contains(n, heading))) {
@@ -624,20 +810,24 @@ function attempt(snap, parent, flags) {
     const level = /^h([1-6])$/.exec(n.t);
     if (level) {
       runs = gather(kidsOf(n), ' ').map((r) => { const { b, ...rest } = r; return rest; });
-      flush('h', { l: Math.min(4, Math.max(2, Number(level[1]))) });
+      flush('h', { l: Math.min(4, Math.max(2, Number(level[1]))), ...(leading.has(n) ? { leading: 1 } : {}) });
     } else if (n.t === 'pre') {
-      const text = textOf(n).replace(/^\n+|\s+$/g, '');
-      if (text) out.push({ k: 'pre', x: text.slice(0, 50000) });
+      const text = codeOf(n).replace(/^\n+|\s+$/g, '');
+      if (text.length > 50000) cut = true;
+      if (text) push({ k: 'pre', x: text.slice(0, 50000) });
     } else if (n.t === 'ul' || n.t === 'ol') {
       depth += 1;
       for (const k of kidsOf(n)) {
         if (!isNode(k) || dropped(k)) continue;
         if (k.t !== 'li') { block(k); continue; }
         if (junk(k)) continue;
-        const nested = kidsOf(k).filter((x) => isNode(x) && (x.t === 'ul' || x.t === 'ol'));
-        runs = gather(kidsOf(k).filter((x) => !nested.includes(x)), '\n');
-        flush('li', { ...(n.o === 1 ? { o: 1 } : {}), d: Math.min(depth, 3) });
-        for (const x of nested) block(x);
+        // A list of pictures (a gallery): just the pictures.
+        if (!says(k)) { for (const x of kidsOf(k)) inline(x); flush(); continue; }
+        const outer = item;
+        item = { mark: { ...(n.o === 1 ? { o: 1 } : {}), d: Math.min(depth, 3) }, begun: false };
+        for (const x of kidsOf(k)) inline(x, undefined, '\n');
+        flush();
+        item = outer;
       }
       depth -= 1;
     } else if (n.t === 'blockquote') {
@@ -646,21 +836,24 @@ function attempt(snap, parent, flags) {
       flush();
       for (let i = start; i < out.length; i += 1) if (out[i].k === 'p') out[i].k = 'q';
     } else if (n.t === 'figure') {
-      const shot = firstOf(n, (x) => x.t === 'img');
+      const shots = [];
+      const find = (x) => { if (!isNode(x) || dropped(x)) return; if (x.t === 'img') { if (usable(x, true)) shots.push(x); } else kidsOf(x).forEach(find); };
+      find(n);
       const capNode = firstOf(n, (x) => x.t === 'figcaption') || firstOf(n, (x) => x !== n && x.t !== 'img' && anyPart(x, CAPTION));
-      if (firstOf(n, (x) => x.t === 'blockquote' || x.t === 'table' || x.t === 'pre')) {
+      if (firstOf(n, (x) => x !== n && (x.t === 'figure' || x.t === 'blockquote' || x.t === 'table' || x.t === 'pre'))) {
         for (const k of kidsOf(n)) inline(k);
         flush();
-      } else if (shot) {
-        picture(shot, capNode ? gather(kidsOf(capNode), ' ', true) : []);
+      } else {
+        // Several pictures: the caption stands below the last.
+        shots.forEach((x, i) => picture(x, capNode && i === shots.length - 1 ? gather(kidsOf(capNode), ' ', true) : []));
       }
       // A figure without a picture we can show (a player, a widget) is left out, caption included.
     } else if (n.t === 'table') {
       const t = table(n);
-      if (t) out.push(t);
+      if (t) push(t);
       else { for (const k of kidsOf(n)) inline(k); flush(); }
     } else if (n.t === 'hr') {
-      out.push({ k: 'hr' });
+      push({ k: 'hr' });
     } else {
       for (const k of kidsOf(n)) inline(k);
       flush();
@@ -742,6 +935,8 @@ function attempt(snap, parent, flags) {
   // The title again as a heading: once is enough.
   const titleLength = norm(title).length + norm(kicker).length + 12;
   blocks = blocks.filter((b, i) => !(b.k === 'h' && i < 6 && similar(textIn(b), title) && norm(textIn(b)).length <= titleLength));
+  // A list item with code, a picture or more text in it is not dropped alone.
+  const holds = (i) => { const next = blocks[i + 1]; return blocks[i].k === 'li' && Boolean(next) && next.k !== 'li' && next.d > 0; };
   // Short lines before the text begins: reading time, "listen", date.
   const sentence = /[.!?…]["“”»’')]*$/;
   for (;;) {
@@ -749,7 +944,7 @@ function attempt(snap, parent, flags) {
     if (i < 0) break;
     const b = blocks[i];
     const text = textIn(b).trim();
-    if (b.k === 'h' || b.k === 'pre' || b.k === 't' || text.length >= 60 || (text.length >= 25 && sentence.test(text))) break;
+    if (b.k === 'h' || b.k === 'pre' || b.k === 't' || text.length >= 60 || (text.length >= 25 && sentence.test(text)) || holds(i)) break;
     blocks.splice(i, 1);
   }
   // Only the first paragraphs can be a lead, and a lead is short.
@@ -779,13 +974,14 @@ function attempt(snap, parent, flags) {
     if (b.k !== 'p' && b.k !== 'q') return true;
     const text = textIn(b).trim();
     if (text.length < 2) return false;
+    if (b.d) return true; // part of a list item
     const linked = b.r.filter((r) => r.h).reduce((n, r) => n + r.x.trim().length, 0);
     if (text.length < 160 && linked / text.length > 0.8) return false;
     return !(text.length < 220 && linked > 0 && POINTER.test(text));
   });
   // A paragraph that is all bold and short is a heading in disguise.
   for (const b of blocks) {
-    if (b.k !== 'p' || b.lead) continue;
+    if (b.k !== 'p' || b.lead || b.d) continue;
     const text = textIn(b).trim();
     if (text.length >= 4 && text.length <= 90 && b.r.every((r) => r.b || !r.x.trim()) && !/[.!?…,;:]$/.test(text)) {
       b.k = 'h';
@@ -797,8 +993,8 @@ function attempt(snap, parent, flags) {
   while (blocks.length && blocks[blocks.length - 1].k === 'p' && SIGN_OFF.test(textIn(blocks[blocks.length - 1]).trim())) blocks.pop();
   // The same text twice (a lead repeated in the body, a caption repeated).
   const said = new Set();
-  blocks = blocks.filter((b) => {
-    if (b.k !== 'p' && b.k !== 'q' && b.k !== 'li') return true;
+  blocks = blocks.filter((b, i) => {
+    if ((b.k !== 'p' && b.k !== 'q' && b.k !== 'li') || holds(i)) return true;
     const key = norm(textIn(b));
     if (key.length < 60) return true;
     if (said.has(key)) return false;
@@ -848,7 +1044,7 @@ function attempt(snap, parent, flags) {
   const limited = [];
   for (const b of blocks) {
     length += textIn(b).length;
-    if (length > MAX_TEXT) break;
+    if (length > MAX_TEXT) { cut = true; break; }
     limited.push(b);
   }
   const proseBlocks = limited.filter((b) => b.k === 'p' || b.k === 'q' || b.k === 'li');
@@ -864,6 +1060,13 @@ function attempt(snap, parent, flags) {
   const long = proseBlocks.filter((b) => textIn(b).length >= 250).length;
   const heads = limited.filter((b) => b.k === 'h').length;
   if (!walled && ((teasers >= 8 && long < 2) || (heads >= 8 && chars / heads < 220))) return null;
+  // Nor is a page whose text stands almost only under headings that lead to its other pages.
+  let own = 0;
+  let under = false;
+  for (const b of limited) {
+    if (b.k === 'h') { under = Boolean(b.leading); delete b.leading; } else if (!under && ['p', 'q', 'li'].includes(b.k)) own += textIn(b).length;
+  }
+  if (!walled && leading.size > 1 && own < MIN_TEXT) return null;
   // A little text without a heading of its own is not an article either.
   if (!ownTitle && chars < 1000 && !walled) return null;
 
@@ -890,6 +1093,7 @@ function attempt(snap, parent, flags) {
     words,
     chars,
     partial: walled,
+    cut,
   };
 }
 
@@ -934,7 +1138,7 @@ function tidyRuns(runs) {
  * The article of a snapshot, or null when the page has none.
  * Result: { title, kicker, byline, date, site, lang, dir, url, blocks,
  * pictures (addresses, by the index `i` of the 'img' blocks), words,
- * partial }.
+ * partial (the page shows only the beginning), cut (it was too long for us) }.
  */
 function pickArticle(snap) {
   if (!snap || typeof snap !== 'object' || !isNode(snap.body)) return null;

@@ -80,6 +80,18 @@ test('another text in the same tab is judged on its own', async () => {
   assert.equal(covers(plan, NAME), false);
 });
 
+test('a short text in a second field does not make the first one forget its name', async () => {
+  const from = QUESTION.indexOf(NAME) + NAME.length;
+  const missed = `${QUESTION.slice(0, from)} aus B`;
+  const { tab, type } = setup((s) => s === missed);
+  await type(`${QUESTION.slice(0, from)} aus `);
+  for (const other of ['Was Anna ', 'Was Anna s', 'Was Anna sa', 'Was Anna sagt', 'Was Anna sagt, ist']) await type(other);
+  assert.ok(covers(await type(missed), NAME));
+  // Typing on in one field does not pile up its states.
+  for (let n = 3; n <= QUESTION.length; n += 1) await type(QUESTION.slice(0, n));
+  assert.ok(tab.typing.states.length <= 3, String(tab.typing.states.length));
+});
+
 test('once sent, the text is judged as a whole, without the states before', async () => {
   const { shield, tab, type } = setup((s) => s === QUESTION);
   await type(QUESTION.slice(0, -1));

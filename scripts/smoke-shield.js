@@ -225,7 +225,7 @@ self.addEventListener('message', (e) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `sitz=1; Path=/; Max-Age=3600${req.socket.encrypted ? '; SameSite=None; Secure' : ''}` });
       res.end(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Die Uhrmacherin | Testzeitung</title>
 <header class="site-header"><a href="/">Testzeitung</a><nav><a href="/politik">Politik</a> <a href="/sport">Sport</a></nav></header>
-<div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
+<div style="display: contents"><div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
 <p class="article-intro">In einer kleinen Werkstatt am See bringt eine Frau Uhren zum Laufen, die andere längst aufgegeben haben.</p>
 <figure><img id="bild" src="/bild/werkbank.png" width="900" height="600" alt="Eine Werkbank mit Uhren"><figcaption>Die Werkbank der Uhrmacherin. Foto: Erika Musterfrau</figcaption></figure>
 <p>Elfriede Wunderlich eröffnete am Montag in Bregenz eine kleine Werkstatt für alte Uhren, in der sie Pendeluhren, Taschenuhren und Wecker repariert.</p>
@@ -236,10 +236,12 @@ self.addEventListener('message', (e) => {
 <p>Am Nachmittag zeigt sie Schulklassen, wie ein Uhrwerk aufgebaut ist, welche Teile sich abnutzen und warum Geduld wichtiger ist als Werkzeug.</p>
 <h2>Kurse im Winter</h2>
 <p>Im Winter plant die Uhrmacherin einen Kurs für Anfänger, in dem jede und jeder einen einfachen Wecker zerlegt, reinigt und wieder zusammensetzt.</p>
+<ol><li>Den Wecker öffnen:<pre>Deckel ab<br>Feder lösen</pre></li><li>Alle Teile reinigen</li></ol>
+<table><tr><th>Kurs</th><th>Tag</th><th>Uhrzeit</th></tr><tr><td rowspan="2">Wecker</td><td>Montag</td><td>9 Uhr</td></tr><tr><td>Dienstag</td><td>17 Uhr</td></tr></table>
 <h2>Hilfe von der Stadt</h2>
 <p>Die Stadt unterstützt das Vorhaben mit einem kleinen Zuschuss, weil altes Handwerk im Ort sonst kaum noch zu finden ist und Lehrstellen fehlen.</p>
 <p style="display:none">Unsichtbarer Absatz, den niemand lesen soll, weil er versteckt ist.</p></article>
-<aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div>
+<aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div></div>
 <footer>Impressum · Datenschutz</footer>
 <script>window.__changes = 0; new MutationObserver((m) => { window.__changes += m.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });</script>`);
       return;
@@ -2603,6 +2605,10 @@ async function readerStep(id, tls) {
   check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && !/Von /.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta) && shown.site === 'site-a.test', shown);
   check('reader: the article text, headings kept, byline not repeated', /Elfriede Wunderlich eröffnete/.test(shown.body) && !/Von Max Mustermann/.test(shown.body) && /Ein Handwerk mit Zukunft/.test(shown.body) && /Geduld wichtiger/.test(shown.body), shown.body);
   check('reader: no ads, navigation, sidebar, footer or hidden text', !/Anzeige|Politik|Meistgelesen|Impressum|Unsichtbarer/.test(shown.body), shown.body);
+  check('reader: a numbered list keeps its code, code its lines, each table value its column', await q(`document.querySelectorAll('#reader-body > ol').length === 1
+    && [...document.querySelectorAll('#reader-body > ol > li')].map((li) => li.innerText.replace(/\\s+/g, ' ').trim()).join('|') === 'Den Wecker öffnen: Deckel ab Feder lösen|Alle Teile reinigen'
+    && $('#reader-body > ol > li > pre').textContent === 'Deckel ab\\nFeder lösen'
+    && [...document.querySelectorAll('#reader-body tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' ')).join('|') === 'Kurs Tag Uhrzeit|Wecker Montag 9 Uhr|Wecker Dienstag 17 Uhr'`), await q(`$('#reader-body').innerHTML`));
   check('reader: the lead stands apart, paragraphs are set like a book', /^In einer kleinen Werkstatt/.test(shown.lead) && shown.first === '0px' && parseFloat(shown.next) > 10, shown);
   check('reader: button pressed, focus on the title', shown.pressed === 'true' && shown.focus === 'reader-title', shown);
   check('reader: address bar stays, no right panel', await ui(`!document.querySelector('#address-form').hidden && getComputedStyle(document.querySelector('#address-form')).display !== 'none' && document.querySelector('#composer').hidden`));
@@ -3282,6 +3288,35 @@ async function docsStep() {
   check('a text is exported as a Word file: placeholders, bold kept, no name', Boolean(wordFile) && /\[\[PERSON_/.test(wordText) && wordText.includes('<w:b/>') && !NAMES.test(wordText), wordFile);
   dialog.showSaveDialog = saveDialogBefore;
 
+  // An earlier version of a text: back in the editor at once, so the next key does not save the old text over it.
+  await press('#docs', 'Escape');
+  library.update(note.id, { text: 'Zweite Fassung für Hiltrud Pfannenstiel.', keep: true });
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${note.id}"]')`), 5000);
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${note.id}"]').click()`);
+  await waitFor(() => ui(`document.querySelector('#lib-original').textContent.includes('Zweite Fassung') && !!document.querySelector('#lib-versions button')`), 5000);
+  await ui(`document.querySelector('#lib-versions button').click()`);
+  check('an earlier version of a text: back in the editor at once', Boolean(await waitFor(() => ui(`document.querySelector('#lib-original').textContent.trim() === 'Termin mit Hiltrud Pfannenstiel am Montag.'`), 5000)),
+    await ui(`document.querySelector('#lib-original').textContent`));
+  // The link field, in real Chromium: the address once, and with the cursor in the link all of it changes.
+  const linkTo = (address, place) => ui(`(() => {
+    const a = document.querySelector('#lib-original');
+    a.focus();
+    const r = document.createRange();
+    const link = a.querySelector('a');
+    if (${JSON.stringify(place)} === 'link') { if (!link) return null; r.setStart(link.firstChild, 3); } else { r.selectNodeContents(a.lastElementChild); r.collapse(false); }
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    document.querySelector('#lib-rt-bar [data-cmd="link"]').click();
+    const field = document.querySelector('#lib-rt-bar [data-link-box] input');
+    field.value = ${JSON.stringify(address)};
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    return JSON.stringify([...a.querySelectorAll('a')].map((n) => [n.getAttribute('href'), n.textContent, a.textContent.split('example.org').length - 1]));
+  })()`);
+  const linkNew = await linkTo('https://example.org/a', 'end');
+  check('the editor puts a link in once', linkNew === JSON.stringify([['https://example.org/a', 'https://example.org/a', 1]]), linkNew);
+  const linkChanged = await linkTo('https://example.org/b', 'link');
+  check('… with the cursor in it, all of it gets the new address', linkChanged === JSON.stringify([['https://example.org/b', 'https://example.org/a', 1]]), linkChanged);
+  check('… and the text saved after that is the version that came back', Boolean(await waitFor(() => { const x = library.item(note.id); return x.text.startsWith('Termin mit Hiltrud Pfannenstiel am Montag.') && x.text.includes('example.org/a') && x.versions.length === 1; }, 5000)), library.item(note.id).text);
+
   // A long text and a name recognition that takes its time: the right side
   // says what is going on, shows a quick first version meanwhile, and the
   // result still arrives although the new text is saved (and reloaded) in
@@ -3320,9 +3355,14 @@ async function docsStep() {
     // A check that fails says so on the right, with a way to try again.
     const shield = dockApp.getShield();
     const realCheck = shield.composeCheck;
-    shield.composeCheck = async () => { throw new Error('Testfehler'); };
+    const failed = (reason) => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && ${reason}; })()`);
+    shield.composeCheck = async () => { throw new Error('ENOENT: Testfehler'); };
     await ui(`(() => { const a = document.querySelector('#lib-original'); const p = document.createElement('p'); p.textContent = 'Nachtrag.'; a.append(p); a.dispatchEvent(new InputEvent('input', { bubbles: true })); })()`);
-    check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && c.innerText.includes('Testfehler'); })()`), 15000)));
+    check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => failed(`c.innerText.includes('konnte nicht erstellt werden')`), 15000)));
+    check('… without the words of the system: they are English and may hold a path', await failed(`!c.innerText.includes('Testfehler')`));
+    shield.composeCheck = async () => { throw new Error('Alias konnte keinen neuen Platzhalter vergeben.'); };
+    await ui(`document.querySelector('#lib-pstatus-retry').click()`);
+    check('… a reason of Alias itself is shown', Boolean(await waitFor(() => failed(`c.innerText.includes('keinen neuen Platzhalter')`), 15000)));
     shield.composeCheck = realCheck;
     recognizer.recognize = realRecognize;
     await ui(`document.querySelector('#lib-pstatus-retry').click()`);
@@ -3495,6 +3535,15 @@ async function privacyStep(tabId) {
     return Math.abs(bounds.x - r.x * 1.25) <= 2 && Math.abs(bounds.width - r.w * 1.25) <= 2;
   }, 4000)), viewOf(tabId).view.getBounds());
   await capture('shield-29-text-size');
+  // The largest: the top bar wraps, nothing of it lies outside or under the window's own buttons.
+  await ui(`window.dock.setWebSetting('uiZoom', '2')`);
+  const cutOff = () => ui(`(() => {
+    const free = window.innerWidth - 150 / 2;
+    return [...document.querySelectorAll('#topbar button, #topbar input')].filter((n) => n.getClientRects().length)
+      .map((n) => ({ id: n.id, r: n.getBoundingClientRect() })).filter(({ r }) => r.left < 0 || r.right > free + 1 || r.bottom > window.innerHeight).map(({ id, r }) => [id, Math.round(r.left), Math.round(r.right)]);
+  })()`);
+  check('text size 200 %: everything in the top bar can be reached', Boolean(await waitFor(async () => Math.abs(win.webContents.getZoomFactor() - 2) < 0.01 && (await cutOff()).length === 0, 4000)), await cutOff());
+  await capture('shield-29b-text-size-200');
   await ui(`window.dock.setWebSetting('uiZoom', '1')`);
   await waitFor(() => Math.abs(win.webContents.getZoomFactor() - 1) < 0.01, 3000);
 
@@ -3550,13 +3599,20 @@ async function privacyStep(tabId) {
   await leavePage();
   await ui(`document.querySelector('#composer-dictate').click()`);
   check('dictation: the microphone records (our window may use it, nothing else)', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
+  // Something was said: the whole way from the recording to the field.
+  const draft = await ui(`(() => { const f = document.querySelector('#composer-text'); const was = f.value; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); sendUtterance({ audio: new Float32Array(16000), forced: false }); return was; })()`);
+  check('dictation: what was said arrives in the field, cleaned', Boolean(await waitFor(() => ui(`document.querySelector('#composer-text').value.startsWith('Hallo Elfriede, wie geht es dir?')`), 5000))
+    && !(await ui(`document.querySelector('#composer-text').value`)).includes('[Musik]'), await ui(`document.querySelector('#composer-text').value`));
   await wait(600);
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('dictation: Esc stops it', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000)));
+  check('dictation: nothing is left waiting', Boolean(await waitFor(() => ui(`dictation.pending === 0 && !document.querySelector('#composer-dictate').classList.contains('busy')`), 5000)));
+  await ui(`(() => { const f = document.querySelector('#composer-text'); f.value = ${JSON.stringify(draft)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  store.addDictionary('Jean Dupont', 'PERSON');
   const heard = await ui(`window.dock.transcribe(new Float32Array(16000))`);
   check('dictation: the text comes back cleaned (no "[Musik]")', heard && heard.text === 'Hallo Elfriede, wie geht es dir?', heard);
-  const names = [store.settings.profile && store.settings.profile.name, ...store.settings.dictionary.filter((d) => d.kind === 'PERSON').map((d) => d.value)].filter(Boolean);
-  check('dictation: names Alias knows go to Whisper as spelling help', prompts.length > 0 && (names.length === 0 || names.some((n) => prompts[prompts.length - 1].includes(n))), { prompt: prompts[prompts.length - 1], names });
+  check('dictation: names Alias knows go to Whisper as spelling help', prompts.length > 0 && prompts[prompts.length - 1].includes('Jean Dupont'), prompts);
+  store.removeDictionary('Jean Dupont');
   check('dictation: refused audio (too short) is dropped', (await ui(`window.dock.transcribe(new Float32Array(10))`)) === null);
   check('dictation: a page cannot reach it', (await viewOf(tabId).view.webContents.executeJavaScript(`typeof window.dock`, true)) === 'undefined');
   // The page asks for the microphone: "Lokal in Alias diktieren" refuses it
@@ -3654,6 +3710,19 @@ async function privacyStep(tabId) {
   check('locked: our UI gets nothing but the lock', (await ui(`window.dock.reportPerson('Elfriede Wunderlich')`)) === null
     && (!lockedSnap || !lockedSnap.tab || !(lockedSnap.tab.entries || []).length), lockedSnap && lockedSnap.tab);
   await capture('shield-34-locked');
+  // Large text in a low window: the lock screen scrolls from its top to its last button.
+  win.webContents.setZoomFactor(3);
+  const lockEnds = () => ui(`(() => {
+    const gate = document.querySelector('#lock-gate');
+    const box = gate.querySelector('.lock-box');
+    gate.scrollTop = 0;
+    const top = box.getBoundingClientRect().top;
+    gate.scrollTop = gate.scrollHeight;
+    const last = [...box.querySelectorAll('button')].filter((n) => n.getClientRects().length).pop().getBoundingClientRect().bottom;
+    return { top, last, height: window.innerHeight };
+  })()`);
+  check('locked: with very large text the lock screen can be scrolled', Boolean(await waitFor(async () => { const e = await lockEnds(); return win.webContents.getZoomFactor() > 2.9 && e.top >= 0 && e.last <= e.height; }, 4000)), await lockEnds());
+  win.webContents.setZoomFactor(1);
   await setValue('#lock-password', 'falsch-falsch');
   await ui(`document.querySelector('#lock-form').requestSubmit()`);
   check('locked: a wrong password is refused', Boolean(await waitFor(() => ui(`document.querySelector('#lock-error').textContent.includes('stimmt nicht')`), 15000)) && store.locked);
@@ -3931,7 +4000,18 @@ async function updateStep() {
   await waitFor(async () => (await state()).settings.autoUpdate === true, 3000);
 
   // "Jetzt neu starten": the checked installer starts silently and runs the new version; Alias quits.
+  // With unsaved changes in "Bearbeiten" nothing starts before the user answered.
+  const page = win.webContents;
+  const pass = page.send;
+  let asked = null;
+  page.send = (channel, ...args) => { if (channel === 'library-leave') asked = { spawned: spawned.length, quits }; else pass.call(page, channel, ...args); };
+  await ui('window.dock.libraryUnsaved({ text: false, edit: true })');
   await ui(`document.querySelector('#update-restart').click()`);
+  await waitFor(() => asked, 3000);
+  await wait(500);
+  delete page.send;
+  check('updates: unsaved changes are asked about before the installer starts', asked && asked.spawned === 0 && asked.quits === 0 && spawned.length === 0 && quits === 0, { asked, spawned, quits });
+  await ui('window.dock.libraryQuit()'); // saved or discarded
   await waitFor(() => quits > 0, 3000);
   check('updates: restart starts the installer (silent, run afterwards) and quits', spawned.length === 1 && spawned[0].file === path.join(updatesDir, name)
     && spawned[0].args.join(' ') === '/S --updated --force-run' && quits === 1, { spawned, quits });

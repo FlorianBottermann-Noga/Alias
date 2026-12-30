@@ -204,7 +204,7 @@ test('floors on the French corpus (rules only, default and strict level)', () =>
   assert.ok(covered('PERSON') >= 0.92, `persons ${covered('PERSON')}`);
   assert.ok(covered('ORG') >= 0.7, `organisations ${covered('ORG')}`);
   assert.ok(covered('LOCATION') >= 0.97, `places ${covered('LOCATION')}`);
-  assert.ok(covered('ADDRESS') >= 0.94, `addresses ${covered('ADDRESS')}`);
+  assert.ok(covered('ADDRESS') >= 0.97, `addresses ${covered('ADDRESS')}`);
   assert.ok(covered('OTHER') >= 0.95, `special categories ${covered('OTHER')}`);
   for (const kind of ['EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID', 'SECRET']) assert.equal(covered(kind), 1, kind);
   assert.ok(r.unneeded.length <= 7, r.unneeded.map((u) => u.value).join(', '));

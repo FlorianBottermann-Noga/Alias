@@ -31,6 +31,11 @@ const BLOCKED = Object.freeze([
   'disable-site-isolation-trials',
   'no-sandbox',
   'disable-gpu-sandbox',
+  // The same on Linux: its parts one by one, or a program put before every page process.
+  'disable-setuid-sandbox',
+  'disable-namespace-sandbox',
+  'disable-seccomp-filter-sandbox',
+  'renderer-cmd-prefix',
   'host-resolver-rules',
   'host-rules',
   'proxy-server',

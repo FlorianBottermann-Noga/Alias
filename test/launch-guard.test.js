@@ -16,6 +16,8 @@ test('launch guard: switches that let other programs attach are found', () => {
   // A switch that fails to answer does not crash the start.
   assert.deepEqual(blockedSwitches(() => { throw new Error('x'); }, []), []);
   for (const name of ['remote-debugging-port', 'inspect', 'no-sandbox', 'host-resolver-rules', 'proxy-server']) assert.ok(BLOCKED.includes(name), name);
+  // The parts of the Linux sandbox, and a program put before every page process.
+  for (const name of ['disable-setuid-sandbox', 'disable-namespace-sandbox', 'disable-seccomp-filter-sandbox', 'renderer-cmd-prefix']) assert.deepEqual(blockedSwitches(() => false, [`--${name}=x`]), [name]);
 });
 
 test('launch guard: logging environment variables are refused, NODE_OPTIONS is left to the fuses', () => {

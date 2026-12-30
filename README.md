@@ -26,7 +26,7 @@ You need no administrator rights.
 
 ### Linux
 
-Ubuntu, 64-bit, tested with 24.04. The package should also work on Debian and its relatives. Open a **terminal**, paste this line and press Enter:
+Ubuntu, 64-bit, tested with 24.04 and 26.04. The package should also work on Debian and its relatives. Open a **terminal**, paste this line and press Enter:
 
 ```bash
 wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.sh | sh
@@ -80,7 +80,7 @@ Measured on **blind test sets**: sentences written for testing that no rule was 
 | French | 210 | 235 | 87.7% | 93.8% | 77.3% | 12 |
 | Spanish | 229 | 231 | 91.8% | 93.5% | 73.7% | 11 |
 
-**Roughly one detail in ten slips through**, mostly organisations and places without a clear context. That is why the right panel shows what the page receives before you send, and why one click protects what Alias missed. The level *Strict* also replaces places and organisations that are not about anyone and reaches 92 to 96%.
+**Roughly one detail in ten slips through**, mostly organisations and places without a clear context. That is why the right panel shows what the page receives before you send, and why one click protects what Alias missed. The level *Strict* also replaces places, dates and web addresses that are not about anyone and reaches 92 to 96%.
 
 Measure it yourself with `npm run eval:model`, see [Development](docs/DEVELOPMENT.md).
 

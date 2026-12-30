@@ -18,7 +18,8 @@ jobs:
 
   report:
     needs: install
-    if: failure() && github.event_name == 'schedule'
+    # Not failure(): a job that hangs until its time is up counts as cancelled.
+    if: always() && needs.install.result != 'success' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

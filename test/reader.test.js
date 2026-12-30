@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { pickArticle, snapshotPage, isoDate, SNAPSHOT_SOURCE } = require('../src/main/reader.js');
 
 // Snapshot nodes: el(tag, attrs, ...children); strings are text. Every page
@@ -240,18 +242,192 @@ test('reader: tables and lists inside lists', () => {
   assert.deepEqual(items.map((b) => [runsOf(b), b.d, Boolean(b.o)]), [['Uhr öffnen', 1, true], ['Rückdeckel lösen', 2, false], ['Werk herausnehmen', 2, false], ['Werk reinigen', 1, true]]);
 });
 
+/** An article of made-up text with the given nodes in the middle. */
+const around = (...nodes) => el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), p(LONG), p(LONG2), ...nodes, p(LONG3), p(LONG4)));
+/** The blocks between the paragraphs of around(), short: kind, depth, text. */
+const between = (a) => {
+  const at = (text) => a.blocks.findIndex((b) => runsOf(b) === text);
+  return a.blocks.slice(at(LONG2) + 1, at(LONG3)).map((b) => [b.k + (b.o ? '.' : '') + (b.d || ''), b.k === 'pre' ? b.x : b.k === 'img' ? a.pictures[b.i] : runsOf(b)]);
+};
+
+test('reader: code keeps its lines, also from <br> or an element per line', () => {
+  const code = (...k) => between(pickArticle(snap(around(el('pre', {}, el('code', {}, ...k))))));
+  const want = [['pre', 'npm install\n\nnpm start']];
+  assert.deepEqual(code('npm install\n\nnpm start\n'), want);
+  assert.deepEqual(code('npm install', el('br'), el('br'), 'npm start'), want);
+  // Highlighters: a <span> with its <br>, a <div> per line, an empty line as a line break in its <div>.
+  assert.deepEqual(code(el('span', {}, el('span', {}, 'npm install'), el('br')), el('span', {}, el('br')), el('span', {}, 'npm start', el('br'))), want);
+  assert.deepEqual(code(el('div', {}, 'npm ', el('b', {}, 'install')), el('div', {}, '\n'), el('div', {}, 'npm start')), want);
+  assert.deepEqual(code(el('div', {}, 'npm install\n'), el('div', {}, '\n'), el('div', {}, 'npm start\n')), want);
+  // <span>s the page shows as lines (snapshot: l), with and without a line break between them.
+  assert.deepEqual(code(el('span', { l: 1 }, 'npm install'), el('span', { l: 1 }, 'npm start')), [['pre', 'npm install\nnpm start']]);
+  assert.deepEqual(code(el('span', { l: 1 }, 'npm install'), '\n', el('span', { l: 1 }), '\n', el('span', { l: 1 }, 'npm start')), want);
+});
+
+test('reader: a list item keeps its order: text, code, picture, inner list, more text', () => {
+  const list = el('ol', { o: 1 },
+    el('li', {}, '\n', p('Öffne die Datei:'), '\n', el('pre', {}, 'a:\n  b: 1'), '\n', p('Danach speichern.')),
+    el('li', {}, p('So sieht es aus:'), p(img('https://bilder.example.org/schritt.jpg')), p('Fertig.')),
+    el('li', {}, el('pre', {}, 'npm start')),
+    el('li', {}, 'Zuerst A wählen.', el('ul', {}, el('li', {}, 'Variante eins'), el('li', {}, 'Variante zwei')), 'Dann erst B drücken.'),
+    el('li', {}, p('Erster Absatz.'), p('Zweiter Absatz.')),
+    el('li', {}, img('https://bilder.example.org/haken-icon.png', { w: 24, hh: 24, rw: 24, rh: 24 }), 'Prüfen: ', el('a', { h: 'https://example.org/hilfe' }, 'Hilfe')));
+  assert.deepEqual(between(pickArticle(snap(around(list)))), [
+    ['li.1', 'Öffne die Datei:'], ['pre1', 'a:\n  b: 1'], ['p1', 'Danach speichern.'],
+    ['li.1', 'So sieht es aus:'], ['img1', 'https://bilder.example.org/schritt.jpg'], ['p1', 'Fertig.'],
+    ['li.1', ''], ['pre1', 'npm start'],
+    ['li.1', 'Zuerst A wählen.'], ['li2', 'Variante eins'], ['li2', 'Variante zwei'], ['p1', 'Dann erst B drücken.'],
+    ['li.1', 'Erster Absatz.\nZweiter Absatz.'],
+    ['li.1', 'Prüfen: Hilfe'],
+  ]);
+  // The same step twice, each with its own code: both stay.
+  const step = (code) => el('li', {}, 'Öffne die Eingabe, tippe den Befehl ein und bestätige ihn mit der Eingabetaste:', el('pre', {}, code));
+  assert.deepEqual(between(pickArticle(snap(around(el('ol', { o: 1 }, step('eins'), step('zwei')))))).map((b) => b[0]), ['li.1', 'pre1', 'li.1', 'pre1']);
+  // A line break in the source of the page is a space.
+  assert.deepEqual(between(pickArticle(snap(around(p(el('b', {}, 'Unruh'), '\n', el('i', {}, 'und'), '\n', 'Feder.'))))), [['p', 'Unruh und Feder.']]);
+});
+
+test('reader: every picture of a gallery', () => {
+  const shot = (i, ...caption) => el('figure', {}, img(`https://bilder.example.org/uhr-${i}.jpg`), ...(caption.length ? [el('figcaption', {}, ...caption)] : []));
+  const names = [1, 2, 3].map((i) => `https://bilder.example.org/uhr-${i}.jpg`);
+  const shown = (...nodes) => { const a = pickArticle(snap(around(...nodes))); return [a.pictures, between(a).map((b) => b[0]).join(' '), a.blocks.filter((b) => b.k === 'img').map((b) => runsOf(b))]; };
+  // Figures in a figure, each with its own caption (WordPress).
+  assert.deepEqual(shown(el('figure', { c: 'wp-block-gallery' }, shot(1, 'Eins'), shot(2), shot(3, 'Drei'))), [names, 'img img img', ['Eins', '', 'Drei']]);
+  // Several pictures in one figure: the caption stands below the last.
+  assert.deepEqual(shown(el('figure', {}, ...names.map((s) => img(s)), el('figcaption', {}, 'Drei Uhren'))), [names, 'img img img', ['', '', 'Drei Uhren']]);
+  // As a list: pictures, no bullets.
+  assert.deepEqual(shown(el('ul', {}, ...[1, 2, 3].map((i) => el('li', {}, shot(i, `Uhr ${i}`))))), [names, 'img img img', ['Uhr 1', 'Uhr 2', 'Uhr 3']]);
+  // The small preview in front of the picture is none.
+  assert.deepEqual(shown(el('figure', {}, img('https://bilder.example.org/uhr-1.jpg?w=20', { w: 20, hh: 13 }), img(names[0]))), [[names[0]], 'img', ['']]);
+});
+
+test('reader: table cells over several rows or columns are said again, each value under its heading', () => {
+  const th = (text, attrs = {}) => el('th', attrs, text);
+  const td = (text, attrs = {}) => el('td', attrs, text);
+  const table = (...rows) => { const t = pickArticle(snap(around(el('table', {}, ...rows)))).blocks.find((b) => b.k === 't'); return t && t.rows.map((r) => r.map((c) => (c.h ? '*' : '') + runsOf(c)).join(' | ')); };
+  assert.deepEqual(table(
+    el('thead', {}, el('tr', {}, th('Mittel', { rs: 2 }), th('Dosis', { cs: 2 })), el('tr', {}, th('Kinder'), th('Erwachsene'))),
+    el('tbody', {},
+      el('tr', {}, td('Saft', { rs: 2 }), td('5 ml'), td('10 ml')),
+      el('tr', {}, td('nur abends', { cs: 2 })),
+      el('tr', {}, td('Salben', { cs: 100 })),
+      el('tr', {}, td('Salbe A'), td('dünn'), td('dünn')))),
+  ['*Mittel | *Dosis | *Dosis', '*Mittel | *Kinder | *Erwachsene', 'Saft | 5 ml | 10 ml', 'Saft | nur abends | nur abends', 'Salben', 'Salbe A | dünn | dünn']);
+  // "To the end" ends with its section; a cell in the middle keeps the order.
+  assert.deepEqual(table(
+    el('tbody', {}, el('tr', {}, td('Montag'), td('offen', { rs: 300 }), td('9 Uhr')), el('tr', {}, td('Dienstag'), td('10 Uhr'))),
+    el('tbody', {}, el('tr', {}, td('Sonntag'), td('zu'), td('–')))),
+  ['Montag | offen | 9 Uhr', 'Dienstag | offen | 10 Uhr', 'Sonntag | zu | –']);
+  // A long text is not said twice.
+  assert.deepEqual(table(el('tr', {}, td('A'), td(LONG + LONG2, { rs: 2 })), el('tr', {}, td('B')), el('tr', {}, td('C'), td('kurz'))), [`A | ${LONG}${LONG2}`, 'B | ', 'C | kurz']);
+});
+
+const SHORT = 'Es liegt gut in der Hand und kostet wenig. Der Nachteil: Ersatzteile gibt es kaum noch.';
+const linkedHead = (i, host = 'example.org', t = 'h2') => el(t, {}, el('a', { h: `https://${host}/werkzeug-${i}` }, `Werkzeug ${i}`));
+
+test('reader: sections whose heading is a link stay', () => {
+  for (const host of ['werkzeug.example.net', 'example.org']) {
+    const a = pickArticle(snap(around(...[1, 2, 3, 4, 5].flatMap((i) => [linkedHead(i, host), p(`Platz ${i}. ${SHORT}`), p(`Preis ${i}: 40 Euro.`)]), el('h2', {}, 'Fazit'))));
+    const text = textOf(a);
+    for (let i = 1; i <= 5; i += 1) for (const want of [`Werkzeug ${i}`, `Platz ${i}.`, `Preis ${i}:`]) assert.ok(text.includes(want), `${host}: ${want}`);
+    assert.ok(a.blocks.every((b) => !('leading' in b)), 'the mark is ours alone');
+  }
+  // Each in a box of its own, leading to other sites; and as sections of the page.
+  const boxed = pickArticle(snap(around(...[1, 2, 3].map((i) => el('div', {}, linkedHead(i, 'werkzeug.example.net'), p(`Platz ${i}. ${SHORT}`))))));
+  assert.equal(boxed.blocks.filter((b) => b.k === 'h').length, 3);
+  const sections = pickArticle(snap(around(...[1, 2, 3].map((i) => el('section', {}, linkedHead(i), p(`Platz ${i}. ${SHORT}`))))));
+  assert.equal(sections.blocks.filter((b) => b.k === 'h').length, 3);
+});
+
+test('reader: headings that link to themselves, on a page opened with "?utm_source=…"', () => {
+  const own = (id, text) => el('h2', {}, el('a', { h: `https://example.org/artikel#${id}` }, text));
+  const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), p(LONG), own('eins', 'Erster Abschnitt'), p(LONG2), own('zwei', 'Zweiter Abschnitt'), p(LONG3)));
+  for (const url of ['https://example.org/artikel', 'https://example.org/artikel?utm_source=brief']) {
+    const a = pickArticle(snap(body, { url }));
+    assert.deepEqual(a.blocks.filter((b) => b.k === 'h').map((b) => b.r), [[{ x: 'Erster Abschnitt' }], [{ x: 'Zweiter Abschnitt' }]], url);
+    assert.ok(textOf(a).includes(LONG2) && textOf(a).includes(LONG3));
+  }
+});
+
+test('reader: teasers of other articles go, the text after them stays', () => {
+  const card = (i) => el('div', {}, img(`https://bilder.example.org/anriss-${i}.jpg`), el('h3', {}, el('a', { h: `https://example.org/anriss-${i}` }, `Anriss ${i}`)), p(`Kurzer Anriss ${i}, der neugierig machen soll.`));
+  const flat = (i, ...more) => [linkedHead(i, 'example.org', 'h3'), p(`Kurzer Anriss ${i}, der neugierig machen soll.`, ...more)];
+  const more = (i, words) => [' ', el('a', { h: `https://example.org/werkzeug-${i}` }, words)];
+  for (const [name, nodes] of Object.entries({
+    'one in its own box': [card(1)],
+    'a list under "Mehr zum Thema"': [el('div', {}, el('h2', {}, 'Mehr zum Thema'), card(1), card(2), card(3))],
+    'without boxes, under a heading': [el('h2', {}, 'Das könnte Sie auch interessieren'), ...flat(1), ...flat(2)],
+    'to other sites, under a heading': [el('h2', {}, 'Mehr zum Thema'), linkedHead(1, 'andere.example.net', 'h3'), p('Kurzer Anriss 1, der neugierig machen soll.')],
+    'ending in "read more"': [...flat(1, ...more(1, 'Weiterlesen »')), ...flat(2, ...more(2, 'Read more…'))],
+    'a card that is one link': [el('a', { h: 'https://example.org/karte' }, el('h3', {}, 'Anriss 1'), p('Kurzer Anriss 1, der neugierig machen soll.'))],
+  })) {
+    const a = pickArticle(snap(around(...nodes)));
+    assert.ok(!/Anriss|Werkzeug \d|Mehr zum|interessieren/.test(textOf(a)), `${name}: ${textOf(a)}`);
+    assert.deepEqual(a.pictures, [], name);
+    for (const want of [LONG, LONG2, LONG3, LONG4]) assert.ok(textOf(a).includes(want), `${name}: the article itself`);
+  }
+  // A page that is nothing but such headings is no article, boxes or not.
+  const list = el('body', {}, el('main', {}, el('h1', {}, 'Nachrichten'), ...[1, 2, 3, 4, 5, 6].flatMap((i) => [linkedHead(i), p(`Platz ${i}. ${SHORT}`)])));
+  assert.equal(pickArticle(snap(list, { url: 'https://example.org/nachrichten' })), null);
+});
+
+test('reader: a page too long to be shown whole says so', () => {
+  assert.equal(pickArticle(snap(page())).cut, false);
+  assert.equal(pickArticle(snap(page(), { cut: true })).cut, true, 'the snapshot was cut');
+  const a = pickArticle(snap(around(el('pre', {}, 'x = 1\n'.repeat(10000)))));
+  assert.equal(a.cut, true);
+  assert.ok(textOf(a).includes(LONG4), 'what follows is still there');
+  assert.equal(pickArticle(snap(el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), ...Array.from({ length: 5000 }, (_, i) => p(`${i} ${LONG}`)))))).cut, true);
+  // Both notes stand in the view.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'renderer.js'), 'utf8');
+  for (const [id, key] of [['reader-partial', 'partial'], ['reader-cut', 'cut']]) {
+    assert.match(html, new RegExp(`<p id="${id}"[^>]* hidden>`));
+    assert.ok(js.includes(`$('#${id}').hidden = !article.${key};`), id);
+  }
+});
+
+test('reader: the view keeps list items whole and line breaks visible', () => {
+  const dir = path.join(__dirname, '..', 'src', 'renderer');
+  const source = /function renderReaderBody\(article\) \{[\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(dir, 'renderer.js'), 'utf8'))[0];
+  const node = (tag, text = '') => ({
+    tagName: tag.toUpperCase(), text, children: [], classList: { add() {} },
+    append(...k) { this.children.push(...k); }, replaceChildren() { this.children = []; }, get lastElementChild() { return this.children.at(-1); },
+    show() { return this.tagName.toLowerCase() + (this.text ? ` "${this.text}"` : '') + (this.children.length ? `(${this.children.map((k) => k.show()).join(', ')})` : ''); },
+  });
+  const body = node('body');
+  const plain = (runs) => (runs || []).map((r) => r.x).join('');
+  const render = new Function('$', 'el', 'readerRuns', 'readerPlain', 'readerFigure', 'readerTable', 'READER_DROP_CAP', `${source} return renderReaderBody;`)(
+    () => body, (tag, _c, text) => node(tag, text), (n, runs) => { n.text = plain(runs); return n; }, plain, () => node('figure'), () => node('table'), /x/);
+  const r = (x) => [{ x }];
+  render({ blocks: [
+    { k: 'p', r: r('Anfang') },
+    { k: 'li', o: 1, d: 1, r: r('Eins') }, { k: 'pre', x: 'npm start', d: 1 }, { k: 'p', r: r('danach'), d: 1 },
+    { k: 'li', o: 1, d: 1, r: r('Zwei') }, { k: 'li', d: 2, r: r('a') }, { k: 'img', i: 0, d: 2 }, { k: 'p', r: r('weiter'), d: 1 }, { k: 'li', d: 2, r: r('b') },
+    { k: 'li', o: 1, d: 1, r: [] }, { k: 't', rows: [], d: 1 },
+    { k: 'pre', x: 'davor' }, { k: 'li', o: 1, d: 1, r: r('neu') },
+  ] });
+  // One numbered list: cut in two, its second half would begin at 1 again.
+  assert.equal(body.show(), 'body(p "Anfang", ol(li "Eins"(pre "npm start", p "danach"), li "Zwei"(ul(li "a"(figure)), p "weiter", ul(li "b")), li(table)), pre "davor", ol(li "neu"))');
+  // <br> reaches the view as a line break: without this rule it is a space.
+  assert.match(fs.readFileSync(path.join(dir, 'styles.css'), 'utf8'), /\.reader-body :is\(p, li, blockquote, th, td, caption, figcaption\) \{ white-space: pre-line; \}/);
+});
+
 test('reader: the reading direction of the page', () => {
   const body = el('body', {}, el('article', {}, el('h1', {}, 'Die Uhrmacherin'), ...MANY.map((x) => p(x))));
   assert.equal(pickArticle(snap(body, { dir: 'rtl' })).dir, 'rtl');
   assert.equal(pickArticle(snap(body, { dir: 'ltr' })).dir, '');
 });
 
-// A small stand-in for the DOM, enough for snapshotPage.
+// A small stand-in for the DOM, enough for snapshotPage. As in Chromium,
+// checkVisibility() is false for an element without a box of its own: with
+// "display: none", but also with "display: contents".
+const computed = (node) => ({ display: node.display || 'block', visibility: node.visibility || 'visible', direction: node.direction || 'ltr' });
 function fakeDocument() {
   const elNode = (tagName, attrs = {}, children = [], extra = {}) => ({
     nodeType: 1, tagName: tagName.toUpperCase(), id: attrs.id || '', hidden: false, parentElement: null, ...extra,
     getAttribute: (name) => (name in attrs ? attrs[name] : null),
-    checkVisibility: () => !extra.invisible,
+    checkVisibility: () => !['none', 'contents'].includes(extra.display) && extra.visibility !== 'hidden',
     getBoundingClientRect: () => ({ width: extra.shown || 0, height: extra.shown ? Math.round(extra.shown * 2 / 3) : 0 }),
     childNodes: children,
   });
@@ -263,9 +439,15 @@ function fakeDocument() {
       elNode('p', {}, [text(LONG), elNode('a', {}, [text(' Link')], { href: 'https://example.org/x' })]),
       elNode('img', { src: '/bilder/werkbank.jpg', alt: 'Werkbank', srcset: '/bilder/werkbank-640.jpg 640w, /bilder/werkbank-1280.jpg 1280w, /bilder/werkbank-2560.jpg 2560w' }, [], { currentSrc: '', naturalWidth: 0, naturalHeight: 0, shown: 640 }),
       elNode('p', {}, [text(LONG2)]),
-      elNode('p', {}, [text(LONG3)]),
+      // What a site builder wraps a part of the page in (display: contents).
+      elNode('my-island', {}, [elNode('p', {}, [text(LONG3)]), elNode('div', {}, [text('Unsichtbar in einer Hülle')], { display: 'none' })], { display: 'contents' }),
+      elNode('table', {}, [elNode('tr', {}, [elNode('th', {}, [text('Tag')], { colSpan: 1, rowSpan: 1 }), elNode('th', {}, [text('Zeit')], { colSpan: 2, rowSpan: 1 })]),
+        elNode('tr', {}, [elNode('td', {}, [text('Montag')], { colSpan: 1, rowSpan: 0 }), elNode('td', {}, [text('9 Uhr')], { colSpan: 1, rowSpan: 1 }), elNode('td', {}, [text('17 Uhr')], { colSpan: 1, rowSpan: 9999 })])]),
+      elNode('pre', {}, [elNode('span', {}, [text('Zeile eins')]), elNode('span', {}, [text('Zeile zwei')]), elNode('code', {}, [text('!')], { display: 'inline' })]),
       elNode('div', { 'aria-hidden': 'true' }, [text('Versteckt per aria-hidden')]),
-      elNode('div', {}, [text('Unsichtbar per CSS')], { invisible: true }),
+      elNode('div', {}, [text('Unsichtbar per CSS')], { display: 'none' }),
+      elNode('div', {}, [text('Unsichtbar per visibility')], { visibility: 'hidden' }),
+      elNode('div', {}, [text('Unsichtbar ohne Kasten'), elNode('p', {}, [text('Unsichtbar darin')], { visibility: 'hidden' })], { display: 'contents', visibility: 'hidden' }),
       elNode('div', {}, [text('Versteckt per hidden')], { hidden: true }),
     ]),
   ]);
@@ -284,12 +466,17 @@ test('reader: the snapshot skips scripts and hidden parts, and is self-contained
   const { document, location } = fakeDocument();
   global.document = document;
   global.location = location;
+  global.getComputedStyle = computed;
   try {
     const shot = snapshotPage();
     const flat = JSON.stringify(shot);
     assert.ok(!flat.includes('secret') && !flat.includes('Versteckt') && !flat.includes('Unsichtbar'));
     assert.deepEqual(shot.ld, { headline: 'Die Uhrmacherin', authors: ['Max Mustermann'], published: '2026-03-14T08:30:00+01:00', modified: '', publisher: '', free: true });
+    assert.equal(shot.cut, false);
     const a = pickArticle(shot);
+    assert.ok(textOf(a).includes(LONG3), 'text in a box with "display: contents"');
+    assert.deepEqual(a.blocks.find((b) => b.k === 't').rows.map((r) => r.map(runsOf).join(' | ')), ['Tag | Zeit | Zeit', 'Montag | 9 Uhr | 17 Uhr']);
+    assert.equal(a.blocks.find((b) => b.k === 'pre').x, 'Zeile eins\nZeile zwei\n!');
     assert.equal(a.lang, 'de-AT');
     assert.equal(a.byline, 'Max Mustermann', 'the author the article data names comes first');
     assert.equal(a.date, '2026-03-14');
@@ -297,10 +484,17 @@ test('reader: the snapshot skips scripts and hidden parts, and is self-contained
     // Of a set of sizes the smallest that is wide enough; a relative address made whole.
     assert.deepEqual(a.pictures, ['https://example.org/bilder/werkbank-1280.jpg']);
     // The injected source runs on its own, without this module.
-    const run = new Function('document', 'location', `return ${SNAPSHOT_SOURCE};`);
-    assert.deepEqual(run(document, location), shot);
+    const run = new Function('document', 'location', 'getComputedStyle', `return ${SNAPSHOT_SOURCE};`);
+    assert.deepEqual(run(document, location, computed), shot);
+    // The direction as it is shown, wherever the page sets it; a text too long is marked.
+    document.body.direction = 'rtl';
+    document.body.childNodes[1].childNodes.push({ nodeType: 3, nodeValue: 'x'.repeat(20001) });
+    const other = run(document, location, computed);
+    assert.equal(other.dir, 'rtl');
+    assert.equal(other.cut, true);
   } finally {
     delete global.document;
     delete global.location;
+    delete global.getComputedStyle;
   }
 });

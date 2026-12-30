@@ -262,7 +262,10 @@ class Spelling {
   async split() {
     const langs = this.languages();
     if (!this.windowsLangs) this.windowsLangs = this.win.supported(langs).catch(() => []);
-    const windows = await this.windowsLangs;
+    const known = await this.windowsLangs;
+    // The helper can also go for good later in the session: Hunspell takes
+    // over its languages then, too.
+    const windows = this.win.available ? known : [];
     return { windows, hunspell: langs.filter((l) => !windows.includes(l)) };
   }
 

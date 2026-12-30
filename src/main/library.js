@@ -37,14 +37,14 @@ const zlib = require('zlib');
 const buffer = require('buffer');
 const { kindOf, unsupportedReason, decodeText } = require('../protect/files');
 const richdoc = require('../protect/richdoc');
-const { plainText, pseudonymisedDoc } = require('../renderer/editor');
+const { plainText, pseudonymisedDoc, linksOf, checkedLinks } = require('../renderer/editor');
 const { tokensIn, restoreParts } = require('../protect/vault');
 const { isKind } = require('../protect/kinds');
 const { safeName } = require('./files');
 const { isRiskyFile } = require('./urls');
-const { readSteady, writeDurable } = require('./disk');
+const { readSteady, writeDurable, TRANSIENT } = require('./disk');
 const { isNotNow } = require('./account-crypt');
-const { t, tk, tm } = require('./i18n');
+const { t, tk, tm, known } = require('./i18n');
 const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -154,7 +154,7 @@ function sealBackup(password, payload) {
 function unsealBackup(password, buf) {
   const m = BACKUP_MAGIC.length;
   if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
-    throw new Error(t('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
+    throw new Error(tk('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
   }
   const key = crypto.scryptSync(String(password), buf.subarray(m, m + 16), 32, SCRYPT);
   try {
@@ -162,7 +162,7 @@ function unsealBackup(password, buf) {
     d.setAuthTag(buf.subarray(m + 28, m + 44));
     return Buffer.concat([d.update(buf.subarray(m + 44)), d.final()]);
   } catch (_) {
-    throw new Error(t('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
+    throw new Error(tk('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
   }
 }
 
@@ -181,11 +181,22 @@ async function sealBackupAsync(password, payload) {
   return Buffer.concat([BACKUP_MAGIC, salt, iv, c.getAuthTag(), body]);
 }
 
+/** readSteady without stopping the window: a file another program holds for a moment is tried again. */
+async function readLater(file, tries = 3) {
+  try {
+    return await fs.promises.readFile(file);
+  } catch (err) {
+    if (!err || !TRANSIENT.has(err.code) || tries <= 1) throw err;
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    return readLater(file, tries - 1);
+  }
+}
+
 /** unsealBackup, the key derived off the main thread. */
 async function unsealBackupAsync(password, buf) {
   const m = BACKUP_MAGIC.length;
   if (!Buffer.isBuffer(buf) || buf.length < m + 44 || !buf.subarray(0, m).equals(BACKUP_MAGIC)) {
-    throw new Error(t('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
+    throw new Error(tk('Die gewählte Datei ist keine Sicherung von „Dokumente“.'));
   }
   const key = await scryptAsync(password, buf.subarray(m, m + 16));
   try {
@@ -193,7 +204,7 @@ async function unsealBackupAsync(password, buf) {
     d.setAuthTag(buf.subarray(m + 28, m + 44));
     return Buffer.concat([d.update(buf.subarray(m + 44)), d.final()]);
   } catch (_) {
-    throw new Error(t('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
+    throw new Error(tk('Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.'));
   }
 }
 
@@ -227,7 +238,7 @@ class Library {
    * @param {import('./files').FileGuard} deps.guard
    * @param {import('./shield-store').ShieldStore} deps.store   documents vault, lookup
    * @param {() => string} deps.fingerprint      what decides a pseudonymised version
-   * @param {(text, choices) => Promise<{ text, replaced }>} deps.composeText  a text, its mappings stored
+   * @param {(text, choices, options?) => Promise<{ text, replaced }>} deps.composeText  a text, its mappings stored ({ store: false }: only looked at)
    * @param {() => void} deps.onChange
    * @param {import('./applock').AppLock} [deps.lock]  the optional app lock (key.bin gets its layer)
    */
@@ -890,7 +901,7 @@ class Library {
         report.ids.push(it.id);
         taken += 1;
       } catch (err) {
-        report.skipped.push({ name, reason: (err && err.message) || t('Die Datei ließ sich nicht lesen.') });
+        report.skipped.push({ name, reason: err && known(err.message) ? tm(err.message) : t('Die Datei ließ sich nicht lesen.') });
       }
     }
     this.changed();
@@ -1113,8 +1124,10 @@ class Library {
     const vault = this.store.documents();
     const before = vault.size;
     const fp = this.fingerprint();
+    let trouble = tk('Die Datei ließ sich nicht lesen.');
     try {
       const data = this.readBlob(it.blob);
+      trouble = tk('Alias kann diese Datei nicht pseudonymisieren.');
       const r = await this.guard.process({ name: it.name, data }, vault, {
         choices: it.choices,
         onProgress: (done, total) => {
@@ -1127,7 +1140,7 @@ class Library {
       if (this.item(it.id) !== it) return;
       this.applyResult(it, r, fp);
     } catch (err) {
-      if (this.item(it.id) === it) { it.status = 'error'; it.reason = (err && err.message) || tk('Unbekannter Fehler'); }
+      if (this.item(it.id) === it) { it.status = 'error'; it.reason = err && known(err.message) ? err.message : trouble; }
     } finally {
       if (vault.size !== before) this.store.saveSoon();
     }
@@ -1299,34 +1312,8 @@ class Library {
   async replaceFile(id, which, data) {
     const it = this.item(id);
     if (!it) return { error: t('Dieses Dokument gibt es nicht mehr.') };
-    if (it.kind === 'text') {
-      if (which !== 'original') return { error: t('Bei einem Text kannst du nur das Original bearbeiten. Die pseudonymisierte Fassung entsteht daraus von selbst.') };
-      try {
-        const next = richdoc.cleanDoc(richdoc.docxToDoc(data).doc);
-        // Like a file: what stood here before the other program saved is kept.
-        if (JSON.stringify(next) !== JSON.stringify(it.doc || linesDoc(it.text))) this.keepTextVersion(it);
-        return this.update(id, { doc: next });
-      } catch (err) {
-        return { error: (err && err.message) || t('Das Word-Dokument ist beschädigt.') };
-      }
-    }
-    if (which === 'original') {
-      // The new file first: if it cannot be written, nothing has changed.
-      const blob = this.writeBlob(data);
-      if (it.blob) it.versions = [{ blob: it.blob, at: it.updated, size: it.size }, ...(it.versions || [])];
-      it.blob = blob;
-      this.trimVersions(it);
-      it.size = data.length;
-      it.hash = crypto.createHash('sha256').update(data).digest('hex');
-      it.outEdited = 0;
-      it.status = 'queued';
-      // An attachment: from now on made from this file, not from its mail (jobOf).
-      if (it.parent) it.detached = true;
-      this.touch(it);
-      this.enqueue(it.id);
-      this.changed();
-      return { ok: true };
-    }
+    if (it.kind === 'text' && which !== 'original') return { error: t('Bei einem Text kannst du nur das Original bearbeiten. Die pseudonymisierte Fassung entsteht daraus von selbst.') };
+    if (which === 'original') return this.replaceOriginal(it, data);
     const vault = this.store.documents();
     const before = vault.size;
     const r = await this.guard.process({ name: it.outName || it.name, data }, vault, { choices: it.choices });
@@ -1344,6 +1331,86 @@ class Library {
     this.touch(it);
     this.changed();
     return { ok: true, replaced: r.replaced || 0 };
+  }
+
+  /** The original of replaceFile, without waiting: there may be no later (takeNow). */
+  replaceOriginal(it, data) {
+    if (it.kind === 'text') {
+      const next = this.docOf(data);
+      if (next.error) return next;
+      // Like a file: what stood here before the other program saved is kept.
+      if (JSON.stringify(next.doc) !== JSON.stringify(it.doc || linesDoc(it.text))) this.keepTextVersion(it);
+      return this.update(it.id, { doc: next.doc });
+    }
+    // The new file first: if it cannot be written, nothing has changed.
+    const blob = this.writeBlob(data);
+    if (it.blob) it.versions = [{ blob: it.blob, at: it.updated, size: it.size }, ...(it.versions || [])];
+    it.blob = blob;
+    this.trimVersions(it);
+    it.size = data.length;
+    it.hash = crypto.createHash('sha256').update(data).digest('hex');
+    it.outEdited = 0;
+    it.status = 'queued';
+    // An attachment: from now on made from this file, not from its mail (jobOf).
+    if (it.parent) it.detached = true;
+    this.touch(it);
+    this.enqueue(it.id);
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The text of a Word file another program saved: { doc } or { error }. */
+  docOf(data) {
+    try {
+      return { doc: richdoc.cleanDoc(richdoc.docxToDoc(data).doc) };
+    } catch (err) {
+      return { error: err && known(err.message) ? err.message : t('Das Word-Dokument ist beschädigt.') };
+    }
+  }
+
+  /**
+   * A changed original from another program, taken at once (Alias quits, or
+   * has just started: doc-open.js). Returns what the library holds then, or
+   * null if it cannot go in without a question or a check.
+   */
+  takeNow(id, which, data) {
+    const it = this.item(id);
+    if (!this.available || !it || which !== 'original' || this.handEdited(id)) return null;
+    return this.replaceOriginal(it, data).error ? null : this.original(id).data;
+  }
+
+  /**
+   * A change from another program that cannot go in the document's place (it
+   * changed here too, or the user's edited version would go): the document
+   * stays as it is. A changed original becomes an earlier version, anything
+   * else a document of its own. Returns { title } or { title, name }.
+   */
+  keepBeside(id, which, data, at = Date.now()) {
+    const it = this.item(id);
+    if (!this.available || !it) throw new Error('not available');
+    const text = it.kind === 'text' ? this.docOf(data).doc : null;
+    if (which === 'original' && (it.kind === 'file' || text)) {
+      const v = text
+        ? { blob: this.writeBlob(Buffer.from(JSON.stringify(text), 'utf8')), at, size: Buffer.byteLength(plainText(text)) }
+        : { blob: this.writeBlob(data), at, size: data.length };
+      it.versions = [v, ...(it.versions || [])];
+      this.trimVersions(it);
+      this.changed();
+      return { title: it.title };
+    }
+    const from = it.kind === 'text' ? `${safeName(it.title)}.docx` : it.outName || it.name;
+    const name = withSuffix(from, localStamp(at, { time: true }));
+    const now = Date.now();
+    const own = {
+      id: newId(), kind: 'file', fileKind: kindOf(name) || 'other', title: baseOf(name), name, folder: it.folder || null, tags: [], created: now, updated: now,
+      size: data.length, hash: crypto.createHash('sha256').update(data).digest('hex'), blob: this.writeBlob(data), out: null, outName: '', text: '', pseudo: '',
+      found: [], tokens: [], replaced: 0, notes: [], removed: [], choices: cleanChoices({}), status: 'queued', reason: '', fp: '', answers: [],
+      ...(this.fromWeb(it) ? { web: true } : {}),
+    };
+    this.data.items.push(own);
+    this.enqueue(own.id);
+    this.changed();
+    return { title: it.title, name: own.title };
   }
 
   /**
@@ -1440,10 +1507,12 @@ class Library {
     const was = { doc: it.doc, text: it.text, choices: it.choices };
     const doc = it.doc || linesDoc(it.text);
     const r = await this.composeText(plainText(doc), it.choices);
+    // The addresses behind links leave with the text: the same check.
+    const links = await checkedLinks(linksOf(doc), async (text) => (await this.composeText(text, it.choices, { store: false })).text);
     const made = {
       text: clean(r.text, MAX_TEXT),
       // The formatting kept: each placeholder in the run its value was in.
-      doc: pseudonymisedDoc(doc, r.text, (token) => this.store.lookup(token)) || linesDoc(r.text),
+      doc: pseudonymisedDoc(doc, r.text, (token) => this.store.lookup(token), links) || linesDoc(r.text),
     };
     // Kept with the document only if this is still the document and its
     // text as asked: the text may have been saved anew meanwhile (a later
@@ -1655,10 +1724,13 @@ class Library {
    * originals, the answers and the mappings. Asynchronous (files read one by
    * one, packed as a stream, the key derived off the main thread): a large
    * library takes a while, and the window stays alive meanwhile.
+   * One file that cannot be read does not cost the user the whole backup:
+   * it is left out, and `missing` gets the titles of the documents that
+   * lack it (not of those deleted or made again while we read).
    */
-  async backup(password) {
-    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
-    if (typeof password !== 'string' || password.length < 8) throw new Error(t('Das Passwort braucht mindestens 8 Zeichen.'));
+  async backup(password, { missing = [] } = {}) {
+    if (!this.available) throw new Error(this.problem || tk('„Dokumente“ ist nicht verfügbar.'));
+    if (typeof password !== 'string' || password.length < 8) throw new Error(tk('Das Passwort braucht mindestens 8 Zeichen.'));
     this.flush();
     // The state of this moment: the library may change (or lock) while we read.
     const key = this.key;
@@ -1666,14 +1738,14 @@ class Library {
     const data = JSON.parse(JSON.stringify(this.data));
     const tokens = new Set();
     const wanted = new Set();
+    const lost = new Set();
+    const filesOf = (it) => [it.blob, it.out, ...(it.versions || []).map((v) => v.blob), ...it.answers.map((a) => a.blob)].filter(Boolean);
     for (const it of data.items) {
-      wanted.add(it.blob);
-      wanted.add(it.out);
       // An earlier version whose file is gone is left out, not carried along as a dead entry.
       it.versions = (it.versions || []).filter((v) => this.hasBlob(v.blob));
-      for (const v of it.versions) wanted.add(v.blob);
+      for (const id of filesOf(it)) wanted.add(id);
       for (const token of it.tokens || []) tokens.add(token);
-      for (const a of it.answers) { wanted.add(a.blob); for (const token of a.tokens || []) tokens.add(token); }
+      for (const a of it.answers) for (const token of a.tokens || []) tokens.add(token);
     }
     // The mappings of the placeholders in documents and answers.
     const entries = [...tokens].map((token) => this.store.documents().entryOf(token) || this.lookupEntry(token)).filter(Boolean);
@@ -1690,9 +1762,10 @@ class Library {
       let first = true;
       for (const id of wanted) {
         if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) continue;
-        const blob = unseal(key, await fs.promises.readFile(path.join(dir, `${id}.bin`)));
+        let blob;
+        try { blob = unseal(key, await readLater(path.join(dir, `${id}.bin`))); } catch (_) { lost.add(id); continue; }
         size += blob.length;
-        if (size > MAX_BACKUP) throw new Error(t('„Dokumente“ ist für eine Sicherung zu groß. Möglich sind höchstens 300 MB.'));
+        if (size > MAX_BACKUP) throw new Error(tk('„Dokumente“ ist für eine Sicherung zu groß. Möglich sind höchstens 300 MB.'));
         await write(`${first ? '' : ','}"${id}":"${blob.toString('base64')}"`);
         first = false;
       }
@@ -1701,6 +1774,10 @@ class Library {
     } catch (err) {
       gz.destroy();
       throw err;
+    }
+    for (const it of lost.size ? data.items : []) {
+      const now = this.available ? this.item(it.id) : it;
+      if (now && filesOf(now).some((id) => lost.has(id))) missing.push(now.title);
     }
     return sealBackupAsync(password, Buffer.concat(packed));
   }
@@ -1714,36 +1791,57 @@ class Library {
 
   /**
    * Loads a backup into this library: what is not here yet is added, what
-   * is here stays. Returns { added, skipped, conflicts }.
+   * is here stays. Returns { added, skipped, missing?, conflicts }; missing:
+   * documents whose file is not in the backup.
    */
   async restoreBackup(buf, password, { maxUnpacked = MAX_UNPACKED } = {}) {
-    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
+    if (!this.available) throw new Error(this.problem || tk('„Dokumente“ ist nicht verfügbar.'));
     const opened = await unsealBackupAsync(password, buf);
     // Unpacked only up to a size: a small file must not fill the memory.
     const json = await new Promise((resolve, reject) => {
       zlib.gunzip(opened, { maxOutputLength: maxUnpacked }, (err, out) => {
         if (!err) resolve(out);
-        else reject(err.code === 'ERR_BUFFER_TOO_LARGE' ? new Error(t('Diese Sicherung kann Alias nicht lesen.')) : err);
+        else reject(err.code === 'ERR_BUFFER_TOO_LARGE' ? new Error(tk('Diese Sicherung kann Alias nicht lesen.')) : err);
       });
     });
     // Locked or closed while the password was checked: nothing is written.
-    if (!this.available) throw new Error(this.problem ? t(this.problem) : t('„Dokumente“ ist nicht verfügbar.'));
+    if (!this.available) throw new Error(this.problem || tk('„Dokumente“ ist nicht verfügbar.'));
     const raw = JSON.parse(json.toString('utf8'));
-    if (!raw || raw.version !== 1 || !raw.data) throw new Error(t('Diese Sicherung kann Alias nicht lesen.'));
+    if (!raw || raw.version !== 1 || !raw.data) throw new Error(tk('Diese Sicherung kann Alias nicht lesen.'));
     const data = Library.cleanData(raw.data);
     const blobs = raw.blobs && typeof raw.blobs === 'object' ? raw.blobs : {};
     const { conflicts } = this.store.documents().adopt(Array.isArray(raw.entries) ? raw.entries : []);
     this.store.saveSoon();
     const folderIds = new Set(this.data.folders.map((f) => f.id));
     for (const f of data.folders) if (!folderIds.has(f.id)) this.data.folders.push(f);
-    const known = new Set(this.data.items.map((it) => it.id));
-    const hashes = new Set(this.data.items.map((it) => it.hash).filter(Boolean));
+    const here = new Set(this.data.items.map((it) => it.id));
+    // The same file is here already: that is said of a document, never of an
+    // attachment (the same terms hang on many mails).
+    const hashes = new Set(this.data.items.filter((it) => !it.parent).map((it) => it.hash).filter(Boolean));
     let added = 0;
     let skipped = 0;
+    let missing = 0;
     const fresh = [];
+    const remake = new Set();
     const copy = (id) => (id && blobs[id] ? this.writeBlob(Buffer.from(blobs[id], 'base64')) : null);
-    for (const it of data.items) {
-      if (known.has(it.id) || (it.hash && hashes.has(it.hash))) { skipped += 1; continue; }
+    // A mail before its attachments: whether they come depends on it.
+    const order = data.items.filter((it) => !it.parent);
+    for (const it of order) order.push(...data.items.filter((x) => x.parent === it.id));
+    for (let it of order) {
+      if (here.has(it.id) || (!it.parent && it.hash && hashes.has(it.hash))) { skipped += 1; continue; }
+      if (it.parent && !this.item(it.parent)) {
+        // Its mail is here as another document, with this attachment. Only one
+        // the user changed holds something new: a document of its own.
+        if (!it.detached || !blobs[it.blob]) { skipped += 1; continue; }
+        it = { ...it, web: true };
+        for (const k of ['parent', 'part', 'detached']) delete it[k];
+      } else if (here.has(it.parent) && this.data.items.some((x) => x.parent === it.parent && x.part === it.part && x.name === it.name)) { skipped += 1; continue; }
+      // Without its file a document is nothing. Of an attachment that is a mail there never was one.
+      if (it.kind === 'file' && (it.blob ? !blobs[it.blob] : !it.parent)) {
+        missing += 1;
+        if (it.parent) remake.add(it.parent); // its mail holds it
+        continue;
+      }
       const next = {
         ...it,
         blob: copy(it.blob),
@@ -1754,7 +1852,6 @@ class Library {
         // is not there.
         versions: (it.versions || []).map((v) => ({ ...v, blob: copy(v.blob) })).filter((v) => v.blob),
       };
-      if (next.kind === 'file' && !next.blob) { skipped += 1; continue; }
       this.data.items.push(next);
       fresh.push(next);
       added += 1;
@@ -1763,7 +1860,7 @@ class Library {
     // without its pseudonymised file: made again here. Only now, with all of
     // them in the list, so that an attachment is made with its mail.
     for (const it of fresh) {
-      if (it.kind !== 'file' || (it.status === 'ok' && it.out)) continue;
+      if (it.kind !== 'file' || (it.status === 'ok' && it.out && !(remake.has(it.id) && !this.handEdited(it.id)))) continue;
       const job = this.item(this.jobOf(it)) || it;
       // An attachment that could not be pseudonymised is a finished result of
       // its mail's job: trying again would make the whole mail again.
@@ -1773,7 +1870,7 @@ class Library {
       this.enqueue(it.id);
     }
     this.changed();
-    return { added, skipped, conflicts: conflicts.length };
+    return { added, skipped, ...(missing ? { missing } : {}), conflicts: conflicts.length };
   }
 }
 

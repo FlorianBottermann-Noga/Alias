@@ -11,6 +11,7 @@
 // Electron-free, see test/disk.test.js.
 
 const fs = require('fs');
+const path = require('path');
 
 // Errors that pass by themselves: another program has the file open.
 const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE', 'UNKNOWN']);
@@ -47,4 +48,15 @@ function writeDurable(file, data) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { readSteady, writeDurable, TRANSIENT };
+/**
+ * A new folder of our own for copies with real values, and how files are
+ * written into it: for this user only. On Linux everybody on the PC can read
+ * the folder for temporary files, and could make one with a name they guess.
+ */
+function privateDir(parent, prefix) {
+  fs.mkdirSync(parent, { recursive: true });
+  return fs.mkdtempSync(path.join(parent, prefix)); // a random name, mode 0700
+}
+const PRIVATE_FILE = Object.freeze({ mode: 0o600 });
+
+module.exports = { readSteady, writeDurable, sleepSync, privateDir, PRIVATE_FILE, TRANSIENT };

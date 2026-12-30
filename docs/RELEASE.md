@@ -119,8 +119,8 @@ alle die neue Version erst mit *Actions › New version › Run workflow*.
 - **Von vorn beginnen**, zum Beispiel weil `main` inzwischen weiter ist: den
   Pull Request schließen und *Actions › Electron › Run workflow*.
 - **Es kommt nichts mehr:** GitHub schaltet geplante Abläufe ab, wenn 60 Tage
-  lang nichts im Repository passiert. Unter *Actions › Electron* wieder
-  einschalten.
+  lang nichts im Repository passiert. Das trifft auch die Prüfung am Samstag
+  (*Weekly*). Beide unter *Actions* wieder einschalten.
 - **Nötige Einstellung:** *Settings › Actions › General › Allow GitHub Actions
   to create and approve pull requests*.
 

@@ -9,7 +9,7 @@ const { EventEmitter } = require('events');
 const { ScreenLockWatch } = require('../src/main/screenlock');
 const { accountFromPasswd } = require('../src/main/account');
 const { isRiskyFile, safeFileName } = require('../src/main/urls');
-const { DESKTOP_FILE, execArg, desktopEntry, apparmorProfile } = require('../scripts/linux-desktop');
+const { DESKTOP_FILE, profileName, execArg, desktopEntry, apparmorProfile } = require('../scripts/linux-desktop');
 const pkg = require('../package.json');
 
 const LINE = (on) => `/org/freedesktop/login1/session/_32: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.login1.Session', {'LockedHint': <${on}>}, @as [])\n`;
@@ -128,7 +128,12 @@ test('shortcut: paths with spaces and special characters stay one argument', () 
 });
 
 test('sandbox rule: names exactly this program and gives it nothing but the sandbox', () => {
-  const text = apparmorProfile('/home/max/Meine Projekte/Alias/node_modules/electron/dist/electron');
-  assert.match(text, /\nprofile slowautomatics-alias "\/home\/max\/Meine Projekte\/Alias\/node_modules\/electron\/dist\/electron" flags=\(unconfined\) \{\n {2}userns,\n/);
+  const electron = '/home/max/Meine Projekte/Alias/node_modules/electron/dist/electron';
+  const text = apparmorProfile(electron);
+  assert.match(text, /\nprofile slowautomatics-alias-dev-[0-9a-f]{8} "\/home\/max\/Meine Projekte\/Alias\/node_modules\/electron\/dist\/electron" flags=\(unconfined\) \{\n {2}userns,\n/);
   for (const bad of ['/home/*/electron', '/a"b', '/a\nb', '/{a,b}']) assert.throws(() => apparmorProfile(bad), bad);
+  // The installed package's rule is called "slowautomatics-alias": never the same name, and one per folder.
+  assert.notEqual(profileName(electron), pkg.name);
+  assert.notEqual(profileName(electron), profileName('/home/max/Zweite Kopie/node_modules/electron/dist/electron'));
+  assert.ok(text.includes(`<local/${profileName(electron)}>`));
 });

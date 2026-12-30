@@ -70,12 +70,12 @@ const INVENTORY = [
   },
   {
     id: 'vault',
-    component: 'Zuordnungen der Pseudonymisierung (shield.bin) und Verzeichnis der geschützten Ordner (folders.bin)', // i18n-ignore
+    component: 'Zuordnungen der Pseudonymisierung (shield.bin), Verzeichnis der geschützten Ordner (folders.bin) und zurückgestellte Änderungen an Dokumenten (library/saved/*.bin)', // i18n-ignore
     provider: 'Node.js crypto; Schlüssel (account.bin) per Electron safeStorage → Windows DPAPI', // i18n-ignore
     algorithms: ['AES-256-GCM', 'randomBytes'],
     purpose: 'Vertraulichkeit der Platzhalter ↔ echten Angaben auf dem PC', // i18n-ignore
     quantum: 'low',
-    note: 'Zufälliger 256-Bit-Schlüssel, an das Windows-Konto gebunden; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte. Mit App-Sperre zusätzlich `app-lock`.', // i18n-ignore
+    note: 'Zufälliger 256-Bit-Schlüssel, an das Windows-Konto gebunden; jede Datei mit eigenem 96-Bit-IV. Ohne DPAPI nur im Arbeitsspeicher, nie im Klartext auf der Platte. Mit App-Sperre zusätzlich `app-lock` (nicht library/saved: Diese Dateien entstehen auch, während Alias gesperrt ist).', // i18n-ignore
   },
   {
     id: 'library',

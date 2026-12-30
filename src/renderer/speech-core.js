@@ -324,6 +324,18 @@
   const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
   const fold = (s) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/['’-]/g, '');
 
+  // Numbers as people dictate them, folded: "null", "zweiundzwanzig",
+  // "seventy", "quatre", "ocho". Said twice they mean twice.
+  const NUMBER_DE = /^(?:(?:null|ein|eins|zwei|zwo|drei|vier|funf|sech|sechs|sieb|sieben|acht|neun|zehn|elf|zwolf|zwanzig|drei(?:ß|ss)ig|(?:vier|funf|sech|sieb|acht|neun)zig|hundert|tausend)(?:und(?!$))?)+$/u;
+  const NUMBER_EN = /^(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:one|two|three|four|five|six|seven|eight|nine)?|hundred|thousand)$/u;
+  const NUMBER_FR = /^(?:zero|deux|trois|quatre|cinq|six|sept|huit|neuf|dix(?:sept|huit|neuf)?|onze|douze|treize|quatorze|quinze|seize|(?:vingt|trente|quarante|cinquante|soixante|quatrevingts?)(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dixsept|dixhuit|dixneuf)?|cents?|mille)$/u;
+  const NUMBER_ES = /^(?:cero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci(?:seis|siete|ocho|nueve)|veinte|veinti(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)|(?:trein|cuaren|cincuen|sesen|seten|ochen|noven)ta|cien|ciento|mil)$/u;
+  // "one" is mostly an article or a pronoun: a number only among numbers.
+  const ONE = /^(?:ein|one|une?|uno|una)$/u;
+  const isNumber = (w) => /\p{N}/u.test(w) || (!ONE.test(w) && [NUMBER_DE, NUMBER_EN, NUMBER_FR, NUMBER_ES].some((re) => re.test(w)));
+  /** Folded words that hold a number: said again, they are more of it ("0171 22 22 22", "null null"). */
+  const holdsNumber = (words) => words.some(isNumber) || words.every((w) => ONE.test(w));
+
   function wordsOf(text) {
     return [...String(text).matchAll(WORD)].map((m) => ({ word: fold(m[0]), start: m.index, end: m.index + m[0].length }));
   }
@@ -331,7 +343,7 @@
   /**
    * Appends the next utterance to the running text: one space between them,
    * none before punctuation, a word or phrase repeated across the seam only
-   * once. cut: the seam is a forced cut inside speech (no pause), so a
+   * once (never numbers: "0171 22" + "22 45"). cut: the seam is a forced cut inside speech (no pause), so a
    * single repeated word and Whisper's sentence end there go too.
    */
   function joinText(prev, next, { cut = false } = {}) {
@@ -353,7 +365,8 @@
     for (let n = Math.min(tail.length, head.length); n >= 1; n--) {
       if (n === 1 && sentenceEnd && !cut) break;
       const same = tail.slice(-n).every((w, i) => w.word === head[i].word);
-      if (same) {
+      const near = [tail[tail.length - n - 1], head[n]].some((w) => w && isNumber(w.word));
+      if (same && !head.slice(0, n).some((w) => isNumber(w.word) || (near && ONE.test(w.word)))) {
         b = b.slice(head[n - 1].end).replace(/^[\s,;:]+/u, '');
         break;
       }
@@ -366,35 +379,36 @@
   }
 
   // Whisper's known inventions on silence and noise (from subtitles it was
-  // trained on). Removed when they make up a whole sentence of the result.
+  // trained on). Each is a whole sentence: one that only begins like a credit
+  // ("Zum nächsten Mal bringe ich …") is the user's own.
+  const STATION = '(?:zdf|ard(?:[ -]text)?|wdr|swr|ndr|br|mdr|rbb|hr|orf|srf|funk)';
+  const YEAR = '(?:,? \\(?(?:19|20)\\d{2}\\)?)';
   const CREDITS = [
     // German
-    /untertitel(?:ung)?\b[^.!?\n]*\b(?:zdf|ard|wdr|swr|ndr|br|mdr|funk|amara|im auftrag)/iu,
-    /untertitel(?:ung)? (?:von|durch|der|des)\b/iu,
-    /^(?:copyright )?(?:zdf|wdr|swr|ndr|mdr|ard)(?:,? \d{4})?$/iu,
-    /^vielen dank (?:fürs|für'?s|für das) zu(?:schauen|sehen|hören)/iu,
-    /^danke (?:fürs|für'?s|für das) zu(?:schauen|sehen|hören)/iu,
-    /^(?:bis )?zum nächsten mal\b/iu,
-    /^abonnier(?:t|e|en sie)\b/iu,
+    `untertitel(?:ung)?[.:]?(?: im auftrag)? (?:des |der |von |vom |durch )?${STATION}(?: (?:im auftrag |für )(?:des |der |von )?${STATION})?${YEAR}?`,
+    `(?:copyright )${STATION}${YEAR}?|${STATION}${YEAR}|${STATION} im auftrag (?:des |der |von )?${STATION}${YEAR}?`,
+    "(?:vielen dank|danke)(?: schön| sehr)? (?:fürs|für['’]?s|für das) (?:zuschauen|zusehen|zuhören)(?:,? (?:und )?bis zum nächsten mal)?",
+    '(?:tschüss,? )?(?:und )?(?:bis )?zum nächsten mal',
+    'abonnier(?:t|e|en sie)(?: (?:doch|jetzt|bitte|gerne?|auch|noch|den|diesen|meinen|unseren))* (?:kanal|mich|uns)(?: und (?:aktiviert|aktiviere|aktivieren sie) die glocke)?',
     // English
-    /^thanks? (?:you )?for watching/iu,
-    /^thank you (?:so much |very much )?for watching/iu,
-    /^(?:please )?(?:like and )?subscribe\b/iu,
-    /^subtitles? (?:by|created by|provided by)\b/iu,
-    /\bamara\.org\b/iu,
-    /^transcri(?:bed|ption) by\b/iu,
-    /^(?:see you|i'?ll see you) (?:in the )?next (?:time|video)/iu,
+    '(?:thanks|thank you)(?: (?:so|very) much)? for watching(?: (?:this|the|my|our) videos?)?(?:,? (?:and )?(?:i[\'’]?ll )?see you (?:in the )?next (?:time|video|one))?',
+    '(?:please )?(?:do(?:n[\'’]t| not) forget to )?(?:like,? )?(?:share,? )?(?:and )?subscribe(?: to (?:my|our|the|this) channel)?(?: for more(?: videos)?)?',
+    '(?:bye,? )?(?:i[\'’]?ll )?see you (?:all |guys )?(?:in the )?next (?:time|video|one)',
+    'transcri(?:bed|ption) by (?:castingwords|eso|(?:https?://)?otter\\.ai)',
     // French
-    /^sous-titr(?:es|age|é|ée)s?\b/iu,
-    /^merci d'avoir regardé/iu,
-    /^abonnez-vous\b/iu,
-    /^(?:à|a) (?:la )?prochaine\b/iu,
+    "sous-titr(?:age|es)[.:]? (?:de la |la )?(?:société radio-canada|st['’] ?501|mfp|fr ?\\??)",
+    "merci (?:à tous )?d['’]avoir regardé(?: (?:cette|la|ma|notre|mes|nos|ces) vidéos?)?",
+    'abonnez-vous(?: à (?:la|ma|notre|cette) chaîne)?',
+    '(?:à|a) (?:la )?prochaine(?: fois| vidéo)?',
     // Spanish
-    /^subt[ií]tul(?:os|ado|ación)\b/iu,
-    /^gracias por (?:ver|mirar)/iu,
-    /^suscr[ií]bete\b/iu,
-    /^nos vemos en el pr[óo]ximo/iu,
-  ];
+    'gracias por (?:ver|mirar)(?: (?:el|este|mi|nuestro|los|estos|mis|nuestros) v[ií]deos?)?',
+    'suscr[ií]bete(?: (?:al|a mi|a nuestro|a este) canal)?',
+    'nos vemos en el pr[óo]ximo v[ií]deo',
+    // The volunteers' site, with nothing but the usual words before it.
+    "(?:untertitel(?:ung)?|subtitles?|sous-titr(?:es|age)|subt[ií]tulos|subtitulado)(?: (?:von|der|die|durch|by|the|created|provided|réalisée?s?|realizados?|par|para|por|la|le|communauté|comunidad|de|d['’]))*[ '’]?amara\\.org(?:[ -](?:community|gemeinschaft))?",
+  ].map((source) => new RegExp(`^(?:${source})$`, 'iu'));
+  // "Untertitel von …" and a full name, nothing after it: capitals count here.
+  CREDITS.push(/^(?:Untertitel(?:ung)?|Subtitles?|Sous-titr(?:es|age)|Subtítulos|Subtitulado|Transcri(?:bed|ption)) (?:(?:created|provided) )?(?:von|durch|by|par|por) \p{Lu}[\p{L}.'’-]*(?: \p{Lu}[\p{L}.'’-]*){1,3}$/u);
 
   // Short polite closings: real dictation too, so only removed when the
   // audio looked like no speech (see cleanTranscript's `weak`).
@@ -402,12 +416,22 @@
 
   const SOUND_WORDS = /^(?:musik|music|musique|música|musica|applaus|applause|applaudissements|aplausos|lachen|lacht|gelächter|laughter|laughs|laughing|rires|rire|risas|risa|stille|silence|silencio|geräusch|geräusche|noise|bruit|ruido|husten|cough|toux|tos|unverständlich|inaudible|ininteligible|blank_audio|pause|seufzt|sighs|soupir|suspiro|atmet|breathing|respiración|respiration|klatschen|aplauso)$/iu;
 
+  // What may stand beside a sound word: "[MUSIC PLAYING]", "[Musik spielt]".
+  const SOUND_FILL = /^(?:playing|spielt|und|and|et|y)$/iu;
+  const isSound = (inner) => {
+    const words = inner.split(/[\s,]+/u).filter(Boolean);
+    return words.some((w) => SOUND_WORDS.test(w)) && words.every((w) => SOUND_WORDS.test(w) || SOUND_FILL.test(w));
+  };
+
   /** Whole sentences of a text (keeps their punctuation; "Amara.org", "2.5" stay whole). */
   function sentencesOf(text) {
     return String(text).split(/(?<=[.!?…]["»”']?)\s+/u).filter(Boolean);
   }
 
-  /** "Ich weiß nicht. Ich weiß nicht. Ich weiß nicht." -> once; a word four times in a row -> once. */
+  /**
+   * "Ich weiß nicht. Ich weiß nicht. Ich weiß nicht." -> once; a word four
+   * times in a row -> once. Never numbers: "null null null null" is dictated.
+   */
   function collapseLoops(text) {
     const tokens = String(text).split(/(\s+)/u); // words with their spaces
     const words = [];
@@ -431,7 +455,7 @@
           if (!same) break;
           reps++;
         }
-        if (reps >= need) {
+        if (reps >= need && !holdsNumber(keys.slice(i, i + size))) {
           // Keep the last copy: it carries the punctuation that ends the run.
           for (let k = 0; k < size; k++) outWords.push(words[i + size * (reps - 1) + k]);
           i += size * reps;
@@ -449,7 +473,7 @@
 
   /**
    * Removes Whisper's inventions from one utterance: subtitle credits, sound
-   * annotations ("[Musik]", "(Applaus)", "♪"), repeated-phrase loops, and –
+   * annotations ("[Musik]", "(Applaus)", "♪"; "[3]" stays), repeated-phrase loops, and –
    * if the audio looked like no speech (weak: true) – lone polite closings
    * such as "Danke." or "Thank you.". Returns the cleaned text ('' if
    * nothing real is left).
@@ -457,8 +481,8 @@
   function cleanTranscript(text, { weak = false } = {}) {
     let s = String(text || '').replace(/\s+/gu, ' ').trim();
     if (!s) return '';
-    s = s.replace(/\[[^\]]{0,60}\]/gu, ' ');
-    s = s.replace(/[(*]\s*([^()*]{1,40}?)\s*[)*]/gu, (m, inner) => (inner.split(/[\s,]+/u).every((w) => !w || SOUND_WORDS.test(w)) ? ' ' : m));
+    s = s.replace(/\[\s*([^[\]]{1,60}?)\s*\]/gu, (m, inner) => (isSound(inner) ? ' ' : m));
+    s = s.replace(/[(*]\s*([^()*]{1,40}?)\s*[)*]/gu, (m, inner) => (isSound(inner) ? ' ' : m));
     s = s.replace(/[♪♫♬♩]+/gu, ' ').replace(/\s+/gu, ' ').trim();
     const kept = sentencesOf(s).filter((sentence) => {
       const plain = sentence.trim().replace(/^[\s"„“«¡¿-]+|[\s.!?…"»”',;:-]+$/gu, '');

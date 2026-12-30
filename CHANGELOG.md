@@ -1,5 +1,55 @@
 # Änderungen
 
+## 0.37.0 – 2026-12-30
+
+Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stellen, die es bisher übersah, und bewahrt deine Änderungen zuverlässiger auf. Die Erkennung kann weiterhin Fehler machen: Prüfe das Ergebnis, bevor du etwas absendest.
+
+**Schutz beim Senden**
+
+- **Adressen und Formulare:** Alias prüft jetzt auch Adressen, die in einer anderen Adresse stecken, Text neben einer hochgeladenen Datei und sehr lange Texte.
+- **Links aus geschützten Tabs:** Öffnest du von dort einen Link in einem anderen Tab oder im Standardbrowser, bleibt er geschützt, oder Alias sagt dir, warum es ihn nicht öffnet.
+- **Tab schließen:** Schickt eine Seite beim Schließen noch etwas ab, das Alias nicht mehr prüfen kann, geht es nicht mehr hinaus.
+- **Erlaubnisse:** Schließt du die Frage nach Kamera oder Mikrofon ohne Antwort, merkt sich Alias kein „Verbieten“ mehr.
+
+**Erkennung und Zurückholen**
+
+- **Genau wie geschrieben:** Beim Zurückholen steht jede Angabe wieder so da, wie du sie geschrieben hast. Bisher wurde aus „max mustermann“ manchmal „Max Mustermann“. Eine andere Schreibweise bekommt denselben Platzhalter mit einem Buchstaben dahinter.
+- **Lange Texte und große Tabellen:** Alias ersetzt jetzt auch in Tabellen mit Tausenden Zeilen jede gefundene Angabe und prüft lange Texte viel schneller. Kann es einen Text nicht sicher ersetzen, lehnt es ihn ab und sagt dir, warum.
+- **Meine Angaben:** Alias findet sie auch mit und ohne Akzente, mit ausländischen Telefonnummern, in französischen und spanischen Adressen und mit Geburtsdaten in vier Sprachen.
+- **E-Mail-Adressen und Namen von Verwandten:** Dein eigener Name zerschneidet sie nicht mehr. Sie werden als Ganzes ersetzt.
+- **IBAN:** Alias erkennt sie auch klein geschrieben, über einen Zeilenumbruch hinweg und zwei hintereinander.
+
+**Dokumente und Dateien**
+
+- **Word, Excel und PowerPoint:** Alias ersetzt Namen jetzt auch in Bildbeschreibungen, Formularfeldern, Formeln, Blattnamen, Auswahllisten und in den Kopf- und Fußzeilen von Excel. Bilder in der Datei ersetzt es durch leere Bilder.
+- **Textdateien:** Auch umschriebene Umlaute wie `&uuml;` und unsichtbare Zeichen verstecken keinen Namen mehr.
+- **Mit Word öffnen:** Was du dort speicherst, übernimmt Alias auch dann, wenn du es gleich danach beendest oder es gerade gesperrt ist.
+- **Links in Texten:** Steht in der Adresse eines Links etwas, das ersetzt werden müsste, bleibt in der pseudonymisierten Fassung nur sein Text.
+- **Geschützte Ordner:** Eine Kopie, die du selbst geändert hast, prüft Alias beim Hochladen noch einmal. Zwei Dateien teilen sich nie eine Kopie. War eine Datei nur gerade geöffnet, versucht Alias es später noch einmal.
+- **E-Mails:** Besteht eine E-Mail aus mehreren Teilen, liest Alias jetzt alle.
+- **Sicherung:** Eine einzelne unlesbare Datei verhindert die Sicherung nicht mehr. Alias nennt dir die betroffenen Dokumente.
+- **Unter Linux** kann nur noch dein Benutzerkonto die kurzlebigen Kopien von Alias lesen.
+
+**Lesemodus, Diktat und Rechtschreibung**
+
+- **Lesemodus:** Listen, Tabellen, Bilderreihen und Programmcode erscheinen vollständig. Kürzt Alias eine sehr lange Seite, sagt es das.
+- **Diktat:** Zahlen werden nicht mehr gekürzt. Deine Worte landen immer in dem Text, für den du sie gesprochen hast, auch wenn du inzwischen den Tab gewechselt hast.
+- **Rechtschreibung:** Antwortet die Prüfung von Windows nicht mehr, startet Alias sie neu oder benutzt seine eigene.
+
+**Bedienung**
+
+- **Texte in „Dokumente“:** Wechselst du schnell zu einem anderen Dokument, gehen deine letzten Worte nicht mehr verloren. Ein zu langer Text bleibt offen, und Alias sagt dir, warum.
+- **App-Sperre:** Nach dem Sperren steht in der Oberfläche nichts mehr von dir, auch nicht unsichtbar im Hintergrund.
+- **Schmale Fenster und große Schrift:** Alle Knöpfe bleiben erreichbar.
+- **Tastatur:** Die Liste der Tastenkürzel in der Hilfe ist jetzt vollständig. Ordner in „Dokumente“ klappst du mit den Pfeiltasten auf und zu. Auf französischen Tastaturen wechselst du die Tabs ohne die Umschalttaste.
+- **Tab umbenennen:** Alias speichert nur noch einen Namen, den du selbst eingegeben hast.
+
+**Updates und Installation**
+
+- **Ungespeichertes:** Vor „Jetzt neu starten“ fragt Alias nach Änderungen, die du noch nicht gespeichert hast.
+- **Tägliche Suche:** Eine falsch gestellte Uhr hält sie nicht mehr auf.
+- **Windows:** Der Installationsbefehl aktualisiert jetzt auch ein Alias, das für alle Konten installiert ist. Bisher kam ein zweites dazu.
+
 ## 0.36.1 – 2026-12-30
 
 - **Electron 45.8.3** (Chromium 156.0.8078.159, Node 24.24.0): Sicherheitskorrekturen aus Chromium.

@@ -72,6 +72,12 @@ function matchesSync(file, entry) {
   }
 }
 
+/** Is the daily check due? A last check "in the future" (the clock was ahead) does not put it off. */
+function checkDue(last, every, now = Date.now()) {
+  const since = now - last;
+  return since < 0 || since >= every;
+}
+
 /** Which release file a manifest names (failed downloads are counted per file). */
 const fileKey = (m) => [m.version, m.file.sha256, m.file.url].join('\n');
 
@@ -186,6 +192,16 @@ class Updater {
     return gone;
   }
 
+  /** Keeps the signed envelope for the next start; 'write' if the disk refuses. */
+  note(text) {
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.writeFileSync(path.join(this.dir, PENDING), text);
+    } catch (err) {
+      throw codeError('write', err.message);
+    }
+  }
+
   /**
    * At start: a downloaded update whose envelope still verifies and whose
    * file still matches is ready again without the network; anything else in
@@ -273,12 +289,14 @@ class Updater {
         this.set({ status: 'current', offer: null });
         return this.snapshot();
       }
-      fs.mkdirSync(this.dir, { recursive: true });
       if (!this.installs) {
-        fs.writeFileSync(path.join(this.dir, PENDING), text);
+        // The note only saves asking again after a new start: a full disk
+        // does not keep the news from the user.
+        try { this.note(text); } catch (_) { /* asked again at the next start */ }
         this.set({ status: 'newer', offer: m, error: null });
         return this.snapshot();
       }
+      try { fs.mkdirSync(this.dir, { recursive: true }); } catch (err) { throw codeError('write', err.message); }
       const file = this.fileOf(m);
       if (await problemOf(file, m.file)) {
         // The same file failed a short while ago: not the whole installer
@@ -298,7 +316,7 @@ class Updater {
           },
         });
       }
-      fs.writeFileSync(path.join(this.dir, PENDING), text);
+      this.note(text);
       this.cleanup([PENDING, m.file.name]);
       this.failure = null;
       this.set({ status: 'ready', offer: m, error: null });
@@ -347,4 +365,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started };
+module.exports = { Updater, checkDue, STATUSES, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started };

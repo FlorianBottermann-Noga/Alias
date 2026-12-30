@@ -91,7 +91,7 @@ function createUploads(deps) {
         // tab's vault takes every one of them over without a clash.
         const r = shieldStore.adoptTokens(partition, hit.entry.tokens || [], { from: DOCUMENTS });
         if (!r.conflicts.length && !r.ambiguous.length && !r.missing.length) {
-          const data = fs.readFileSync(hit.file);
+          const { data } = hit;
           const excerpt = hit.entry.kind === 'text' ? data.toString('utf8').slice(0, 1500) : '';
           return { data, name: hit.name, view: summary({ ...hit.entry, name: hit.name, excerpt }, { ready: true }) };
         }
@@ -251,7 +251,13 @@ function createUploads(deps) {
 
   /** Files dropped or pasted into the page (held back by the preload). */
   async function fromPage(tabId, inputs) {
-    const files = await prepare(tabId, inputs);
+    // Only files: a folder cannot be handed to the page. What cannot be read
+    // at all is named in the sheet.
+    const isFile = (x) => { try { return !x.path || fs.statSync(x.path).isFile(); } catch (_) { return true; } };
+    const usable = inputs.filter(isFile);
+    if (usable.length < inputs.length) shield.notify(tabId, t('Ordner kann Alias hier nicht hochladen. Öffne den Ordner und ziehe die Dateien daraus auf die Seite.'), 'warning');
+    if (!usable.length) return null;
+    const files = await prepare(tabId, usable);
     return files ? files.map((f) => ({ name: f.name, type: f.type, data: f.data })) : null;
   }
 

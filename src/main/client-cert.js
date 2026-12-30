@@ -43,7 +43,7 @@ function createClientCerts({ ask, ready }) {
     const known = ses && answers.get(ses);
     if (known && known.has(host)) return offered.find((c) => c.fingerprint === known.get(host)) || null;
     const none = offered.length;
-    const { response } = await ask({
+    const { response, canceled } = await ask({
       type: 'question',
       tone: 'plain',
       buttons: [...offered.map((c) => t('„{name}“ senden', { name: certName(c) })), t('Kein Zertifikat senden')],
@@ -55,7 +55,8 @@ function createClientCerts({ ask, ready }) {
       detail: t('Mit einem Zertifikat weist du dich gegenüber einer Seite aus, zum Beispiel bei der Arbeit oder mit einem elektronischen Ausweis. Es enthält meist deinen Namen. Sende es nur, wenn du diese Seite kennst und das erwartet hast.'),
     });
     const picked = Number.isInteger(response) && response >= 0 && response < none ? offered[response] : null;
-    if (ses) {
+    // Ended without the user (ask.js): none this time, and nothing to remember.
+    if (ses && !canceled) {
       if (!answers.has(ses)) answers.set(ses, new Map());
       answers.get(ses).set(host, picked ? picked.fingerprint : '');
     }

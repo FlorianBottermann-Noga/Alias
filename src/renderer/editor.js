@@ -125,11 +125,43 @@
     return { v: 1, blocks: map(doc.blocks) };
   }
 
+  /** Every link target of a doc, once. */
+  function linksOf(doc) {
+    const out = new Set();
+    for (const b of flatBlocks(doc)) for (const r of b.runs || []) if (r.href) out.add(r.href);
+    return [...out];
+  }
+
+  /**
+   * A link target as lines of text for the check: as it is, decoded
+   * ("max%40example.org"), and its words on their own, as file names are
+   * read ("example.org/max-mustermann" → "example org max mustermann").
+   */
+  function linkText(href) {
+    const decoded = href.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch (_) { return m; } });
+    const words = decoded.replace(/^[a-z]+:(?:\/\/)?/i, '').split(/[^\p{L}\p{N}@]+/u).filter(Boolean).join(' ');
+    return [...new Set([href, decoded, words].map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean))].join('\n');
+  }
+
+  /**
+   * The link targets nothing would be replaced in. compose(text): the text
+   * as the check leaves it. If the answer cannot be told apart per link,
+   * none counts as checked.
+   */
+  async function checkedLinks(hrefs, compose) {
+    if (!hrefs.length) return [];
+    const texts = hrefs.map(linkText);
+    const after = String(await compose(texts.join('\n\n'))).split('\n\n');
+    return after.length === texts.length ? hrefs.filter((_, i) => after[i] === texts[i]) : [];
+  }
+
   /**
    * The pseudonymised doc from the original doc and the pseudonymised text
    * of its blocks (one line per block). null if they do not fit together.
+   * links: the targets that may stay (checkedLinks); of every other link
+   * only the text is left, for the address may hold what the text hides.
    */
-  function pseudonymisedDoc(doc, pseudoText, valueOf) {
+  function pseudonymisedDoc(doc, pseudoText, valueOf, links = []) {
     // Line breaks inside a block are spaces in the checked text (same length).
     const texts = blockTexts(doc).map((t) => t.replace(/\n/g, ' '));
     const lines = pseudoText.split('\n');
@@ -140,7 +172,10 @@
       if (!reps) return null;
       perBlock.push(reps);
     }
-    return applyBlockReplacements(doc, perBlock);
+    const out = applyBlockReplacements(doc, perBlock);
+    const keep = new Set(links);
+    for (const b of flatBlocks(out)) for (const r of b.runs || []) if (r.href && !keep.has(r.href)) delete r.href;
+    return out;
   }
 
   /** Plain text: one line per block, as the checks see it. */
@@ -561,12 +596,16 @@
     // Link: a small field in the toolbar (no prompt() in Electron).
     const linkBox = toolbar.querySelector('[data-link-box]');
     const linkInput = linkBox && linkBox.querySelector('input');
+    const linkAt = (range) => {
+      let n = range && range.startContainer;
+      while (n && n !== area && n.nodeName !== 'A') n = n.parentNode;
+      return n && n.nodeName === 'A' ? n : null;
+    };
     function openLink() {
       if (!linkBox) return;
       savedRange = saveRange();
-      let n = savedRange && savedRange.startContainer;
-      while (n && n !== area && n.nodeName !== 'A') n = n.parentNode;
-      linkInput.value = n && n.nodeName === 'A' ? n.getAttribute('href') || '' : 'https://';
+      const link = linkAt(savedRange);
+      linkInput.value = link ? link.getAttribute('href') || '' : 'https://';
       linkBox.hidden = false;
       linkInput.focus();
       linkInput.select();
@@ -576,14 +615,14 @@
       linkBox.hidden = true;
       restoreRange(savedRange);
       if (!apply) return;
+      // Only the cursor stands in a link: all of it is meant, or the new one would be put inside it.
+      const link = savedRange && savedRange.collapsed && linkAt(savedRange);
+      if (link) doc.getSelection().selectAllChildren(link);
       let url = linkInput.value.trim();
       if (url && !/^[a-z]+:/i.test(url)) url = url.includes('@') ? `mailto:${url}` : `https://${url}`;
       if (!url || url === 'https://') exec('unlink');
-      else if (SAFE_HREF.test(url)) {
-        const sel = doc.getSelection();
-        if (sel && sel.isCollapsed) exec('insertText', url);
-        exec('createLink', url);
-      }
+      else if (SAFE_HREF.test(url)) exec('createLink', url); // with nothing selected Chromium puts the address in as text
+      if (link) doc.getSelection().collapseToEnd(); // the next key writes on, it does not replace the link
     }
     if (linkInput) {
       linkInput.addEventListener('keydown', (e) => {
@@ -600,13 +639,13 @@
       const key = e.key.toLowerCase();
       if (e.key === 'Tab' && inList()) { e.preventDefault(); listIndent(!e.shiftKey); return; }
       if (mod && !e.altKey && key === 'k') { e.preventDefault(); openLink(); return; }
-      if (mod && e.altKey && ['0', '1', '2', '3'].includes(e.key)) { e.preventDefault(); exec('formatBlock', e.key === '0' ? '<p>' : `<h${e.key}>`); return; }
-      if (mod && e.shiftKey && (e.key === '7' || e.key === '/')) { e.preventDefault(); exec('insertOrderedList'); return; }
-      if (mod && e.shiftKey && e.key === '8') { e.preventDefault(); exec('insertUnorderedList'); return; }
+      // The key, not its character: with Shift that is "/" and "(" on a German keyboard, "&" and "*" on a US one.
+      if (mod && e.shiftKey && e.code === 'Digit7') { e.preventDefault(); exec('insertOrderedList'); return; }
+      if (mod && e.shiftKey && e.code === 'Digit8') { e.preventDefault(); exec('insertUnorderedList'); return; }
+      // Ctrl+L, Ctrl+R and Ctrl+Alt+digit belong to the browser (main.js handleShortcut) and never get here.
       if (mod && !e.shiftKey && !e.altKey) {
-        const align = { l: '', e: 'center', r: 'right', j: 'justify' }[key];
+        const align = { e: 'center', j: 'justify' }[key];
         if (align !== undefined) { e.preventDefault(); setAlign(align); return; }
-        if (key === 'd' && e.shiftKey) { e.preventDefault(); exec('strikeThrough'); }
       }
       if (mod && e.shiftKey && key === 'x') { e.preventDefault(); exec('strikeThrough'); }
     });
@@ -670,6 +709,6 @@
 
   return {
     create, domToDoc, docToNodes, docToHtml, blockTexts, flatBlocks, plainText,
-    alignReplacements, applyToRuns, applyBlockReplacements, pseudonymisedDoc, TOKEN,
+    alignReplacements, applyToRuns, applyBlockReplacements, pseudonymisedDoc, linksOf, checkedLinks, TOKEN,
   };
 }));

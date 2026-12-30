@@ -51,6 +51,7 @@ Votre contrat n° [MH-558210|ID] a bien été résilié.
 Mon numéro de passeport est le [19FV84213|ID].
 Ma voiture immatriculée [GH-427-KP|ID] a été flashée.
 IBAN : [FR76 3000 6000 0112 3456 7890 189|IBAN]
+mon iban : [fr76 3000 6000 0112 3456 7890 189|IBAN], merci
 Le code du portail c'est [A2718|SECRET], le digicode [4096B|SECRET].
 Mon mot de passe Wi-Fi est [Tilleul-2025!|SECRET]
 

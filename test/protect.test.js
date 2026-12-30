@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { detectPatterns, resolveSpans } = require('../src/protect/patterns');
 const { analyze, apply, findTerm, isProse } = require('../src/protect/engine');
 const { Vault } = require('../src/protect/vault');
-const { rewriteBody, bodyText, rewriteString, rewriteUrl } = require('../src/protect/body');
+const { rewriteBody, bodyText, rewriteString, rewriteUrl, rewriteForm, decodeFormValue } = require('../src/protect/body');
 const { defaultKinds } = require('../src/protect/kinds');
 
 const kinds = defaultKinds();
@@ -177,7 +177,7 @@ test('rewriteBody reads Latin-1 form fields instead of skipping them', async () 
   assert.equal(r.body.toString(), 'a=1&text=geheim%20X%20%26%20Co');
   // The last checks see the name too.
   assert.ok(bodyText(Buffer.from('text=M%FCller')).includes('Müller'));
-  const { decodePercent, decodeFormValue } = require('../src/protect/body');
+  const { decodePercent } = require('../src/protect/body');
   assert.equal(decodePercent('M%FCller und M%C3%BCller'), 'Müller und Müller');
   assert.deepEqual(decodeFormValue('M%FCller'), { value: 'Müller', latin1: true });
   assert.deepEqual(decodeFormValue('M%C3%BCller'), { value: 'Müller', latin1: false });
@@ -238,6 +238,8 @@ test('providers: only sign-in services are trusted on their name alone', () => {
   assert.equal(authKind('https://tenant.eu.auth0.com/u/login'), 'host');
   assert.equal(authKind('https://anyone.okta.com/api/v1/authn'), 'host');
   assert.equal(authKind('https://login.example.org/session'), 'host');
+  const { isAuthTenant } = require('../src/protect/providers');
+  assert.deepEqual(['https://anyone.okta.com/api', 'https://login.example.org/session', 'https://okta.com.example.org/', 'kein Link'].map(isAuthTenant), [true, false, false, false]);
   // Anyone can name a path like that: a tracker's pixel is no sign-in.
   assert.equal(authKind('https://tracker.example/collect/login.gif?d=x'), 'path');
   assert.equal(authKind('https://example.org/api/auth/event?q=x'), 'path');
@@ -274,6 +276,7 @@ test('providers: prompt endpoints and sign-in requests', () => {
 
 // Pages put their own address into telemetry; encoded, a name would pass a
 // check of the plain string. Fictional name.
+const NAME_IN_TEXT = 'Hiltrud Pfannenstiel';
 const hide = async (s) => s.replace(/Hiltrud Pfannenstiel/g, '[[PERSON_1]]');
 
 test('rewriteString looks inside addresses held in JSON values', async () => {
@@ -300,6 +303,69 @@ test('rewriteUrl returns the very same string when nothing changes', async () =>
   const url = 'https://suche.test/s?q=Wetter%20morgen&a=b+c';
   assert.equal(await rewriteUrl(url, hide), url);
   assert.equal(await rewriteString(url, hide), url);
+});
+
+// The ways a page packs one text into another, and a name at the end of each.
+const inUrl = (s) => `https://suche.test/s?mail=max@example.org&n=1&u=${encodeURIComponent(s)}#oben`;
+const inForm = (s) => `mail=max@example.org&n=1&u=${encodeURIComponent(s)}`;
+const inJson = (s) => JSON.stringify({ mail: 'max@example.org', n: 1.50, u: s });
+const PACKED = [];
+for (const a of [inUrl, inForm, inJson]) {
+  PACKED.push(a(NAME_IN_TEXT));
+  for (const b of [inUrl, inForm, inJson]) {
+    PACKED.push(a(b(NAME_IN_TEXT)));
+    for (const c of [inUrl, inForm, inJson]) PACKED.push(a(b(c(NAME_IN_TEXT))));
+  }
+}
+
+test('addresses, forms and JSON inside each other: every value at every level is replaced', async () => {
+  const both = async (s) => s.replace(/Hiltrud Pfannenstiel/g, '[[PERSON_1]]').replace(/max@example\.org/g, '[[EMAIL_1]]');
+  assert.equal(PACKED.length, 39);
+  for (const text of PACKED) {
+    let out = await rewriteString(text, both);
+    const mails = text.split('example.org').length;
+    for (let i = 0; i < 3; i += 1) out = out.replace(/(?:%[0-9A-F]{2})+/g, decodeURIComponent);
+    assert.doesNotMatch(out, /Pfannenstiel|max@/, text);
+    assert.equal(out.split('[[PERSON_1]]').length, 2, text);
+    assert.equal(out.split('[[EMAIL_1]]').length, mails, text);
+  }
+});
+
+test('addresses, forms and JSON without a finding stay byte for byte', async () => {
+  const keep = async (s) => s;
+  const odd = ['https://suche.test?a=%7e&b=+&&c&=d&e=%zz&f=M%FCller&g=100%#x?y=1', '/s?', '/s?&', 'a=b&c', 'a==&b=%2f%2F', 'a=1&a=1', '{"a": "b=c&d",  "e":1.0}', 'https://suche.test/#/weg?a=b+c'];
+  for (const text of [...PACKED, ...odd]) {
+    assert.equal(await rewriteString(text, keep), text);
+    assert.equal(await rewriteUrl(text, keep), text);
+    assert.equal(await rewriteForm(text, keep), text);
+    for (const type of ['', 'application/json', 'text/plain', 'application/x-www-form-urlencoded']) {
+      const body = Buffer.from(text);
+      const out = await rewriteBody(body, type, keep);
+      assert.equal(out.changed, false);
+      assert.equal(out.body, body);
+    }
+  }
+  // Next to a value that changes, the others stay too.
+  assert.equal(await rewriteUrl('https://suche.test/s?a=%7e&b=x+y&q=Hiltrud+Pfannenstiel&c&d=%zz#o', hide), 'https://suche.test/s?a=%7e&b=x+y&q=%5B%5BPERSON_1%5D%5D&c&d=%zz#o');
+});
+
+test('text without "=", a JSON string and a stray "%" are read like any other text', async () => {
+  const form = 'application/x-www-form-urlencoded';
+  const body = async (text, type) => (await rewriteBody(Buffer.from(text), type, hide)).body.toString();
+  assert.equal(await body('a=1&Hiltrud+Pfannenstiel', form), 'a=1&%5B%5BPERSON_1%5D%5D');
+  // Plain text sent as a form (jQuery's $.post(url, text)).
+  assert.equal(await body('Gruß & Dank, Hiltrud Pfannenstiel (+49 = Deutschland)', form), 'Gruß & Dank, [[PERSON_1]] (+49 = Deutschland)');
+  assert.equal(await body('a=Hallo Welt&b=Hiltrud Pfannenstiel', form), 'a=Hallo Welt&b=%5B%5BPERSON_1%5D%5D');
+  const seen = [];
+  await rewriteBody(Buffer.from('"Hallo,\\nHiltrud Pfannenstiel"'), 'application/json', (s) => { seen.push(s); return s; });
+  assert.deepEqual(seen, ['Hallo,\nHiltrud Pfannenstiel']);
+  assert.deepEqual(decodeFormValue('100%+M%C3%BCller'), { value: '100% Müller', latin1: false });
+});
+
+test('bodyText reads binary data as UTF-8 and as Latin-1', () => {
+  for (const encoding of ['utf8', 'latin1']) {
+    assert.ok(bodyText(Buffer.concat([Buffer.from([0xff, 0x00]), Buffer.from('Jörg Müllerschön', encoding)])).includes('Jörg Müllerschön'), encoding);
+  }
 });
 
 test('patterns stay fast on long runs without spaces (no catastrophic backtracking)', () => {

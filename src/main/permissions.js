@@ -78,9 +78,11 @@ function createPermissions({ store, getWindow, isProtected = () => false, onDisp
     };
     let allowed = false;
     try {
-      const { response } = await prompt(options);
+      const { response, canceled } = await prompt(options);
       allowed = response === 0;
-      decisions.set(origin, permission, allowed);
+      // Ended without the user (Alias locked, quit, changed its language):
+      // refused this once, asked again next time.
+      if (!canceled) decisions.set(origin, permission, allowed);
     } finally {
       for (const resolve of pending.get(key)) resolve(allowed);
       pending.delete(key);

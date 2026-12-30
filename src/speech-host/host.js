@@ -195,8 +195,12 @@ function logSumExp(row, from = 0, to = row.length) {
   return max + Math.log(sum);
 }
 
-/** Last tokens are one short sequence over and over: Whisper is looping. */
-function looping(tokens) {
+/**
+ * Last tokens are one short sequence over and over: Whisper is looping.
+ * Not with digits or spoken zeros in it: "0000 0000 0000 …" is dictated, and
+ * what follows would be lost. (The number of tokens is limited in any case.)
+ */
+function looping(tokens, decode) {
   const n = tokens.length;
   for (let p = 1; p <= 30 && p * 3 <= n; p++) {
     const need = p <= 2 ? 6 : p <= 5 ? 4 : 3;
@@ -207,12 +211,12 @@ function looping(tokens) {
         if (tokens[n - 1 - k] !== tokens[n - 1 - k - r * p]) { ok = false; break; }
       }
     }
-    if (ok) return true;
+    if (ok) return !/\d|null|zero|zéro|cero/i.test(decode(tokens.slice(n - p)));
   }
   return false;
 }
 
-function makeSteering(l, ids, { prefixLength, language, candidates, hint, hintWeight, cancelled, calibrate }) {
+function makeSteering(l, ids, { prefixLength, language, candidates, hint, hintWeight, calibrate, decode }) {
   const stats = { language: null, languageProb: 0, probs: {}, rawProbs: {}, top: null, topProb: 0, noSpeech: 0, logprob: 0, count: 0, stopped: null };
   const langIds = Object.entries(ids.lang).map(([tok, id]) => [tok.slice(2, -2), id]);
   const only = (row, keep) => { const v = row[keep]; row.fill(-Infinity); row[keep] = Number.isFinite(v) ? v : 0; };
@@ -258,12 +262,11 @@ function makeSteering(l, ids, { prefixLength, language, candidates, hint, hintWe
       for (let i = ids.eot + 1; i < row.length; i++) row[i] = -Infinity;
       if (step === 3) for (const id of ids.beginSuppress) row[id] = -Infinity;
       const text = seq.slice(prefixLength + 3).map(Number);
-      if (cancelled()) { stats.stopped = 'cancelled'; only(row, ids.eot); }
-      else if (calibrate) {
+      if (calibrate) {
         // Calibration: exactly the work of an utterance with this many tokens.
         if (text.length >= calibrate.tokens) only(row, ids.eot);
         else row[ids.eot] = -Infinity;
-      } else if (looping(text)) { stats.stopped = 'loop'; only(row, ids.eot); }
+      } else if (looping(text, decode)) { stats.stopped = 'loop'; only(row, ids.eot); }
       // Greedy: the chosen token is the best one; keep its log-probability.
       let top = 0;
       for (let i = 1; i < row.length; i++) if (row[i] > row[top]) top = i;
@@ -275,7 +278,7 @@ function makeSteering(l, ids, { prefixLength, language, candidates, hint, hintWe
   return { processor: new Steering(), stats };
 }
 
-async function transcribe({ audio, language = 'auto', prompt = '', hint = null, hintWeight = 0, candidates = DEFAULT_CANDIDATES, calibrate = null }, cancelled = () => false) {
+async function transcribe({ audio, language = 'auto', prompt = '', hint = null, hintWeight = 0, candidates = DEFAULT_CANDIDATES, calibrate = null }) {
   if (!loaded) throw new Error('no model loaded');
   const l = await lib;
   const { tokenizer, processor, model, ids } = loaded;
@@ -295,7 +298,8 @@ async function transcribe({ audio, language = 'auto', prompt = '', hint = null, 
   const tokens = calibrate && Number.isInteger(calibrate.tokens) ? Math.min(200, Math.max(1, calibrate.tokens)) : 0;
   const maxNew = 3 + (tokens ? tokens + 1 : Math.min(220, Math.ceil(seconds * 10) + 10));
   const { processor: steering, stats } = makeSteering(l, ids, {
-    prefixLength: prefix.length, language, candidates, hint, hintWeight, cancelled, calibrate: tokens ? { tokens } : null,
+    prefixLength: prefix.length, language, candidates, hint, hintWeight, calibrate: tokens ? { tokens } : null,
+    decode: (list) => tokenizer.decode(list, { skip_special_tokens: true }),
   });
   const sequences = await model.generate({
     inputs: features,
@@ -327,9 +331,7 @@ async function transcribe({ audio, language = 'auto', prompt = '', hint = null, 
 
 // Jobs run one after another.
 let queue = Promise.resolve();
-const cancelledIds = new Set();
 const host = window.speechHost;
-host.onCancel((id) => { cancelledIds.add(id); });
 host.onJob((id, op, payload) => {
   queue = queue.then(async () => {
     try {
@@ -338,13 +340,11 @@ host.onJob((id, op, payload) => {
       else if (op === 'load') {
         if (!loading) loading = load(payload || {}).finally(() => { loading = null; });
         result = await loading;
-      } else if (op === 'transcribe') result = await transcribe(payload || {}, () => cancelledIds.has(id));
+      } else if (op === 'transcribe') result = await transcribe(payload || {});
       else throw new Error(`unknown job ${op}`);
       host.reply(id, { ok: true, result });
     } catch (err) {
       host.reply(id, { ok: false, error: String((err && err.message) || err).slice(0, 300) });
-    } finally {
-      cancelledIds.delete(id);
     }
   });
 });
