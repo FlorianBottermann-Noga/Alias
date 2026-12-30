@@ -18,6 +18,10 @@
 // name or surname that certainly belongs to one full name gets that name's
 // placeholder with a one-letter suffix: [[PERSON_K7QM2X_V]] (given name),
 // [[PERSON_K7QM2X_N]] (surname). Variants are ordinary entries.
+// Another spelling of a value ("max mustermann", "+49 761 …" for "0761 …")
+// likewise gets the value's placeholder with one of the other letters: each
+// spelling comes back exactly as it was written, and a service still sees
+// that they belong together.
 //
 // Every entry knows when it was made (at) and last used (used: a placeholder
 // made for a value or put back into a text), in days since 1970-01-01 (UTC),
@@ -36,14 +40,30 @@ const TOKEN_EXACT = /^\[\[([A-Z]+)_([A-Z0-9]{1,6})(?:_([A-Z]))?\]\]$/;
 const NEW_ID = new RegExp(`^[${ALPHABET}]{${ID_LENGTH}}$`);
 const OLD_ID = /^\d{1,6}$/;
 const MAX_ENTRIES = 200000; // documents of a whole folder fit
-const MAX_VALUE = 500;
+// A value is kept whole or refused, never cut: what is cut off would be lost
+// when it comes back.
+const MAX_VALUE = 20000;
+const tooLong = () => new Error('Eine Angabe in diesem Text ist länger als 20 000 Zeichen, zum Beispiel eine Webadresse. Alias kann sie nicht sicher ersetzen. Kürze sie und versuche es noch einmal.');
+// Letters for other spellings: not V and N (name parts).
+const SPELLINGS = 'ABCDEFGHJKLMPQRSTUWXYZ';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_DAY = 10000; // 1997: an older stamp is none of ours
 
 /** Days since 1970-01-01 (UTC). */
 const dayOf = (ms = Date.now()) => Math.floor(ms / DAY_MS);
 const stampOf = (d, today) => (Number.isInteger(d) && d >= MIN_DAY && d <= today + 1 ? d : today);
-const clip = (value) => String(value).slice(0, MAX_VALUE);
+const whole = (value) => {
+  const v = String(value);
+  if (v.length > MAX_VALUE) throw tooLong();
+  return v;
+};
+
+/** The same for all spellings of a value: case, spaces and the separators of numbers aside. */
+const NUMBER_KINDS = new Set(['PHONE', 'IBAN', 'CARD', 'ID']);
+const spellingKey = (kind, value) => {
+  const v = fold(value.normalize('NFC'));
+  return `${kind}\u0000${NUMBER_KINDS.has(kind) ? v.replace(/[\s\-/().]/g, '') || v : v}`;
+};
 
 /** A fresh secret key for a vault (32 random bytes). */
 const newKey = () => crypto.randomBytes(32);
@@ -75,6 +95,7 @@ class Vault {
     this.entries = new Map(); // token -> { token, kind, value, at, used }
     this.byKey = new Map(); // kind \0 value -> token (the one used for new text)
     this.plain = new Map(); // kind \0 value -> first placeholder that is no variant
+    this.spellings = null; // spellingKey -> first value with a placeholder that is no variant, built when needed
     this.fulls = null; // person memory: fold(part) -> Map(fold(full) -> { full, letter }), built when needed
     const day = dayOf(now);
     if (data && Array.isArray(data.entries)) {
@@ -114,6 +135,7 @@ class Vault {
     if (!this.byKey.has(key)) this.byKey.set(key, e.token);
     if (baseOf(e.token)) return;
     if (!this.plain.has(key)) this.plain.set(key, e.token);
+    if (this.spellings) this.addSpelling(e);
     if (this.fulls && e.kind === 'PERSON') this.addFull(e.value);
   }
 
@@ -121,6 +143,7 @@ class Vault {
     this.byKey.clear();
     this.plain.clear();
     this.fulls = null;
+    this.spellings = null;
     for (const e of this.entries.values()) this.index(e);
   }
 
@@ -151,16 +174,47 @@ class Vault {
     return byFull && byFull.size === 1 ? byFull.values().next().value : null;
   }
 
+  /** The placeholder without a letter that a value or its first spelling has. */
+  rootFor(kind, value) {
+    const token = this.plain.get(`${kind}\u0000${value}`) || this.tokenFor(kind, value).token;
+    return baseOf(token) || token;
+  }
+
   /** The variant placeholder of a part for its full name, or null if it cannot be one. */
   variantFor(value, { full, letter }) {
     if (!/^[A-Z]$/.test(String(letter))) return null;
-    const base = this.plain.get(`PERSON\u0000${full}`) || this.tokenFor('PERSON', full).token;
-    if (!base || baseOf(base)) return null;
+    const base = this.rootFor('PERSON', full);
     const token = `${base.slice(0, -2)}_${letter}]]`;
     const have = this.entries.get(token);
-    if (have) return have.value === value ? token : null;
-    if (this.taken && this.taken(token, value)) return null;
+    if (have && have.value !== value) return fold(have.value) === fold(value) ? this.spelledFor(value, base) : null;
+    if (!have && this.taken && this.taken(token, value)) return null;
     return token;
+  }
+
+  addSpelling(e) {
+    const k = spellingKey(e.kind, e.value);
+    if (!this.spellings.has(k)) this.spellings.set(k, e.value);
+  }
+
+  /** The value in this vault that this one is another spelling of, or null. Not for passwords: that would be a hint at them. */
+  spellingOf(kind, value) {
+    if (kind === 'SECRET') return null;
+    if (!this.spellings) {
+      this.spellings = new Map();
+      for (const e of this.entries.values()) if (!baseOf(e.token)) this.addSpelling(e);
+    }
+    return this.spellings.get(spellingKey(kind, value)) || null;
+  }
+
+  /** The placeholder of another spelling: that of the value (base) with a letter, or null if none is free. */
+  spelledFor(value, base) {
+    const first = crypto.createHmac('sha256', this.key).update(`${base}\u0000${value}`).digest()[0];
+    for (let i = 0; i < SPELLINGS.length; i++) {
+      const token = `${base.slice(0, -2)}_${SPELLINGS[(first + i) % SPELLINGS.length]}]]`;
+      const have = this.entries.get(token);
+      if (have ? have.value === value : !(this.taken && this.taken(token, value))) return token;
+    }
+    return null;
   }
 
   // ------------------------------------------------------- placeholders ---
@@ -180,7 +234,7 @@ class Vault {
 
   /** The placeholder this vault gives a value (without person memory), without storing anything. */
   predict(kind, value) {
-    const v = clip(value);
+    const v = whole(value);
     return this.byKey.get(`${kind}\u0000${v}`) || this.fresh(kind, v);
   }
 
@@ -188,10 +242,11 @@ class Vault {
    * Placeholder for a value; created on first use. hint (person memory, from
    * src/protect/person-memory.js relate): { full, letter } – the part's full
    * name in the same text; { ambiguous: true } – several there; undefined –
-   * none there, so the vault's own full names decide.
+   * none there, so the vault's own full names decide. of: the value this one
+   * is another spelling of ("Meine Angaben"), if the caller knows.
    */
-  tokenFor(kind, value, hint) {
-    const v = clip(value);
+  tokenFor(kind, value, hint, of) {
+    const v = whole(value);
     const key = `${kind}\u0000${v}`;
     const memory = this.personMemory && kind === 'PERSON' && isPart(v);
     if (memory) {
@@ -204,6 +259,11 @@ class Vault {
     if (known) {
       this.touch(known);
       return { token: known, created: false };
+    }
+    const other = this.personMemory ? of || this.spellingOf(kind, v) : null;
+    if (other && other !== v) {
+      const token = this.spelledFor(v, this.rootFor(kind, other));
+      if (token) return this.use(token, kind, v);
     }
     return this.use(this.fresh(kind, v), kind, v);
   }

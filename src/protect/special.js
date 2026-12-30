@@ -1,6 +1,6 @@
 'use strict';
 
-const { germanAt } = require('./places');
+const { germanAt, startsIn } = require('./places');
 const { languageAt, sentenceAround } = require('./language');
 
 // Special categories of personal data (GDPR Art. 9/10) in prose: diagnoses,
@@ -541,6 +541,7 @@ function extendRo(text, words, end) {
 function findSpecial(text, o = {}) {
   if (typeof text !== 'string' || !text) return [];
   const persons = o.persons || [];
+  const personIn = startsIn(persons);
   const out = [];
   const add = (start, end) => {
     if (!out.some((x) => start < x.end && end > x.start)) out.push({ start, end, kind: 'OTHER', source: 'pattern' });
@@ -549,7 +550,7 @@ function findSpecial(text, o = {}) {
   // every sentence in it count that does not just ask for an explanation.
   if (!persons.length && !CUE.test(text) && !LETTER.test(text) && !LETTER_RO.test(text) && !romanceCue(text)) return [];
   for (const sen of sentences(text)) {
-    const named = persons.some((p) => p.start >= sen.start && p.start < sen.end);
+    const named = personIn(sen.start, sen.end);
     const ro = isRomance(text, sen.start + Math.max(0, sen.s.search(/\S/)));
     // Words before this offset only ask about what follows ("Explique-moi ce compte rendu : …").
     let from = sen.start;

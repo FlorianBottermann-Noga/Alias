@@ -22,7 +22,7 @@ Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6
 | `library` | Bibliothek „Dokumente“ (`library/index.bin`, `library/blobs/*.bin`) | AES-256-GCM, Schlüssel (256 Bit, CSPRNG) in `key.bin`, verschlüsselt mit dem Schlüssel aus `account.bin` | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |
 | `library-backup` | Sicherung der Bibliothek (`.aliasbackup`) | scrypt (N=2^15, r=8, p=1) + AES-256-GCM | Node.js `crypto` | niedrig |
 | `app-lock` | App-Sperre mit Passwort (opt-in): `lock.bin` und eine zusätzliche Schicht in `shield.bin`, `folders.bin`, `library/key.bin` | scrypt (N=2^17, r=8, p=1) → AES-256-GCM (Schlüssel verpackt einen zufälligen 256-Bit-Hauptschlüssel) → AES-256-GCM je Datei; darunter weiter DPAPI | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |
-| `placeholders` | Platzhalter (`[[PERSON_K7QM2X]]`, Namensteile `[[PERSON_K7QM2X_V]]`/`_N`) | HMAC-SHA-256, Schlüssel aus dem CSPRNG, je Konto abgeleitet (HMAC-SHA-256) | Node.js `crypto` | niedrig |
+| `placeholders` | Platzhalter (`[[PERSON_K7QM2X]]`, Namensteile `[[PERSON_K7QM2X_V]]`/`_N`, andere Schreibweisen mit einem der übrigen Buchstaben) | HMAC-SHA-256, Schlüssel aus dem CSPRNG, je Konto abgeleitet (HMAC-SHA-256) | Node.js `crypto` | niedrig |
 | `cookies` | Cookies/Anmeldungen (installierte Version) | AES-256-GCM, Schlüssel per DPAPI | Chromium OSCrypt | niedrig |
 | `model-integrity` | Modelldateien der Namenserkennung | SHA-256 (fest in `model-assets.json`) | Node.js `crypto` | niedrig |
 | `asar-integrity` | App-Archiv (installierte Version) | SHA-256 | Electron-Fuse | niedrig |

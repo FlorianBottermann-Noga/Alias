@@ -94,7 +94,7 @@ function build(presets) {
 }
 
 function compute(presets) {
-  const first = new Map(); // folded → mark ('' wins over '~' wins over '*')
+  const first = new Map(); // folded → mark (the stricter one wins: '*' over '~' over '')
   const last = new Map(); // folded → mark ('' or '*': only capitalised)
   const orgs = new Map(); // first folded token → [{ toks, name }], longest first
   const strength = { '': 0, '~': 1, '*': 2 };
@@ -213,12 +213,16 @@ function findNames(text, o = {}) {
     if (PLACE_PREP.test(text.slice(Math.max(0, w.start - 12), w.start)) && placeClass(w.raw) >= 0) continue;
     let end = w.end;
     // "petra müller": a listed surname in the same case belongs to it.
+    let column = null;
     if (adjacent && last.has(next.key) && (lower ? LOWER(next.raw) && last.get(next.key) === '' : CAPITAL.test(next.raw))
       && !GLUED_AFTER.test(text.slice(next.end, next.end + 2))) {
-      end = next.end;
+      // In the next column of a table it is a finding of its own.
+      if (text.slice(w.end, next.start) === ' ') end = next.end;
+      else column = { start: next.start, end: next.end, kind: 'PERSON', source: 'list' };
       i++;
     }
     out.push({ start: w.start, end, kind: 'PERSON', source: 'list' });
+    if (column) out.push(column);
   }
   return out;
 }
@@ -262,17 +266,33 @@ function findOrgs(text, o = {}) {
   return out;
 }
 
+let everyList = null;
+const every = () => { if (!everyList) everyList = compute(null); return everyList; };
+
 /**
  * Is a word a first name or surname of any list (switched on or not)?
  * For the spell checker: such names are not misspellings.
  */
-let everyList = null;
 function listedName(word) {
-  if (!everyList) everyList = compute(null);
-  const all = everyList;
   const k = fold(String(word || '').trim());
-  return all.first.has(k) || all.last.has(k);
+  return every().first.has(k) || every().last.has(k);
 }
+
+/** Is a word a first name of any list? */
+const listedFirstName = (word) => every().first.has(fold(String(word || '').trim()));
+// German surnames that are everyday words in lower case, and those that are
+// common nouns or trades (the other lists mark both with *).
+const WORD_SURNAMES_DE = new Set(['alt', 'blau', 'braun', 'ernst', 'frei', 'fromm', 'früh', 'grau', 'groß', 'gross', 'große', 'grosse', 'grün', 'gut',
+  'hoch', 'jung', 'junge', 'klein', 'kleine', 'klug', 'kluge', 'kurz', 'kühn', 'lang', 'lange', 'langer', 'liebe', 'lustig', 'morgen', 'neu', 'reich',
+  'sauer', 'scharf', 'schnell', 'schwarz', 'spitz', 'stark', 'stolz', 'süß', 'weiß', 'weiss', 'weise', 'wild']);
+const NOUN_SURNAMES_DE = new Set(['bach', 'bauer', 'baum', 'berg', 'blume', 'brand', 'busch', 'engel', 'feld', 'fischer', 'freitag', 'fuchs', 'graf',
+  'hahn', 'hammer', 'heide', 'herbst', 'herzog', 'hirsch', 'jäger', 'kaiser', 'keller', 'koch', 'kraft', 'krug', 'könig', 'maurer', 'montag', 'nagel',
+  'pfeffer', 'richter', 'ritter', 'schäfer', 'schnee', 'schneider', 'schuster', 'sommer', 'sonntag', 'stein', 'strauß', 'tisch', 'vogel', 'wald', 'winter',
+  'wolf', 'zimmermann', 'zucker']);
+/** A surname that is a word in lower case too ("Lange", "Green", "Petit"): there it is the word, not the person. */
+const lowerWord = (w) => WORD_SURNAMES_DE.has(w.normalize('NFC').toLowerCase()) || every().last.get(fold(w.trim())) === '*';
+/** … or a common noun ("Sommer"): too ordinary to stop a request for it. */
+const everydayWord = (w) => lowerWord(w) || NOUN_SURNAMES_DE.has(w.normalize('NFC').toLowerCase());
 
 let allNames = null;
 /** Every first name and surname of the lists (as written there), for spelling suggestions. */
@@ -285,4 +305,4 @@ function listedNames() {
   return allNames;
 }
 
-module.exports = { findNames, findOrgs, presetList, presetEntries, listedName, listedNames, PRESETS, PRESET_IDS };
+module.exports = { findNames, findOrgs, presetList, presetEntries, listedName, listedFirstName, lowerWord, everydayWord, listedNames, PRESETS, PRESET_IDS };

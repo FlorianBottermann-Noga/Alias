@@ -82,6 +82,9 @@
   'Die Office-Datei wäre zu groß. Möglich sind höchstens 4 GB.': 'The Office file would be too large. The maximum is 4 GB.',
   // vault.js
   'Alias konnte keinen neuen Platzhalter vergeben.': 'Alias could not assign a new placeholder.',
+  'Alias hat hier zu viele persönliche Angaben gefunden, um sie alle sicher zu ersetzen. Teile den Text oder die Datei auf und versuche es noch einmal.': 'Alias found too much personal data here to replace all of it safely. Split the text or the file and try again.',
+  'Eine Angabe in diesem Text ist länger als 20 000 Zeichen, zum Beispiel eine Webadresse. Alias kann sie nicht sicher ersetzen. Kürze sie und versuche es noch einmal.': 'One item in this text is longer than 20,000 characters, for example a web address. Alias cannot replace it safely. Shorten it and try again.',
+  'Alias konnte den Text nicht pseudonymisieren. Der Text ist nicht auf der Seite.': 'Alias could not pseudonymise the text. The text is not on the page.',
   'Alias hat zu viele Zuordnungen gespeichert. Lösche unter Einstellungen › Pseudonymisierung › Zuordnungen, was du nicht mehr brauchst.': 'Alias has stored too many mappings. Under Settings › Pseudonymisation › Mappings, delete what you no longer need.',
   // model-host
   'Die Namenserkennung konnte einen Textabschnitt nicht verarbeiten.': 'Name recognition could not process a section of the text.',

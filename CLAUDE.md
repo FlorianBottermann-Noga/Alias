@@ -790,7 +790,15 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    (`[[PERSON_K7QM2X_N]]`, an entry of its own) only if the same text has
    exactly one full name with that part, or else the vault (same domain)
    holds exactly one; otherwise an ordinary token (never guessed). Every
-   token regex allows the optional `_[A-Z]`. Entries keep `at`/`used`
+   token regex allows the optional `_[A-Z]`. A finding's `value` is always
+   the text as written, cut from the original (`engine.analyze`), so that it
+   comes back byte for byte; another spelling of a stored value (case,
+   spaces, separators of numbers; `of` on findings from "Meine Angaben")
+   gets that value's token with one of the other letters (`spelledFor`, never
+   for SECRET; without person memory an ordinary token). Values are never
+   clipped: above `MAX_VALUE` (20 000 characters) `tokenFor` throws. Neither
+   are findings dropped: above `MAX_FINDINGS` (200 000) `analyze` throws. The
+   request is then blocked, a file refused with that reason. Entries keep `at`/`used`
    (days; stored as rows `[token, value, at, used]`, v3);
    `retentionDays` (365, 0 = never) purges unused ones (`purgeExpired`,
    `startRetention`) except `keepTokens()` (library + folder copies). The
@@ -847,10 +855,13 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    own name, e-mails, phones, street, place, birthday, employer, compiled by
    `buildMatchers` into case-insensitive patterns for every spelling
    (umlauts written out, name parts joined by . _ + - or nothing, "Name,
-   Vorname", +49/0 phone forms, "Str."). `analyze(…, { profile })` adds them
-   as source `profile` (rank above the vault, never dropped by "Nie
-   ersetzen", always the canonical value → one placeholder). Matchers with
-   `guard` also feed the strict last check. Filled once from the Windows
+   Vorname", with or without accents and country code, "Str.", "av.", "C/",
+   birthdays in four languages; one that cannot be read is matched as typed).
+   `analyze(…, { profile })` adds them as source `profile` (rank above the
+   vault, never dropped by "Nie ersetzen"). An own or known name never cuts an
+   e-mail address, a web address or a relative's name apart (`wholeFirst`).
+   Matchers with `guard` also feed the strict last check; a surname that is
+   an everyday word ("Lange", `names.everydayWord`) does not. Filled once from the Windows
    account (`src/main/account.js`: full name + Microsoft account e-mails via
    PowerShell, `settings.accountChecked`; `ADK_ACCOUNT_LOOKUP=0` skips it,
    tests replace `lookupAccount`).

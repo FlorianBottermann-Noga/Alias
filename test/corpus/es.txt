@@ -45,6 +45,7 @@ Póliza [HG-5520194|ID], siniestro del mes pasado.
 Mi coche, matrícula [7390 HJB|ID], está en el taller.
 Referencia catastral: [7429103DF2872N0001KS|ID]
 IBAN: [ES91 2100 0418 4502 0005 1332|IBAN]
+mi iban es [es91 2100 0418 4502 0005 1332|IBAN], gracias
 La contraseña del wifi es [Naranjo*2025|SECRET]
 El código del portal es [4817B|SECRET].
 

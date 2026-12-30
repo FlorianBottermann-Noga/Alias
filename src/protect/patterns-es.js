@@ -116,7 +116,7 @@ const SWORD = String.raw`[\p{Lu}\d][\p{L}\p{N}'’.ºª-]*`;
 const SNAME_ES = String.raw`(?:${LINK_ES}[ \t]+)?${SWORD}(?:[ \t]+(?:${LINK_ES}[ \t]+)?${SWORD}){0,4}`;
 const SNAME_LOWER = String.raw`(?:${LINK_ES}[ \t]+)?[\p{Ll}][\p{L}'’-]+(?:[ \t]+[\p{Ll}][\p{L}'’-]+){0,2}`;
 const FLOOR = String.raw`(?:,?[ \t]*(?:\d{1,2}[ \t]?[ºª°](?:[ \t]?[A-Z](?![\p{L}])|[ \t]?\d{1,2}[ºª°]?)?(?:[ \t]?(?:izq(?:da|uierda)?\.?|izda\.?|dcha\.?|der(?:echa)?\.?|dch\.?|centro|int\.?|ext\.?))?|bajos?(?:[ \t]?[A-Z](?![\p{L}]))?|[áa]tico(?:[ \t]?[A-Z](?![\p{L}]))?|entresuelo|entlo\.?|pral\.?|principal|esc(?:alera)?\.?[ \t]?[A-Z0-9](?![\p{L}])|portal[ \t]\d{1,3}|bloque[ \t][A-Z0-9]{1,3}|puerta[ \t][A-Z0-9]{1,3}|PI[ \t]\d{1,2}|PT[ \t]\d{1,2}|piso[ \t]\d{1,2}|local[ \t]\d{1,3}|izq(?:da|uierda)?\.?|izda\.?|dcha\.?)){0,3}`;
-const NUMBER_ES = String.raw`,?[ \t]*(?:n[ºo°]\.?|n\.º|núm\.?|número)?[ \t]*(?:\d{1,4}[A-Za-z]?(?![\p{L}\p{N}])|s\/n)`;
+const NUMBER_ES = String.raw`,?(?:[ \t]*(?:n[ºo°]\.?|n\.º|núm\.?|número))?[ \t]*(?:\d{1,4}[A-Za-z]?(?![\p{L}\p{N}])|s\/n)`;
 
 /**
  * Adds the Spanish findings.
@@ -131,8 +131,8 @@ function detectSpanish(text, scan, hits, c) {
   const after = (i, n = 40) => text.slice(i, i + n);
   const lang = (i) => languageAt(text, i);
   // Spanish names: "Juan Pérez García", "María Dolores Ruiz Lara", "José Ortega y Gasset", "Xosé Manuel Castro Varela".
-  const NAME_SEQ = String.raw`${c.NAME}(?:[ \t]+(?:(?:${c.PARTICLES}|de[ \t]+los|de[ \t]+las|y|i)[ \t]+)?${c.NAME}){0,4}`;
-  const CAPS_WORD = String.raw`[\p{Lu}][\p{Lu}'’]+(?:-[\p{Lu}][\p{Lu}'’]+)?`;
+  const NAME_SEQ = String.raw`${c.NAME}(?:[ ](?:(?:${c.PARTICLES}|de[ \t]+los|de[ \t]+las|y|i)[ \t]+)?${c.NAME}){0,4}`;
+  const CAPS_WORD = String.raw`[\p{Lu}][\p{Lu}'’]{1,40}(?:-[\p{Lu}][\p{Lu}'’]{1,40})?`;
   // "MOLINA PEÑA, CARLOS ALBERTO", "VILLEGAS MARTOS"
   const CAPS_ES = String.raw`${CAPS_WORD}(?:[ \t]+(?:(?:DE|DEL|DE LA|DE LOS|Y)[ \t]+)?${CAPS_WORD}){0,3}(?:,[ \t]*${CAPS_WORD}(?:[ \t]+${CAPS_WORD}){0,2})?`;
   const notCode = (v) => !/^(?:DNI|NIE|NIF|CIF|NSS|IBAN|BIC|SL|SA|SLU|CP|IVA|IRPF|ERTE|SEPE|DGT|ITV|AEAT|PDF|ID|OK|EUR|UE)$/.test(v.split(/[ \t,]+/)[0]);
@@ -141,10 +141,10 @@ function detectSpanish(text, scan, hits, c) {
   // DNI / NIE with a valid letter anywhere: "53902176C", "X7362941C", "Y-2049375-C".
   scan(/(?<![\p{L}\p{N}])(?:[XYZ][ -]?\d{7}|\d{8})[ -]?[A-Z](?![\p{L}\p{N}])/gu, 'ID', 0, dniValid);
   // A wrong letter or lower case after "DNI", "NIE", "NIF".
-  scan(/(?<=(?<![\p{L}])(?:DNI|NIE|NIF|D\.N\.I\.|N\.I\.E\.|N\.I\.F\.|dni|nie|nif|[Dd]ocumento de identidad)(?:\/N(?:IE|IF))?[ \t]*(?:n[ºo°]\.?)?[ \t]*[:#]?[ \t]*(?:(?:es|era)[ \t]+)?(?:el[ \t]+)?)(?:[XYZxyz][ -]?\d{7}|\d{8})[ -]?[A-Za-z](?![\p{L}\p{N}])/gu, 'ID');
+  scan(/(?=\S)(?<=(?<![\p{L}])(?:DNI|NIE|NIF|D\.N\.I\.|N\.I\.E\.|N\.I\.F\.|dni|nie|nif|[Dd]ocumento de identidad)(?:\/N(?:IE|IF))?(?:[ \t]*n[ºo°]\.?)?(?:[ \t]*[:#])?[ \t]*(?:(?:es|era)[ \t]+)?(?:el[ \t]+)?)(?:[XYZxyz][ -]?\d{7}|\d{8})[ -]?[A-Za-z](?![\p{L}\p{N}])/gu, 'ID');
   // CIF of a company: "B35928415".
   scan(/(?<![\p{L}\p{N}])[ABCDEFGHJNPQRSUVW][ -]?\d{7}[ -]?[0-9A-J](?![\p{L}\p{N}])/gu, 'ID', 0, (v, m) => cifValid(v)
-    || /(?:CIF|NIF)[ \t]*[:#]?[ \t]*$/.test(before(m.index, 12)));
+    || /(?:CIF|NIF)(?:[ \t]*[:#])?[ \t]*$/.test(before(m.index, 12)));
   // Número de la Seguridad Social: "28/03917264/53", "41 10382746 83".
   scan(/(?<![\p{L}\p{N}])\d{2}[ /-]?\d{8}[ /-]?\d{2}(?![\p{L}\p{N}]|[/-]\d)/gu, 'ID', 0, (v, m) => nssValid(v)
     || /(?:NSS|NUSS|NAF|[Ss]eguridad [Ss]ocial|afiliaci[óo]n)[^\n]{0,20}$/.test(before(m.index, 40)));
@@ -159,7 +159,8 @@ function detectSpanish(text, scan, hits, c) {
   // Numbers after a label: "expediente 2024/0381726", "póliza HG-5520194", "pedido nº PD-77310",
   // "factura 2025-0144", "nº de colegiada 383811244", "Boletín de denuncia nº M-28-0047719".
   const VALUE = String.raw`((?:[A-Z]{1,5}[ -]?)?\d[\dA-Za-z/.-]*(?:[ ](?:\d[\dA-Z/.-]*))*|[A-Z][A-Z0-9/.-]*\d[A-Z0-9/.-]*)`;
-  const FILLER = String.raw`[ \t]*(?:[:#]|=)?[ \t]*(?:(?:es|era|será|sería)[ \t]+)?(?:(?:el|la)[ \t]+)?(?:n[ºo°]\.?|n\.º|núm\.?)?[ \t]*`;
+  // Every optional word takes the blanks next to it along: a run of blanks is read in one way.
+  const FILLER = String.raw`(?:[ \t]*[:#=])?[ \t]*(?:(?:es|era|será|sería)[ \t]+)?(?:(?:el|la)[ \t]+)?(?:(?:n[ºo°]\.?|n\.º|núm\.?)[ \t]*)?`;
   const PHONE_LABEL = /(?:tel[ée]fono|tel[ée]f\.?|tlf\.?|tfno\.?|m[óo]vil|fijo|fax|whatsapp|llamar|contacto)/i;
   const takeId = (m, value) => {
     if (!value || value.length < 3 || value.length > 40 || !/\d/.test(value)) return;
@@ -187,14 +188,14 @@ function detectSpanish(text, scan, hits, c) {
   for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?:${ID_WORDS})(?![\p{L}])${FILLER}${VALUE}`, 'gu'))) {
     takeId(m, m[1]);
   }
-  scan(/(?<=(?<![\p{L}])(?:[Pp]asaporte|PASAPORTE)(?:[ \t]+(?:n[ºo°]\.?|número))?[ \t]*[:#]?[ \t]*)(?=[A-Z0-9]*\d)[A-Z0-9]{8,12}(?![\p{L}\p{N}])/gu, 'ID');
+  scan(/(?=\S)(?<=(?<![\p{L}])(?:[Pp]asaporte|PASAPORTE)(?:[ \t]+(?:n[ºo°]\.?|número))?(?:[ \t]*[:#])?[ \t]*)(?=[A-Z0-9]*\d)[A-Z0-9]{8,12}(?![\p{L}\p{N}])/gu, 'ID');
 
   // ---- Phones -----------------------------------------------------------------
   // Spanish numbers have no leading 0: "612 345 678", "91 234 56 78", "612 34 56 78"; without
   // spaces only after a phone word. Not in a French sentence (SIREN, NAS have the same shape).
   scan(/(?<![\p{L}\p{N}+\-/.]|\d[ .])(?:[6789]\d{2}[ .]\d{3}[ .]\d{3}|[6789]\d{2}[ .]\d{2}[ .]\d{2}[ .]\d{2}|[89]\d[ .]\d{3}[ .]\d{2}[ .]\d{2})(?![\p{L}\p{N}]|[ .]\d)/gu, 'PHONE', 0,
     (v, m) => lang(m.index) !== 'fr' || /(?:tel|móvil|movil|teléfono)/i.test(before(m.index, 30)));
-  scan(/(?<=(?<![\p{L}])(?:[Tt]el[ée]fono|[Tt]el[ée]f\.?|[Tt]el\.|[Tt]lf\.?|[Tt]fno\.?|[Mm][óo]vil|[Ff]ijo|[Ww]hats[Aa]pp|[Ll]l[áa]mame al|[Ll]lamar al|[Mm]i n[úu]mero es)[ \t]*[:.]?[ \t]*(?:(?:es|era)[ \t]+)?(?:el[ \t]+)?)[6789]\d{8}(?![\p{L}\p{N}])/gu, 'PHONE');
+  scan(/(?=\S)(?<=(?<![\p{L}])(?:[Tt]el[ée]fono|[Tt]el[ée]f\.?|[Tt]el\.|[Tt]lf\.?|[Tt]fno\.?|[Mm][óo]vil|[Ff]ijo|[Ww]hats[Aa]pp|[Ll]l[áa]mame al|[Ll]lamar al|[Mm]i n[úu]mero es)(?:[ \t]*[:.])?[ \t]*(?:(?:es|era)[ \t]+)?(?:el[ \t]+)?)[6789]\d{8}(?![\p{L}\p{N}])/gu, 'PHONE');
 
   // ---- Postcodes and addresses --------------------------------------------------
   // "35004 Las Palmas de Gran Canaria", "18120 Alhama de Granada", "36980 O Grove", "08012 BARCELONA".
@@ -214,13 +215,13 @@ function detectSpanish(text, scan, hits, c) {
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:[Cc]\/|calle|avenida|avda\.?)[ \t]*${SNAME_LOWER}${NUMBER_ES}${FLOOR}`, 'gu'), 'ADDRESS', 0,
     (v, m) => lang(m.index) === 'es' || /^[Cc]\//.test(v));
   // After "domicilio:", "domiciliado en", "vive en", "con domicilio en": a street even without a type.
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:[Dd]omicilio(?:[ \t]+(?:social|fiscal))?(?:[ \t]+en)?[ \t]*:?|[Dd]omiciliad[oa]s?[ \t]+en|[Rr]esidencia[ \t]*:|[Dd]irecci[óo]n[ \t]*:|[Ss]ita[ \t]+en|[Ss]ito[ \t]+en)[ \t]*)(?![\p{N}]{5})${SNAME_ES}${NUMBER_ES}${FLOOR}`, 'gu'), 'ADDRESS', 0,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}])(?:[Dd]omicilio(?:[ \t]+(?:social|fiscal))?(?:[ \t]+en)?(?:[ \t]*:)?|[Dd]omiciliad[oa]s?[ \t]+en|[Rr]esidencia[ \t]*:|[Dd]irecci[óo]n[ \t]*:|[Ss]ita[ \t]+en|[Ss]ito[ \t]+en)[ \t]*)(?![\p{N}]{5})${SNAME_ES}${NUMBER_ES}${FLOOR}`, 'gu'), 'ADDRESS', 0,
     (v) => !/^\d{5}/.test(v) && /[\p{L}]/u.test(v));
 
   // ---- Dates --------------------------------------------------------------------
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${DATE_ES})(?![\p{L}\p{N}])`, 'gu'), 'DATE');
   // Birth dates: replaced even with "Datum" off: "nacida el 3 de mayo de 1985", "Fecha de nacimiento: 14/02/1951", "F. nac.: …".
-  const BIRTH = new RegExp(String.raw`(?<![\p{L}])(?:[Nn]acid[oa]s?(?:[ \t]+en[ \t]+[\p{Lu}][\p{L}-]+(?:[ \t]+[\p{Lu}][\p{L}-]+)?)?|[Nn]aci[óo]|[Nn]ac[íi]|[Ff]echa de nacimiento|FECHA DE NACIMIENTO|F\.[ \t]?(?:de[ \t]+)?[Nn]ac(?:imiento|\.)?|[Ff]echa[ \t]+nac\.?|[Nn]acimiento)[ \t]*(?:el|:|,)?[ \t]*(${DATE_ES}|${NUMERIC_DATE})(?![\p{L}\p{N}])`, 'gu');
+  const BIRTH = new RegExp(String.raw`(?<![\p{L}])(?:[Nn]acid[oa]s?(?:[ \t]+en[ \t]+[\p{Lu}][\p{L}-]+(?:[ \t]+[\p{Lu}][\p{L}-]+)?)?|[Nn]aci[óo]|[Nn]ac[íi]|[Ff]echa de nacimiento|FECHA DE NACIMIENTO|F\.[ \t]?(?:de[ \t]+)?[Nn]ac(?:imiento|\.)?|[Ff]echa[ \t]+nac\.?|[Nn]acimiento)(?:[ \t]*(?:el|:|,))?[ \t]*(${DATE_ES}|${NUMERIC_DATE})(?![\p{L}\p{N}])`, 'gu');
   for (const m of text.matchAll(BIRTH)) {
     const value = m[1];
     const start = m.index + m[0].length - value.length;
@@ -268,8 +269,8 @@ function detectSpanish(text, scan, hits, c) {
     (v, m) => okName(v) && notCode(v) && !/^(?:Señor|Señora|Señores|Cliente|Clienta|Equipo|Familia|Comunidad|Vecinos|Compañeros|Amigos|Todos|Todas|Doctor|Doctora|Director|Directora|Colega|Colegas)$/.test(firstWord(v))
       && (!/^(?:[Gg]racias|[Mm]uchas)/.test(m[0]) || lang(m.index) === 'es'));
   // Sign-offs: "Un saludo,\nIrene", "Atentamente,\nD. Emilio Durán", "Fdo.: Lorena Quiles".
-  scan(new RegExp(String.raw`(?:^|\n)[ \t]*(?:[Uu]n (?:cordial )?saludo|[Uu]n abrazo|[Aa]brazos|[Ss]aludos(?: cordiales)?|[Aa]tentamente|[Cc]ordialmente|[Mm]uchas gracias|[Gg]racias(?: de antemano| por todo)?|[Bb]esos|[Uu]n beso|[Bb]esitos|[Rr]eciba un cordial saludo|[Qq]uedo a (?:la|su) (?:espera|disposición)[^\n]{0,30}|[Hh]asta pronto|[Nn]os vemos|[Ff]irmado|[Ee]n espera de (?:su|tu) respuesta[^\n]{0,20})[ \t]*[,.!:]?[ \t]*\n(?:[ \t]*\n)?[ \t]*(?:${TITLE_ES}[ \t]+)?(${NAME_SEQ}|${CAPS_ES})(?=[ \t]*(?:\n|$|,|–|-|·))`, 'gu'), 'PERSON', 1, (v) => okName(v) && notCode(v));
-  scan(new RegExp(String.raw`(?<![\p{L}])(?:Fdo\.|FDO\.|Firmado)[ \t]*:?[ \t]*(?:${TITLE_ES}[ \t]+)?(${NAME_SEQ}|${CAPS_ES})`, 'gu'), 'PERSON', 1, (v) => okName(v) && notCode(v));
+  scan(new RegExp(String.raw`(?:^|\n)[ \t]*(?:[Uu]n (?:cordial )?saludo|[Uu]n abrazo|[Aa]brazos|[Ss]aludos(?: cordiales)?|[Aa]tentamente|[Cc]ordialmente|[Mm]uchas gracias|[Gg]racias(?: de antemano| por todo)?|[Bb]esos|[Uu]n beso|[Bb]esitos|[Rr]eciba un cordial saludo|[Qq]uedo a (?:la|su) (?:espera|disposición)[^\n]{0,30}|[Hh]asta pronto|[Nn]os vemos|[Ff]irmado|[Ee]n espera de (?:su|tu) respuesta[^\n]{0,20})(?:[ \t]*[,.!:])?[ \t]*\n(?:[ \t]*\n)?[ \t]*(?:${TITLE_ES}[ \t]+)?(${NAME_SEQ}|${CAPS_ES})(?=[ \t]*(?:\n|$|,|–|-|·))`, 'gu'), 'PERSON', 1, (v) => okName(v) && notCode(v));
+  scan(new RegExp(String.raw`(?<![\p{L}])(?:Fdo\.|FDO\.|Firmado)(?:[ \t]*:)?[ \t]*(?:${TITLE_ES}[ \t]+)?(${NAME_SEQ}|${CAPS_ES})`, 'gu'), 'PERSON', 1, (v) => okName(v) && notCode(v));
   // Labels: "Paciente: Candelaria Hernández Afonso", "VENDEDOR: Celestino Mata Rivas", "Nombre: MOLINA PEÑA, CARLOS ALBERTO".
   for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])(?:${NAME_LABEL_ES})[ \t]*:[ \t]*(?:${TITLE_ES}[ \t]+)?((?:\p{Lu}\.[ \t]*)?(?:${NAME_SEQ}|${CAPS_ES}))`, 'gu'))) {
     const v = m[1];
@@ -281,7 +282,7 @@ function detectSpanish(text, scan, hits, c) {
   }
   // A name before its identity number: "Emilio Durán Cortés, con DNI …", "Raimundo Gil Ortiz (DNI …)",
   // "Purificación Lobato Gil - DNI …", "Joana Ribeiro Santos, NIE …".
-  scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(${NAME_SEQ}|${CAPS_ES})(?=[ \t]*(?:,|\(|-|–)?[ \t]*(?:(?:con|y|provisto de|provista de|titular del?)[ \t]+)?(?<![\p{L}])(?:DNI|NIE|NIF|D\.N\.I\.|N\.I\.E\.|dni|nie|pasaporte|[Nn][ºo] de pasaporte)(?![\p{L}]))`, 'gu'), 'PERSON', 1,
+  scan(new RegExp(String.raw`(?<![\p{L}\p{N}])(${NAME_SEQ}|${CAPS_ES})(?=(?:[ \t]*(?:,|\(|-|–))?[ \t]*(?:(?:con|y|provisto de|provista de|titular del?)[ \t]+)?(?<![\p{L}])(?:DNI|NIE|NIF|D\.N\.I\.|N\.I\.E\.|dni|nie|pasaporte|[Nn][ºo] de pasaporte)(?![\p{L}]))`, 'gu'), 'PERSON', 1,
     (v) => okName(v) && notCode(v) && /[ \t]/.test(v.trim()));
   // "a nombre de Leandro Ríos", "de parte de …", "a la atención de …".
   scan(new RegExp(String.raw`(?<![\p{L}])(?:a nombre de|de parte de|a la atenci[óo]n de|en nombre de|en representaci[óo]n de)[ \t]+(?:${TITLE_ES}[ \t]+)?(${NAME_SEQ})`, 'gu'), 'PERSON', 1, okName);
@@ -305,14 +306,11 @@ function detectSpanish(text, scan, hits, c) {
   for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${ORG_HEAD_ES})(?![\p{L}])(?:[ \t]+(?:de[ \t]+la|de[ \t]+los|de[ \t]+las|del|de|el|la|los|las|y|e|O)?[ \t]*(?:[\p{Lu}\d][\p{L}\p{N}'’.-]*)){1,4}`, 'gu'))) {
     if (lang(m.index) !== 'es') continue;
     const v = m[0];
-    if (/^(?:Hospital|Grupo|Agencia|Escuela|Academia|Residencia|Comunidad de [Pp]ropietarios)[ \t]+(?:de|del)[ \t]+[\p{Lu}][\p{L}-]+$/u.test(v) && placeClass(v.split(/[ \t]+/).pop(), 'es') >= 2) {
-      // "Hospital de Sevilla" names a place more than a house; still an organisation, but only a suggestion.
-    }
     push(m.index, m.index + v.length, 'ORG', { weak: true });
   }
   // In lower case before the name: "la empresa Panadería Calleja", "el colegio San Ignacio", "trabajo en Mercadona".
   // The name stops before "de <place>" ("el colegio San Ignacio de Pamplona") and before a full stop.
-  for (const m of text.matchAll(/(?<=(?<![\p{L}])(?:empresa|colegio|instituto|guardería|academia|clínica|gestoría|asesoría|inmobiliaria|aseguradora|mutua|banco|tienda|taller|restaurante|bar|cafetería|hotel|residencia|farmacia|compañía|operadora|distribuidora|constructora|agencia|fundación|asociación)[ \t]+)(?:[\p{Lu}][\p{L}'’-]+(?:\.(?=[\p{L}]))?)+(?:[ \t]+(?:(?:de|del|de la|y|e|la|el)[ \t]+)?[\p{Lu}][\p{L}'’-]+){0,3}/gu)) {
+  for (const m of text.matchAll(/(?=\S)(?<=(?<![\p{L}])(?:empresa|colegio|instituto|guardería|academia|clínica|gestoría|asesoría|inmobiliaria|aseguradora|mutua|banco|tienda|taller|restaurante|bar|cafetería|hotel|residencia|farmacia|compañía|operadora|distribuidora|constructora|agencia|fundación|asociación)[ \t]+)(?:[\p{Lu}][\p{L}'’-]+(?:\.(?=[\p{L}]))?)+(?:[ \t]+(?:(?:de|del|de la|y|e|la|el)[ \t]+)?[\p{Lu}][\p{L}'’-]+){0,3}/gu)) {
     let v = m[0];
     if (NOT_NAME_ES.test(firstWord(v)) || lang(m.index) !== 'es' || placeClass(v, 'es') >= 2) continue;
     const place = /[ \t]+(?:de|del)[ \t]+([\p{Lu}][\p{L}'’-]+)$/u.exec(v);
@@ -329,7 +327,7 @@ function detectSpanish(text, scan, hits, c) {
   // "el código de la puerta del garaje es *2846#", "la caja fuerte es 0719", "la contraseña es Hotel*Bahia25".
   const secretOk = (v) => (/\d/.test(v) && !/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(v) && !/^(?:19|20)\d{2}$/.test(v) && !/^\d{5}$/.test(v))
     || (/[!?@$%&_*#]/.test(v) && /[\p{L}\p{N}]/u.test(v));
-  scan(/(?<![\p{L}])(?:[Cc][óo]digo(?:[ \t]+(?:de|del)[ \t]+(?:la[ \t]+|el[ \t]+)?(?:portal|puerta|garaje|alarma|acceso|entrada|wifi|wi-fi|caja|candado|buzón|trastero|ascensor|seguridad|desbloqueo|tarjeta)(?:[ \t]+(?:de|del)[ \t]+(?:la[ \t]+|el[ \t]+)?[\p{Ll}]+)?)|[Cc]aja fuerte|PIN|[Pp]in|[Cc]ontraseña(?:[ \t]+(?:del|de la)[ \t]+(?:wifi|wi-fi|WiFi|Wi-Fi|router|ordenador|portátil|correo|banco|cuenta))?|[Cc]lave(?:[ \t]+(?:de|del)[ \t]+[\p{Ll}]+)?)[ \t]*(?:[:=]|es|era|será|pasa a|a)?[ \t]*(?:(?:ahora|nueva)[ \t]+)?["«“]?[ \t]*([0-9A-Za-z*#][0-9A-Za-z*#!?@$%&_.+-]{1,29}[0-9A-Za-z*#!?@$%&_+-])(?![\p{L}\p{N}])/gu, 'SECRET', 1,
+  scan(/(?<![\p{L}])(?:[Cc][óo]digo(?:[ \t]+(?:de|del)[ \t]+(?:la[ \t]+|el[ \t]+)?(?:portal|puerta|garaje|alarma|acceso|entrada|wifi|wi-fi|caja|candado|buzón|trastero|ascensor|seguridad|desbloqueo|tarjeta)(?:[ \t]+(?:de|del)[ \t]+(?:la[ \t]+|el[ \t]+)?[\p{Ll}]+)?)|[Cc]aja fuerte|PIN|[Pp]in|[Cc]ontraseña(?:[ \t]+(?:del|de la)[ \t]+(?:wifi|wi-fi|WiFi|Wi-Fi|router|ordenador|portátil|correo|banco|cuenta))?|[Cc]lave(?:[ \t]+(?:de|del)[ \t]+[\p{Ll}]+)?)(?:[ \t]*(?:[:=]|es|era|será|pasa a|a))?[ \t]*(?:(?:ahora|nueva)[ \t]+)?["«“]?[ \t]*([0-9A-Za-z*#][0-9A-Za-z*#!?@$%&_.+-]{1,29}[0-9A-Za-z*#!?@$%&_+-])(?![\p{L}\p{N}])/gu, 'SECRET', 1,
     (v, m) => secretOk(v) && (lang(m.index) === 'es' || /^(?:[Cc][óo]digo|[Cc]ontraseña|[Cc]aja)/.test(m[0])));
 }
 

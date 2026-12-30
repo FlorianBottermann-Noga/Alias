@@ -545,14 +545,29 @@ const PERSONAL_PREP = /(?<![\p{L}])(?:in|im|aus|bei|von|vom|nach|nahe|from|near)
 const PERSONAL_PREP_RO = /(?<![\p{L}])(?:à|au|en|près\s+de|pres\s+de|vers|depuis|originaire\s+de|desde|cerca\s+de|hacia|junto\s+a)[ \t]+$|(?<![\p{L}])près\s+d['’]$/iu;
 const prepBefore = (lang, before) => (lang === 'fr' || lang === 'es' ? PERSONAL_PREP_RO : PERSONAL_PREP).test(before);
 
+/** Asks for many ranges whether a finding starts in them, without reading a long list each time. */
+function startsIn(list) {
+  const starts = list.map((x) => x.start).sort((a, b) => a - b);
+  return (start, end) => {
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (starts[mid] < start) lo = mid + 1; else hi = mid;
+    }
+    return lo < starts.length && starts[lo] < end;
+  };
+}
+
 /** Sentences (or lines) that are about the writer or a named person, not about travel. */
 function personalSentences(text, persons) {
   const out = [];
+  const personIn = startsIn(persons);
   for (const m of text.matchAll(/[^.!?\n]+(?:[.!?]+|\n|$)/gu)) {
     const start = m.index;
     const end = m.index + m[0].length;
     const s = m[0];
-    const named = persons.some((p) => p.start >= start && p.start < end);
+    const named = personIn(start, end);
     if (!named && !PERSONAL_CUE.test(s)) continue;
     if (TRAVEL.test(s)) continue;
     out.push({ start, end });
@@ -577,14 +592,20 @@ const LIST_AFTER = /^[ \t]*(?:$|\n|[,;·•|)–—\/]|-[ \t])/u;
 // Ways that are not streets.
 const NOT_STREET = /^(?:Heim|Rück|Um|Arbeits|Schul|Aus|Geh|Rad|Fuß|Fuss|Wander|Wald|Feld|Seiten|Lösungs|Rechts|Dienst|Post|Hin|Nach-Hause|Kirch|Leidens|Lebens|Werde|Mittel|Irr|Holz|Königs|Sonder|Zu|Ab|Durch)weg$/u;
 
-/** Index of the word starting exactly at `at` (after spaces), or -1. */
-function wordAt(words, text, at) {
+/** Index of the first word that starts at `at` or later. */
+function firstWordFrom(words, at) {
   let lo = 0;
   let hi = words.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     if (words[mid].start < at) lo = mid + 1; else hi = mid;
   }
+  return lo;
+}
+
+/** Index of the word starting exactly at `at` (after spaces), or -1. */
+function wordAt(words, text, at) {
+  const lo = firstWordFrom(words, at);
   if (lo >= words.length) return -1;
   return /^[ \t]*$/.test(text.slice(at, words[lo].start)) ? lo : -1;
 }
@@ -632,12 +653,18 @@ function findPlaces(text, o = {}) {
   if (!words.length) return [];
   const modelLoc = (o.modelHits || []).filter((x) => x && x.kind === 'LOCATION');
   const found = new Map();
+  const covered = new Set(); // starts of the words inside a found place
+  const taken = (start, end) => {
+    for (let i = firstWordFrom(words, start); i < words.length && words[i].start < end; i++) if (covered.has(words[i].start)) return true;
+    return false;
+  };
   const take = (p, context) => {
     if (!p) return false;
     if (countryUse(text, p.start, fold(text.slice(p.start, p.end)))) return false; // "au Luxembourg": the country
     const old = found.get(p.start);
     if (!old || old.end < p.end) found.set(p.start, { start: p.start, end: p.end, kind: 'LOCATION', source: 'pattern', context: context || (old ? old.context : false) });
     else if (context) old.context = true;
+    for (let i = firstWordFrom(words, p.start); i < words.length && words[i].start < p.end; i++) covered.add(words[i].start);
     return true;
   };
   const slot = (at, strong) => {
@@ -695,13 +722,12 @@ function findPlaces(text, o = {}) {
       for (const m of text.slice(s.start, s.end).matchAll(STREET)) {
         const start = s.start + m.index + m[0].length - m[1].length;
         if (NOT_STREET.test(m[1])) continue;
-        if (![...found.values()].some((x) => start < x.end && start + m[1].length > x.start)) take({ start, end: start + m[1].length }, true);
+        if (!taken(start, start + m[1].length)) take({ start, end: start + m[1].length }, true);
       }
     }
-    for (let i = 0; i < words.length; i++) {
+    for (let i = firstWordFrom(words, s.start); i < words.length && words[i].start < s.end; i++) {
       const w = words[i];
-      if (w.start < s.start || w.start >= s.end) continue;
-      if ([...found.values()].some((x) => w.start >= x.start && w.start < x.end)) continue;
+      if (covered.has(w.start)) continue;
       if (STOP.has(w.key) || COUNTRY.has(w.key)) continue;
       const lang = languageAt(text, w.start);
       const before = text.slice(Math.max(s.start, w.start - 16), w.start);
@@ -736,11 +762,10 @@ function findPlaces(text, o = {}) {
     // Places without a phrase: well-known places anywhere, smaller ones
     // after a preposition, in any spelling ("regensburg", "REGENSBURG").
     // The caller decides whether they are replaced ("Orte" on) or suggested.
-    const spans = [...found.values()];
     let until = 0;
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
-      if (w.start < until || spans.some((x) => w.start >= x.start && w.start < x.end)) continue;
+      if (w.start < until || covered.has(w.start)) continue;
       if (STOP.has(w.key)) continue;
       const capital = /^\p{Lu}/u.test(w.raw);
       // Glued to an address, a path or a file name: not a place in the text.
@@ -780,4 +805,4 @@ function commonPlaceWord(name) {
   return COMMON.has(key) || AMBIGUOUS.has(key) || STOP.has(key) || COMMON_EN.has(key) || STOP_EN.has(key);
 }
 
-module.exports = { findPlaces, placeClass, placeCount, placeEntries, buildGazetteer, fold, personalSentences, commonPlaceWord, germanAt, plausibleName };
+module.exports = { findPlaces, placeClass, placeCount, placeEntries, buildGazetteer, fold, personalSentences, startsIn, commonPlaceWord, germanAt, plausibleName };

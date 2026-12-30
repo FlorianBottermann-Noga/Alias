@@ -318,11 +318,17 @@ function famousParts(text) {
 
 // Well-known names of several words, people and others ("Victoria sponge", "Harland & Wolff").
 const MULTI_KNOWN = [...MULTI, ...ORGS.filter((p) => /\s/.test(p))];
+const LONGEST_KNOWN = Math.max(...MULTI_KNOWN.map((p) => p.length));
 
 /** A span inside a well-known name written out here ("Ada" in "Ada Lovelace", "Victoria" in "Victoria sponge"). */
 function insideFamous(text, start, end) {
+  // Only the text around it: a search to the end for every name would make a long text very slow.
+  const from = Math.max(0, start - LONGEST_KNOWN);
+  const near = text.slice(from, start + LONGEST_KNOWN);
   for (const p of MULTI_KNOWN) {
-    for (let at = text.indexOf(p, Math.max(0, start - p.length)); at >= 0 && at <= start; at = text.indexOf(p, at + 1)) {
+    for (let i = near.indexOf(p); i >= 0; i = near.indexOf(p, i + 1)) {
+      const at = from + i;
+      if (at > start) break;
       if (at + p.length >= end && !/[\p{L}]/u.test(text[at - 1] || '') && !/[\p{L}]/u.test(text[at + p.length] || '')) return true;
     }
   }

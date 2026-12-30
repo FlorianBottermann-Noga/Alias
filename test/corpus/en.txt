@@ -95,6 +95,7 @@ Postcode [BS3 4QP|ADDRESS], please send the parcel there.
 ## Accounts and cards
 Please pay into [GB25 BARC 2003 5377 4512 36|IBAN].
 IBAN: [IE87 BOFI 9000 1744 2198 63|IBAN]
+my iban is [gb25 barc 2003 5377 4512 36|IBAN], thanks
 My card number is [4111 1111 1111 1111|CARD], expiry 09/28.
 sort code [20-45-77|ID], account number [31926855|ID]
 account no. [40382716|ID]

@@ -17,7 +17,7 @@ const { DOCUMENTS } = require('./shield-store');
 const { SECTIONS } = require('./store');
 const { localStamp } = require('./library');
 const { markOfTheWeb } = require('./downloads');
-const { t, tm } = require('./i18n');
+const { t, tm, known } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
 // its sandboxed world, it could send any message on any channel. So every
@@ -456,7 +456,13 @@ function registerIpc(ctx) {
     const tab = store.find(id);
     const entry = tabs.entry(id);
     if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht geschützt. Deshalb hat Alias den Text nicht eingefügt.') };
-    const result = await shield.composeSubmit(id, text, choicesOf(choices));
+    let result;
+    try {
+      result = await shield.composeSubmit(id, text, choicesOf(choices));
+    } catch (err) {
+      // Nothing goes into the page; the reason, if it is one of ours.
+      return { ok: false, error: err && known(err.message) ? tm(err.message) : t('Alias konnte den Text nicht pseudonymisieren. Der Text ist nicht auf der Seite.') };
+    }
     if (result.cancelled) return { ok: false, cancelled: true };
     const wc = entry.view.webContents;
     if (wc.isDestroyed()) return { ok: false };
