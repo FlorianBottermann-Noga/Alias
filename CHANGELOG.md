@@ -25,8 +25,16 @@ Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stel
 **Lesemodus, Diktat und Rechtschreibung**
 
 - **Lesemodus:** Listen, Tabellen, Bilderreihen und Programmcode erscheinen vollständig. Kürzt Alias eine sehr lange Seite, sagt es das.
-- **Diktat:** Zahlen werden nicht mehr gekürzt.
+- **Diktat:** Zahlen werden nicht mehr gekürzt. Deine Worte landen immer in dem Text, für den du sie gesprochen hast, auch wenn du inzwischen den Tab gewechselt hast.
 - **Rechtschreibung:** Antwortet die Prüfung von Windows nicht mehr, startet Alias sie neu oder benutzt seine eigene.
+
+**Bedienung**
+
+- **Texte in „Dokumente“:** Wechselst du schnell zu einem anderen Dokument, gehen deine letzten Worte nicht mehr verloren. Ein zu langer Text bleibt offen, und Alias sagt dir, warum.
+- **App-Sperre:** Nach dem Sperren steht in der Oberfläche nichts mehr von dir, auch nicht unsichtbar im Hintergrund.
+- **Schmale Fenster und große Schrift:** Alle Knöpfe bleiben erreichbar.
+- **Tastatur:** Die Liste der Tastenkürzel in der Hilfe ist jetzt vollständig. Ordner in „Dokumente“ klappst du mit den Pfeiltasten auf und zu. Auf französischen Tastaturen wechselst du die Tabs ohne die Umschalttaste.
+- **Tab umbenennen:** Alias speichert nur noch einen Namen, den du selbst eingegeben hast.
 
 **Updates und Installation**
 
