@@ -22,6 +22,7 @@ const DATA = process.env.SMOKE_DATA || fs.mkdtempSync(path.join(os.tmpdir(), 'al
 const OUT = path.resolve(process.env.SMOKE_OUT || path.join(__dirname, '..', 'smoke-output'));
 const STARTS = Number(process.env.SMOKE_STARTS) || 3;
 const OTHER = 'Anderes Programm';
+const SIZE = { width: 1100, height: 700 }; // of the window when Alias was last closed
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP *.test 127.0.0.1');
 
@@ -35,6 +36,7 @@ app.setPath('userData', DATA);
 process.env.ADK_ACCOUNT_LOOKUP = '0';
 if (!process.env.SMOKE_DATA) {
   fs.writeFileSync(path.join(DATA, 'tabs.json'), JSON.stringify({
+    window: { x: 40, y: 40, ...SIZE },
     settings: { termsAccepted: { version: require('../src/main/config').TERMS_VERSION, at: '2026-12-08T09:30:00.000Z' } },
   }));
 }
@@ -107,6 +109,18 @@ const check = (name, ok, detail) => {
   if (process.env.SMOKE_TRACE || !ok) console.error(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(detail)}`}`);
 };
 
+/** GNOME shows the window as large as it was, and Alias would save that size again. */
+async function sizeKept(win, when) {
+  const same = (w, h) => w === SIZE.width && h === SIZE.height;
+  let seen;
+  await waitFor(async () => {
+    const w = await alias(); const n = win.getNormalBounds();
+    seen = { gnome: [w.w, w.h], alias: [n.width, n.height] };
+    return same(...seen.gnome) && same(...seen.alias);
+  }, 5000);
+  check(`the window keeps its size: ${when}`, same(...seen.gnome) && same(...seen.alias), seen);
+}
+
 async function secondStarts(win) {
   const cases = {
     'behind another window': async () => {},
@@ -132,6 +146,7 @@ async function secondStarts(win) {
     check(`a second start brings Alias to the front with the keyboard: ${name}, ${good} of ${STARTS}`, good === STARTS, last);
   }
   win.unmaximize();
+  await sizeKept(win, 'after maximising');
 }
 
 async function sharing(win) {
@@ -202,6 +217,7 @@ async function main() {
   await gnome('(Main.overview.hide(), 1)');
   const win = await waitFor(() => dockApp.getWindow(), 15000);
   check('GNOME shows the window', await waitFor(alias, 15000), await windows());
+  await sizeKept(win, 'after a new start');
   const other = start({ SMOKE_ROLE: 'other', SMOKE_DATA: `${DATA}-other` });
   await waitFor(async () => (await windows()).some((w) => w.title === OTHER), 15000);
   const { ScreenLockWatch } = require('../src/main/screenlock');

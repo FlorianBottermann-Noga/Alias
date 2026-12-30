@@ -418,12 +418,12 @@ async function capture(name) {
   const win = dockApp.getWindow();
   const bounds = win.getBounds();
   const scale = screen.getDisplayMatching(bounds).scaleFactor;
-  const sources = await desktopCapturer.getSources({
+  // A window that has just appeared is not in the list at once.
+  const source = await waitFor(async () => (await desktopCapturer.getSources({
     types: ['window'],
     thumbnailSize: { width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) },
-  });
-  const source = sources.find((s) => s.id === win.getMediaSourceId());
-  if (!source || source.thumbnail.isEmpty()) return check(`screenshot ${name}`, false, 'window not capturable');
+  })).find((s) => s.id === win.getMediaSourceId() && !s.thumbnail.isEmpty()), 5000);
+  if (!source) return check(`screenshot ${name}`, false, 'window not capturable');
   fs.writeFileSync(path.join(OUT, `${name}.png`), source.thumbnail.toPNG());
 }
 
@@ -451,9 +451,22 @@ const PANEL_OPEN = "(!document.querySelector('#composer').hidden && !document.qu
 // bar leads to the right panel of a protected tab, or offers to protect it.)
 const openShieldPage = () => dockApp.getWindow().webContents.send('command', 'settings', 'shield');
 
+// Chromium drops every key until a page has been drawn for the first time.
+// Under Wayland that can take a moment after the window is there: wait until
+// a harmless key arrives.
+async function keysArrive(wc) {
+  await wc.executeJavaScript(`window.__keyArrived = false; window.addEventListener('keyup', () => { window.__keyArrived = true; }, { once: true, capture: true })`);
+  return waitFor(() => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+    return wc.executeJavaScript('window.__keyArrived');
+  }, 15000);
+}
+
 async function typeAndSend(wc, text) {
   await wc.executeJavaScript(`document.querySelector('#prompt').focus()`, true);
   wc.focus();
+  await keysArrive(wc);
   await wc.insertText(text);
   await wait(400); // the preload reports typing after a short pause
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });

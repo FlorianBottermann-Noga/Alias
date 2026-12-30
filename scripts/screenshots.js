@@ -241,8 +241,11 @@ async function run() {
   await waitFor(() => win.isVisible());
   win.setContentSize(WIDTH, HEIGHT);
   win.setAlwaysOnTop(true);
-  win.minimize();
-  win.restore();
+  // Under Wayland the window would stay minimised and never be drawn.
+  if (process.platform !== 'linux') {
+    win.minimize();
+    win.restore();
+  }
   win.focus();
   const ui = (code) => win.webContents.executeJavaScript(code);
   await waitFor(() => !win.webContents.isLoading());
