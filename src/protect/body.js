@@ -29,10 +29,11 @@ function encodeLatin1(text) {
 /**
  * One form or query value: UTF-8 escapes, or Latin-1 when they are no
  * valid UTF-8. A value that cannot be read must never be skipped unread.
+ * A "%" that starts no escape ("100% M%C3%BCller") is an ordinary character.
  */
 function decodeFormValue(raw) {
   const plain = raw.replace(/\+/g, ' ');
-  try { return { value: decodeURIComponent(plain), latin1: false }; } catch (_) {
+  try { return { value: decodeURIComponent(plain.replace(/%(?![0-9a-f]{2})/gi, '%25')), latin1: false }; } catch (_) {
     return { value: decodeLatin1(plain), latin1: true };
   }
 }
@@ -61,6 +62,12 @@ function looksLikeJson(s) {
   const t = s.trimStart();
   if (!(t.startsWith('{') || t.startsWith('['))) return false;
   try { JSON.parse(s); return true; } catch (_) { return false; }
+}
+
+/** A body that is one JSON string: its escapes ("\n" before a name) must be opened too. */
+function isJsonString(s) {
+  if (!s.trimStart().startsWith('"')) return false;
+  try { return typeof JSON.parse(s) === 'string'; } catch (_) { return false; }
 }
 
 /**
@@ -99,51 +106,45 @@ async function rewriteJson(json, fn, depth = 0) {
 // ({"href": "https://…/search?q=Hiltrud+Pfannenstiel"}). Encoded, the
 // name would slip past the check of the plain string.
 const URL_LIKE = /^(?:https?:\/\/[^\s]+|\/[^\s?#]*)\?[^\s]*$/i;
-const FORM_LIKE = /^[^\s=&?#/]+=[^\s&]*(?:&[^\s=&]+=[^\s&]*)*$/;
+const FORM_LIKE = /^[^\s=&?#/]+=\S*$/;
 
 /**
- * Calls fn for every query value of a URL (and nested URLs/JSON inside it)
- * and rebuilds the URL if something changed. Hash and path stay as they are.
+ * Calls fn for every query value of a URL (and nested URLs/JSON inside it).
+ * Only values that change are written anew: the rest of the query, path and
+ * hash stay byte for byte.
  */
 async function rewriteUrl(value, fn, depth = 0) {
-  const absolute = /^https?:\/\//i.test(value);
-  let url;
-  try { url = new URL(value, 'http://relative.invalid'); } catch (_) { return value; }
-  let changed = false;
-  const next = new URLSearchParams();
-  for (const [k, v] of url.searchParams) {
-    const nv = await rewriteString(v, fn, depth + 1);
-    if (nv !== v) changed = true;
-    next.append(k, nv);
-  }
-  if (!changed) return value;
-  url.search = next.toString();
-  return absolute ? url.toString() : url.toString().slice('http://relative.invalid'.length);
+  const hash = value.indexOf('#');
+  const end = hash < 0 ? value.length : hash;
+  const start = value.indexOf('?') + 1;
+  if (!start || start > end) return value;
+  const query = value.slice(start, end);
+  const next = await rewriteForm(query, fn, depth + 1);
+  return next === query ? value : value.slice(0, start) + next + value.slice(end);
 }
 
+/**
+ * Calls fn for the texts in one value. An address or a form is taken apart
+ * first, so a hit in one of its values never leaves the others unread; then
+ * it is looked at as a whole (path, field names). The second argument of fn
+ * is the text as it was before its own values were replaced.
+ */
 async function rewriteString(value, fn, depth = 0) {
   if (typeof value !== 'string') return value;
   if (depth < MAX_DEPTH) {
     if (looksLikeJson(value)) return rewriteJson(value, fn, depth + 1);
-    if (URL_LIKE.test(value)) {
-      // The address as a whole (e.g. known values), then each query value.
-      const whole = await fn(value);
-      return whole !== value ? whole : rewriteUrl(value, fn, depth);
-    }
-    if (FORM_LIKE.test(value) && value.includes('=')) {
-      const whole = await fn(value);
-      return whole !== value ? whole : rewriteForm(value, fn, depth + 1);
-    }
+    if (URL_LIKE.test(value)) return fn(await rewriteUrl(value, fn, depth), value);
+    if (FORM_LIKE.test(value)) return fn(await rewriteForm(value, fn, depth + 1), value);
   }
-  return fn(value);
+  return fn(value, value);
 }
 
 async function rewriteForm(text, fn, depth = 0) {
   const parts = text.split('&');
   let changed = false;
   for (let i = 0; i < parts.length; i++) {
+    // Without "=" the part itself is the value ("/c?max@example.org").
     const eq = parts[i].indexOf('=');
-    if (eq < 0) continue;
     const raw = parts[i].slice(eq + 1);
     const { value, latin1 } = decodeFormValue(raw);
     const next = await rewriteString(value, fn, depth);
@@ -249,10 +250,15 @@ async function rewriteBody(buf, contentType, fn) {
 
   let next;
   let format;
-  if (type.includes('json') || looksLikeJson(text)) {
+  const isJson = looksLikeJson(text) || isJsonString(text);
+  // A form has no spaces before its first "=": with them it is plain text
+  // sent under a form's content type (jQuery's $.post(url, text)).
+  const isForm = /\s/.test(text) ? type.includes('x-www-form-urlencoded') && /^[^\s=&]+=/.test(text)
+    : type.includes('x-www-form-urlencoded') || /^[^=&]+=/.test(text);
+  if (type.includes('json') || isJson) {
     format = 'json';
-    next = looksLikeJson(text) ? await rewriteJson(text, fn) : await fn(text);
-  } else if (type.includes('x-www-form-urlencoded') || (!/\s/.test(text) && /^[^=&]+=/.test(text))) {
+    next = isJson ? await rewriteJson(text, fn) : await fn(text, text);
+  } else if (isForm) {
     format = 'form';
     next = await rewriteForm(text, fn);
   } else {
@@ -268,9 +274,10 @@ async function rewriteBody(buf, contentType, fn) {
 function bodyText(buf) {
   if (!buf || !buf.length) return '';
   const text = decodeUtf8(buf);
-  if (text === null) return buf.toString('latin1');
+  // Binary: read both ways, "Müller" may stand in it as UTF-8 or as Latin-1.
+  if (text === null) return `${buf.toString('latin1')}\n${buf.toString('utf8')}`;
   // JSON escapes like ü must not hide a value from the check.
-  if (looksLikeJson(text)) {
+  if (looksLikeJson(text) || isJsonString(text)) {
     try { return JSON.stringify(JSON.parse(text), (_k, v) => v).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); } catch (_) { /* fall through */ }
   }
   return decodePercent(text.replace(/\+/g, ' '));

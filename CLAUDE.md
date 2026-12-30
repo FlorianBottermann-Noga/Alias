@@ -693,18 +693,22 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    step 22d checks both.
 2. Every paused request: sign-in requests (`signInOf`, `providers.authKind`)
    are not rewritten. Only sign-in services (`provider`: Google, Microsoft,
-   Apple, OpenAI, Auth0 …) are trusted on their name alone; a sign-in host
+   Apple, OpenAI …) are trusted on their name alone; a sign-in host
    ("login.…") or path ("/auth/", "/login") only on the page's own site or
-   as the page itself, and those still get the strict last check without
+   as the page itself (`isAuthTenant` hosts at Auth0, Okta and Clerk
+   anywhere), and those still get the strict last check without
    the user's identity (`plainLeaks(…, { identity: false })`: e-mail,
    phone and "Meine Angaben" may go, someone else's name or IBAN may not).
-   A sign-in path on another site is an ordinary request (a tracker's
-   "/collect/login.gif?d=…"). Otherwise query values and the body (JSON
+   A sign-in host or path on another site is an ordinary request (a
+   tracker's "id.stats.example" or "/collect/login.gif?d=…"). Otherwise
+   query values and the body (JSON
    string literals and keys in place, form fields – Latin-1 escapes read
-   as such, never skipped –, multipart text parts incl. JSON/XML parts,
-   nested JSON) are analysed. A search typed before the tab's protection
-   is up (new tab, address bar) is kept (`shield.early`) and counts as
-   submitted once it is. Text the user typed (from
+   as such, never skipped, a part without "=" is a value –, multipart text
+   parts incl. JSON/XML parts, nested JSON) are analysed. The path of an
+   address is never rewritten, only searched for known values (strict last
+   check below). A search typed before the tab's protection
+   is up (new tab, address bar, a view being built anew) is kept
+   (`shield.early`) and counts as submitted once it is. Text the user typed (from
    the preload's `shield:typed`, sent on **every keystroke** so search
    suggestions and drafts are covered; the live count is debounced in
    main) gets the full analysis (patterns + NER + lists + known vault
@@ -808,7 +812,12 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    bodies (binary, file parts, bodies the browser does not hand over –
    files from disk show up as empty `postDataEntries`) are never
    rewritten: blocked if their readable parts hold a known value
-   (`shield.leaks`), otherwise they pass. Files the user picks, drops or
+   (`shield.leaks`; binary data read as UTF-8 and as Latin-1), otherwise
+   they pass. Text fields sent next to a file from disk cannot be rewritten
+   either, but read: the same analysis as for any body, and if it would
+   replace something the request is blocked with a notice
+   (`findsNextToFile`; keys of the page's file store are not counted).
+   Files the user picks, drops or
    pastes always go through Alias's `#files` sheet, so what remains is
    data the page packed itself (telemetry blobs). Asking first
    (`askUpload`: "Unlesbare Daten senden?" with "Senden"/"Blockieren";
@@ -821,12 +830,18 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    The page must never learn its real address: a main-frame document whose
    URL changed is aborted and reloaded with the placeholder URL
    (`isMainDocument`, `tab.renavigated`) instead of `continueRequest({url})`,
-   which would leave `location.href` with the real value. The `Referer` is
+   which would leave `location.href` with the real value; its part after
+   "#" goes along unless it holds a protected value. The `Referer` is
    rewritten like the URL. `pushState` addresses go through
    `shield.pseudonymiseUrl` (tabs.js `did-navigate-in-page`) and the preload
    calls `history.replaceState` (`shield:url`). Address-bar input of a
    protected tab counts as submitted (`ipc.js` `tab:navigate`).
-   `body.rewriteString` also opens URLs and form strings found inside values.
+   `body.rewriteString` also opens URLs and form strings found inside
+   values: each of their values first, then the string as a whole; only what
+   has a finding is written anew, the rest stays byte for byte.
+   While a tab closes its requests are still checked (a rebuilt tab's old
+   view keeps its interception until it is gone); one that cannot be checked
+   (Alias is locked) is failed like any other, only without a notice.
    Last check: if a known value only shows up after URL-decoding the
    outgoing URL/Referer/body (`decodeLoose`, `hiddenLeaks`), the request is
    blocked. Whole words only (`findTerm`), and not if it is in the decoded
@@ -1251,7 +1266,9 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
   pauses and protects there. A page can mark a chat field as a sign-in
   field: the user sees the amber tag, and only single words or phone
   numbers typed there are let through.
-- WebSocket frames cannot be rewritten via CDP; leaks are only warned about.
+- WebSocket frames cannot be rewritten via CDP; leaks (text and binary
+  frames, the address of the connection) are only warned about, and what the
+  page compressed or encrypted itself cannot be read.
   With the composer on, the page never has the real text to send there.
   WebRTC data channels are neither rewritten nor watched (video calls need
   WebRTC); `WebTransport` is removed from protected tabs' pages.

@@ -26,12 +26,12 @@ const { analyze, apply, tokensFor, normalize, isProse, findTerm } = require('../
 const { resolveSpans } = require('../protect/patterns');
 const { isKind } = require('../protect/kinds');
 const { TypingMemory } = require('../protect/typing');
-const { rewriteBody, rewriteString, rewriteUrl, rewriteForm, bodyText, multipartFiles, decodePercent, decodeFormValue } = require('../protect/body');
-const { isPromptEndpoint, authKind } = require('../protect/providers');
+const { rewriteBody, rewriteUrl, rewriteForm, bodyText, multipartFiles, decodePercent, decodeFormValue } = require('../protect/body');
+const { isPromptEndpoint, authKind, isAuthTenant } = require('../protect/providers');
 const { buildMatchers, findProfile } = require('../protect/profile');
 const { siteOf } = require('./urls');
 const { DOCUMENTS } = require('./shield-store');
-const { t } = require('./i18n');
+const { t, lang } = require('./i18n');
 
 // The page "Dokumente" uses the right panel without a page: its id there,
 // and the documents vault (the same placeholders as "Geschützte Ordner").
@@ -63,6 +63,8 @@ const MIN_CHUNK = 64;
 const NOTICE_BURST_MS = 15 * 1000;
 const LOGIN_TTL = 10 * 60 * 1000; // sign-in values typed into the page pass unchanged
 const PREVIEW_DELAY = 250;
+const PREVIEW_MAX = 200000; // no live count for longer text (sent, it is checked all the same)
+const TYPED_KEEP = 100000; // of texts typed earlier
 // Kinds that never leave in plain text without the user's say (strict check).
 const GUARDED_KINDS = new Set(['PERSON', 'ADDRESS', 'EMAIL', 'PHONE', 'IBAN', 'CARD', 'ID', 'SECRET', 'OTHER']);
 const WORDY_KINDS = new Set(['PERSON', 'ADDRESS', 'OTHER']);
@@ -82,14 +84,9 @@ function decodeLoose(text) {
   return s;
 }
 
-// Query values of a URL; a query with Latin-1 escapes ("q=M%FCller") is read as such.
-function queryOf(url) {
-  if (!url.protocol.startsWith('http')) return { values: [], latin1: false };
-  const raw = url.search.slice(1);
-  const fields = raw ? raw.split('&').filter((x) => x.includes('=')).map((x) => decodeFormValue(x.slice(x.indexOf('=') + 1))) : [];
-  if (fields.some((x) => x.latin1)) return { values: fields.map((x) => x.value), latin1: true };
-  return { values: [...url.searchParams.values()], latin1: false };
-}
+/** Does a query hold anything to check? (Values; a part without "=" is one.) */
+const hasQueryText = (query) => query.split('&')
+  .some((x) => /[\p{L}\p{N}]/u.test(decodeFormValue(x.slice(x.indexOf('=') + 1)).value));
 
 const header = (headers, name) => {
   const key = Object.keys(headers || {}).find((k) => k.toLowerCase() === name);
@@ -124,14 +121,17 @@ class Shield {
   async attach(tabId, wc, partition, { signInHint = false } = {}) {
     const old = this.tabs.get(tabId);
     if (old && old.wc === wc) return;
-    // A rebuilt view while the old one is still closing: drop the old entry.
-    if (old) this.detach(tabId);
+    // A rebuilt view while the old one is still closing: the entry changes
+    // hands, but the old page keeps its interception until it is gone, or
+    // what it sends while it unloads would leave unchecked.
+    if (old && old.closing && !old.wc.isDestroyed()) clearTimeout(old.previewTimer);
+    else if (old) this.detach(tabId);
     const tab = {
       id: tabId, wc, partition,
       typed: [], submits: [], decisions: new Map(), pendingReviews: new Map(), renavigated: new Set(), mainFrameId: null,
       replaced: 0, blocked: 0, live: null, draft: null, uploadsAllowed: false, closing: false, released: new Map(), allowed: new Map(), signInHint, warned: new Map(),
       approved: [], approvedUntil: 0, typing: new TypingMemory(),
-      contextId: null, shared: new Map(), sharedPending: new Set(),
+      contextId: null, shared: new Map(), sharedPending: new Set(), starting: true,
     };
     this.tabs.set(tabId, tab);
     const dbg = wc.debugger;
@@ -160,6 +160,7 @@ class Shield {
       if (this.tabs.get(tabId) === tab) this.detach(tabId, wc);
       throw err;
     }
+    tab.starting = false;
     this.recognizer.warmUp();
     const early = this.early && this.early.get(tabId);
     if (early) {
@@ -185,11 +186,11 @@ class Shield {
     const vault = this.store.vault(tab.partition);
     const draftVault = vault.draft();
     let created = false;
-    const fn = async (s) => {
-      const plan = await this.plan(tab, s);
+    const fn = async (s, origin = s) => {
+      const plan = await this.plan(tab, origin);
       if (!plan || !plan.spans.length) return s;
-      const decided = this.decision(tab, s);
-      const spans = decided ? decided.spans : plan.spans;
+      const decided = this.decision(tab, origin);
+      const spans = Shield.carry(s, origin, decided ? decided.spans : plan.spans);
       if (!spans.length) return s; // the user chose to send it as written
       const r = apply(s, spans, plan.draft && !decided ? draftVault : vault);
       if (r.replaced.some((x) => x.created)) created = true;
@@ -342,7 +343,7 @@ class Shield {
       }
     } else if (method === 'Target.targetDestroyed') {
       tab.shared.delete(params.targetId);
-    } else if (method === 'Network.webSocketFrameSent') {
+    } else if (method === 'Network.webSocketCreated' || method === 'Network.webSocketFrameSent') {
       this.checkWebSocket(tab, params);
     } else if (method === 'Page.fileChooserOpened') {
       this.onFileChooser(tab, params, sessionId).catch(() => {});
@@ -382,12 +383,16 @@ class Shield {
   onTyped(tabId, text) {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
-    const typed = normalize(text).slice(0, 100000);
+    // Whole, however long: a page may send its end on its own.
+    const typed = normalize(text);
     if (typed.length < 3) { Shield.endLive(tab); this.onActivity(tabId); return; }
     const now = Date.now();
     tab.typed = tab.typed.filter((x) => now - x.at < TYPED_TTL && !typed.startsWith(x.text) && x.text !== typed);
+    // Only the newest one: every change of a long text is another state of it.
+    if (typed.length > TYPED_KEEP) tab.typed = tab.typed.map((x) => ({ ...x, text: x.text.slice(0, TYPED_KEEP) }));
     tab.typed.push({ text: typed, at: now });
     if (tab.typed.length > 20) tab.typed.shift();
+    if (typed.length > PREVIEW_MAX) { Shield.endLive(tab); this.onActivity(tabId); return; }
     // Typed text arrives on every keystroke; the live count needs the model,
     // so it waits for a short pause.
     clearTimeout(tab.previewTimer);
@@ -397,9 +402,10 @@ class Shield {
   /** The user pressed Enter or clicked a button while text was entered. */
   onSubmit(tabId, text) {
     const tab = this.tabs.get(tabId);
-    if (!tab) {
-      // Typed before the tab's protection is up (a search in a new tab):
-      // kept until attach(), so its requests still get the full check.
+    if (!tab || tab.starting || tab.closing) {
+      // Typed before the tab's protection is up (a search in a new tab, or
+      // in one whose view is just being built anew): kept until attach(), so
+      // its requests still get the full check.
       if (!this.early) this.early = new Map();
       this.early.set(tabId, { text: String(text || ''), at: Date.now() });
       return;
@@ -450,6 +456,13 @@ class Shield {
       tab.live = plan ? { count: plan.spans.length, kinds: [...new Set(plan.spans.map((x) => x.kind))] } : null;
       this.onActivity(tab.id);
     } catch (_) { /* only an indicator */ }
+  }
+
+  /** A text the panel cannot take was held back from the page: say so, and where it can go. */
+  tooLong(tabId, max) {
+    const tab = this.tabs.get(tabId);
+    if (!tab) return;
+    this.warn(tab, 'long', t('Dieser Text ist zu lang für die rechte Leiste (mehr als {n} Zeichen). Lange Texte schützt du unter „Dokumente“. Speichere den Text dafür als Datei und füge die Datei dort hinzu.', { n: max.toLocaleString(lang()) }));
   }
 
   /**
@@ -580,7 +593,11 @@ class Shield {
         tab.renavigated.add(result.url);
         if (tab.renavigated.size > 50) tab.renavigated.delete(tab.renavigated.values().next().value);
         const referrer = header(p.request.headers, 'referer');
-        tab.wc.loadURL(result.url, referrer ? { httpReferrer: result.referrer || referrer } : {}).catch(() => { /* did-fail-load */ });
+        // The part after "#" is no part of the request, but the page needs
+        // it (its own routes, a sign-in's answer).
+        const hash = String(p.request.urlFragment || '');
+        const held = hash && (this.plainLeaks(tab, hash).length || this.hiddenLeaks(tab, hash).length);
+        tab.wc.loadURL(held ? result.url : result.url + hash, referrer ? { httpReferrer: result.referrer || referrer } : {}).catch(() => { /* did-fail-load */ });
         return;
       }
       const params = { requestId };
@@ -589,8 +606,11 @@ class Shield {
       if (result.headers) params.headers = result.headers;
       await send('Fetch.continueRequest', params);
     } catch (err) {
-      if (tab.closing || tab.wc.isDestroyed()) return;
+      // Failed also while the tab closes (Alias locks, the page's last
+      // beacons): left paused, it might go out as it is once the debugger
+      // lets go of the page. Only the notice is left out then.
       try { await send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); } catch (_) { /* gone */ }
+      if (tab.closing || tab.wc.isDestroyed()) return;
       tab.blocked += 1;
       this.warn(tab, 'unchecked', t('Alias hat eine Anfrage der Seite blockiert, weil die Pseudonymisierung sie nicht prüfen konnte.'), 'error');
       this.onActivity(tab.id);
@@ -752,6 +772,23 @@ class Shield {
     return resolveSpans(text, found).map((x) => ({ ...x, value: text.slice(x.start, x.end) }));
   }
 
+  /**
+   * The findings of an address or form, in the same text after its own
+   * values were replaced (rewriteString): what is still there of them.
+   */
+  static carry(text, origin, spans) {
+    if (text === origin) return spans;
+    const found = [];
+    const seen = new Set();
+    for (const x of [...spans].sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
+      const as = origin.slice(x.start, x.end);
+      if (!as || seen.has(as)) continue;
+      seen.add(as);
+      for (let at = text.indexOf(as); at >= 0; at = text.indexOf(as, at + as.length)) found.push({ ...x, start: at, end: at + as.length });
+    }
+    return found;
+  }
+
   /** Caches the user's decision for a text (DECISION_TTL); old ones are dropped. */
   decide(tab, text, spans) {
     const now = Date.now();
@@ -895,10 +932,30 @@ class Shield {
   signInOf(tab, p, sessionId) {
     const kind = authKind(p.request.url);
     if (!kind || kind === 'provider') return kind;
-    if (kind === 'host') return 'checked';
+    if (isAuthTenant(p.request.url)) return 'checked'; // a page's own sign-in at Auth0, Okta …
     const topLevel = !sessionId && p.resourceType === 'Document' && Boolean(tab.mainFrameId) && p.frameId === tab.mainFrameId;
     const site = siteOf(Shield.pageUrl(tab));
     return topLevel || (site && site === siteOf(p.request.url)) ? 'checked' : null;
+  }
+
+  /** Name recognition failed or is still loading, and no preview says so. */
+  warnModel(tab) {
+    this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar. Was du gesendet hast, hat Alias nur auf Angaben mit festem Aufbau und auf Einträge aus den Listen geprüft. Namen kann Alias dabei übersehen haben.'));
+  }
+
+  /**
+   * Text that travels next to a file from disk (the fields of its form): it
+   * can be read, but not rewritten, or the file would be lost. Whether an
+   * ordinary body would have had something replaced in it. Not counted: the
+   * page's own key for its file store (S3, Google Cloud Storage), which
+   * signs such uploads and is nobody's.
+   */
+  async findsNextToFile(tab, body, contentType, prompt) {
+    const plans = [];
+    await rewriteBody(body, contentType, async (s, origin = s) => { plans.push(await this.plan(tab, origin, { prompt })); return s; });
+    if (plans.some((x) => x && x.modelMissing)) this.warnModel(tab);
+    const service = (plan, x) => plan.mode !== 'full' && (x.kind === 'SECRET' || /\.gserviceaccount\.com$/i.test(x.value));
+    return plans.some((plan) => plan && plan.spans.some((x) => !service(plan, x)));
   }
 
   async process(tab, p, send, sessionId) {
@@ -924,20 +981,20 @@ class Shield {
       const leaked = this.plainLeaks(tab, String(request.url || ''));
       return leaked.length ? this.blockPlain(tab, leaked) : {};
     }
-    const query = queryOf(url);
-    const queryValues = query.values;
+    const query = url.protocol.startsWith('http') ? url.search.slice(1) : '';
     // The Referer carries the address of the page, query included
     // (".../search?q=…"): checked like the request's own address.
     const referer = header(request.headers, 'referer');
     const refererQuery = /\?./.test(referer);
-    if (!hasBody && !refererQuery && !queryValues.some((v) => /[\p{L}\p{N}]/u.test(v))) {
+    if (!hasBody && !refererQuery && !hasQueryText(query)) {
       // Nothing to rewrite, but the path and the headers may still carry a
       // value the page read from the screen (/profil/Hiltrud%20Pfannenstiel).
       const leaked = this.plainLeaks(tab, Shield.outgoingText(request.url, request.headers, ''));
       return leaked.length ? this.blockPlain(tab, leaked) : {};
     }
 
-    let body = hasBody ? await this.bodyOf(p, send) : null;
+    const body = hasBody ? await this.bodyOf(p, send) : null;
+    const contentType = header(request.headers, 'content-type');
     // Files picked from disk travel without their bytes: CDP lists them as
     // empty entries. Such a body cannot be rewritten either (the files would
     // be lost), so it is treated like one the browser did not hand over.
@@ -946,6 +1003,10 @@ class Shield {
       const readable = Shield.outgoingText(request.url, request.headers, body ? bodyText(body) : '');
       const leaked = [...this.plainLeaks(tab, readable), ...this.leaks(tab, body ? bodyText(body) : '').map((v) => this.labelOf(tab, v))];
       if (leaked.length) return this.blockPlain(tab, leaked);
+      if (body && await this.findsNextToFile(tab, body, contentType, prompt)) {
+        this.warn(tab, 'next-to-file', t('Alias hat eine Anfrage der Seite blockiert. Neben einer Datei enthielt sie persönliche Angaben, die Alias dort nicht ersetzen kann. Sende den Text und die Datei getrennt oder schreibe den Text in die rechte Leiste.'), 'error');
+        return { block: true };
+      }
       // Right after the user let checked files go, that is them. Files the
       // user picks always come through Alias's dialog, so anything else
       // is data the page made itself (blobs, packed telemetry): it goes
@@ -954,7 +1015,6 @@ class Shield {
       if (this.store.settings.askUnreadable !== true) return {};
       return (await this.askUpload(tab.id, { url: request.url, size: body ? body.length : 0, files: partial })) ? {} : { block: true };
     }
-    const contentType = header(request.headers, 'content-type');
 
     // Pass 1: look at every string, collect what needs the user's eye.
     const plans = new Map();
@@ -962,7 +1022,7 @@ class Shield {
       if (!plans.has(s)) plans.set(s, await this.plan(tab, s, { prompt }));
       return s;
     };
-    for (const v of queryValues) await rewriteString(v, collect);
+    if (query) await rewriteForm(query, collect);
     if (refererQuery) await rewriteUrl(referer, collect);
     let format = 'empty';
     let files = false;
@@ -980,11 +1040,9 @@ class Shield {
       for (const x of waiting) plans.set(x.s, await this.plan(tab, x.s, { prompt }));
     }
 
-    // Name recognition failed or is still loading: say so, the request
-    // was only checked with patterns and lists (the preview says it too).
-    if ([...plans.values()].some((x) => x && x.modelMissing && !x.needsReview)) {
-      this.warn(tab, 'model', t('Die Namenserkennung ist gerade nicht verfügbar. Was du gesendet hast, hat Alias nur auf Angaben mit festem Aufbau und auf Einträge aus den Listen geprüft. Namen kann Alias dabei übersehen haben.'));
-    }
+    // The request was only checked with patterns and lists: say so (the
+    // preview says it too).
+    if ([...plans.values()].some((x) => x && x.modelMissing && !x.needsReview)) this.warnModel(tab);
 
     // Files the user checked in Alias and let go pass as they are.
     let own = false;
@@ -1022,11 +1080,11 @@ class Shield {
     let created = false;
     let count = 0;
     const analysed = []; // decoded strings as sent, for the last check
-    const replace = (s) => {
-      const plan = plans.get(s);
+    const replace = (s, origin = s) => {
+      const plan = plans.get(origin);
       if (!plan || raw || !plan.spans.length) { analysed.push(s); return s; }
-      const decided = this.decision(tab, s);
-      const spans = decided ? decided.spans : plan.spans;
+      const decided = this.decision(tab, origin);
+      const spans = Shield.carry(s, origin, decided ? decided.spans : plan.spans);
       const typing = plan.draft && !decided;
       const r = apply(s, spans, typing ? draftVault : vault);
       if (!typing) count += r.replaced.length; // the counter shows what was sent, not keystrokes
@@ -1036,24 +1094,11 @@ class Shield {
     };
 
     const result = {};
-    if (queryValues.length && !raw && query.latin1) {
-      // An old form's query: rewritten field by field, Latin-1 kept.
-      const search = url.search.slice(1);
-      const next = await rewriteForm(search, replace);
-      if (next !== search) {
+    if (query && !raw) {
+      // Field by field: what has no finding stays byte for byte.
+      const next = await rewriteForm(query, replace);
+      if (next !== query) {
         url.search = `?${next}`;
-        result.url = url.toString();
-      }
-    } else if (queryValues.length && !raw) {
-      let changed = false;
-      const next = new URLSearchParams();
-      for (const [k, v] of url.searchParams) {
-        const nv = await rewriteString(v, replace);
-        if (nv !== v) changed = true;
-        next.append(k, nv);
-      }
-      if (changed) {
-        url.search = next.toString();
         result.url = url.toString();
       }
     }
@@ -1172,10 +1217,20 @@ class Shield {
 
   // ------------------------------------------------------------- misc ---
 
+  /** A live connection being opened (its address) or a message sent over it. */
   checkWebSocket(tab, params) {
-    const payload = params && params.response && params.response.payloadData;
-    if (typeof payload !== 'string' || !payload) return;
-    if (!this.leaks(tab, payload).length) return;
+    const { url, response } = params || {};
+    const payload = response && response.payloadData;
+    let leaked = false;
+    if (typeof payload === 'string' && payload) {
+      // Only text comes as it is (opcode 1), everything else as Base64.
+      // What the page itself compressed or encrypted cannot be read.
+      const text = response.opcode === undefined || response.opcode === 1 ? payload : bodyText(Buffer.from(payload, 'base64'));
+      leaked = this.leaks(tab, text).length > 0;
+    } else if (!response && typeof url === 'string') {
+      leaked = this.plainLeaks(tab, Shield.outgoingText(url)).length > 0;
+    }
+    if (!leaked) return;
     // WebSocket frames cannot be changed through the protocol; warn instead.
     this.warn(tab, 'websocket', t('Achtung: Diese Seite hat geschützte Angaben über eine Live-Verbindung gesendet, einen sogenannten WebSocket. Was über eine solche Verbindung läuft, kann die Pseudonymisierung nicht ersetzen. Die Angaben haben deinen PC unverändert verlassen.'));
   }
