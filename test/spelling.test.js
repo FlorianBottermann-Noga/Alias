@@ -142,6 +142,21 @@ test('spelling: while the Windows checker fails nothing is flagged and nothing r
   s.dispose();
 });
 
+test('spelling: a Windows checker that is gone for good leaves its languages to Hunspell', async () => {
+  const win = fakeWindows(GERMAN_VIEW);
+  page = hunspellPage(ENGLISH_VIEW);
+  const s = spelling({ winSpell: win });
+  assert.deepEqual((await s.check(WORDS)).sort(), ['hauss', 'wether']);
+  // Later its restart takes too long (winspell.js): this check gets no
+  // verdict, every one after it is Hunspell's, German included.
+  win.check = async () => { win.available = false; throw new Error('Windows spell checker unavailable.'); };
+  assert.deepEqual(await s.check(['haussen']), []);
+  page = hunspellPage(['haussen']);
+  assert.deepEqual(await s.check(['haussen', 'fenster']), ['haussen']);
+  assert.deepEqual(s.hostLangs, ['de-DE', 'en-GB']);
+  s.dispose();
+});
+
 test('spelling: while the Hunspell window cannot answer nothing is flagged and nothing remembered', async () => {
   // Its renderer is gone: every question to the window fails.
   page = (code) => { if (code.endsWith('.length === 1')) return true; throw new Error('Render frame was disposed'); };

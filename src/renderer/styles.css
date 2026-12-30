@@ -1754,6 +1754,11 @@ body.reader-open #viewport { display: none; }
    heading, a picture, a quotation or a list. */
 .reader-body p { margin: 0; text-indent: 1.3em; }
 .reader-body > :first-child, .reader-body .first, .reader-body .lead + p, .reader-body :is(h2, h3, h4, figure, blockquote, ul, ol, pre, hr, .reader-table) + p { text-indent: 0; }
+/* A line break of the page (<br>: an address, a poem) stays one. */
+.reader-body :is(p, li, blockquote, th, td, caption, figcaption) { white-space: pre-line; }
+/* What a list item holds besides its text. */
+.reader-body li > p { margin-top: .25em; text-indent: 0; }
+.reader-body li > :is(pre, figure, blockquote, .reader-table) { margin-top: .6em; margin-bottom: .6em; }
 .reader-body .lead { margin: 0 0 1.1em; text-indent: 0; font-family: var(--rd-head); font-size: 1.12em; font-style: italic; line-height: 1.5; }
 .reader-body .lead + .lead { margin-top: -.5em; }
 .reader-body p.drop::first-letter { float: left; margin: .06em .09em 0 0; font-family: var(--rd-title); font-size: 3.3em; line-height: .82; color: var(--rd-accent); }

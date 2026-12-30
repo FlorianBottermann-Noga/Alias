@@ -7185,18 +7185,20 @@ function renderReaderBody(article) {
   let lists = []; // the open lists, outermost first
   let begun = false;
   for (const b of article.blocks || []) {
-    if (b.k !== 'li') lists = [];
+    // Code, a picture or more text of a list item (d: its depth) stands in it.
+    if (b.k !== 'li') lists.length = Math.min(lists.length, Number(b.d) || 0);
+    const into = b.k !== 'li' && lists.length ? lists[lists.length - 1].lastElementChild : body;
     if (b.k === 'h') {
       const level = Math.min(4, Math.max(2, Number(b.l) || 2));
       const h = readerRuns(el(`h${level}`), b.r);
       h.tabIndex = -1;
       if (level <= 3) heads.push({ node: h, level, text: readerPlain(b.r).trim() });
-      body.append(h);
-    } else if (b.k === 'pre') body.append(el('pre', '', String(b.x || '')));
-    else if (b.k === 'q') body.append(readerRuns(el('blockquote'), b.r));
-    else if (b.k === 'hr') body.append(el('hr'));
-    else if (b.k === 'img') body.append(readerFigure(b));
-    else if (b.k === 't') body.append(readerTable(b));
+      into.append(h);
+    } else if (b.k === 'pre') into.append(el('pre', '', String(b.x || '')));
+    else if (b.k === 'q') into.append(readerRuns(el('blockquote'), b.r));
+    else if (b.k === 'hr') into.append(el('hr'));
+    else if (b.k === 'img') into.append(readerFigure(b));
+    else if (b.k === 't') into.append(readerTable(b));
     else if (b.k === 'li') {
       const tag = b.o ? 'OL' : 'UL';
       const depth = Math.min(lists.length + 1, Math.max(1, Number(b.d) || 1));
@@ -7210,14 +7212,14 @@ function renderReaderBody(article) {
       lists[depth - 1].append(readerRuns(el('li'), b.r));
     } else {
       const p = readerRuns(el('p', b.lead ? 'lead' : ''), b.r);
-      if (!b.lead && !begun) {
+      if (!b.lead && !b.d && !begun) {
         // The text begins: no indent, and an initial where the paragraph carries one.
         begun = true;
         p.classList.add('first');
         const text = readerPlain(b.r);
         if (article.dir !== 'rtl' && text.length >= 240 && READER_DROP_CAP.test(text)) p.classList.add('drop');
       }
-      body.append(p);
+      into.append(p);
     }
   }
   return heads;
@@ -7271,6 +7273,7 @@ function renderReader(article) {
   $('#reader-meta').replaceChildren(...readerText(meta.join(' · ')));
   fillReaderToc(renderReaderBody(article));
   $('#reader-partial').hidden = !article.partial;
+  $('#reader-cut').hidden = !article.cut;
 }
 
 /** Size, font, colours and the switch for pictures, as the settings say. */

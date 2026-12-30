@@ -18,6 +18,7 @@ const { powershell } = require('./winpaths');
 const IDLE_MS = 5 * 60 * 1000;
 const START_MS = 20 * 1000;
 const REQUEST_MS = 10 * 1000;
+const HANGS = 3; // requests in a row without an answer: this PC's checker hangs
 const SEP = '\u001f';
 
 // C#: reads "id<TAB>op<TAB>lang<TAB>payload" lines, writes "id<TAB>result".
@@ -135,10 +136,12 @@ const clean = (s) => String(s || '').replace(/[\t\r\n\u001f]/g, ' ');
 
 class WinSpell {
   /** @param {object} [o] spawn and the waiting times: replaceable for tests */
-  constructor({ spawnFn = spawn, idleMs = IDLE_MS, startMs = START_MS } = {}) {
+  constructor({ spawnFn = spawn, idleMs = IDLE_MS, startMs = START_MS, requestMs = REQUEST_MS } = {}) {
     this.spawnFn = spawnFn;
     this.idleMs = idleMs;
     this.startMs = startMs;
+    this.requestMs = requestMs;
+    this.hangs = 0;
     this.proc = null;
     this.ready = null; // Promise<boolean>
     this.settle = null; // resolves ready while a helper starts
@@ -232,6 +235,7 @@ class WinSpell {
       const p = this.pending.get(id);
       if (!p) continue;
       this.pending.delete(id);
+      this.hangs = 0;
       clearTimeout(p.timer);
       if (result.startsWith('!')) p.reject(new Error(result.slice(1)));
       else p.resolve(result);
@@ -244,9 +248,19 @@ class WinSpell {
     this.touch();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('timeout')); }, REQUEST_MS);
+      const proc = this.proc;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error('timeout'));
+        if (this.proc !== proc) return;
+        // It answers one request after another: stuck in this one, it would
+        // not get to the next either. The next request starts a new helper;
+        // when that never helps, Hunspell takes over (spelling.js).
+        this.hangs += 1;
+        if (this.hangs >= HANGS) this.fail(); else this.stop();
+      }, this.requestMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.proc.stdin.write(`${id}\t${op}\t${clean(lang)}\t${payload}\n`);
+      proc.stdin.write(`${id}\t${op}\t${clean(lang)}\t${payload}\n`);
     });
   }
 
