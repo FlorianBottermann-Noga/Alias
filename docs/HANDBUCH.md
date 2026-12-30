@@ -246,7 +246,9 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | `Strg+F` | Auf der Seite suchen |
 | `Strg+1` … `Strg+9` | Zum 1. bis 9. Tab (Reihenfolge der Seitenleiste), auch auf französischen Tastaturen ohne Umschalttaste; dort verkleinert `Strg+6` die Seite |
 | `Strg+Umschalt+B` | Seitenleiste ein-/ausklappen |
-| `F2` (in der Seitenleiste) | Tab umbenennen |
+| `F2` | Umbenennen, was gewählt ist: einen Tab, ein Dokument oder einen Ordner |
+| `Entf` | Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen |
+| `Umschalt+F10` | Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick |
 | `P` (in der Seitenleiste) | Pseudonymisierung des ausgewählten Tabs ein/aus |
 | `↑` / `↓` (in der Seitenleiste) | Zum vorigen / nächsten Tab |
 | `←` / `→` (in einer Auswahl wie der Schutzstufe) | Andere Möglichkeit wählen |

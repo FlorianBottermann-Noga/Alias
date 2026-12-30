@@ -46,8 +46,8 @@ test('Ctrl+1 to 9 and Ctrl+0 work on keyboards whose number row needs Shift (Fre
     if (key) assert.deepEqual(press({ key, code: `Digit${i + 1}` }), [['tab', i]], key);
   });
   assert.deepEqual(press({ key: 'à', code: 'Digit0' }), [['zoom', 't1', 0]]);
-  // With Shift the same keys give digits, as before.
-  assert.deepEqual(press({ key: '3', code: 'Digit3', shift: true }), [['tab', 2]]);
+  // With Shift the same keys give digits there: Ctrl+Shift+8 is a list in the editor and on many pages, not a tab.
+  assert.deepEqual(press({ key: '8', code: 'Digit8', shift: true }), []);
 });
 
 test('the place of a key never gives a second meaning to one that has a meaning', () => {
@@ -116,6 +116,9 @@ test('a closed private tab leaves nothing behind in the tab manager', () => {
 
 // ------------------------------------------------------- waiting sheets ---
 
+/** Waits for something to happen, also on a busy computer; what never happens fails the check that follows. */
+const until = async (done) => { for (let i = 0; i < 300 && !done(); i++) await new Promise((resolve) => { setTimeout(resolve, 10); }); };
+
 test('Alias locks while screen sharing is being prepared: the request ends, and the next one works', async () => {
   let locked = false;
   let share = null;
@@ -139,13 +142,13 @@ test('Alias locks while screen sharing is being prepared: the request ends, and 
   locked = true;
   share.cancelAll(); // what locking does; the list is still being made
   listed();
-  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  await until(() => ended.length);
   assert.deepEqual(ended, [undefined], 'the page gets its refusal');
   assert.deepEqual(shown, [], 'nothing appears above the lock screen');
   locked = false;
   share.handle(request, (streams) => ended.push(streams));
   listed();
-  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  await until(() => shown.length);
   assert.deepEqual(shown.map((x) => x.name), ['share']);
   share.cancelAll();
 });

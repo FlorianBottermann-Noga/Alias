@@ -1666,7 +1666,8 @@ function handleShortcut(event, input, source = null) {
   else if ((mod && key === 'r') || key === 'F5') { if (active) tabs.reload(active); }
   else if (key === 'Escape' && active && inPage && tabs.isLoading(active)) { tabs.stop(active); handled = true; }
   else if (mod && key === 'Tab') tabs.cycle(input.shift ? -1 : 1);
-  else if (mod && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
+  // Without Shift: Ctrl+Shift+7 and 8 make a list, on French keyboards that is a digit, too.
+  else if (mod && !input.shift && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
   else if (mod && key === 'f') command('find');
   else if (mod && !input.shift && key === 'l') command('focus-address');
   else if (mod && key === ',') command('settings');

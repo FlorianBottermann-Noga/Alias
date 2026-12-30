@@ -246,7 +246,9 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | `Ctrl+F` | Find on page |
 | `Ctrl+1` … `Ctrl+9` | Go to the 1st to 9th tab (sidebar order), also on French keyboards without Shift; there `Ctrl+6` makes the page smaller |
 | `Ctrl+Shift+B` | Collapse/expand sidebar |
-| `F2` (in the sidebar) | Rename tab |
+| `F2` | Rename what is selected: a tab, a document or a folder |
+| `Del` | Close the selected tab, delete the selected document or folder |
+| `Shift+F10` | Open the menu of the selected row, like a right click |
 | `P` (in the sidebar) | Pseudonymisation of the selected tab on/off |
 | `↑` / `↓` (in the sidebar) | Previous / next tab |
 | `←` / `→` (in a choice such as the protection level) | Choose another option |
