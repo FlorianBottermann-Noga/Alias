@@ -641,7 +641,7 @@
   'Spanisch': 'Spanish',
   'Noch keine eigenen Wörter.': 'No words of your own yet.',
   'Platzhalter {kind} {id}': 'Placeholder {kind} {id}',
-  'Du schreibst jetzt in der rechten Leiste. Die Seite bekommt nur Platzhalter. Esc führt zurück zur Seite.': 'You are now typing in the right-hand panel. The page only gets placeholders. Esc takes you back to the page.',
+  'Du schreibst jetzt in der rechten Leiste. Die Seite bekommt nur Platzhalter. Esc führt zurück zur Seite.': 'You are now typing in the right panel. The page only gets placeholders. Esc takes you back to the page.',
   'Die App-Sperre ist auf diesem PC nicht verfügbar, weil die Verschlüsselung von Windows fehlt.': 'The app lock is not available on this PC because Windows encryption is missing.',
   'Bisheriges Passwort': 'Current password',
   'Festlegen': 'Set',

@@ -784,7 +784,9 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    without a personal context come back as `suggest` spans: the panel lists
    them under "Bleibt unverändert" (`#composer-suggest`, next to findings
    the user switched off), a click replaces them (`choices.on`); with a
-   personal context, or in *Streng*, they are replaced right away.
+   personal context they are replaced right away. In *Streng* places and
+   web addresses always are; organisations without a context stay
+   suggestions there too.
 3. If the user just sent that text (`shield:submit` or a known prompt
    endpoint) and something was found, the preview (`command('review')`) asks
    first. Decisions are cached per text for 30 minutes.

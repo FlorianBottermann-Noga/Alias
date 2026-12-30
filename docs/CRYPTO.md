@@ -1,6 +1,6 @@
 # Kryptografie in SlowAutomatics Alias – Inventar und Bewertung
 
-Stand 0.13.0 (Dezember 2026). Maßstab: BSI TR-02102-1 (Version 2026-01) und die *Leitlinie zur Umstellung auf PQC* (BMDS/BMI/BSI, September 2026). Dieses Dokument ist das Krypto-Inventar im Sinne der Leitlinie (Abschnitt 4.3): Welche kryptografischen Verfahren nutzt ArtifactDock, wofür, wie stark sind sie durch Quantencomputer bedroht, und was folgt daraus.
+Stand 0.13.0 (Dezember 2026). Maßstab: BSI TR-02102-1 (Version 2026-01) und die *Leitlinie zur Umstellung auf PQC* (BMDS/BMI/BSI, September 2026). Dieses Dokument ist das Krypto-Inventar im Sinne der Leitlinie (Abschnitt 4.3): Welche kryptografischen Verfahren nutzt Alias, wofür, wie stark sind sie durch Quantencomputer bedroht, und was folgt daraus.
 
 Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6, „Cryptographic Bill of Materials“). Beide entstehen aus derselben Quelle, `src/main/crypto-policy.js` (`INVENTORY`); `npm run cbom` schreibt die JSON-Datei neu, und `npm test` schlägt fehl, wenn eine der beiden nicht mehr zur Quelle passt.
 

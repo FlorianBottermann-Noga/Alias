@@ -26,7 +26,7 @@ Du brauchst keine Administratorrechte.
 
 ### Linux
 
-Ubuntu, 64 Bit, getestet mit 24.04. Das Paket sollte auch unter Debian und verwandten Systemen laufen. Öffne ein **Terminal**, füge diese Zeile ein und drücke Enter:
+Ubuntu, 64 Bit, getestet mit 24.04 und 26.04. Das Paket sollte auch unter Debian und verwandten Systemen laufen. Öffne ein **Terminal**, füge diese Zeile ein und drücke Enter:
 
 ```bash
 wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.sh | sh
@@ -80,7 +80,7 @@ Gemessen an **blinden Testsätzen**: Sätze, die zum Testen geschrieben und nie 
 | Französisch | 210 | 235 | 87,7 % | 93,8 % | 77,3 % | 12 |
 | Spanisch | 229 | 231 | 91,8 % | 93,5 % | 73,7 % | 11 |
 
-**Ungefähr jede zehnte Angabe rutscht durch**, vor allem Organisationen und Orte ohne klaren Zusammenhang. Deshalb zeigt die rechte Leiste vor dem Senden, was ankommt, und ein Klick schützt, was Alias übersehen hat. Die Stufe *Streng* ersetzt auch Orte und Organisationen, um die es nicht persönlich geht, und erreicht 92 bis 96 %.
+**Ungefähr jede zehnte Angabe rutscht durch**, vor allem Organisationen und Orte ohne klaren Zusammenhang. Deshalb zeigt die rechte Leiste vor dem Senden, was ankommt, und ein Klick schützt, was Alias übersehen hat. Die Stufe *Streng* ersetzt auch Orte, Datumsangaben und Webadressen, um die es nicht persönlich geht, und erreicht 92 bis 96 %.
 
 Selbst nachmessen kannst du mit `npm run eval:model`, siehe [Entwicklung](docs/DEVELOPMENT.md) (auf Englisch).
 

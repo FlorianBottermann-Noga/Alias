@@ -26,9 +26,10 @@ in the changelog.
 
 ## Supported versions
 
-Only the latest release gets fixes. Run the install command from the README
-again to get it; your tabs and settings stay. Please do so regularly: new
-versions bring the security fixes of Chromium.
+Only the latest release gets fixes. On Windows, Alias installs new versions by
+itself. On Linux, Alias tells you about a new version, and you run the install
+command from the README again. Your tabs and settings stay. Please update soon:
+new versions bring the security fixes of Chromium.
 
 ## Scope
 

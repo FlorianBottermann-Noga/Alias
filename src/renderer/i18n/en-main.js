@@ -381,7 +381,7 @@
   'Platzhalter anpassen': 'Adjust placeholder',
   'Platzhalter angepasst.': 'Placeholder adjusted.',
   '„{word}“ steht jetzt im eigenen Wörterbuch und in der Liste „Immer schützen“. Alias ersetzt das Wort ab jetzt immer als Name. Du findest es unter Einstellungen › Pseudonymisierung › Listen.': '“{word}” is now in your own dictionary and in the “Always protect” list. From now on, Alias always replaces the word as a name. You can find it under Settings › Pseudonymisation › Lists.',
-  'Alias möchte die echten Angaben hinter Platzhaltern anzeigen.': 'Alias wants to show the real values behind placeholders.',
+  'Alias möchte die echten Angaben hinter Platzhaltern anzeigen.': 'Alias wants to show the real details behind placeholders.',
   '{n} eigene Wörter lagen bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat sie in das eigene Wörterbuch verschoben und speichert sie jetzt verschlüsselt.': '{n} words of your own were stored unencrypted in the browser’s dictionary. Alias has moved them into its own dictionary and now stores them encrypted.',
   '1 eigenes Wort lag bisher unverschlüsselt im Wörterbuch des Browsers. Alias hat es in das eigene Wörterbuch verschoben und speichert es jetzt verschlüsselt.': '1 word of your own was stored unencrypted in the browser’s dictionary. Alias has moved it into its own dictionary and now stores it encrypted.',
   'Als Name merken und immer schützen': 'Remember as a name and always protect',

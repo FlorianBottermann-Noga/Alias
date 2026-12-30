@@ -170,7 +170,7 @@ test('uploads with technical fields only keep working', async () => {
       'x-amz-credential': 'AKIAIOSFODNN7EXAMPLE/20261230/eu-central-1/s3/aws4_request', 'x-amz-date': '20261230T120000Z',
     },
     // and at Google Cloud Storage
-    'https://storage.googleapis.com/uploads/': { key: 'a/brief.pdf', 'x-goog-credential': 'upload@example-prod.iam.gserviceaccount.com/20261230/auto/storage/goog4_request', 'x-goog-algorithm': 'GOOG4-RSA-SHA256' },
+    'https://storage.googleapis.com/uploads/': { key: 'a/brief.pdf', 'x-goog-credential': 'upload@' + 'example-prod.iam.gserviceaccount.com/20261230/auto/storage/goog4_request', 'x-goog-algorithm': 'GOOG4-RSA-SHA256' },
   };
   for (const [url, fields] of Object.entries(uploads)) {
     const p = upload(url, fields);

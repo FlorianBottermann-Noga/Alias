@@ -109,7 +109,7 @@ test('Word: alternative texts, form fields, document variables, field instructio
 test('document properties: title, subject, keywords and the like', async () => {
   const { r, back } = await roundTrip({
     'docProps/core.xml': '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Akte Max Mustermann</dc:title><dc:subject>Erika Musterfrau</dc:subject><dc:description>Muster GmbH</dc:description><cp:keywords>Max Mustermann; Miete</cp:keywords><cp:category>Privat</cp:category></cp:coreProperties>',
-    'docProps/app.xml': '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Template>Muster GmbH.dotx</Template><Manager>Erika Musterfrau</Manager><HyperlinkBase>C:\\Users\\mmuster\\Akten</HyperlinkBase></Properties>',
+    'docProps/app.xml': '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Template>Muster GmbH.dotx</Template><Manager>Erika Musterfrau</Manager><HyperlinkBase>C:\\Users\\mmustermann\\Akten</HyperlinkBase></Properties>',
     'docProps/custom.xml': '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"><property name="Kunde Max Mustermann"><vt:lpwstr>Erika Musterfrau</vt:lpwstr></property></Properties>',
   });
   assert.match(part(r.data, 'docProps/core.xml').toString(), /<cp:category>Privat<\/cp:category>/);
@@ -119,7 +119,7 @@ test('document properties: title, subject, keywords and the like', async () => {
 
 test('Excel: names of sheets change everywhere at once, without brackets', async () => {
   const { g, r, back } = await roundTrip({
-    'xl/workbook.xml': `<workbook ${XL} xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac"><x15ac:absPath url="C:\\Users\\mmuster\\Muster GmbH\\"/><sheets><sheet name="Max Mustermann" sheetId="1"/><sheet name="Tabelle2" sheetId="2"/><sheet name="Abrechnung von Erika Musterfrau" sheetId="3"/></sheets><definedNames><definedName name="Druck">'Max Mustermann'!$A$1:$B$2</definedName></definedNames></workbook>`,
+    'xl/workbook.xml': `<workbook ${XL} xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac"><x15ac:absPath url="C:\\Users\\mmustermann\\Muster GmbH\\"/><sheets><sheet name="Max Mustermann" sheetId="1"/><sheet name="Tabelle2" sheetId="2"/><sheet name="Abrechnung von Erika Musterfrau" sheetId="3"/></sheets><definedNames><definedName name="Druck">'Max Mustermann'!$A$1:$B$2</definedName></definedNames></workbook>`,
     'xl/worksheets/sheet2.xml': `<worksheet ${XL}><sheetData><row r="1"><c r="A1"><f>SUM('Max Mustermann'!A1:A9)+Tabelle2!B1</f><v>3</v></c><c r="B1"><f>SUM('Max Mustermann:Abrechnung von Erika Musterfrau'!C1)</f><v>1</v></c><c r="C1"><f>#REF!A1</f></c></row></sheetData><hyperlinks><hyperlink ref="A1" location="'Max Mustermann'!A1" display="zu Max Mustermann" tooltip="Muster GmbH"/></hyperlinks></worksheet>`,
     'xl/charts/chart1.xml': "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:f>'Max Mustermann'!$A$1</c:f><c:strCache><c:pt idx=\"0\"><c:v>Erika Musterfrau</c:v></c:pt><c:pt idx=\"1\"><c:v>12.5</c:v></c:pt></c:strCache></c:chart>",
     'xl/drawings/_rels/drawing1.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://x/hyperlink" Target="#\'Max%20Mustermann\'!A1"/></Relationships>',

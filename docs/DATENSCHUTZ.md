@@ -40,7 +40,7 @@ Ende dieses Abschnitts.
 | `shield.bin` | Einstellungen der Pseudonymisierung, „Meine Angaben“, Listen („Immer schützen“, „Nie ersetzen“, eigene Kategorien), die Zuordnungen (Platzhalter ↔ echte Angabe) je Bereich, das eigene Wörterbuch der Rechtschreibprüfung, der geheime Schlüssel der Platzhalter | AES-256-GCM mit dem Schlüssel aus `account.bin`; mit App-Sperre zusätzlich AES-256-GCM mit einem Schlüssel aus deinem Passwort (scrypt) |
 | `library\` (`key.bin`, `index.bin`, `blobs\*.bin`) | „Dokumente“: Originale, pseudonymisierte Fassungen, Antworten, Ordner, Schlagwörter, „Hochgeladen“; je Dokument die letzten 20 Sendungen mit „An KI senden“ (Zeitpunkt, Tab, nur der Host des Dienstes) | AES-256-GCM; der Schlüssel ist mit dem aus `account.bin` (und der App-Sperre) geschützt |
 | `folders.bin` | Liste der „Geschützten Ordner“ und ihrer Kopien | wie `shield.bin` |
-| `lock.bin` | Nur bei eingerichteter App-Sperre: Salz und Prüfwert des Passworts, nie das Passwort | AES-256-GCM mit dem Schlüssel aus `account.bin` |
+| `lock.bin` | Nur bei eingerichteter App-Sperre: der Schlüssel der zweiten Schicht, verschlüsselt mit deinem Passwort (scrypt), nie das Passwort | AES-256-GCM mit dem Schlüssel aus `account.bin` |
 | `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
 | `speech\` | Nur nach „Herunterladen und einrichten“ (Einstellungen › Allgemein › Diktat): das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
 | `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |

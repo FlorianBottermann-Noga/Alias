@@ -671,7 +671,7 @@
   'Diktat beenden (Esc)': 'Arrêter la dictée (Échap)',
   'Diktat läuft. Sprich jetzt. Zum Beenden klicke noch einmal auf das Mikrofon oder drücke Esc.': 'Dictée en cours. Parlez maintenant. Pour arrêter, cliquez à nouveau sur le micro ou appuyez sur Échap.',
   'Diktat beendet.': 'Dictée arrêtée.',
-  'Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste': 'Vers la zone suivante ou précédente : barre latérale, barre d’adresse, page, volet de droite',
+  'Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste': 'Vers la zone suivante ou précédente : barre latérale, barre d’adresse, page, panneau de droite',
   'Alias sperren, wenn die App-Sperre eingerichtet ist': 'Verrouiller Alias si le verrouillage de l’application est configuré',
   'Fasse den Text kurz zusammen.': 'Résume brièvement le texte.',
   'Prüfe den Text auf Fehler und schlage Verbesserungen vor.': 'Vérifie le texte et propose des améliorations.',
