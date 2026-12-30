@@ -3355,9 +3355,14 @@ async function docsStep() {
     // A check that fails says so on the right, with a way to try again.
     const shield = dockApp.getShield();
     const realCheck = shield.composeCheck;
-    shield.composeCheck = async () => { throw new Error('Testfehler'); };
+    const failed = (reason) => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && ${reason}; })()`);
+    shield.composeCheck = async () => { throw new Error('ENOENT: Testfehler'); };
     await ui(`(() => { const a = document.querySelector('#lib-original'); const p = document.createElement('p'); p.textContent = 'Nachtrag.'; a.append(p); a.dispatchEvent(new InputEvent('input', { bubbles: true })); })()`);
-    check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#lib-pstatus'); return !c.hidden && c.classList.contains('error') && !document.querySelector('#lib-pstatus-retry').hidden && c.innerText.includes('Testfehler'); })()`), 15000)));
+    check('a failing check: the right side says so, with "Erneut versuchen"', Boolean(await waitFor(() => failed(`c.innerText.includes('konnte nicht erstellt werden')`), 15000)));
+    check('… without the words of the system: they are English and may hold a path', await failed(`!c.innerText.includes('Testfehler')`));
+    shield.composeCheck = async () => { throw new Error('Alias konnte keinen neuen Platzhalter vergeben.'); };
+    await ui(`document.querySelector('#lib-pstatus-retry').click()`);
+    check('… a reason of Alias itself is shown', Boolean(await waitFor(() => failed(`c.innerText.includes('keinen neuen Platzhalter')`), 15000)));
     shield.composeCheck = realCheck;
     recognizer.recognize = realRecognize;
     await ui(`document.querySelector('#lib-pstatus-retry').click()`);
