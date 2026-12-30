@@ -66,6 +66,7 @@ const { AppLock } = require('./applock');
 const { AccountCrypt } = require('./account-crypt');
 const { ScreenLockWatch } = require('./screenlock');
 const { whenReadyToShow } = require('./first-show');
+const { bringForward } = require('./bring-forward');
 const { Speech } = require('./speech');
 const { Updater } = require('./updater');
 const { isHttps } = require('./speech-models');
@@ -448,9 +449,7 @@ const actions = {
   showTab(id) {
     const w = getWindow();
     if (!w) return;
-    if (w.isMinimized()) w.restore();
-    w.show();
-    w.focus();
+    bringForward(w);
     tabs.activate(id);
   },
 
@@ -1035,9 +1034,7 @@ function setDocsUnsaved(state) {
 function holdForUnsavedEdit() {
   const w = getWindow();
   if (!docsUnsaved.edit || quitConfirmed || !w || !uiAlive() || !termsAccepted() || isLocked()) return false;
-  if (w.isMinimized()) w.restore();
-  w.show();
-  w.focus();
+  bringForward(w);
   send('library-leave');
   return true;
 }
@@ -1893,10 +1890,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     const w = getWindow();
-    if (!w) return;
-    if (w.isMinimized()) w.restore();
-    if (!w.isVisible()) w.show();
-    w.focus();
+    if (w) bringForward(w);
   });
 
   app.whenReady().then(async () => {
@@ -1935,6 +1929,8 @@ if (!app.requestSingleInstanceLock()) {
       getWindow,
       command,
       getSources: (opts) => desktopCapturer.getSources(opts),
+      systemPicker: config.IS_WAYLAND,
+      computerSound: process.platform === 'win32',
       contentsOf: (frame) => webContents.fromFrame(frame) || null,
       tabOf: (wc) => (tabs ? tabs.idForWebContents(wc) : null),
       liveTabs: () => (tabs ? tabs.shareable() : []),

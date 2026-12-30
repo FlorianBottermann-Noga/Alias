@@ -292,6 +292,7 @@ Was unter Linux anders ist:
 | --- | --- |
 | **Verschlüsselung** | Den Schlüssel bewahrt der Schlüsselbund deines Benutzerkontos auf (GNOME-Schlüsselbund oder KWallet) statt DPAPI. Ohne Schlüsselbund speichert Alias keine Zuordnungen, Listen und Dokumente auf der Festplatte und sagt es dir. Fragt der Schlüsselbund nach einem Passwort, ist es meist dein Anmeldepasswort. |
 | **Bildschirmfotos und Bildschirmteilen** | Linux bietet keinen Weg, ein Fenster davon auszunehmen. Wer deinen Bildschirm sieht, sieht auch Alias. |
+| **Bildschirm teilen** | Einen Tab wählst du in Alias. Möchtest du ein Fenster oder den ganzen Bildschirm zeigen, fragt dich unter Wayland danach dein System, was genau. In dieser Liste steht auch Alias selbst. Teilen lässt sich nur der Ton eines Tabs, nicht der Ton des Computers. |
 | **Echte Angaben anzeigen** | Windows Hello gibt es nicht. Alias fragt nach dem Passwort der App-Sperre, wenn du eines festgelegt hast. Sonst zeigt es die Angaben sofort. |
 | **App-Sperre** | Sperrt sich mit dem Bildschirm, wenn die Oberfläche das meldet (GNOME und KDE Plasma tun es), und im Ruhezustand. Das Sperren nach einer Zeit ohne Eingabe geht unter X11 und mit GNOME. Andere Oberflächen verraten diese Zeit unter Wayland nicht. |
 | **Downloads** | Programmdateien wie `.deb`, `.AppImage` oder `.sh` werden angehalten, bis du **Behalten** wählst. Es gibt keine Kennzeichnung „aus dem Internet“, kein SmartScreen und keine Windows-Sandbox. |

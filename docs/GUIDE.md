@@ -292,6 +292,7 @@ What is different on Linux:
 | --- | --- |
 | **Encryption** | The key is kept in the keyring of your user account (GNOME Keyring or KWallet) instead of DPAPI. Without a keyring Alias stores no mappings, lists or documents on disk and tells you. If the keyring asks for a password, it is usually your sign-in password. |
 | **Screenshots and screen sharing** | Linux offers no way to keep a window out of them. Everyone who sees your screen sees Alias. |
+| **Sharing your screen** | You choose a tab in Alias. If you want to show a window or the entire screen, under Wayland your system then asks you which one. Its list includes Alias itself. Only the sound of a tab can be shared, not the sound of the computer. |
 | **Showing real details** | There is no Windows Hello. Alias asks for the app lock password, if you have set one, and otherwise shows the details at once. |
 | **App lock** | Locks together with the screen, if the desktop reports that (GNOME and KDE Plasma do), and when the PC goes to sleep. Locking after a time without input works on X11 and on GNOME; other desktops under Wayland do not tell the time. |
 | **Downloads** | Program files such as `.deb`, `.AppImage` or `.sh` are paused until you choose **Keep**. There is no mark "from the internet", no SmartScreen and no Windows Sandbox. |

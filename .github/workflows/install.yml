@@ -40,7 +40,15 @@ jobs:
           retention-days: 1
 
   ubuntu:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, system: X11 }
+          - { os: ubuntu-24.04, system: Wayland }
+          - { os: ubuntu-26.04, system: Wayland }
+    name: ${{ matrix.os }}, ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -52,15 +60,16 @@ jobs:
       - name: Window system and keyring
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends xvfb openbox dbus-daemon gnome-keyring xdotool imagemagick
+          sudo apt-get install -qy --no-install-recommends ${{ matrix.system == 'X11' && 'xvfb openbox xdotool imagemagick' || 'weston' }} dbus-daemon gnome-keyring
       - name: Install, start, install again, remove
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash scripts/ci-install.sh
+        run: ${{ matrix.system == 'X11' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} dbus-run-session -- bash scripts/ci-install.sh
         env:
+          CI_WAYLAND: ${{ matrix.system == 'Wayland' && '1' || '' }}
           XDG_CURRENT_DESKTOP: ubuntu:GNOME
           ALIAS_INSTALL_FROM: ${{ inputs.artifact && format('{0}/release', github.workspace) || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: started-ubuntu
+          name: started-${{ matrix.os }}-${{ matrix.system }}
           path: started.png
           retention-days: 1

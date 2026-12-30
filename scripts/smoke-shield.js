@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const { execFile } = require('child_process');
 const { app, clipboard, desktopCapturer, nativeImage, nativeTheme, screen, dialog, shell, ipcMain, safeStorage } = require('electron');
 // The checks look for German texts, whatever language the PC is set to.
 app.commandLine.appendSwitch('lang', 'de');
@@ -392,10 +393,28 @@ async function waitFor(fn, timeout = 15000, step = 120) {
   return null;
 }
 
+/**
+ * The picture under Wayland: no program may photograph the screen there, and
+ * desktopCapturer would open the desktop's own dialog and wait for a person.
+ * Weston, which stands in for the desktop on GitHub, hands out its screen when
+ * started with --debug (scripts/ci-desktop.sh). Other desktops: no picture.
+ */
+async function captureWeston(file) {
+  const dir = fs.mkdtempSync(path.join(OUT, 'weston-'));
+  await new Promise((resolve) => execFile('weston-screenshooter', [], { cwd: dir, timeout: 5000 }, resolve));
+  const [picture] = fs.readdirSync(dir);
+  if (picture) fs.renameSync(path.join(dir, picture), file);
+  fs.rmdirSync(dir);
+}
+
 // A page promise that may never settle: give up after `ms` with `fallback`.
 const within = (promise, ms, fallback = 'TIMEOUT') => Promise.race([promise, wait(ms).then(() => fallback)]);
 
+// A picture for looking at later, SMOKE_PICTURES=0 leaves them out. No step may
+// count on the pause it makes: wait for the state you expect (waitFor).
 async function capture(name) {
+  if (process.env.SMOKE_PICTURES === '0') return undefined;
+  if (ON_WAYLAND) return captureWeston(path.join(OUT, `${name}.png`));
   const win = dockApp.getWindow();
   const bounds = win.getBounds();
   const scale = screen.getDisplayMatching(bounds).scaleFactor;
@@ -408,6 +427,9 @@ async function capture(name) {
   fs.writeFileSync(path.join(OUT, `${name}.png`), source.thumbnail.toPNG());
 }
 
+const ON_LINUX = process.platform === 'linux';
+const ON_WAYLAND = require('../src/main/config').IS_WAYLAND;
+
 const ui = (code) => dockApp.getWindow().webContents.executeJavaScript(code);
 const state = () => ui('window.dock.getState()');
 const status = async (id) => (await state()).statuses[id] || {};
@@ -416,7 +438,6 @@ const isOpen = (sel) => ui(`!document.querySelector(${JSON.stringify(sel)}).hidd
 // Notices: the ones that go by themselves (#toast) and the ones that must be
 // read (#notice-bar, under the top bar). The latter stay until ticked off.
 const NOTICES = "[...document.querySelectorAll('#toast .toast, #notice-bar .toast')]";
-const ON_LINUX = process.platform === 'linux';
 const readZipFile = (file) => require('../src/protect/zip').readZip(fs.readFileSync(file));
 const tickNotices = () => ui(`[...document.querySelectorAll('#notice-bar .toast.sticky')].forEach((n) => n.querySelector('.toast-read').click())`);
 // Settings and help are a page in the main area; the path's first step leads back.
@@ -457,9 +478,13 @@ async function run() {
   check('the window is shown', Boolean(await waitFor(() => win.isVisible())));
   win.setAlwaysOnTop(true);
   // Windows only lets a window take the keyboard focus in some cases; a
-  // restore does. Without focus, key events never reach the pages.
-  win.minimize();
-  win.restore();
+  // restore does. Without focus, key events never reach the pages. On Linux a
+  // new window has the focus, and under Wayland it would stay minimised: there
+  // a restore right after a minimise is lost.
+  if (!ON_LINUX) {
+    win.minimize();
+    win.restore();
+  }
   win.focus();
   await waitFor(() => !win.webContents.isLoading());
   await wait(300);
@@ -1787,10 +1812,14 @@ async function run() {
   // screen and window list – the test never shows the real desktop; a tab is
   // what gets shared), fullscreen, wake lock, the red mark in the sidebar.
   const share = dockApp.getShare();
-  share.setSourcesForTests(async () => [
-    { id: 'screen:1:0', name: 'Screen', thumbnail: nativeImage.createEmpty() },
-    { id: 'window:99:0', name: 'Testfenster', thumbnail: nativeImage.createEmpty() },
-  ]);
+  let listedSources = 0; // under Wayland each time a dialog of the desktop
+  share.setSourcesForTests(async () => {
+    listedSources += 1;
+    return ON_WAYLAND ? [] : [
+      { id: 'screen:1:0', name: 'Screen', thumbnail: nativeImage.createEmpty() },
+      { id: 'window:99:0', name: 'Testfenster', thumbnail: nativeImage.createEmpty() },
+    ];
+  });
   const confTab = await ui(`window.dock.addTab({ kind: 'web', url: 'https://site-a.test:${tls}/konferenz' })`);
   const confId = confTab.id;
   const confLoaded = Boolean(await waitFor(async () => (await status(confId)).ready, 10000));
@@ -1807,12 +1836,17 @@ async function run() {
     .then((s) => { window.__stream = s; return s.getTracks().map((t) => t.kind).sort().join(','); }, (e) => 'ERR ' + e.name); true`, true);
   check('the share picker opens', Boolean(await waitFor(() => isOpen('#share'), 5000)));
   const listed = await ui(`[...document.querySelectorAll('#share-list .share-item')].map((b) => b.dataset.kind + ':' + b.textContent).join(' | ')`);
-  check('picker lists tabs, windows and screens', /tab:.*dieser Tab/.test(listed) && /window:Testfenster/.test(listed) && /screen:Ganzer Bildschirm/.test(listed), listed);
+  if (ON_WAYLAND) check('picker lists the tabs, and one entry for the dialog of the desktop, which is not open yet', /tab:.*dieser Tab/.test(listed) && /system:Fenster oder ganzer Bildschirm/.test(listed) && listedSources === 0, { listed, listedSources });
+  else check('picker lists tabs, windows and screens', /tab:.*dieser Tab/.test(listed) && /window:Testfenster/.test(listed) && /screen:Ganzer Bildschirm/.test(listed), listed);
   check('nothing chosen yet: "Teilen" is off', await ui(`document.querySelector('#share-ok').disabled`));
   const sharedId = await ui(`(() => { const b = [...document.querySelectorAll('#share-list .share-item.tab')].find((x) => x.dataset.id !== ${JSON.stringify(confId)}); b.click(); return b.dataset.id; })()`);
   check('a tab: its sound is offered and on', await ui(`!document.querySelector('#share-audio-row').hidden && document.querySelector('#share-audio').checked`));
-  await ui(`document.querySelector('.share-item[data-kind="window"]').click()`);
-  check('a window: no sound (Windows has none per window)', await ui(`document.querySelector('#share-audio-row').hidden`));
+  await ui(`document.querySelector('.share-item[data-kind="${ON_WAYLAND ? 'system' : 'window'}"]').click()`);
+  check('a window: no sound (there is none per window)', await ui(`document.querySelector('#share-audio-row').hidden`));
+  if (!ON_WAYLAND) {
+    await ui(`document.querySelector('.share-item[data-kind="screen"]').click()`);
+    check('a screen: with the sound of the computer, on Windows only', await ui(`document.querySelector('#share-audio-row').hidden`) === ON_LINUX);
+  }
   await capture('shield-27-share');
   await ui(`document.querySelector('.share-item[data-id=${JSON.stringify(sharedId)}]').click()`);
   await ui(`document.querySelector('#share-ok').click()`);
@@ -1828,9 +1862,10 @@ async function run() {
   // Open for main too: until then it takes the picture of the page behind the
   // sheet, and a sheet closed that fast counts as open a moment later.
   await waitFor(() => dockApp.getTabs().overlayOpen, 3000);
-  await ui(`document.querySelector('#share-cancel').click()`);
+  if (ON_WAYLAND) await ui(`document.querySelector('.share-item[data-kind="system"]').click(); document.querySelector('#share-ok').click()`); // cancelled in the dialog of the desktop
+  else await ui(`document.querySelector('#share-cancel').click()`);
   const cancelled = await within(confWc.executeJavaScript('window.__share', true), 8000);
-  check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError', cancelled);
+  check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError' && listedSources === (ON_WAYLAND ? 1 : 2), { cancelled, listedSources });
   // The sheet is closing; fullscreen only works once it is gone (an open
   // sheet ends fullscreen on purpose).
   await waitFor(() => !dockApp.getTabs().overlayOpen, 3000);
@@ -2284,16 +2319,15 @@ async function run() {
   check('the panel folds into a rail', Boolean(await waitFor(() => ui(`(() => { const c = document.querySelector('#composer'); return !c.hidden && c.classList.contains('folded') && Math.round(c.getBoundingClientRect().width) === 56; })()`), 2000)));
   await capture('shield-25b-panel-rail');
   check('folding is remembered', Boolean(await waitFor(async () => (await state()).settings.composerPanel === false, 2000)));
-  const vb = viewOf(ct.id).view.getBounds();
   const winW = dockApp.getWindow().getContentBounds().width;
-  check('folded, the page uses all but the rail', vb.x + vb.width >= winW - 58, { vb, winW });
+  const pageEnd = () => { const b = viewOf(ct.id).view.getBounds(); return b.x + b.width; };
+  check('folded, the page uses all but the rail', Boolean(await waitFor(() => pageEnd() >= winW - 58, 3000)), { pageEnd: pageEnd(), winW });
   await cWc.executeJavaScript(`document.querySelector('#prompt').focus(); true`, true);
   cWc.focus();
   typeKey('h');
   check('typing unfolds it again, the draft is kept', Boolean(await waitFor(() => ui(`${PANEL_OPEN} && document.querySelector('#composer-text').value.endsWith('Ochsenknechth')`), 3000)),
     await ui(`document.querySelector('#composer-text').value`));
-  const vb2 = viewOf(ct.id).view.getBounds();
-  check('unfolded, the page makes room for the panel', vb2.x + vb2.width <= winW - 300, { vb2, winW });
+  check('unfolded, the page makes room for the panel', Boolean(await waitFor(() => pageEnd() <= winW - 300, 3000)), { pageEnd: pageEnd(), winW });
   await capture('shield-25c-panel');
   await ui(`(() => { const t = document.querySelector('#composer-text'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
   check('an empty panel: the field says where typing goes', Boolean(await waitFor(() => { const m = dockApp.getTabs().field.state(); return m && m.mode === 'ready'; }, 3000)), dockApp.getTabs().field.state());
@@ -3105,6 +3139,7 @@ async function docsStep() {
   await ui(`document.querySelector('#lib-ask-cancel').click()`);
   menus.setChooserForTests(null);
   await ui(`document.querySelector('#lib .lib-nav-item[data-scope="all"]').click()`);
+  check('"Alle" lists the letter again', Boolean(await waitFor(() => ui(`Boolean(document.querySelector('#lib-items .lib-row-main[data-id="${letterItem.id}"]'))`), 3000)));
   await capture('shield-40c-library-menu');
 
   // One document: original | pseudonymised.

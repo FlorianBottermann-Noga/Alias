@@ -617,7 +617,7 @@ function registerIpc(ctx) {
     return out ? out.map((f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(f.data) })) : null;
   });
   // Screen sharing: what the user picked in the sheet (or null: cancelled).
-  const isChoice = (c) => c === null || (isObj(c) && ['tab', 'window', 'screen'].includes(c.kind) && isText(200)(c.id));
+  const isChoice = (c) => c === null || (isObj(c) && ['tab', 'window', 'screen', 'system'].includes(c.kind) && isText(200)(c.id));
   on('share:answer', [isNum, isChoice], (requestId, c) => ctx.share.answer(requestId, c && {
     kind: c.kind, id: c.id, audio: c.audio === true,
   }));

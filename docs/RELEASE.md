@@ -46,8 +46,8 @@ Zugang zum GitHub-Konto, kein bestimmter Rechner und kein Schlüssel.
    Paket für Ubuntu, installiert beide auf frischen Rechnern mit `install.ps1`
    und `install.sh`, startet Alias, installiert es noch einmal darüber und
    entfernt es wieder. Dazu kommt die Oberflächenprüfung unter Windows und
-   Ubuntu, hell und dunkel, und in allen Sprachen. Die Bilder `started-windows` und
-   `started-ubuntu` zeigen das Fenster. Signiert und veröffentlicht wird
+   Ubuntu, hell und dunkel, und in allen Sprachen. Unter Ubuntu läuft beides mit
+   X11 und mit Wayland. Die Bilder `started-…` zeigen das Fenster. Signiert und veröffentlicht wird
    nichts. Den Zweig danach löschen.
 2. Veröffentlichen, wenn der Stand in `main` ist. Entweder im Browser:
    *Actions › New version › Run workflow*. Oder im Terminal:

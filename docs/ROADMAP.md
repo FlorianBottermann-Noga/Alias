@@ -107,7 +107,7 @@ Stand Dezember 2026. Grundlage: BSI TR-02102-1 (Version 2026-01), *Leitlinie zur
 5. **Content-Security-Policy-Prüfung** der eigenen Oberfläche bei jeder Änderung (ist streng; per Test absichern).
 6. `GrantFileProtocolExtraPrivileges` abschalten, sobald die Oberfläche über ein eigenes Protokoll statt `file://` lädt.
 7. Bild-in-Bild und Medien-Steuerung testen (nicht getestet).
-8. **Bildschirm teilen unter Linux mit Wayland** testen, dazu neuere Ubuntu-Versionen als 24.04 (nicht getestet).
+8. **App-Sperre nach einer Zeit ohne Eingabe** unter Wayland auch ohne GNOME, zum Beispiel mit KDE Plasma. Andere Oberflächen als GNOME sind noch nicht getestet. Das Teilen des Bildschirms unter Wayland und Ubuntu 26.04 prüft GitHub seit 0.35.3 bei jeder Änderung.
 9. Test mit Menschen, die einen Bildschirmleser brauchen, und eine Prüfung nach BITV (`docs/BARRIEREFREIHEIT.md`).
 
 **Idee, noch nicht entschieden:** eine Liste „Diese Seiten immer pseudonymisieren“, damit bestimmte Seiten nie ungeschützt benutzt werden.
