@@ -41,13 +41,16 @@ for round in 'first installation' 'installed again'; do
 done
 
 # A single start proves nothing: under Wayland the window stayed hidden only
-# now and then (src/main/first-show.js).
-starts=10 shown=0
+# now and then (src/main/first-show.js), on 2 of 58 starts of 0.35.1 with an
+# idle computer, but on 31 of 49 with a busy one. So keep it busy.
+starts=10 shown=0 busy=()
+for _ in $(seq "$(nproc)"); do (while :; do :; done) & busy+=($!); done
 for _ in $(seq $starts); do
   "$program" >/dev/null 2>&1 &
   if window_within 20; then shown=$((shown + 1)); fi
   stop_alias
 done
+kill "${busy[@]}"
 echo "The window appeared on $shown of $starts starts ($XDG_SESSION_TYPE)."
 test "$shown" = "$starts"
 

@@ -50,6 +50,7 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
   - No program can take the keyboard: `focus()` only marks the window, and one minimised in the dock stays minimised (`isMinimized()` is false for it). Bring the window forward only through `bringForward` (`bring-forward.js`).
   - `desktopCapturer.getSources` opens a dialog of the desktop, every time. Ask only after the user chose "Fenster oder ganzer Bildschirm" in our sheet (`screenshare.js`), never to look around.
   - Windows have no position (`getBounds()` says something, `setPosition` does nothing), and `minimize()` followed at once by `restore()` leaves the window minimised.
+  - Chromium drops every key until a page has been drawn for the first time, and that can take seconds. Tests wait until a key arrives (`keysArrive` in `smoke-shield.js`).
   - Faults come only now and then, so tests start Alias several times. Tests: `smoke:start`, `smoke:shield` and `smoke:i18n` with `CI_WAYLAND=1` (Weston), `smoke:gnome` with `CI_WAYLAND=gnome` (`scripts/ci-desktop.sh`), on Ubuntu 24.04 and 26.04, also with the installed package and a real update. `smoke` still needs X11 there, its screenshots come from the desktop.
 
 Tab kinds (`tab.kind`):
