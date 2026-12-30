@@ -2,7 +2,7 @@
 
 ## 0.37.0 – 2026-12-30
 
-Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stellen, die es bisher übersah, und verliert keine Änderungen mehr.
+Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stellen, die es bisher übersah, und bewahrt deine Änderungen zuverlässiger auf. Die Erkennung kann weiterhin Fehler machen: Prüfe das Ergebnis, bevor du etwas absendest.
 
 **Schutz beim Senden**
 
@@ -10,6 +10,14 @@ Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stel
 - **Links aus geschützten Tabs:** Öffnest du von dort einen Link in einem anderen Tab oder im Standardbrowser, bleibt er geschützt, oder Alias sagt dir, warum es ihn nicht öffnet.
 - **Tab schließen:** Schickt eine Seite beim Schließen noch etwas ab, das Alias nicht mehr prüfen kann, geht es nicht mehr hinaus.
 - **Erlaubnisse:** Schließt du die Frage nach Kamera oder Mikrofon ohne Antwort, merkt sich Alias kein „Verbieten“ mehr.
+
+**Erkennung und Zurückholen**
+
+- **Genau wie geschrieben:** Beim Zurückholen steht jede Angabe wieder so da, wie du sie geschrieben hast. Bisher wurde aus „max mustermann“ manchmal „Max Mustermann“. Eine andere Schreibweise bekommt denselben Platzhalter mit einem Buchstaben dahinter.
+- **Lange Texte und große Tabellen:** Alias ersetzt jetzt auch in Tabellen mit Tausenden Zeilen jede gefundene Angabe und prüft lange Texte viel schneller. Kann es einen Text nicht sicher ersetzen, lehnt es ihn ab und sagt dir, warum.
+- **Meine Angaben:** Alias findet sie auch mit und ohne Akzente, mit ausländischen Telefonnummern, in französischen und spanischen Adressen und mit Geburtsdaten in vier Sprachen.
+- **E-Mail-Adressen und Namen von Verwandten:** Dein eigener Name zerschneidet sie nicht mehr. Sie werden als Ganzes ersetzt.
+- **IBAN:** Alias erkennt sie auch klein geschrieben, über einen Zeilenumbruch hinweg und zwei hintereinander.
 
 **Dokumente und Dateien**
 
