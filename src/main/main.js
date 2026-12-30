@@ -65,6 +65,7 @@ const { Reauth } = require('./reauth');
 const { AppLock } = require('./applock');
 const { AccountCrypt } = require('./account-crypt');
 const { ScreenLockWatch } = require('./screenlock');
+const { whenReadyToShow } = require('./first-show');
 const { Speech } = require('./speech');
 const { Updater } = require('./updater');
 const { isHttps } = require('./speech-models');
@@ -1734,7 +1735,7 @@ function createWindow() {
   win.on('page-title-updated', (e) => e.preventDefault());
   applyCaptureProtection();
 
-  win.once('ready-to-show', () => {
+  whenReadyToShow(win, () => {
     if (saved && saved.maximized) win.maximize();
     win.show();
   });
@@ -1894,6 +1895,7 @@ if (!app.requestSingleInstanceLock()) {
     const w = getWindow();
     if (!w) return;
     if (w.isMinimized()) w.restore();
+    if (!w.isVisible()) w.show();
     w.focus();
   });
 

@@ -454,7 +454,7 @@ async function run() {
   check('protected input is on by default', dockApp.getShieldStore().settings.composer === true);
   dockApp.getShield().setComposer(false);
   const win = await waitFor(() => dockApp.getWindow());
-  await waitFor(() => win.isVisible());
+  check('the window is shown', Boolean(await waitFor(() => win.isVisible())));
   win.setAlwaysOnTop(true);
   // Windows only lets a window take the keyboard focus in some cases; a
   // restore does. Without focus, key events never reach the pages.

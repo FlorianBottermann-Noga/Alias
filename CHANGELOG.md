@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.35.2 – 2026-12-30
+
+Unter Ubuntu erscheint das Fenster von Alias jetzt bei jedem Start.
+
+- **Unsichtbares Fenster unter Linux:** Ubuntu zeigt seine Oberfläche normalerweise mit Wayland. Dort blieb das Fenster von Alias oft unsichtbar. Alias lief, aber zu sehen war nichts. Alias wartete auf ein Zeichen von Electron, das unter Wayland nicht zuverlässig kommt. Jetzt zeigt es sein Fenster, sobald die Seite geladen ist, spätestens nach zehn Sekunden.
+- **Noch einmal starten hilft:** Läuft Alias schon und sein Fenster ist nicht zu sehen, bringt ein weiterer Start es nach vorn.
+- **Prüfung auf GitHub:** Alias wird dort jetzt auch unter Wayland gestartet, zehnmal hintereinander. Bisher lief dort unter Linux nur das ältere X11, und mit dem trat der Fehler nicht auf.
+
+Unter Windows ändert sich nichts.
+
 ## 0.35.1 – 2026-12-29
 
 Namen bleiben jetzt auch beim Tippen in Suchfeldern durchgehend geschützt.

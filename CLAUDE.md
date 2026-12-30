@@ -45,6 +45,7 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
 - **Sandbox:** never add `--no-sandbox`. Ubuntu needs `npm run setup:linux` (AppArmor rule, `scripts/linux-setup.js`).
 - **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), installing updates (the updater only tells about a newer version, `installs: false`, status `newer`). Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
 - **Paths** are case-sensitive (`sameCase` in `folders.js`).
+- **Wayland** is Ubuntu's default, and Electron runs on it natively. A hidden window has no surface there, so `ready-to-show` often never comes: show a window only through `whenReadyToShow` (`first-show.js`), never on that event alone (`test/first-show.test.js` looks for it). Whether it works shows only over several starts: `npm run smoke:start`, on GitHub in *CI* with `CI_WAYLAND=1` (`scripts/ci-linux.sh`). `smoke` and `smoke:shield` need X11 there, their screenshots come from the desktop.
 
 Tab kinds (`tab.kind`):
 
@@ -389,6 +390,7 @@ npm start                     # run the app
 npm test                      # unit tests (node:test, no Electron): test/*.test.js
 npm run smoke:shield          # offline end-to-end test: shield, sidebar, web security, downloads (mock servers)
 npm run smoke                 # end-to-end test of the real app (needs internet)
+npm run smoke:start           # offline: starts Alias ten times, its window must appear each time
 npm run smoke:i18n            # offline: switches to English, French, Spanish, checks every page for German left, back to German
 node scripts/i18n-scan.js     # texts of the UI without English (French/Spanish counted, --all lists them), German literals not passed through t()
 node scripts/i18n-scan.js --keys fr   # the keys French (or es) still lacks, as JSON
@@ -429,6 +431,7 @@ overwrites the clipboard.
 | Path | Role |
 | --- | --- |
 | `src/main/main.js` | Lifecycle, window, shortcuts, `actions.*`, state broadcast, preview requests |
+| `src/main/first-show.js` | `whenReadyToShow`: shows a window created with `show: false`, also where `ready-to-show` never comes (Wayland); Electron-free, unit-tested |
 | `src/main/config.js` | Constants (paths, hosts, partitions, search engines, theme) |
 | `src/main/urls.js` | Pure link/title helpers – Electron-free, unit-tested |
 | `src/main/store.js` | `tabs.json` (v2) incl. migration – Electron-free, unit-tested |

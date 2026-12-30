@@ -45,6 +45,7 @@ npm run eval:model              # the same with the local model (Electron, offli
 npm run smoke:shield            # end-to-end test (pseudonymisation, sidebar, browser security, PQ indicator, downloads, sandbox) against local test servers (offline)
 npm run cbom                    # rewrite docs\cbom.cdx.json from the crypto inventory
 npm run smoke                   # end-to-end test of the app (needs internet)
+npm run smoke:start             # offline: starts Alias ten times, its window must appear each time
 npm run smoke:i18n              # offline: interface in English, French and Spanish, every page without German leftovers
 npm run check:electron          # is Electron (and with it Chromium) the latest version? Asks the npm registry
 npm run update:electron         # take over a newer Electron version: install, run all tests, update version and CHANGELOG (GitHub does this daily)
@@ -63,7 +64,7 @@ Nothing here needs a PC of one's own. Open *Actions*, choose the workflow, *Run 
 
 | Workflow | What it does | When |
 | --- | --- | --- |
-| CI | Unit tests on Windows and Ubuntu, Alias starts on Ubuntu in every language | every push to `main`, every pull request |
+| CI | Unit tests on Windows and Ubuntu, Alias starts on Ubuntu in every language, under X11 and under Wayland (there ten times in a row) | every push to `main`, every pull request |
 | Interface | `smoke:shield` dark and light on Windows and Ubuntu, `smoke:i18n` on Windows | with every release, or by hand |
 | Internet | `smoke` with real pages on Windows and Ubuntu. Skips the Google sign-in, and says so, when claude.ai shows the test machine its bot check | with every new Electron, or by hand |
 | Installation | Installs the published release with the commands of the README | after every release, or by hand |

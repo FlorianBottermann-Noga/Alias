@@ -104,7 +104,7 @@ const visibleView = () => [...views().entries()].filter(([, e]) => e.visible).ma
 async function run() {
   await app.whenReady();
   const win = await waitFor(() => dockApp.getWindow());
-  await waitFor(() => win.isVisible());
+  check('the window is shown', Boolean(await waitFor(() => win.isVisible())));
   win.setAlwaysOnTop(true);
   await waitFor(() => !win.webContents.isLoading());
 
