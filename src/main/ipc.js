@@ -411,6 +411,7 @@ function registerIpc(ctx) {
   // { ticket } – a number of the UI's: what the recognition is doing comes
   // back as 'composer-progress' (id, ticket, { phase, done, total });
   // { links } – the addresses behind links in a text of "Dokumente".
+  // refused: why this text cannot be pseudonymised, in the user's language.
   handle('composer:check', async (e, id, text, choices, opts) => {
     if (!fromUi(e) || !isId(id) || typeof text !== 'string') return null;
     if (id !== DOCUMENTS_TAB) {
@@ -434,7 +435,13 @@ function registerIpc(ctx) {
       });
     };
     const links = Array.isArray(o.links) && o.links.length <= 5000 && o.links.every((x) => typeof x === 'string' && x.length <= 2100) ? o.links : [];
-    return shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress, links });
+    try {
+      return await shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress, links });
+    } catch (err) {
+      const refused = ownText(err);
+      if (refused) return { refused };
+      throw err;
+    }
   });
 
   // "Zurückholen" in the panel: text with placeholders (pasted by the
@@ -463,7 +470,13 @@ function registerIpc(ctx) {
     const tab = store.find(id);
     const entry = tabs.entry(id);
     if (!tab || !entry || !ctx.protectOf(tab) || !shield.isProtected(id)) return { ok: false, error: t('Dieser Tab ist nicht geschützt. Deshalb hat Alias den Text nicht eingefügt.') };
-    const result = await shield.composeSubmit(id, text, choicesOf(choices));
+    let result;
+    try {
+      result = await shield.composeSubmit(id, text, choicesOf(choices));
+    } catch (err) {
+      // Nothing goes into the page; the reason, if it is one of ours.
+      return { ok: false, error: ownText(err) || t('Alias konnte den Text nicht pseudonymisieren. Der Text ist nicht auf der Seite.') };
+    }
     if (result.cancelled) return { ok: false, cancelled: true };
     const wc = entry.view.webContents;
     if (wc.isDestroyed()) return { ok: false };

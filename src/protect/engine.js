@@ -11,12 +11,12 @@
 // ("known") are always applied, whatever kinds are switched off; so are
 // places a phrase marks as someone's (src/protect/places.js).
 
-const { detectPatterns, resolveSpans, NAME_HEAD, PARTICLES } = require('./patterns');
+const { detectPatterns, resolveSpans, plainSpaces, NAME_HEAD, PARTICLES } = require('./patterns');
 const { STRONG_KINDS, isKind } = require('./kinds');
 const { TOKEN_PATTERN } = require('./vault');
 const { findProfile } = require('./profile');
 const { findPlaces, personalSentences, commonPlaceWord, germanAt } = require('./places');
-const { findNames, findOrgs } = require('./names');
+const { findNames, findOrgs, listedFirstName, lowerWord } = require('./names');
 const { findSpecial, isRomance } = require('./special');
 const { notPersonal, insideFamous } = require('./famous');
 const { ROLE_WORDS_EN, germanText } = require('./patterns-en');
@@ -31,19 +31,104 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // placeholder ("[[PERSON_…]]schen"), so it comes back as it was written.
 const NAME_ENDING = '(?:s|sche|schen|scher|sches|schem)?';
 const ONLY_ENDING = /^(?:s|sche|schen|scher|sches|schem)$/;
+const ENDINGS = ['', 's', 'sche', 'schen', 'scher', 'sches', 'schem'];
+
+/** Where each word of a text starts: lower-case word → positions. */
+function wordStarts(text) {
+  const at = new Map();
+  for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const key = m[0].toLowerCase();
+    const list = at.get(key);
+    if (list) list.push(m.index); else at.set(key, [m.index]);
+  }
+  return at;
+}
+
+/**
+ * The end (forward) or start (backward) of a term's piece in the text, from
+ * a position on, or -1. Any space in it stands for any number of spaces.
+ */
+function follow(text, at, piece, { exact, back }) {
+  const same = (a, b) => a === b || (!exact && a.toLowerCase() === b.toLowerCase());
+  const parts = piece.split(/(\s+)/);
+  let i = at;
+  for (const part of back ? parts.reverse() : parts) {
+    if (!part) continue;
+    if (/^\s/.test(part)) {
+      const from = i;
+      while (/\s/.test((back ? text[i - 1] : text[i]) || '')) i += back ? -1 : 1;
+      if (i === from) return -1;
+    } else {
+      const next = back ? i - part.length : i + part.length;
+      if (next < 0 || !same(back ? text.slice(next, i) : text.slice(i, next), part)) return -1;
+      i = next;
+    }
+  }
+  return i;
+}
+const WORD_START = /(?<![\p{L}\p{N}])/uy;
+const WORD_END = /(?![\p{L}\p{N}])/uy;
+const NAME_END = new RegExp(`(?=${NAME_ENDING}(?![\\p{L}\\p{N}]))`, 'uy');
+const NAME_END_ANY_CASE = new RegExp(NAME_END.source, 'iuy');
+const testAt = (re, text, at) => { re.lastIndex = at; return re.test(text); };
 
 /**
  * All whole-word occurrences of a term, ignoring spacing differences.
  * o.exact: same case only. o.inflect: also with a German name ending
- * after it (the range covers the term only).
+ * after it (the range covers the term only). o.words: wordStarts(text), so
+ * that many terms are looked up in a long text without reading it each time.
  */
 function findTerm(text, term, o = {}) {
   const clean = String(term || '').trim();
   if (clean.length < 2) return [];
-  const body = escapeRe(clean).replace(/\s+/g, '\\s+');
-  const tail = o.inflect ? NAME_ENDING : '';
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${body}(?=${tail}(?![\\p{L}\\p{N}]))`, o.exact ? 'gu' : 'giu');
-  return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  // Looked for at its rarest word only: a table can hold 10 000 numbers with the same area code.
+  let rare = null;
+  for (const m of o.words ? clean.matchAll(/[\p{L}\p{N}]+/gu) : []) {
+    const last = m.index + m[0].length === clean.length;
+    const word = m[0].toLowerCase();
+    const at = o.inflect && last ? ENDINGS.flatMap((end) => o.words.get(word + end) || []).sort((a, b) => a - b) : o.words.get(word);
+    if (!at || !at.length) return [];
+    if (!rare || at.length < rare.at.length) rare = { at, index: m.index };
+    if (at.length === 1) break;
+  }
+  if (!rare) {
+    const body = escapeRe(clean).replace(/\s+/g, '\\s+');
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${body}(?=${o.inflect ? NAME_ENDING : ''}(?![\\p{L}\\p{N}]))`, o.exact ? 'gu' : 'giu');
+    return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  }
+  // Compared piece by piece: building an expression for each of 100 000 known values takes a minute.
+  const right = !o.inflect ? WORD_END : (o.exact ? NAME_END : NAME_END_ANY_CASE);
+  const before = clean.slice(0, rare.index);
+  const after = clean.slice(rare.index);
+  const out = [];
+  for (const at of rare.at) {
+    const start = follow(text, at, before, { exact: o.exact, back: true });
+    if (start < 0 || (out.length && start < out[out.length - 1].end)) continue;
+    const end = follow(text, at, after, { exact: o.exact });
+    if (end >= 0 && testAt(WORD_START, text, start) && testAt(right, text, end)) out.push({ start, end });
+  }
+  return out;
+}
+
+/**
+ * Findings by place, for many questions about one long text: the result
+ * gives those that share a character with a range.
+ */
+function byPlace(list) {
+  const sorted = [...list].sort((a, b) => a.start - b.start);
+  const reach = []; // the furthest end up to here
+  for (const x of sorted) reach.push(Math.max(x.end, reach.length ? reach[reach.length - 1] : 0));
+  return (r) => {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sorted[mid].start < r.end) lo = mid + 1; else hi = mid;
+    }
+    const out = [];
+    for (let k = lo - 1; k >= 0 && reach[k] > r.start; k--) if (sorted[k].end > r.start) out.push(sorted[k]);
+    return out;
+  };
 }
 
 const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -58,8 +143,16 @@ function isProse(s) {
 // Weizsäcker", "von und zu Hohenstein-Bergner").
 // " - " with spaces on both sides separates ("Dieter Ramm - Fahrer").
 const NAME_LETTERS = String.raw`(?:[\p{Ll}\p{M}]|['’](?=\p{Ll}))`; // an apostrophe at the end is a genitive
-const NAME_PART = new RegExp(String.raw`^(?:[ \t]|-[ \t]?|[ \t]-(?![ \t]))((?:${PARTICLES}[ \t]+)?${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40})*)(?![\p{L}\p{N}])`, 'u');
-const NAME_GAP = /^(?:[ \t]{0,2}|-[ \t]?|[ \t]-)$/;
+// Only over one space: a tab or several spaces separate the columns of a table.
+const NAME_WORDS = String.raw`((?:${PARTICLES}[ \t]+)?${NAME_HEAD}[\p{Lu}]${NAME_LETTERS}{1,40}(?:-${NAME_HEAD}\p{Lu}?${NAME_LETTERS}{1,40}){0,5})(?![\p{L}\p{N}])`;
+const NAME_PART = new RegExp(String.raw`^(?:[ ]|-[ ]?|[ ]-(?![ \t]))${NAME_WORDS}`, 'u');
+const NAME_GAP = /^(?:[ ]?|-[ ]?|[ ]-)$/;
+// "Petra" | "Ochsenknecht" in two columns: two findings.
+const NEXT_COLUMN = new RegExp(String.raw`^(?:\t|[ ]{2})[ \t]*${NAME_WORDS}`, 'u');
+const COLUMN_GAP = /^(?:\t|[ ]{2})[ \t]*$/;
+// No name has more words than this; a longer run is a list of names.
+const MAX_NAME_WORDS = 5;
+const capitals = (s) => (s.match(/(?<![\p{L}\p{M}'’-])\p{Lu}/gu) || []).length;
 // "Sarah O" + "’" + "Connor-Lindqvist": the model splits at the apostrophe.
 const APOSTROPHE_GAP = /^['’]$/;
 // Initials and short particles before a surname: "L. v. d. Wehlen".
@@ -169,8 +262,16 @@ function dropEndings(text, spans) {
  * (particles included: "Clemens von und zu Hohenstein-Bergner"). Initials
  * before a surname belong to it ("L. v. d. Wehlen"). Adjacent parts of one
  * organisation become one finding. Errs on the side of replacing a word
- * too many.
+ * too many, but two names in a row ("Petra Müller Klaus Huber") or in two
+ * columns of a table stay two findings.
  */
+// "Petra Müller" + "Klaus Huber": the first name is complete, another one begins.
+function anotherName(before, rest) {
+  const words = before.trim().split(/[ \t]+/);
+  const next = /^(\p{Lu}[\p{L}\p{M}'’-]*)[ ]\p{Lu}[\p{Ll}\p{M}'’]/u.exec(rest);
+  return Boolean(next) && words.length > 1 && listedFirstName(next[1]) && !listedFirstName(words[words.length - 1]);
+}
+
 function completeNames(text, spans) {
   const out = [];
   for (const x of spans) {
@@ -178,6 +279,7 @@ function completeNames(text, spans) {
     const gap = prev ? text.slice(prev.end, x.start) : '';
     const guessed = prev && GUESSED.has(prev.source) && GUESSED.has(x.source);
     const person = guessed && prev.kind === 'PERSON' && x.kind === 'PERSON'
+      && capitals(text.slice(prev.start, x.end)) <= MAX_NAME_WORDS && !anotherName(text.slice(prev.start, prev.end), text.slice(x.start, x.end + 40))
       && (NAME_GAP.test(gap) || (APOSTROPHE_GAP.test(gap) && /(?<![\p{L}])\p{Lu}$/u.test(text.slice(prev.start, prev.end))));
     const org = guessed && prev.kind === 'ORG' && x.kind === 'ORG'
       && (ORG_GAP.test(gap) || (ORG_AND.test(gap) && /[ \t]für[ \t]/.test(text.slice(prev.start, prev.end))));
@@ -202,6 +304,8 @@ function completeNames(text, spans) {
     for (let n = 0; n < 2; n++) {
       const m = NAME_PART.exec(text.slice(x.end));
       if (!m || roleWord(m[1]) || /^I['’]/.test(m[1])) break; // "Tell Isadora I'll …"
+      const name = text.slice(x.start, x.end);
+      if (capitals(name) >= MAX_NAME_WORDS || (m[0][0] === ' ' && anotherName(name, text.slice(x.end + 1, x.end + 90)))) break;
       // an English possessive stays outside: "Cornelius Gascoigne's car"
       const end = x.end + m[0].length - (/\p{L}{2}['’]s$/u.test(m[1]) ? 2 : 0);
       // Another piece of the same name inside the rest: taken along.
@@ -209,6 +313,13 @@ function completeNames(text, spans) {
         && out[i + 1].kind === 'PERSON' && GUESSED.has(out[i + 1].source)) out.splice(i + 1, 1);
       if (out[i + 1] && out[i + 1].start < end) break;
       x.end = end;
+    }
+    // A given name alone in its column: the word in the next one is the surname.
+    const column = !/[\s-]/.test(text.slice(x.start, x.end)) && NEXT_COLUMN.exec(text.slice(x.end, x.end + 200));
+    if (column && !roleWord(column[1])
+      && !(out[i - 1] && out[i - 1].kind === 'PERSON' && COLUMN_GAP.test(text.slice(out[i - 1].end, x.start)))) {
+      const end = x.end + column[0].length;
+      if (!out[i + 1] || out[i + 1].start >= end) out.splice(i + 1, 0, { ...x, start: end - column[1].length, end });
     }
   }
   return out;
@@ -349,6 +460,31 @@ function modelNoise(text, x) {
 /** A role or origin word ("Vermieter", "Italienerin"): never part of a name. */
 const roleWord = (w) => ROLES.has(String(w).toLowerCase());
 
+/**
+ * An own or known name never cuts a mail or web address apart
+ * ("max.mustermann@example.org"), nor a surname alone the name of a relative
+ * ("Erika Mustermann"): the larger finding is replaced as a whole. The part
+ * inside is left out only where the larger one really is replaced in full.
+ * replaced(list): the findings of a list that end up replaced.
+ */
+function wholeFirst(text, candidates, replaced) {
+  const own = (x) => x.source === 'profile' || x.source === 'known';
+  const namePart = (x) => x.kind === 'PERSON' && (x.part || (x.source === 'known' && !/\s/.test(text.slice(x.start, x.end))));
+  const addresses = candidates.filter((x) => x.kind === 'EMAIL' || x.kind === 'URL');
+  const people = candidates.filter((x) => x.kind === 'PERSON' && !own(x) && x.source !== 'dictionary');
+  const [nearAddress, nearPerson] = [byPlace(addresses), byPlace(people)];
+  const around = (x, near) => near(x).filter((y) => y.start <= x.start && y.end >= x.end && y.end - y.start > x.end - x.start);
+  const inside = new Map();
+  for (const x of candidates) {
+    if (!own(x)) continue;
+    const larger = [...around(x, nearAddress), ...(namePart(x) ? around(x, nearPerson) : [])];
+    if (larger.length) inside.set(x, larger);
+  }
+  if (!inside.size) return candidates;
+  const kept = new Set(replaced(candidates.filter((x) => !inside.has(x))).map((x) => `${x.start}-${x.end}-${x.kind}`));
+  return candidates.filter((x) => !inside.has(x) || !inside.get(x).some((y) => kept.has(`${y.start}-${y.end}-${y.kind}`)));
+}
+
 function tokenRanges(text) {
   return [...text.matchAll(TOKEN_PATTERN)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
@@ -369,13 +505,16 @@ function tokenRanges(text) {
  *                                                 web addresses and insurers/banks that are
  *                                                 not replaced at this level, as { suggest, off }
  * @param {import('./vault').Vault} [o.vault]
- * @returns {Array<{start,end,kind,source,value,suggest?,off?}>} sorted, without overlaps
+ * @returns {Array<{start,end,kind,source,value,of?,suggest?,off?}>} sorted, without
+ *   overlaps. value: exactly as written, so that it comes back that way; of: the
+ *   entry of "Meine Angaben" it is another spelling of
  */
-function analyze(text, o) {
-  if (typeof text !== 'string' || !text) return [];
+function analyze(source, o) {
+  if (typeof source !== 'string' || !source) return [];
+  const text = plainSpaces(source); // as long as the original: the positions fit both
   const kinds = o.kinds || {};
   const on = (k) => kinds[k] !== false;
-  const candidates = [];
+  let candidates = [];
   const suggestions = [];
 
   const patterns = detectPatterns(text);
@@ -453,58 +592,64 @@ function analyze(text, o) {
 
   // In single values (ids, time zones, paths) a known name may only replace
   // the whole value: "Europe/Berlin" must stay intact, "Berlin" alone not.
-  const lower = text.toLowerCase();
+  const words = wordStarts(text);
   const whole = normalize(text).toLowerCase();
   const occurrences = (value) => {
-    if (o.mode !== 'token') return findTerm(text, value);
+    if (o.mode !== 'token') return findTerm(text, value, { words });
     if (normalize(value).toLowerCase() !== whole) return [];
     const start = text.length - text.trimStart().length;
     return [{ start, end: start + text.trim().length }];
   };
   for (const entry of o.dictionary || []) {
-    if (!entry || !lower.includes(String(entry.value).trim().toLowerCase().split(/\s+/)[0])) continue;
+    if (!entry) continue;
     const kind = isKind(entry.kind) ? entry.kind : 'OTHER';
     for (const r of occurrences(entry.value)) {
-      candidates.push({ ...r, kind, source: 'dictionary', canonical: entry.value.trim() });
+      candidates.push({ ...r, kind, source: 'dictionary' });
     }
   }
-  // The user's own data: every spelling, always the same placeholder.
+  // The user's own data in every spelling. of: whose spelling it is, unless
+  // only a part of it stands here ("Mustermann" of "Max Mustermann").
   for (const x of findProfile(text, o.profile, o.mode)) {
-    candidates.push({ start: x.start, end: x.end, kind: x.kind, source: 'profile', canonical: x.value, alias: true });
+    candidates.push({ start: x.start, end: x.end, kind: x.kind, source: 'profile', part: x.part, of: x.part ? undefined : x.value, size: x.end - x.start });
   }
   if (o.vault) {
     // Something found here itself, apart from known values.
-    const seen = [...patterns, ...modelHits, ...listed];
-    const flagged = (r) => seen.some((y) => (y.kind === 'PERSON' || y.kind === 'ORG') && r.start < y.end && r.end > y.start);
+    const flaggedAt = byPlace([...patterns, ...modelHits, ...listed].filter((y) => y.kind === 'PERSON' || y.kind === 'ORG'));
     for (const e of o.vault.list()) {
-      if (e.value.length < 3 || TITLE_WORD.test(e.value) || !lower.includes(e.value.toLowerCase())) continue;
+      if (e.value.length < 3 || TITLE_WORD.test(e.value)) continue;
       const person = e.kind === 'PERSON' && o.mode !== 'token';
       const single = (e.kind === 'PERSON' || e.kind === 'ORG') && !/[\s-]/.test(e.value.trim());
-      for (const r of person ? findTerm(text, e.value, { inflect: true }) : occurrences(e.value)) {
+      for (const r of person ? findTerm(text, e.value, { inflect: true, words }) : occurrences(e.value)) {
         // A single remembered word used as a common noun ("auf den Berg",
         // "am Rhein") is no name there, unless this text's own analysis
-        // finds a person or organisation at that spot.
-        if (single && o.mode !== 'token' && COMMON_BEFORE.test(text.slice(Math.max(0, r.start - 12), r.start)) && !flagged(r)) continue;
-        candidates.push({ ...r, kind: e.kind, source: 'known', canonical: e.value });
+        // finds a person or organisation at that spot. Nor is a name in lower
+        // case that is an everyday word ("Lange": "wie lange dauert das?").
+        if (single && o.mode !== 'token' && (COMMON_BEFORE.test(text.slice(Math.max(0, r.start - 12), r.start))
+          || (/^\p{Ll}/u.test(text.slice(r.start, r.end)) && lowerWord(e.value))) && !flaggedAt(r).length) continue;
+        candidates.push({ ...r, kind: e.kind, source: 'known' });
       }
     }
   }
 
   // Never touch placeholders that are already in the text.
-  const tokens = tokenRanges(text);
-  const untouched = (x) => !tokens.some((t) => x.start < t.end && x.end > t.start);
+  const tokensAt = byPlace(tokenRanges(text));
+  const untouched = (x) => !tokensAt(x).length;
 
   const exceptions = new Set((o.exceptions || []).map((e) => normalize(e).toLowerCase()).filter(Boolean));
   const allow = new Set((o.allow || []).map((e) => normalize(e).toLowerCase()).filter(Boolean));
   const allowed = (x) => allow.size > 0
-    && (allow.has(normalize(x.value).toLowerCase()) || allow.has(normalize(text.slice(x.start, x.end)).toLowerCase()));
+    && (allow.has(normalize(x.value).toLowerCase()) || Boolean(x.of && allow.has(normalize(x.of).toLowerCase())));
+  // The value is what stands in the original text: it has to come back exactly so.
   const finish = (spans) => spans
-    .map((x) => ({ ...x, value: x.canonical && (x.alias || x.end - x.start === x.canonical.length) ? x.canonical : text.slice(x.start, x.end) }))
+    .map(({ of, size, ...x }) => {
+      const value = source.slice(x.start, x.end);
+      return of && size === x.end - x.start && of !== value ? { ...x, value, of } : { ...x, value };
+    })
     .filter((x) => !allowed(x))
     .filter((x) => x.source === 'dictionary' || x.source === 'manual' || x.source === 'profile'
       || !exceptions.has(normalize(x.value).toLowerCase()))
     .filter((x) => /[\p{L}\p{N}]/u.test(x.value))
-    .map(({ canonical, alias, inst, ...x }) => x);
+    .map(({ inst, part, ...x }) => x);
   const resolve = (list) => finish(completeNames(text, dropEndings(text, resolveSpans(text, list.filter(untouched)))))
     // a listed first name with the surname after it: "Angela Merkel" is public
     .filter((x) => x.source !== 'list' || x.kind !== 'PERSON' || !notPersonal(text, x));
@@ -520,6 +665,8 @@ function analyze(text, o) {
       if (institutions.some((x) => x.start <= c.start && x.end >= c.end && (x.start < c.start || x.end > c.end))) candidates.splice(i, 1);
     }
   }
+  candidates = wholeFirst(text, candidates, (list) => resolveSpans(text, list.filter(untouched))
+    .filter((x) => finish([x]).length > 0));
   let found = resolve(candidates);
   // A name found once is replaced wherever it occurs in this text, also with
   // a German ending ("Hannes" found in one sentence, then „Hannes’“, "van der
@@ -527,18 +674,18 @@ function analyze(text, o) {
   if (prose) {
     const repeats = [];
     const done = new Set();
+    const near = byPlace(found);
     for (const x of found) {
       if ((x.kind !== 'PERSON' && x.kind !== 'ORG') || !GUESSED.has(x.source) || x.source === 'known') continue;
       const first = x.kind === 'PERSON' ? firstNameOf(x.value) : [];
       for (const value of x.kind === 'PERSON' ? [x.value, ...surnamesOf(x.value), ...first] : [x.value]) {
         if (done.has(value) || value.replace(/[^\p{L}]/gu, '').length < 3 || TITLE_WORD.test(value)) continue;
         done.add(value);
-        for (const r of findTerm(text, value, { exact: true, inflect: x.kind === 'PERSON' })) {
+        for (const r of findTerm(text, value, { exact: true, inflect: x.kind === 'PERSON', words })) {
           // the first name alone in a well-known name ("… looks like Helmut Kohl") is not this person
           if (first.includes(value) && notPersonal(text, { ...r, kind: 'PERSON' })) continue;
-          const blocked = found.some((y) => r.start < y.end && r.end > y.start
-            && !(y.kind === x.kind && y.start === r.start && y.end > r.end && ONLY_ENDING.test(text.slice(r.end, y.end))));
-          if (!blocked) repeats.push({ ...r, kind: x.kind, source: x.source, canonical: value });
+          const blocked = near(r).some((y) => !(y.kind === x.kind && y.start === r.start && y.end > r.end && ONLY_ENDING.test(text.slice(r.end, y.end))));
+          if (!blocked) repeats.push({ ...r, kind: x.kind, source: x.source });
         }
       }
     }
@@ -553,22 +700,25 @@ function analyze(text, o) {
       for (const value of values) {
         if (done.has(`${x.kind}|${value}`) || value.replace(/[^\p{L}]/gu, '').length < 4) continue;
         done.add(`${x.kind}|${value}`);
-        for (const r of findTerm(text, value, { exact: true })) {
-          if (!found.some((y) => r.start < y.end && r.end > y.start)) repeats.push({ ...r, kind: x.kind, source: 'pattern', canonical: value });
+        for (const r of findTerm(text, value, { exact: true, words })) {
+          if (!near(r).length) repeats.push({ ...r, kind: x.kind, source: 'pattern' });
         }
       }
     }
     if (repeats.length) {
       // "Pfannenstiel-Wunderlichs" found as a name of its own gives way to
       // "Pfannenstiel-Wunderlich" + "s": one person, one placeholder.
-      const inflected = (c) => repeats.some((r) => r.start === c.start && c.end > r.end && r.kind === c.kind
+      const repeatAt = new Map();
+      for (const r of repeats) repeatAt.set(r.start, [...(repeatAt.get(r.start) || []), r]);
+      const inflected = (c) => (repeatAt.get(c.start) || []).some((r) => c.end > r.end && r.kind === c.kind
         && ONLY_ENDING.test(text.slice(r.end, c.end)));
       found = resolve([...candidates.filter((c) => !inflected(c)), ...repeats]);
     }
   }
   if (!o.suggest || o.mode !== 'full' || !suggestions.length) return found;
   // Suggestions never cut into a finding.
-  const free = suggestions.filter((x) => untouched(x) && !found.some((y) => x.start < y.end && x.end > y.start));
+  const foundAt = byPlace(found);
+  const free = suggestions.filter((x) => untouched(x) && !foundAt(x).length);
   const suggested = finish(resolveSpans(text, free)).map((x) => ({ ...x, suggest: true, off: true }));
   return [...found, ...suggested].sort((a, b) => a.start - b.start);
 }
@@ -578,15 +728,16 @@ function analyze(text, o) {
  * document), in order: [{ token, created }]. With person memory
  * (vault.personMemory) a given name or surname found next to its full name
  * gets that name's placeholder with a suffix (src/protect/person-memory.js);
- * full names are done first, so their placeholders exist.
- * @param {Array<{kind, value}>} items
+ * full names are done first, so their placeholders exist. Another spelling of
+ * an entry of "Meine Angaben" (of) gets a placeholder related to the entry's.
+ * @param {Array<{kind, value, of?}>} items
  */
 function tokensFor(items, vault) {
   const hints = vault.personMemory ? relate(items) : [];
   const out = new Array(items.length);
   const order = items.map((_, i) => i);
   if (hints.some(Boolean)) order.sort((a, b) => (hints[a] ? 1 : 0) - (hints[b] ? 1 : 0) || a - b);
-  for (const i of order) out[i] = vault.tokenFor(items[i].kind, items[i].value, hints[i]);
+  for (const i of order) out[i] = vault.tokenFor(items[i].kind, items[i].value, hints[i], items[i].of);
   return out;
 }
 
@@ -599,7 +750,7 @@ function apply(text, spans, vault) {
   let at = 0;
   for (const x of [...spans].sort((a, b) => a.start - b.start)) {
     if (x.off || x.start < at) continue;
-    chosen.push({ x, kind: x.kind, value: x.value || text.slice(x.start, x.end) });
+    chosen.push({ x, kind: x.kind, value: x.value || text.slice(x.start, x.end), of: x.of });
     at = x.end;
   }
   const tokens = tokensFor(chosen, vault);

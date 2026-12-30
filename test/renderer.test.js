@@ -47,6 +47,20 @@ test('rename: a name nobody typed is not saved, also when the page changed its t
   assert.deepEqual(page.asked('renameTab')[1], ['t1', '']);
 });
 
+// -------------------------------------------------------- right panel ---
+
+test('a text that cannot be pseudonymised: the panel and "Dokumente" say why, and show nothing of an older text', async () => {
+  const refused = 'Eine Angabe in diesem Text ist zu lang.';
+  const page = await openPage({ api: { composerCheck: async () => ({ refused }) }, setup: (p) => p.library.add('Brief', 'Hallo') });
+  page.$('#composer-text').type_('Hallo');
+  await page.tick(1000);
+  assert.equal(page.$('#composer-warning').hidden, false);
+  assert.equal(page.$('#composer-warning').textContent, refused);
+  await openText(page, 'd1');
+  await page.tick(1500);
+  assert.ok(page.$('#lib-pstatus-detail').textContent.startsWith(refused), page.$('#lib-pstatus-detail').textContent);
+});
+
 // ------------------------------------------------------------- Dokumente ---
 
 test('Dokumente: an earlier version put back is in the editor at once and survives the next key', async () => {

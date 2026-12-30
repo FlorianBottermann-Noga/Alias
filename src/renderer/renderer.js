@@ -4437,7 +4437,8 @@ async function checkComposer() {
   const warning = $('#composer-warning');
   const note = composer.tooLong
     ? t('Dieser Text ist zu lang für die rechte Leiste (mehr als {n} Zeichen). Lange Texte schützt du unter „Dokumente“. Speichere den Text dafür als Datei und füge die Datei dort hinzu.', { n: Number(res.max).toLocaleString(I18N.locale) })
-    : checked && res.modelMissing ? NER_MISSING() : '';
+    : res && res.refused ? res.refused
+      : checked && res.modelMissing ? NER_MISSING() : '';
   warning.hidden = !note;
   warning.textContent = note;
   renderComposerButtons();
@@ -6056,7 +6057,7 @@ async function checkItem() {
   await Promise.race([full, new Promise((r) => { setTimeout(r, 400); })]);
   if (!settled) {
     const first = await quick;
-    if (current() && !settled && first && !first.cancelled) {
+    if (current() && !settled && first && !first.cancelled && !first.refused) {
       renderCheckResult(first, { provisional: true });
       showCheckStatus();
     }
@@ -6066,16 +6067,17 @@ async function checkItem() {
   if (!current()) return;
   if (res && res.cancelled) return; // a newer check is running
   lib.checkDone = seq;
-  if (err || !res) {
+  if (err || !res || res.refused) {
     // "Dein Text bleibt gespeichert" only when that is true: saved first, then said.
     saveItemNow();
     await lib.saving;
     if (!current()) return;
     const saved = Boolean(lib.item && lib.item.id && !lib.item.unsaved);
+    const kept = saved ? t('Dein Text bleibt gespeichert. Versuche es noch einmal.') : t('Dein Text ist noch nicht gespeichert. Versuche es noch einmal.');
     showPseudoStatus({
       error: true,
       title: t('Die pseudonymisierte Fassung konnte nicht erstellt werden.'),
-      detail: `${err && err.message ? `${String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').replace(/[.\s]+$/, '')}. ` : ''}${saved ? t('Dein Text bleibt gespeichert. Versuche es noch einmal.') : t('Dein Text ist noch nicht gespeichert. Versuche es noch einmal.')}`,
+      detail: res && res.refused ? `${res.refused} ${kept}` : kept,
       retry: true,
     });
     return;

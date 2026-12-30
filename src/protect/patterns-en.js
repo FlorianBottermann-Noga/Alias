@@ -109,7 +109,7 @@ const ABBREVIATION = /^(?:EIN|TIN|ITIN|SSN|MRN|UTR|VIN|MBI|RTN|ABA|BRP|NI|NINO|C
 const ssnValid =(a, g, s) => a !== '000' && a !== '666' && a[0] !== '9' && g !== '00' && s !== '0000';
 const isDate = (v) => /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(v) || /^(?:19|20)\d{2}(?:-\d{2}-\d{2})?$/.test(v);
 // "Phone number: 07700 900123": the number is a phone, not an id.
-const PHONE_WORD = /(?:phone|mobile|mob|cell|tel|telephone|fax|landline|contact|whatsapp|text|call|ring)[ \t]*(?:number|no\.?|num|#)?[ \t]*[:#]?[ \t]*(?:is|was)?[ \t]*$/i;
+const PHONE_WORD = /(?:phone|mobile|mob|cell|tel|telephone|fax|landline|contact|whatsapp|text|call|ring)(?:[ \t]*(?:number|no\.?|num|#))?[ \t]*[:#]?(?:[ \t]*(?:is|was))?[ \t]*$/i;
 
 /**
  * Adds the English findings.
@@ -128,7 +128,7 @@ function detectEnglish(text, scan, hits, c) {
     const d = v.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (d.length !== 10 || !/^[2-9]\d{2}[2-9]/.test(d)) return false;
     // "999 123 4567" with an NHS label is an NHS number
-    if (/(?:NHS|CHI|H&C|health and care)[ \t]*(?:number|no\.?|num)?[ \t]*[:#]?[ \t]*$/i.test(before(m.index, 30))) return false;
+    if (/(?:NHS|CHI|H&C|health and care)(?:[ \t]*(?:number|no\.?|num))?(?:[ \t]*[:#])?[ \t]*$/i.test(before(m.index, 30))) return false;
     return !/^\d{3}-\d{2}-\d{4}$/.test(v);
   });
   // Undashed 10 digits only next to a phone word or in a list with a phone column.
@@ -165,7 +165,7 @@ function detectEnglish(text, scan, hits, c) {
   });
   // A street after "Address:", "live at", "lives on", "moved to …" without a known suffix:
   // "Address: 12 Bóthar na Trá", "I live at 7 Summerhill".
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:[Aa]ddress(?:[ \t]+is)?|[Hh]ome address|[Ss]ervice address|[Pp]roperty|[Ll]ive[sd]?[ \t]+at|[Ll]iving[ \t]+at|[Mm]oved[ \t]+(?:in)?to|[Rr]esiding[ \t]+at|[Ss]ituated[ \t]+at|[Pp]remises)[ \t]*:?[ \t]*)(?:${UNIT},?[ \t]+)?\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|of|the|on|upon|le|la|de|y|yr)?[ \t]*${CAP_WORD}){0,3}`, 'gu'), 'ADDRESS', 0,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}])(?:[Aa]ddress(?:[ \t]+is)?|[Hh]ome address|[Ss]ervice address|[Pp]roperty|[Ll]ive[sd]?[ \t]+at|[Ll]iving[ \t]+at|[Mm]oved[ \t]+(?:in)?to|[Rr]esiding[ \t]+at|[Ss]ituated[ \t]+at|[Pp]remises)(?:[ \t]*:)?[ \t]*)(?:${UNIT},?[ \t]+)?\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|of|the|on|upon|le|la|de|y|yr)?[ \t]*${CAP_WORD}){0,3}`, 'gu'), 'ADDRESS', 0,
     (v) => !FAMOUS_ADDRESS.test(v));
   // Irish and Welsh streets, named first: "12 Bóthar na Trá", "4 Ffordd Caergybi", "3 Ard Na Gréine".
   scan(new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,5}[A-Za-z]?,?[ \t]+(?:Bóthar|Bothar|Sráid|Sraid|Ascaill|Lána|Ard|Cnoc|Páirc|Pairc|Cúl|Bóithrín|Ffordd|Heol|Stryd|Lôn|Rhodfa|Maes|Bryn|Ystad|Plas|Clos|Cilgant)[ \t]+(?:(?:na|an|y|yr|Na|An)[ \t]+)?${CAP_WORD}(?:[ \t]+${CAP_WORD}){0,2}`, 'gu'), 'ADDRESS');
@@ -177,13 +177,13 @@ function detectEnglish(text, scan, hits, c) {
   const postcodeNear = (end) => hits.some((h) => h.kind === 'ADDRESS' && h.start >= end && h.start - end <= 90
     && /\d/.test(text.slice(h.start, h.end)) && text.slice(end, h.start).split('\n').length <= 4)
     || /^(?:[^\n]*\n){0,3}[ \t]*Co\.?[ \t]+\p{Lu}\p{Ll}+[ \t]*(?:\n|$)/u.test(text.slice(end, end + 90));
-  scan(new RegExp(String.raw`(?<=(?:^|\n)[ \t]*)\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|y|yr|of|the)?[ \t]*${CAP_WORD}){0,3}(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?:^|\n)[ \t]*)\d{1,5}[A-Za-z]?[ \t]+${CAP_WORD}(?:[ \t]+(?:na|an|y|yr|of|the)?[ \t]*${CAP_WORD}){0,3}(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
     (v, m) => postcodeNear(m.index + v.length));
-  scan(new RegExp(String.raw`(?<=(?:^|\n|,|(?<![\p{L}])(?:of|at))[ \t]*)(?:(?:The[ \t]+)?(?:${CAP_WORD}[ \t]+){0,2}(?:Cottage|Farmhouse|Farm|House|Lodge|Barn|Mill|Forge|Grange|Manor|Mains|Croft|Rectory|Vicarage|Bungalow|Villa|Chalet|View|Cottages)|(?:Taigh|Tigh|Teach|Tŷ|Ty)[ \t]+(?:(?:na|an|y|yr)[ \t]+)?${CAP_WORD})(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?:^|\n|,|(?<![\p{L}])(?:of|at))[ \t]*)(?:(?:The[ \t]+)?(?:${CAP_WORD}[ \t]+){0,2}(?:Cottage|Farmhouse|Farm|House|Lodge|Barn|Mill|Forge|Grange|Manor|Mains|Croft|Rectory|Vicarage|Bungalow|Villa|Chalet|View|Cottages)|(?:Taigh|Tigh|Teach|Tŷ|Ty)[ \t]+(?:(?:na|an|y|yr)[ \t]+)?${CAP_WORD})(?=[ \t]*(?:,|\n))`, 'gu'), 'ADDRESS', 0,
     (v, m) => postcodeNear(m.index + v.length) && !/^(?:Crookes|Head|Main|Office|Council|Town|Court|White|Opera|Guest|Care|Nursing|Public|Open)[ \t]+House$/.test(v));
   // A street without a number where someone lives or something happened: "on Larkspur Close",
   // "lives on Tullow Street" (weak: replaced in a text about someone, else suggested).
-  for (const m of text.matchAll(new RegExp(String.raw`(?<=(?<![\p{L}])(?:on|along|off|in|at|near|into|onto|from|to|down|up)[ \t]+)(?:${CAP_WORD}[ \t]+){1,2}(?:Street|Road|Lane|Avenue|Close|Crescent|Drive|Terrace|Gardens|Grove|Mews|Boulevard|Cul-de-sac|Wynd)(?![\p{L}\p{N}])`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}])(?:on|along|off|in|at|near|into|onto|from|to|down|up)[ \t]+)(?:${CAP_WORD}[ \t]+){1,2}(?:Street|Road|Lane|Avenue|Close|Crescent|Drive|Terrace|Gardens|Grove|Mews|Boulevard|Cul-de-sac|Wynd)(?![\p{L}\p{N}])`, 'gu'))) {
     if (germanAt(text, m.index) || NOT_STREET_EN.test(m[0])) continue;
     push(m.index, m.index + m[0].length, 'ADDRESS', { weak: true });
   }
@@ -197,7 +197,7 @@ function detectEnglish(text, scan, hits, c) {
   // NHS / CHI / H&C number: mod 11; with a label, or in its usual 3-3-4 form.
   scan(/(?<![\p{L}\p{N}])\d{3}[ \t-]?\d{3}[ \t-]?\d{4}(?![\p{L}\p{N}]|[-/.]\d)/gu, 'ID', 0, (v, m) => {
     const d = v.replace(/\D/g, '');
-    const label = /(?:NHS|CHI|H&C|health and care|patient)[ \t]*(?:number|no\.?|num|#)?[ \t]*[:#]?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 30));
+    const label = /(?:NHS|CHI|H&C|health and care|patient)(?:[ \t]*(?:number|no\.?|num|#))?(?:[ \t]*[:#])?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 30));
     if (label) return /^\d{10}$/.test(d);
     if (PHONE_WORD.test(before(m.index, 30)) || /\+$/.test(before(m.index, 2))) return false;
     // the usual form "943 476 5919" with a valid check digit; not a US phone number
@@ -205,17 +205,17 @@ function detectEnglish(text, scan, hits, c) {
   });
   // US Social Security number: valid ranges anywhere when dashed; with a label any form.
   scan(/(?<![\p{L}\p{N}-])(\d{3})([ -])(\d{2})\2(\d{4})(?![\p{L}\p{N}]|-\d)/gu, 'ID', 0, (v, m) => {
-    const label = /(?:SSN|social security(?:[ \t]+(?:number|no\.?))?|ITIN|TIN|SS#|SS no\.?)[ \t]*[:#]?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 30));
+    const label = /(?:SSN|social security(?:[ \t]+(?:number|no\.?))?|ITIN|TIN|SS#|SS no\.?)(?:[ \t]*[:#])?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 30));
     return label || (m[2] === '-' && ssnValid(m[1], m[3], m[4]));
   });
-  scan(/(?<=(?<![\p{L}])(?:SSN|[Ss]ocial [Ss]ecurity(?:[ \t]+(?:[Nn]umber|[Nn]o\.?))?|ITIN|SS#)[ \t]*[:#]?[ \t]*(?:is[ \t]+)?)\d{9}(?![\p{L}\p{N}])/gu, 'ID');
+  scan(/(?=\S)(?<=(?<![\p{L}])(?:SSN|[Ss]ocial [Ss]ecurity(?:[ \t]+(?:[Nn]umber|[Nn]o\.?))?|ITIN|SS#)(?:[ \t]*[:#])?[ \t]*(?:is[ \t]+)?)\d{9}(?![\p{L}\p{N}])/gu, 'ID');
   // Irish PPS number: 7 digits and a check letter (and an optional second letter).
   scan(/(?<![\p{L}\p{N}])\d{7}[A-Wa-w][A-IWa-iw]?(?![\p{L}\p{N}])/gu, 'ID', 0, (v, m) => ppsValid(v)
-    || /(?:PPSN?|personal public service)[ \t]*(?:number|no\.?)?[ \t]*[:#]?[ \t]*$/i.test(before(m.index, 40)));
+    || /(?:PPSN?|personal public service)(?:[ \t]*(?:number|no\.?))?(?:[ \t]*[:#])?[ \t]*$/i.test(before(m.index, 40)));
   // US Medicare number (MBI): 1EG4-TE5-MK72
   scan(/(?<![\p{L}\p{N}])[1-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y\d]\d-?[AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y\d]\d-?[AC-HJKMNP-RT-Y]{2}\d{2}(?![\p{L}\p{N}])/gu, 'ID');
   // UK sort code: 12-34-56 after "sort code" or before an account number.
-  scan(/(?<![\p{L}\p{N}-])\d{2}([- ])\d{2}\1\d{2}(?![\p{L}\p{N}]|-\d)/gu, 'ID', 0, (v, m) => /sort[ \t]*code[ \t]*[:#]?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 20))
+  scan(/(?<![\p{L}\p{N}-])\d{2}([- ])\d{2}\1\d{2}(?![\p{L}\p{N}]|-\d)/gu, 'ID', 0, (v, m) => /sort[ \t]*code(?:[ \t]*[:#])?[ \t]*(?:is[ \t]+)?$/i.test(before(m.index, 20))
     || /^[ \t,]+(?:and[ \t]+)?(?:account|acc(?:t)?\.?)[ \t]*(?:number|no\.?)?/i.test(text.slice(m.index + v.length, m.index + v.length + 30)));
   // UK number plates (current format, valid age identifier): KX71 ZQP; older ones and
   // plates without a space only after "reg", "registration", "plate", "car" …
@@ -225,12 +225,12 @@ function detectEnglish(text, scan, hits, c) {
     const context = /(?:reg|registration|plate|car|van|vehicle|motorbike|reg\.)[^\n]{0,30}$/i.test(before(m.index, 40));
     return context || (valid && / /.test(v));
   });
-  scan(/(?<=(?<![\p{L}])(?:[Rr]eg(?:istration)?|[Pp]late|[Nn]umber plate)\.?[ \t]*(?:[Nn]o\.?|[Nn]umber)?[ \t]*[:#]?[ \t]*(?:is[ \t]+)?)[A-Z]{1,3}\d{1,4}[ ]?[A-Z]{1,3}(?![\p{L}\p{N}])/gu, 'ID');
+  scan(/(?=\S)(?<=(?<![\p{L}])(?:[Rr]eg(?:istration)?|[Pp]late|[Nn]umber plate)\.?(?:[ \t]*(?:[Nn]o\.?|[Nn]umber))?(?:[ \t]*[:#])?[ \t]*(?:is[ \t]+)?)[A-Z]{1,3}\d{1,4}[ ]?[A-Z]{1,3}(?![\p{L}\p{N}])/gu, 'ID');
   // Irish plates: 191-D-12345
   scan(/(?<![\p{L}\p{N}-])\d{2,3}-[A-Z]{1,2}-\d{1,6}(?![\p{L}\p{N}-])/gu, 'ID');
   // After a label: "account number 31926819", "routing 121000358", "Policy number: WCI-MTR-5521904",
   // "PPS: 8765432S", "username: rkeane04", "invoice #INV-2025-0117".
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])${ID_OWNER}(${ID_LABEL_ANY})(?![\p{L}])[ \t]*(?:[:#]|is|was|=)?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?[#(]?${ID_VALUE}`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}])${ID_OWNER}(${ID_LABEL_ANY})(?![\p{L}])(?:[ \t]*(?:[:#]|is|was|=))?[ \t]*(?:is[ \t]+|was[ \t]+|of[ \t]+)?[#(]?${ID_VALUE}`, 'gu'))) {
     const label = m[1];
     const value = m[2];
     if (!value || value.length < 3 || value.length > 34 || !/\d/.test(value)) continue;
@@ -259,8 +259,8 @@ function detectEnglish(text, scan, hits, c) {
 
   // Codes that open a door or an account: "The gate code is 4471", "Key safe code 2719",
   // "passcode ruby1957", "memorable word Pembroke".
-  scan(/(?<![\p{L}])(?:[Gg]ate|[Dd]oor|[Kk]ey[ \t]?[Ss]afe|[Kk]eysafe|[Aa]larm|[Kk]eypad|[Ll]ock[ \t]?[Bb]ox|[Ee]ntry|[Aa]ccess|[Gg]arage|[Bb]uilding|[Pp]adlock|[Ss]afe)[ \t]+(?:[Cc]ode|PIN|[Nn]umber)(?:[ \t]+is)?[ \t]*[:=-]?[ \t]*([0-9]{3,8}[#*]?|[0-9A-Z]{4,8}(?<=\d.*))(?![\p{L}\p{N}])/gu, 'SECRET', 1);
-  scan(/(?<![\p{L}])(?:[Pp]asscode|[Pp]ass[ \t]code|[Ss]ecurity[ \t]+(?:code|answer)|[Mm]emorable[ \t]+(?:word|answer|name|place|date|information))(?:[ \t]+is)?[ \t]*[:=-]?[ \t]*([^\s,;]{3,40})/gu, 'SECRET', 1,
+  scan(/(?<![\p{L}])(?:[Gg]ate|[Dd]oor|[Kk]ey[ \t]?[Ss]afe|[Kk]eysafe|[Aa]larm|[Kk]eypad|[Ll]ock[ \t]?[Bb]ox|[Ee]ntry|[Aa]ccess|[Gg]arage|[Bb]uilding|[Pp]adlock|[Ss]afe)[ \t]+(?:[Cc]ode|PIN|[Nn]umber)(?:[ \t]+is)?(?:[ \t]*[:=-])?[ \t]*([0-9]{3,8}[#*]?|[0-9A-Z]{4,8}(?<=\d.*))(?![\p{L}\p{N}])/gu, 'SECRET', 1);
+  scan(/(?<![\p{L}])(?:[Pp]asscode|[Pp]ass[ \t]code|[Ss]ecurity[ \t]+(?:code|answer)|[Mm]emorable[ \t]+(?:word|answer|name|place|date|information))(?:[ \t]+is)?(?:[ \t]*[:=-])?[ \t]*([^\s,;]{3,40})/gu, 'SECRET', 1,
     (v) => !/\?$/.test(v) && !/^(?:is|was|and|the|a|an|for|of|to|on|in|it|my|your|please|question|questions|that|this|which|here|should|must|can|could|would|will)[.!:]*$/i.test(v));
   // User names: "Username: ottilie.fairweather-nash", "login = rkeane04", "user JMARCH58".
   scan(/(?<![\p{L}])(?:[Uu]ser[ \t]*[Nn]ame|[Uu]ser[ \t]+ID|[Ll]ogin(?:[ \t]+(?:name|ID))?|[Hh]andle)[ \t]*[:=][ \t]*([A-Za-z0-9][A-Za-z0-9._-]{2,40}[A-Za-z0-9])(?![\p{L}\p{N}@])/gu, 'ID', 1,
@@ -286,10 +286,10 @@ function detectEnglish(text, scan, hits, c) {
   });
   // "March 2025" in a sentence about someone: only with a personal cue close before.
   // "started there in September 2019", "left in May 2023"
-  scan(new RegExp(String.raw`(?<=(?<![\p{L}])(?:since|from|until|till|(?:referred|admitted|diagnosed|started|began|ended|moved|left|joined|graduated|retired|married|divorced)(?:[ \t]+(?:there|here|work|school|college|university|the[ \t]+(?:job|company|firm|team)|him|her|them|us|me))?(?:[ \t]+in)?)[ \t]+)(?:${MONTHS})[ \t]+${YEAR}(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?<![\p{L}])(?:since|from|until|till|(?:referred|admitted|diagnosed|started|began|ended|moved|left|joined|graduated|retired|married|divorced)(?:[ \t]+(?:there|here|work|school|college|university|the[ \t]+(?:job|company|firm|team)|him|her|them|us|me))?(?:[ \t]+in)?)[ \t]+)(?:${MONTHS})[ \t]+${YEAR}(?![\p{L}\p{N}])`, 'gu'), 'DATE', 0,
     (v, m) => !germanAt(text, m.index) && /(?<![\p{L}])(?:I|my|me|we|our|he|she|his|her|they|their)(?![\p{L}])/u.test(before(m.index, 80)));
   // Birth dates: replaced even with "Datum" off (like "geb. am").
-  const BIRTH = new RegExp(String.raw`(?<![\p{L}])(?:date[ \t]+of[ \t]+birth|D\.?O\.?B\.?|DoB|birth[ \t]*date|birthdate|born(?:[ \t]+on)?|b\.|birthday(?:[ \t]+is)?(?:[ \t]+on)?)[ \t]*[:,]?[ \t]*(?:is[ \t]+)?(?:the[ \t]+)?(${DAY_MONTH}|${MONTH_DAY}|${NUMERIC_DATE})(?![\p{L}\p{N}])`, 'giu');
+  const BIRTH = new RegExp(String.raw`(?<![\p{L}])(?:date[ \t]+of[ \t]+birth|D\.?O\.?B\.?|DoB|birth[ \t]*date|birthdate|born(?:[ \t]+on)?|b\.|birthday(?:[ \t]+is)?(?:[ \t]+on)?)(?:[ \t]*[:,])?[ \t]*(?:is[ \t]+)?(?:the[ \t]+)?(${DAY_MONTH}|${MONTH_DAY}|${NUMERIC_DATE})(?![\p{L}\p{N}])`, 'giu');
   for (const m of text.matchAll(BIRTH)) {
     const value = m[1];
     if (/^\d+[./-]\d+[./-]\d{2}$/.test(value) && !/(?:D\.?O\.?B|birth)/i.test(m[0])) continue;
@@ -302,7 +302,7 @@ function detectEnglish(text, scan, hits, c) {
   // ---- Names --------------------------------------------------------------------
   // Irish and Welsh names: "Saoirse Ní Bhraonáin", "Seamus Ó Cuilinn", "Oisín Mac Giolla
   // Phádraig", "Hywel ap Rhys"; up to four words, on one line.
-  const NAME_SEQ = String.raw`${c.NAME}(?:[ \t]+(?:(?:${c.PARTICLES}|Ó|Ní|Nic|Mhic|Uí|Ua|ap|ab)[ \t]+)?${c.NAME}){0,3}`;
+  const NAME_SEQ = String.raw`${c.NAME}(?:[ ](?:(?:${c.PARTICLES}|Ó|Ní|Nic|Mhic|Uí|Ua|ap|ab)[ \t]+)?${c.NAME}){0,3}`;
   const NOT_NAME = /^(?:Ich|Er|Es|Wir|Ihr|Sie|Der|Die|Das|Ein|Eine|Mein|Meine|Bitte|Und|Oder|Aber|Wenn|Wie|Was|Wo|Hier|Danke|Hallo|Liebe|Lieber|Herr|Frau|Tel|Fax|Mobil|Handy|Telefon|E-Mail|Email|Mail|Web|Phone|Mob|Cell|Mobile|Address|Postcode|Zip|Ref|The|A|An|And|Or|To|Of|In|On|At|For|From|With|My|Your|Our|His|Her|Their|This|That|These|Those|It|I|We|You|He|She|They|Mr|Mrs|Ms|Miss|Dr|Prof|Sir|Madam|Dear|Re|Fwd|Fw|Subject|Hi|Hello|Hey|Thanks|Thank|Regards|Best|Kind|Yours|Sincerely|Please|Sorry|Yes|No|Not|Just|So|Very|All|Everyone|Team|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|June|July|August|September|October|November|December|Christmas|Easter|Today|Tomorrow|Yesterday|Morning|Afternoon|Evening|Night|Good|Great|Happy|Merry|Welcome|Congratulations)$/;
   const firstWord = (v) => v.split(/[ \t]+/)[0];
   // Not a name: a function word first ("I'm"), a role or department last ("Laboratory Manager",
@@ -353,7 +353,7 @@ function detectEnglish(text, scan, hits, c) {
   scan(new RegExp(String.raw`(?<![\p{L}])(?:Dear|Dearest|Hi|Hiya|Hey|Hello|Hallo|Morning|Evening|Afternoon|Good (?:morning|afternoon|evening)|Thanks|Thank you|Cheers|Congratulations|Congrats|Happy birthday|Love you|Miss you|Welcome)[ \t,]+(${NAME_SEQ})(?=[ \t]*(?:[,!:\n]|$|and[ \t]+\p{Lu}))`, 'gu'), 'PERSON', 1,
     (v) => ok(v) && !/^(?:Sir|Madam|Sirs|Colleague|Colleagues|Hiring|Recruiting|Team|All|Everyone|Friends?|Parents?|Customer|Valued|Members?|Neighbours?|Neighbors?|Applicant|Recruiter|Committee|Board|Editor|Manager|Admissions|Selection|Financial|Claims|Customer|Folks|Guys|Ladies|Gents|There|Again|Both|Coach|Doctor|Nurse|Mum|Mom|Dad|Nan|Gran|Grandma|Grandad|Auntie|Uncle|Bestie|Babe|Love|Mate|Pal|Boss|Chief|Partner|Housemate|Flatmate|Landlord|Students|Class|Year|Form|Support|Billing|Accounts|Payroll|Human|Office|Reception|Residents|Tenants|Community|Council|Planning|Customer Services|Patient|Patients|Doc)(?![\p{L}])/.test(v));
   // Sign-offs: "Kind regards,\nDelphine Okafor-Ruddock", "Cheers,\nRhodri", "Thanks\n\nSioned x"
-  scan(new RegExp(String.raw`(?:^|\n)[ \t]*(?:(?:Kind|Best|Warm|Warmest|Many|With best|With kind|Fond)[ \t]+(?:regards|wishes|thanks)|Regards|Best|Cheers|Thanks(?:[ \t]+(?:so much|again|a million|a lot|in advance))?|Many thanks|Thank you(?:[ \t]+(?:so much|again))?|Sincerely|Yours(?:[ \t]+(?:sincerely|faithfully|truly))?|Sincerely yours|Respectfully|Love|Lots of love|Take care|All the best|Speak soon|Talk soon|See you soon|Diolch|Go raibh maith agat|Thanks again|Best regards|Kindest regards|Ta|Peace|Signed|xx?)[ \t]*[,.!]?[ \t]*\n(?:[ \t]*\n)?[ \t]*(${NAME_SEQ})(?=[ \t]*(?:x{1,3}|xo)?[ \t]*(?:\n|$|,))`, 'gu'), 'PERSON', 1, ok);
+  scan(new RegExp(String.raw`(?:^|\n)[ \t]*(?:(?:Kind|Best|Warm|Warmest|Many|With best|With kind|Fond)[ \t]+(?:regards|wishes|thanks)|Regards|Best|Cheers|Thanks(?:[ \t]+(?:so much|again|a million|a lot|in advance))?|Many thanks|Thank you(?:[ \t]+(?:so much|again))?|Sincerely|Yours(?:[ \t]+(?:sincerely|faithfully|truly))?|Sincerely yours|Respectfully|Love|Lots of love|Take care|All the best|Speak soon|Talk soon|See you soon|Diolch|Go raibh maith agat|Thanks again|Best regards|Kindest regards|Ta|Peace|Signed|xx?)(?:[ \t]*[,.!])?[ \t]*\n(?:[ \t]*\n)?[ \t]*(${NAME_SEQ})(?=(?:[ \t]*(?:x{1,3}|xo))?[ \t]*(?:\n|$|,))`, 'gu'), 'PERSON', 1, ok);
 
   // a German text quoting an English line keeps to the German rules
   const germanDoc = germanText(text);
@@ -392,7 +392,7 @@ function detectEnglish(text, scan, hits, c) {
   // Sign-off with kisses after a blank line: "\n\nSioned x\n".
   scan(new RegExp(String.raw`(?:^|\n[ \t]*\n)[ \t]*(${c.NAME})[ \t]+x{1,3}[ \t]*(?=\n|$)`, 'gu'), 'PERSON', 1, ok);
   // Rotas: "Mon: Aoibhinn 8-4, Tomás 11-7".
-  scan(new RegExp(String.raw`(?<=(?:^|\n|[:,])[ \t]*)(${c.NAME}(?:[ \t]+\p{Lu}(?![\p{L}]))?)(?=[ \t]+\d{1,2}(?::\d\d)?(?:am|pm)?[ \t]*[-–][ \t]*\d{1,2}(?::\d\d)?(?:am|pm)?[ \t]*(?:,|\n|$|\())`, 'gu'), 'PERSON', 1,
+  scan(new RegExp(String.raw`(?=\S)(?<=(?:^|\n|[:,])[ \t]*)(${c.NAME}(?:[ \t]+\p{Lu}(?![\p{L}]))?)(?=[ \t]+\d{1,2}(?::\d\d)?(?:am|pm)?[ \t]*[-–][ \t]*\d{1,2}(?::\d\d)?(?:am|pm)?[ \t]*(?:,|\n|$|\())`, 'gu'), 'PERSON', 1,
     (v, m) => ok(v) && english(m.index) && !/^(?:Room|Rooms|Ages?|Pages?|Years?|Week|Weeks|Days?|Score|Lines?|Items?|Steps?|Chapter|Section|Table|Figure|Level|Grade|Group|Groups|Floor|Gate|Platform|Bus|Route|Exit|Junction|Under|Over|Aged|Mins?|Hours?|Opening|Open|Closed|Lunch|Break|Shift|Shifts|Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Sun|Daily|Weekdays|Weekends)$/.test(firstWord(v)));
 
   // ---- Organisations -------------------------------------------------------------
@@ -430,11 +430,12 @@ function detectEnglish(text, scan, hits, c) {
   orgScan(new RegExp(String.raw`(?<![\p{L}\p{N}])${ORG_WORDS}[ \t]+(?:Unit|Medicine|Storage|Collection|Pathology|Imaging|Radiology|Law|Legal Aid|Estate|Castings|Payroll|Food Share|Service)(?![\p{L}\p{N}])(?![ \t]+(?:\p{Lu}\p{Ll}|of[ \t]))`, 'gu'), true, 3);
 
   // Names by layout. Not where an organisation was found ("Pratt Hoffmann Consulting, +49 …").
-  const organisation = (s0, e0) => hits.some((h) => h.kind === 'ORG' && h.start < e0 && h.end > s0);
+  const organisations = hits.filter((h) => h.kind === 'ORG');
+  const organisation = (s0, e0) => organisations.some((h) => h.start < e0 && h.end > s0);
   // A name line over an address, phone or e-mail (letterheads, CVs, envelopes):
   // "Oisín Mac Giolla Phádraig\n14 Larkspur Close", "JAMAL WINTHROP-ESPARZA\nAtlanta, GA 30316".
-  const CAPS_NAME = String.raw`[\p{Lu}][\p{Lu}'’]+(?:-[\p{Lu}][\p{Lu}'’]+)*(?:[ \t]+(?:Ó|NÍ|MAC|AP|DE|VAN)?[ \t]*[\p{Lu}][\p{Lu}'’]+(?:-[\p{Lu}][\p{Lu}'’]+)*){1,3}`;
-  for (const m of text.matchAll(new RegExp(String.raw`(?:^|\n)[ \t]*(${NAME_SEQ}|${CAPS_NAME})[ \t]*(?:,[ \t]*(?:[A-Z]{2,5}(?:-[A-Z])?|Ph\.?D|M\.?D|MSc|BSc|BA|MA|LLB)(?:,[ \t]*(?:[A-Z]{2,5}|PhD|MSc|BSc|BA|MA))*)?[ \t]*(?=\n)`, 'gu'))) {
+  const CAPS_NAME = String.raw`[\p{Lu}][\p{Lu}'’]{1,40}(?:-[\p{Lu}][\p{Lu}'’]{1,40})*(?:[ \t]+(?:Ó|NÍ|MAC|AP|DE|VAN)?[ \t]*[\p{Lu}][\p{Lu}'’]{1,40}(?:-[\p{Lu}][\p{Lu}'’]{1,40})*){1,3}`;
+  for (const m of text.matchAll(new RegExp(String.raw`(?:^|\n)[ \t]*(${NAME_SEQ}|${CAPS_NAME})(?:[ \t]*,[ \t]*(?:[A-Z]{2,5}(?:-[A-Z])?|Ph\.?D|M\.?D|MSc|BSc|BA|MA|LLB)(?:,[ \t]*(?:[A-Z]{2,5}|PhD|MSc|BSc|BA|MA))*)?[ \t]*(?=\n)`, 'gu'))) {
     const v = m[1];
     if (!/[ \t]/.test(v) || !ok(v) || !english(m.index + m[0].length - 1) || LEAD_ROLE.test(firstWord(v))) continue;
     if (placeClass(v) >= 0) continue; // the town line of an address ("Little Snoring")
@@ -450,7 +451,7 @@ function detectEnglish(text, scan, hits, c) {
   }
   // A full name right before contact details or a relation: "Tamsin Greaves - 07700 900103",
   // "Odessa Fairbairn,odessa.f@example.com", "Amara Delacourt - mom Simone Delacourt".
-  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{N}])(${NAME_SEQ})(?:[ \t]+(?:and|&)[ \t]+(${NAME_SEQ}))?[ \t]*(?:[-–|,;(][ \t]*|[ \t]+)(?=(?:mom|mum|dad|grandma|grandpa|nan|parent|guardian)[ \t]|[\p{L}\p{N}.+_-]+@|[+(]?\d[\d ()-]{8,})`, 'gu'))) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{N}])(${NAME_SEQ})(?:[ \t]+(?:and|&)[ \t]+(${NAME_SEQ}))?(?:[ \t]*[-–|,;(][ \t]*|[ \t]+)(?=(?:mom|mum|dad|grandma|grandpa|nan|parent|guardian)[ \t]|[\p{L}\p{N}.+_-]{1,64}@|[+(]?\d[\d ()-]{8,})`, 'gu'))) {
     if (!english(m.index)) continue;
     for (const v of [m[1], m[2]]) {
       if (!v || !/[ \t]/.test(v) || !ok(v) || NOT_SELF.test(firstWord(v)) || LEAD_ROLE.test(firstWord(v))) continue;

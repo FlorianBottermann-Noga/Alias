@@ -721,8 +721,10 @@ class Shield {
     const vault = this.store.vault(tab.partition);
     for (const x of findProfile(decoded, own)) {
       const value = normalize(x.value).toLowerCase();
-      if (tab.released.has(value) || tab.allowed.has(value) || found.some((f) => f.value === value)) continue;
-      found.push({ value, label: vault.peek(x.kind, x.value) || t('eine deiner Angaben') });
+      // Let through as written (a finding is released in its own spelling) or as saved.
+      const written = normalize(decoded.slice(x.start, x.end)).toLowerCase();
+      if ([value, written].some((v) => tab.released.has(v) || tab.allowed.has(v)) || found.some((f) => f.value === value)) continue;
+      found.push({ value, label: vault.peek(x.kind, decoded.slice(x.start, x.end)) || vault.peek(x.kind, x.value) || t('eine deiner Angaben') });
     }
     for (const [value, label] of guarded) {
       if (!lower.includes(value.split(' ')[0])) continue;

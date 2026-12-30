@@ -20,22 +20,25 @@ const { registerIpc } = require('../src/main/ipc');
 Module._load = load;
 
 const calls = [];
+const win = { isDestroyed: () => false, webContents: {} }; // our own window
 const note = (name) => (...args) => { calls.push([name, ...args]); return null; };
 registerIpc({
   store: { activeId: 't1', find: () => ({ id: 't1' }) },
-  tabs: { idForWebContents: () => 't1' },
+  tabs: { idForWebContents: () => 't1', entry: () => ({}) },
   protectOf: () => true,
   termsAccepted: () => true,
   isLocked: () => false,
-  getWindow: () => null,
+  getWindow: () => win,
   shieldStore: {},
   shield: {
     composerOn: true, isProtected: () => true, restore: (_partition, text) => text,
+    composeCheck: async () => { throw trouble; }, composeSubmit: async () => { throw trouble; },
     onTyped: note('typed'), onSubmit: note('submit'), tooLong: note('tooLong'),
   },
   uploads: { fromPage: async (...args) => note('files')(...args) },
   openComposer: note('open'),
 });
+let trouble = null;
 const say = (channel, ...args) => { calls.length = 0; return channels.get(channel)({ sender: {} }, ...args); };
 
 test('text of any length counts as the user\'s own', () => {
@@ -65,4 +68,16 @@ test('files dropped on the page all reach the sheet, which says what it leaves o
   // A folder: uploads.js names it.
   await say('shield:files-in', [{ name: 'fixtures', path: __dirname }]);
   assert.deepEqual(calls[0][2].map((x) => x.name), [require('path').basename(__dirname)]);
+});
+
+test('a text Alias refuses: the reason in our words, never one of the system', async () => {
+  const ui = (channel, ...args) => channels.get(channel)({ sender: win.webContents }, ...args);
+  trouble = new Error('Alias konnte keinen neuen Platzhalter vergeben.');
+  assert.deepEqual(await ui('composer:check', 't1', 'Hallo', {}, {}), { refused: trouble.message });
+  assert.deepEqual(await ui('composer:submit', 't1', 'Hallo', true, {}), { ok: false, error: trouble.message });
+  trouble = new Error('ENOENT: C:\\x');
+  await assert.rejects(ui('composer:check', 't1', 'Hallo', {}, {}));
+  const { ok, error } = await ui('composer:submit', 't1', 'Hallo', true, {});
+  assert.equal(ok, false);
+  assert.doesNotMatch(error, /ENOENT/);
 });
