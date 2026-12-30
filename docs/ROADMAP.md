@@ -1,6 +1,6 @@
 # Weiterentwicklung: Browser-Funktionen und Sicherheit
 
-Stand 0.28.0 (Dezember 2026; begonnen mit 0.6.0). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
+Stand 0.37.0 (Dezember 2026; begonnen mit 0.6.0). Grundlage war eine Liste üblicher Browser-Funktionen und Sicherheitsmaßnahmen sowie Hinweise zur sicheren Passwort-Speicherung. Diese Datei hält fest, was davon für Alias sinnvoll ist, was umgesetzt ist und was bewusst nicht.
 
 ## Leitlinie
 

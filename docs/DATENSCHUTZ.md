@@ -1,6 +1,6 @@
 # Datenschutz mit Alias: Unterlagen für Verantwortliche
 
-Stand: 21. Dezember 2026 (Alias 0.27). Diese Unterlagen helfen dir, Alias in
+Stand: 30. Dezember 2026 (Alias 0.37). Diese Unterlagen helfen dir, Alias in
 deiner eigenen Dokumentation nach DSGVO zu beschreiben: Was speichert Alias,
 wohin fließen Daten, welche Schutzmaßnahmen gibt es, und was bleibt deine
 Aufgabe. Sie sind eine Einschätzung des Herstellers und **keine
