@@ -114,6 +114,16 @@ Gibst du Alias oder eine veränderte Fassung für einen erlaubten Zweck weiter, 
 
 Komponenten Dritter behalten ihre eigenen Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Haftungsausschluss
+
+Florian Bottermann-Noga hat Alias nach bestem Wissen und Gewissen entwickelt, getestet und optimiert, auch mit Hilfe von künstlicher Intelligenz. Trotzdem kann der Code Fehler enthalten. **Du nutzt Alias auf eigenes Risiko.** Sichere deine Daten regelmäßig und prüfe wichtige Ergebnisse selbst.
+
+Alias wird kostenlos und ohne Gewähr bereitgestellt. Die Haftung für Schäden aus der Nutzung ist ausgeschlossen, soweit das Gesetz das zulässt, etwa für Schäden durch Fehler im Code, Datenverlust, Ausfälle oder falsche Ergebnisse.
+
+Nicht ausgeschlossen ist die Haftung bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit, für arglistig verschwiegene Mängel sowie nach dem Produkthaftungsgesetz und anderen zwingenden Vorschriften.
+
+Alias kann bei der Pseudonymisierung Fehler machen. Prüfe das Ergebnis jedes Mal selbst, bevor du etwas absendest. Es gelten die [Nutzungsbedingungen](docs/NUTZUNGSBEDINGUNGEN.md), denen du beim ersten Start zustimmst. Für das installierte Programm gehen sie diesem Hinweis vor.
+
 ## Kontakt
 
 Florian Bottermann-Noga<br>
