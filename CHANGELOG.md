@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.36.1 – 2026-12-30
+
+- **Electron 45.8.3** (Chromium 156.0.8078.159, Node 24.24.0): Sicherheitskorrekturen aus Chromium.
+
 ## 0.36.0 – 2026-12-30
 
 Das Paket für Ubuntu und Debian ist jetzt digital unterschrieben. An der Bedienung ändert sich nichts.
