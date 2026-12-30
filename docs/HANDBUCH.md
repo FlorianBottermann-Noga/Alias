@@ -209,7 +209,7 @@ In der rechten Leiste und im Editor unter *Dokumente* unterstreicht Alias falsch
 Sprechen statt tippen: Der Mikrofon-Knopf in der rechten Leiste und im Editor unter *Dokumente* schreibt mit, was du sagst. Die Spracherkennung (Whisper von OpenAI, MIT-Lizenz) läuft **ganz auf deinem PC**, in einem abgeschotteten Fenster ohne Netz: Ton und Text verlassen ihn nicht, und der Text geht wie Getipptes durch die Pseudonymisierung, bevor etwas gesendet wird. Namen, die Alias kennt (*Meine Angaben*, Listen, Zuordnungen), schreibt das Diktat eher richtig.
 
 - **Einrichten:** *Einstellungen › Allgemein › Diktat*. Alias misst, was dein PC kann, und schlägt eine von drei Stufen vor (mit tauglicher Grafikkarte die genaueste, sonst eine kleinere, die den PC nicht ausbremst). Das Sprachmodell lädt Alias einmal von Hugging Face herunter, nennt vorher die Größe und prüft jede Datei (SHA-256); danach arbeitet das Diktat offline. Entfernen gibt den Platz wieder frei.
-- **Diktieren:** Knopf drücken, in ganzen Sätzen sprechen, nach einer kurzen Pause erscheint der Text; noch einmal klicken oder `Esc` beendet.
+- **Diktieren:** Knopf drücken, in ganzen Sätzen sprechen, nach einer kurzen Pause erscheint der Text; noch einmal klicken oder `Esc` beendet. Das Diktat endet auch, wenn du den Text verlässt, zum Beispiel den Tab wechselst oder das Dokument schließt. Deine letzten Worte schreibt Alias dann noch in den Text, für den du sie gesprochen hast.
 - **Will eine Seite in einem geschützten Tab das Mikrofon**, bietet Alias neben „Nur dieses Mal erlauben“ und „Verbieten“ auch **Lokal in Alias diktieren** an: Die Seite bekommt kein Mikrofon, die rechte Leiste hört zu.
 - Das Windows-Diktat (Win+H) schreibt in die Seite; Alias holt den Text dort heraus (siehe *Ehrliche Grenzen*). Das eigene Diktat ist der sichere Weg.
 
@@ -234,7 +234,9 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | `Strg+Umschalt+J` | Downloads |
 | `Strg+P` | Drucken |
 | `Esc` (auf der Seite) | Laden stoppen |
-| `F12` | Entwicklerwerkzeuge |
+| `F1` | Hilfe |
+| `F9` | Lesemodus ein/aus (Browser-Tab) |
+| `F12` | Entwicklerwerkzeuge, wenn du sie unter *Einstellungen › Tabs* einschaltest |
 | `Strg+,` | Einstellungen |
 | `Strg+W` | Tab schließen |
 | `Strg+L` | Adressleiste (Browser-Tab) |
@@ -248,6 +250,7 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | `P` (in der Seitenleiste) | Pseudonymisierung des ausgewählten Tabs ein/aus |
 | `↑` / `↓` (in der Seitenleiste) | Zum vorigen / nächsten Tab |
 | `←` / `→` (in einer Auswahl wie der Schutzstufe) | Andere Möglichkeit wählen |
+| `←` / `→` (auf einem Ordner in *Dokumente*) | Ordner zuklappen / aufklappen |
 | `Strg+Tab` / `Strg+Umschalt+Tab` | Nächster / vorheriger Tab |
 | `Strg+R` oder `F5` | Neu laden |
 | `Alt+←` / `Alt+→` | Zurück / Vor |

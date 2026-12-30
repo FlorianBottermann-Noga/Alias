@@ -596,12 +596,16 @@
     // Link: a small field in the toolbar (no prompt() in Electron).
     const linkBox = toolbar.querySelector('[data-link-box]');
     const linkInput = linkBox && linkBox.querySelector('input');
+    const linkAt = (range) => {
+      let n = range && range.startContainer;
+      while (n && n !== area && n.nodeName !== 'A') n = n.parentNode;
+      return n && n.nodeName === 'A' ? n : null;
+    };
     function openLink() {
       if (!linkBox) return;
       savedRange = saveRange();
-      let n = savedRange && savedRange.startContainer;
-      while (n && n !== area && n.nodeName !== 'A') n = n.parentNode;
-      linkInput.value = n && n.nodeName === 'A' ? n.getAttribute('href') || '' : 'https://';
+      const link = linkAt(savedRange);
+      linkInput.value = link ? link.getAttribute('href') || '' : 'https://';
       linkBox.hidden = false;
       linkInput.focus();
       linkInput.select();
@@ -611,14 +615,14 @@
       linkBox.hidden = true;
       restoreRange(savedRange);
       if (!apply) return;
+      // Only the cursor stands in a link: all of it is meant, or the new one would be put inside it.
+      const link = savedRange && savedRange.collapsed && linkAt(savedRange);
+      if (link) doc.getSelection().selectAllChildren(link);
       let url = linkInput.value.trim();
       if (url && !/^[a-z]+:/i.test(url)) url = url.includes('@') ? `mailto:${url}` : `https://${url}`;
       if (!url || url === 'https://') exec('unlink');
-      else if (SAFE_HREF.test(url)) {
-        const sel = doc.getSelection();
-        if (sel && sel.isCollapsed) exec('insertText', url);
-        exec('createLink', url);
-      }
+      else if (SAFE_HREF.test(url)) exec('createLink', url); // with nothing selected Chromium puts the address in as text
+      if (link) doc.getSelection().collapseToEnd(); // the next key writes on, it does not replace the link
     }
     if (linkInput) {
       linkInput.addEventListener('keydown', (e) => {
@@ -635,13 +639,13 @@
       const key = e.key.toLowerCase();
       if (e.key === 'Tab' && inList()) { e.preventDefault(); listIndent(!e.shiftKey); return; }
       if (mod && !e.altKey && key === 'k') { e.preventDefault(); openLink(); return; }
-      if (mod && e.altKey && ['0', '1', '2', '3'].includes(e.key)) { e.preventDefault(); exec('formatBlock', e.key === '0' ? '<p>' : `<h${e.key}>`); return; }
-      if (mod && e.shiftKey && (e.key === '7' || e.key === '/')) { e.preventDefault(); exec('insertOrderedList'); return; }
-      if (mod && e.shiftKey && e.key === '8') { e.preventDefault(); exec('insertUnorderedList'); return; }
+      // The key, not its character: with Shift that is "/" and "(" on a German keyboard, "&" and "*" on a US one.
+      if (mod && e.shiftKey && e.code === 'Digit7') { e.preventDefault(); exec('insertOrderedList'); return; }
+      if (mod && e.shiftKey && e.code === 'Digit8') { e.preventDefault(); exec('insertUnorderedList'); return; }
+      // Ctrl+L, Ctrl+R and Ctrl+Alt+digit belong to the browser (main.js handleShortcut) and never get here.
       if (mod && !e.shiftKey && !e.altKey) {
-        const align = { l: '', e: 'center', r: 'right', j: 'justify' }[key];
+        const align = { e: 'center', j: 'justify' }[key];
         if (align !== undefined) { e.preventDefault(); setAlign(align); return; }
-        if (key === 'd' && e.shiftKey) { e.preventDefault(); exec('strikeThrough'); }
       }
       if (mod && e.shiftKey && key === 'x') { e.preventDefault(); exec('strikeThrough'); }
     });

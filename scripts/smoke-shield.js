@@ -3288,6 +3288,35 @@ async function docsStep() {
   check('a text is exported as a Word file: placeholders, bold kept, no name', Boolean(wordFile) && /\[\[PERSON_/.test(wordText) && wordText.includes('<w:b/>') && !NAMES.test(wordText), wordFile);
   dialog.showSaveDialog = saveDialogBefore;
 
+  // An earlier version of a text: back in the editor at once, so the next key does not save the old text over it.
+  await press('#docs', 'Escape');
+  library.update(note.id, { text: 'Zweite Fassung für Hiltrud Pfannenstiel.', keep: true });
+  await waitFor(() => ui(`!!document.querySelector('#lib-items .lib-row-main[data-id="${note.id}"]')`), 5000);
+  await ui(`document.querySelector('#lib-items .lib-row-main[data-id="${note.id}"]').click()`);
+  await waitFor(() => ui(`document.querySelector('#lib-original').textContent.includes('Zweite Fassung') && !!document.querySelector('#lib-versions button')`), 5000);
+  await ui(`document.querySelector('#lib-versions button').click()`);
+  check('an earlier version of a text: back in the editor at once', Boolean(await waitFor(() => ui(`document.querySelector('#lib-original').textContent.trim() === 'Termin mit Hiltrud Pfannenstiel am Montag.'`), 5000)),
+    await ui(`document.querySelector('#lib-original').textContent`));
+  // The link field, in real Chromium: the address once, and with the cursor in the link all of it changes.
+  const linkTo = (address, place) => ui(`(() => {
+    const a = document.querySelector('#lib-original');
+    a.focus();
+    const r = document.createRange();
+    const link = a.querySelector('a');
+    if (${JSON.stringify(place)} === 'link') { if (!link) return null; r.setStart(link.firstChild, 3); } else { r.selectNodeContents(a.lastElementChild); r.collapse(false); }
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    document.querySelector('#lib-rt-bar [data-cmd="link"]').click();
+    const field = document.querySelector('#lib-rt-bar [data-link-box] input');
+    field.value = ${JSON.stringify(address)};
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    return JSON.stringify([...a.querySelectorAll('a')].map((n) => [n.getAttribute('href'), n.textContent, a.textContent.split('example.org').length - 1]));
+  })()`);
+  const linkNew = await linkTo('https://example.org/a', 'end');
+  check('the editor puts a link in once', linkNew === JSON.stringify([['https://example.org/a', 'https://example.org/a', 1]]), linkNew);
+  const linkChanged = await linkTo('https://example.org/b', 'link');
+  check('… with the cursor in it, all of it gets the new address', linkChanged === JSON.stringify([['https://example.org/b', 'https://example.org/a', 1]]), linkChanged);
+  check('… and the text saved after that is the version that came back', Boolean(await waitFor(() => { const x = library.item(note.id); return x.text.startsWith('Termin mit Hiltrud Pfannenstiel am Montag.') && x.text.includes('example.org/a') && x.versions.length === 1; }, 5000)), library.item(note.id).text);
+
   // A long text and a name recognition that takes its time: the right side
   // says what is going on, shows a quick first version meanwhile, and the
   // result still arrives although the new text is saved (and reloaded) in
@@ -3501,6 +3530,15 @@ async function privacyStep(tabId) {
     return Math.abs(bounds.x - r.x * 1.25) <= 2 && Math.abs(bounds.width - r.w * 1.25) <= 2;
   }, 4000)), viewOf(tabId).view.getBounds());
   await capture('shield-29-text-size');
+  // The largest: the top bar wraps, nothing of it lies outside or under the window's own buttons.
+  await ui(`window.dock.setWebSetting('uiZoom', '2')`);
+  const cutOff = () => ui(`(() => {
+    const free = window.innerWidth - 150 / 2;
+    return [...document.querySelectorAll('#topbar button, #topbar input')].filter((n) => n.getClientRects().length)
+      .map((n) => ({ id: n.id, r: n.getBoundingClientRect() })).filter(({ r }) => r.left < 0 || r.right > free + 1 || r.bottom > window.innerHeight).map(({ id, r }) => [id, Math.round(r.left), Math.round(r.right)]);
+  })()`);
+  check('text size 200 %: everything in the top bar can be reached', Boolean(await waitFor(async () => Math.abs(win.webContents.getZoomFactor() - 2) < 0.01 && (await cutOff()).length === 0, 4000)), await cutOff());
+  await capture('shield-29b-text-size-200');
   await ui(`window.dock.setWebSetting('uiZoom', '1')`);
   await waitFor(() => Math.abs(win.webContents.getZoomFactor() - 1) < 0.01, 3000);
 
@@ -3667,6 +3705,19 @@ async function privacyStep(tabId) {
   check('locked: our UI gets nothing but the lock', (await ui(`window.dock.reportPerson('Elfriede Wunderlich')`)) === null
     && (!lockedSnap || !lockedSnap.tab || !(lockedSnap.tab.entries || []).length), lockedSnap && lockedSnap.tab);
   await capture('shield-34-locked');
+  // Large text in a low window: the lock screen scrolls from its top to its last button.
+  win.webContents.setZoomFactor(3);
+  const lockEnds = () => ui(`(() => {
+    const gate = document.querySelector('#lock-gate');
+    const box = gate.querySelector('.lock-box');
+    gate.scrollTop = 0;
+    const top = box.getBoundingClientRect().top;
+    gate.scrollTop = gate.scrollHeight;
+    const last = [...box.querySelectorAll('button')].filter((n) => n.getClientRects().length).pop().getBoundingClientRect().bottom;
+    return { top, last, height: window.innerHeight };
+  })()`);
+  check('locked: with very large text the lock screen can be scrolled', Boolean(await waitFor(async () => { const e = await lockEnds(); return win.webContents.getZoomFactor() > 2.9 && e.top >= 0 && e.last <= e.height; }, 4000)), await lockEnds());
+  win.webContents.setZoomFactor(1);
   await setValue('#lock-password', 'falsch-falsch');
   await ui(`document.querySelector('#lock-form').requestSubmit()`);
   check('locked: a wrong password is refused', Boolean(await waitFor(() => ui(`document.querySelector('#lock-error').textContent.includes('stimmt nicht')`), 15000)) && store.locked);

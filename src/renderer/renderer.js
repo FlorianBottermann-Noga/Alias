@@ -163,6 +163,7 @@ let dialog = null; // { mode: 'add' | 'edit', id, duplicateOf }
 let saving = false;
 let dragId = null;
 let renamingId = null;
+let renameStart = ''; // what the field held when it opened
 let lastBadge = -1;
 let wantAddressFocus = false;
 let addressTabId = null; // tab whose address the field currently shows
@@ -432,6 +433,7 @@ new ResizeObserver(() => {
 // ----------------------------------------------------------------- render ---
 
 function render() {
+  document.documentElement.style.setProperty('--ui-zoom', String(state.settings.uiZoom || 1));
   forgetClosedTabs();
   renderTabs();
   renderMain();
@@ -1364,7 +1366,8 @@ function positionPopover(mode, id) {
   const height = els.dialog.offsetHeight;
   const top = Math.max(10, Math.min(anchorY - 26, window.innerHeight - height - 10));
 
-  els.dialog.style.left = `${sidebar.right + 10}px`;
+  // Beside the sidebar; in a narrow window over it, so nothing is cut off on the right.
+  els.dialog.style.left = `${Math.max(10, Math.min(sidebar.right + 10, window.innerWidth - els.dialog.offsetWidth - 10))}px`;
   els.dialog.style.top = `${top}px`;
   els.dialog.style.setProperty('--arrow-y', `${Math.max(16, Math.min(anchorY - top, height - 16))}px`);
 }
@@ -1453,6 +1456,7 @@ function kindName(kind) {
 function startReview(payload) {
   if (!payload || !Array.isArray(payload.items)) return;
   if (review || filesReq) { reviewQueue.push(payload); return; }
+  answerShare(false); // its sheet goes: the page must not wait for an answer
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
   else if (openSheet) hideSheet({ keepSnapshot: false });
   if (findOpenFor) closeFind({ refocus: false });
@@ -1705,6 +1709,7 @@ const isModal = () => openSheet === 'review' || openSheet === 'files' || openShe
 function startFiles(payload) {
   if (!payload || !Array.isArray(payload.items)) return;
   if (filesReq || review) { filesQueue.push(payload); return; }
+  answerShare(false);
   if (openSheet === 'dialog') closeDialog({ keepSnapshot: false });
   else if (openSheet) hideSheet({ keepSnapshot: false });
   if (findOpenFor) closeFind({ refocus: false });
@@ -2065,6 +2070,7 @@ let panelTimer = null;
 
 async function openPage(page = 'general') {
   if (isModal()) return;
+  stopDictation(); // its button is covered, and nobody would see that it still listens
   if (page === 'privacy') page = 'security'; // one page since 0.26
   if (docsOpen) closeDocs({ stayHidden: true });
   if (readerOpen) closeReader({ stayHidden: true });
@@ -2106,9 +2112,7 @@ function closePage({ stayHidden = false } = {}) {
   pageOpen = null;
   pageTab = null;
   panel = null;
-  revealedValues.clear();
-  entryMatches = null;
-  $('#entries-search').value = '';
+  forgetShownValues();
   lists.adding = false;
   document.body.classList.remove('page-open');
   $('#page').hidden = true;
@@ -2118,6 +2122,31 @@ function closePage({ stayHidden = false } = {}) {
   if (stayHidden) return;
   api.setPage(false); // main shows the tab again and gives it the focus
   renderMain();
+}
+
+/** Real values shown or typed in the settings go when the page closes and when Alias locks. */
+function forgetShownValues() {
+  revealedValues.clear();
+  entryMatches = null;
+  entryEdit = null;
+  identityPending = null;
+  $('#entries-search').value = '';
+  $('#entries-password').hidden = true;
+  $('#entries-password-input').value = '';
+  $('#shield-entries').replaceChildren();
+  renderPerson(null);
+  $('#person-input').value = '';
+  closeApplockForm();
+}
+
+/** Alias locks: what the settings show of the user goes too; opening them fills all of it anew. */
+function forgetSettings() {
+  forgetShownValues();
+  for (const field of $$('#shield-profile [data-field]')) field.value = '';
+  $('#list-add-input').value = '';
+  Object.assign(lists, { data: null, open: null, query: '', names: null });
+  spellInfo = null;
+  for (const id of ['#shield-entries-summary', '#folder-list', '#cat-list', '#list-entries', '#preset-list', '#spell-words']) $(id).replaceChildren();
 }
 
 function showPageSection(name) {
@@ -2339,7 +2368,10 @@ function renderPanel({ fill }) {
     }
   }
 
-  renderEntries(tab);
+  // A correction being typed stays: any tab's title or count sends a new state.
+  const editing = !fill && tab && tab.protect && $('#shield-entries form.entry-edit')
+    && entryEdit && tab.entries.some((e) => e.token === entryEdit.token);
+  if (!editing) renderEntries(tab);
 }
 
 /**
@@ -2536,7 +2568,7 @@ function renderPerson(rep) {
   const box = $('#person-result');
   personShown = rep ? rep.value : null;
   box.hidden = !rep;
-  if (!rep) return;
+  if (!rep) { $('#person-summary').textContent = ''; $('#person-rows').replaceChildren(); return; }
   const empty = !rep.rows.length && !rep.documents.length && !rep.lists;
   $('#person-summary').textContent = empty
     ? t('Alias hat zu „{value}“ nichts gespeichert.', { value: rep.value })
@@ -2793,7 +2825,7 @@ function listEntries() {
 
 function catLabel(id) {
   if (id === 'NEVER') return t('Nie ersetzen');
-  const k = lists.data.kinds.find((x) => x.id === id);
+  const k = lists.data && lists.data.kinds.find((x) => x.id === id);
   return k ? k.label : id;
 }
 
@@ -2841,10 +2873,15 @@ function renderListsNow() {
   };
   const nodes = d.kinds.map((k) => item(k.id, k.label, k.custom ? 'custom' : ''));
   if (lists.adding) {
+    const typed = $('#cat-list .cat-new input'); // the list is rebuilt with every new state
     const form = el('form', 'cat-new');
     const input = el('input');
     input.type = 'text';
     input.maxLength = 40;
+    if (typed) {
+      input.value = typed.value;
+      input.setSelectionRange(typed.selectionStart, typed.selectionEnd);
+    }
     input.placeholder = t('Name, zum Beispiel Projekte');
     input.setAttribute('aria-label', t('Name der neuen Kategorie'));
     form.append(input);
@@ -2861,7 +2898,7 @@ function renderListsNow() {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); lists.adding = false; lists.error = ''; renderLists(); }
     });
     nodes.push(form);
-    requestAnimationFrame(() => input.focus());
+    if (!typed) requestAnimationFrame(() => input.focus());
   } else {
     const add = el('button', 'cat-item cat-new-btn', t('+ Eigene Kategorie…'));
     add.type = 'button';
@@ -3062,7 +3099,7 @@ const SHORTCUTS = [
   [`${MOD}T`, t('Neuer Browser-Tab')],
   [`${MOD}${SHIFT}N`, t('Neuer privater Tab')],
   [`${MOD}1 … 9`, t('Zu einem Tab wechseln')],
-  [`${MOD}Tab`, t('Nächster Tab')],
+  [`${MOD}Tab, ${MOD}${SHIFT}Tab`, t('Nächster oder voriger Tab')],
   [`${MOD}W`, t('Tab schließen')],
   [`${MOD}F`, t('Auf der Seite suchen')],
   [`${MOD}P`, t('Drucken')],
@@ -3071,16 +3108,22 @@ const SHORTCUTS = [
   [`${MOD}${SHIFT}B`, t('Seitenleiste ein- oder ausklappen')],
   [`${MOD}${SHIFT}J`, t('Downloads')],
   [`${MOD}R, F5`, t('Neu laden')],
+  ['Alt+←, Alt+→', t('Eine Seite zurück oder vor')],
   [`${MOD}+, ${MOD}−, ${MOD}0`, t('Zoom')],
   [`${MOD},`, t('Einstellungen')],
   ['F6, ' + SHIFT + 'F6', t('Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste')],
   [`${MOD}${SHIFT}L`, t('Alias sperren, wenn die App-Sperre eingerichtet ist')],
   ['F9', t('Lesemodus ein- oder ausschalten, nur in Browser-Tabs')],
+  ['P', t('Die Pseudonymisierung des gewählten Tabs ein- oder ausschalten, nur in der Seitenleiste')],
+  ['↑, ↓', t('In der Seitenleiste zum vorigen oder nächsten Tab')],
+  ['←, →', t('In „Dokumente“ den gewählten Ordner zuklappen oder aufklappen')],
   ['F2', t('Umbenennen, was gewählt ist: einen Tab, ein Dokument oder einen Ordner')],
   [t('Entf'), t('Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen')],
   [`${SHIFT}F10`, t('Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick')],
   ['F1', t('Hilfe')],
+  ['F12', t('Entwicklerwerkzeuge, wenn du sie unter Einstellungen › Tabs einschaltest')],
   ['Esc', t('Aus den Einstellungen, der Hilfe, „Dokumente“ oder dem Lesemodus zurück zum Tab')],
+  ['Esc', t('Das Diktat beenden oder das Laden einer Seite stoppen')],
 ];
 
 function fillHelpList(node, rows) {
@@ -3893,6 +3936,7 @@ function startRename(id) {
   input.maxLength = 120;
   input.spellcheck = false;
   input.value = displayTitle(tab);
+  renameStart = input.value;
   input.placeholder = statusOf(id).pageTitle || fallbackTitle(tab);
   input.setAttribute('aria-label', t('Neuer Name'));
   input.title = t('Enter übernimmt den Namen, Esc bricht ab. Lässt du das Feld leer, zeigt der Tab den Titel der Seite.');
@@ -3915,7 +3959,9 @@ function finishRename(commit, { refocus = false } = {}) {
   const tab = tabById(id);
   if (commit && input && tab) {
     const value = input.value.replace(/\s+/g, ' ').trim();
-    if (value !== displayTitle(tab) || (!value && tab.customTitle)) {
+    // Only what was typed is a name. The page's title may have changed under
+    // the field, and it can hold real values: it is never stored as a name.
+    if (input.value !== renameStart) {
       tab.title = value; // shown at once, main confirms with the next state
       tab.customTitle = Boolean(value);
       api.renameTab(id, value);
@@ -4181,6 +4227,7 @@ function composerPaused() {
 function renderComposerMode() {
   const f = composer.field;
   const paused = composerPaused();
+  if (paused) stopDictation(composerText); // its button cannot be reached now
   $('#composer').classList.toggle('paused', paused);
   $('#composer-pause').hidden = !paused && !(f && f.kind === 'login' && f.guarded);
   $('#composer-editor').inert = paused;
@@ -4238,6 +4285,8 @@ function syncComposer() {
   box.classList.toggle('wide', available && visible && wide);
   $('#composer-wide').setAttribute('aria-pressed', String(wide));
   $('#composer-wide').title = wide ? t('Rechte Leiste wieder schmaler machen') : t('Rechte Leiste verbreitern');
+  // Folded, or another tab: the text that is dictated is left.
+  if (composer.id !== null && (!visible || composer.id !== state.activeId)) stopDictation(composerText);
   if (!visible) {
     if (composer.id !== null) {
       stashComposer();
@@ -4452,6 +4501,7 @@ $('#composer-found-box > summary').addEventListener('click', () => {
 function setComposerMode(mode, { focus = true } = {}) {
   composer.mode = mode === 'back' ? 'back' : 'send';
   const back = composer.mode === 'back';
+  if (back) stopDictation(composerText);
   $('#composer-send-view').hidden = back;
   $('#composer-back').hidden = !back;
   for (const button of $$('#composer-modes [data-mode]')) {
@@ -4554,7 +4604,8 @@ async function copyFromPanel(button, text) {
 
 /** The copy icon turns into a tick for a moment. */
 function showCopied(button) {
-  const label = button.getAttribute('aria-label');
+  // A second click within the moment keeps the real label, not "Kopiert".
+  if (button.copyLabel === undefined) button.copyLabel = button.getAttribute('aria-label');
   button.classList.add('done');
   button.innerHTML = COPIED_ICON;
   button.setAttribute('aria-label', t('Kopiert'));
@@ -4562,7 +4613,8 @@ function showCopied(button) {
   button.copyTimer = setTimeout(() => {
     button.classList.remove('done');
     button.innerHTML = COPY_ICON;
-    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-label', button.copyLabel);
+    button.copyLabel = undefined;
   }, 1600);
 }
 
@@ -4842,6 +4894,8 @@ function openDocs() {
     $('#docs-btn').setAttribute('aria-current', 'page');
     renderLibKinds();
     refreshLib(0);
+    // Words that came last before it was closed are not in the pseudonymised version yet.
+    if (lib.view === 'item' && lib.item && lib.item.kind === 'text') checkItemSoon(0);
   }
   renderCrumbs();
   syncComposer();
@@ -4850,6 +4904,16 @@ function openDocs() {
     const keep = lib.docEdit.keep;
     lib.docEdit.keep = null;
     if (JSON.stringify(libEditor.getDoc()) !== JSON.stringify(keep)) { libEditor.setDoc(keep); markEmpty(); }
+    $('#lib-doc-title').textContent = lib.docEdit.title;
+  }
+  // So did a text too long to be saved.
+  if (lib.item && lib.item.keep) {
+    const { keep } = lib.item;
+    delete lib.item.keep;
+    renderItem({ fill: true });
+    libEditor.setDoc(keep);
+    markEmpty();
+    checkItemSoon(0);
   }
   if (lib.view === 'list') $('#lib-search').focus();
 }
@@ -4857,6 +4921,7 @@ function openDocs() {
 /** stayHidden: settings follow; the tab stays hidden. */
 function closeDocs({ stayHidden = false } = {}) {
   if (!docsOpen) return;
+  stopDictation($('#lib-original'));
   saveItemNow();
   docsOpen = false;
   docsTab = null;
@@ -4939,9 +5004,10 @@ function renderLibNav() {
     }
     const row = navItem(`folder:${f.id}`, f.name, f.count, { depth, icon: 'folder', caret });
     row.dataset.folder = f.id;
+    if (hasKids.has(f.id)) row.setAttribute('aria-expanded', String(!lib.collapsed.has(f.id)));
     rows.push(row);
   }
-  $('#lib-folders').replaceChildren(...rows);
+  keepFocus($('#lib-folders'), () => $('#lib-folders').replaceChildren(...rows));
   if (!rows.length) $('#lib-folders').append(el('p', 'fine lib-nav-none', t('Noch keine Ordner')));
   // Kinds help only in a larger library; a kind in use stays visible.
   const showTypes = data.types.length > 0 && (data.total >= TYPES_FROM || String(lib.scope).startsWith('type:'));
@@ -5067,13 +5133,17 @@ function moreButton(label) {
 /**
  * Shows one view of the page. Returns false when "Bearbeiten" holds unsaved
  * changes: the user is asked first (leaveDocEdit) and the view follows after
- * "Speichern" or "Verwerfen".
+ * "Speichern" or "Verwerfen". False too when the open text cannot be saved
+ * (leaveText). gone: the open document was deleted, nothing of it is saved.
  */
-function showLibView(view) {
+function showLibView(view, { gone = false } = {}) {
+  // A new title counts once its field is left; a key (Ctrl+F) goes on without leaving it.
+  if (document.activeElement === $('#lib-item-title')) $('#lib-item-title').blur();
   if (view !== 'doc' && lib.docEdit && lib.docEdit.dirty) {
     return afterDocEdit(() => { showLibView(view); if (view === 'list') $('#lib-search').focus(); });
   }
-  if (lib.view === 'item' && view !== 'item') saveItemNow();
+  if (view !== 'item' && !gone && !leaveText()) return false;
+  stopDictation($('#lib-original')); // the text it writes into is left
   if (lib.view === 'doc' && view !== 'doc' && docView.mode) { resetDocBody(); docView.mode = null; docView.seq += 1; }
   if (lib.view === 'backup' && view !== 'backup') resetRestoreForm();
   lib.view = view;
@@ -5088,21 +5158,32 @@ function showLibView(view) {
 
 function setScope(scope) {
   afterDocEdit(() => {
+    const before = lib.scope;
     lib.scope = scope;
-    showLibView('list');
+    if (!showLibView('list')) { lib.scope = before; return; }
     refreshLib(0);
   });
 }
 
 // ------------------------------------------------------- the navigation ---
 
+function foldFolder(id, closed) {
+  if (closed) lib.collapsed.add(id); else lib.collapsed.delete(id);
+  renderLibNav();
+}
+// The arrow of a folder is for the mouse; on the keyboard → unfolds the folder and ← folds it.
+$('#lib-folders').addEventListener('keydown', (event) => {
+  if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+  const row = event.target.closest('.lib-nav-item[aria-expanded]');
+  if (!row) return;
+  event.preventDefault();
+  foldFolder(row.dataset.folder, event.key === 'ArrowLeft');
+});
 $('#lib').addEventListener('click', (event) => {
   const fold = event.target.closest('[data-fold]');
   if (fold) {
     event.stopPropagation();
-    const id = fold.dataset.fold;
-    if (lib.collapsed.has(id)) lib.collapsed.delete(id); else lib.collapsed.add(id);
-    renderLibNav();
+    foldFolder(fold.dataset.fold, !lib.collapsed.has(fold.dataset.fold));
     return;
   }
   const more = event.target.closest('.lib-row-more');
@@ -5257,7 +5338,7 @@ async function deleteDoc(id) {
   const ok = await api.libraryDelete(id).catch(() => false);
   if (!ok) return false;
   showToast(t('Gelöscht.'));
-  if (lib.item && lib.item.id === id) showLibView('list');
+  if (lib.item && lib.item.id === id) showLibView('list', { gone: true });
   refreshLib(0);
   return true;
 }
@@ -5577,12 +5658,25 @@ function renderLibKinds() {
   select.value = kinds.some((k) => k.id === was) ? was : 'PERSON';
 }
 
+/**
+ * Before something else takes the place of the open text: its last words are
+ * saved. False: it is too long for that and stays open (a notice says why).
+ */
+function leaveText() {
+  return lib.view !== 'item' || saveItemNow({ leaving: true });
+}
+
 async function openLibItem(id) {
   if (!(await leaveDocEdit())) return; // unsaved changes in "Bearbeiten" stay open
+  // The text is open already (a file became its answer): its editor stays as it is.
+  if (lib.view === 'item' && lib.item && lib.item.id === id && lib.item.kind === 'text') { reloadItem(); return; }
+  if (!leaveText()) return;
   const seq = ++lib.itemSeq;
+  await lib.saving; // the words typed last are part of what is opened
   const detail = await api.libraryGet(id).catch(() => null);
   if (seq !== lib.itemSeq || !docsOpen) return;
   if (!detail) { showToast({ text: t('Dieses Dokument gibt es nicht mehr.'), level: 'error' }); refreshLib(0); return; }
+  if (!leaveText()) return; // typed on while main answered
   showLibView('item');
   lib.openKey += 1;
   lib.textNotes = [];
@@ -5599,6 +5693,7 @@ async function openLibItem(id) {
 
 /** "Neuer Text": the editor first; the document is made with the first word. */
 function openNewText() {
+  if (!leaveText()) return;
   showLibView('item');
   lib.openKey += 1;
   lib.textNotes = [];
@@ -5618,6 +5713,13 @@ function openNewText() {
   libEditor.focus();
 }
 
+/** The open text was changed elsewhere (another program, an earlier version): the editor shows what is stored now. */
+function showStoredText(detail) {
+  lib.item = detail;
+  renderItem({ fill: true });
+  checkItemSoon(0);
+}
+
 /** After a change in main: the shown document again (a text keeps its editor). */
 async function reloadItem() {
   const id = lib.item && lib.item.id;
@@ -5625,7 +5727,7 @@ async function reloadItem() {
   const seq = ++lib.itemSeq;
   const detail = await api.libraryGet(id).catch(() => null);
   if (seq !== lib.itemSeq || !lib.item || lib.item.id !== id || lib.view !== 'item') return;
-  if (!detail) { showLibView('list'); return; }
+  if (!detail) { showLibView('list', { gone: true }); return; }
   if (detail.kind === 'text') {
     // The editor is the truth while it is open.
     detail.original = lib.item.original; // last saved; the editor keeps what is typed
@@ -5832,10 +5934,13 @@ function saveItemSoon() {
   clearTimeout(lib.saveTimer);
   lib.saveTimer = setTimeout(saveItemNow, 700);
 }
-function saveItemNow() {
+/** False: the text is too long to be saved. leaving: it is about to give way, and now stays. */
+function saveItemNow({ leaving = false } = {}) {
   clearTimeout(lib.saveTimer);
   lib.saveTimer = null;
   const it = lib.item;
+  let fits = true;
+  if (it && it.keep) return false; // waits for the end of a lock, the editor is empty meanwhile
   if (it && it.kind === 'text') {
     const doc = libEditor.getDoc();
     const text = AliasEditor.plainText(doc);
@@ -5843,7 +5948,13 @@ function saveItemNow() {
       if (text.length > LIB_MAX_TEXT) {
         // Said before anything is made or sent: main would refuse it.
         it.unsaved = 'long';
-        showToast({ text: t('Dieser Text ist zu lang. Alias kann höchstens 200.000 Zeichen als Text speichern. Kürze den Text oder füge ihn als Datei hinzu: Klicke in der Liste auf „Dateien hinzufügen…“.'), level: 'error' });
+        fits = false;
+        showToast({
+          text: leaving
+            ? t('Dieser Text ist zu lang. Alias kann höchstens 200.000 Zeichen als Text speichern. Der Text bleibt deshalb offen, sonst gehen deine letzten Änderungen verloren. Kürze ihn zuerst.')
+            : t('Dieser Text ist zu lang. Alias kann höchstens 200.000 Zeichen als Text speichern. Kürze den Text oder füge ihn als Datei hinzu: Klicke in der Liste auf „Dateien hinzufügen…“.'),
+          level: 'error',
+        });
       } else {
         it.original = text;
         it.doc = doc;
@@ -5854,6 +5965,7 @@ function saveItemNow() {
     }
   }
   textSettled();
+  return fits;
 }
 // Alias is about to lock: the typed words are saved first (main waits a moment for it).
 api.onLibraryFlush(() => saveItemNow());
@@ -6412,18 +6524,30 @@ function renderItemPhoto() {
   const it = lib.item;
   const show = it.fileKind === 'image' && it.status === 'ok' && Boolean(it.id);
   const box = $('#lib-photo');
+  const img = $('#lib-photo-img');
   if (!show) { box.hidden = true; return; }
   const key = `${it.id}|${it.updated}`;
-  if (box.dataset.key === key) { box.hidden = false; return; }
+  if (box.dataset.key === key) { box.hidden = !img.dataset.url; return; } // hidden while it still loads
+  // Another photo: the last one never stands under this one's name, also when this one cannot be read.
+  if (!String(box.dataset.key).startsWith(`${it.id}|`)) forgetPhoto();
   box.dataset.key = key;
-  api.libraryFile(it.id, 'pseudo').then((f) => {
-    if (!f || !lib.item || lib.item.id !== it.id) return;
-    const img = $('#lib-photo-img');
+  api.libraryFile(it.id, 'pseudo').catch(() => null).then((f) => {
+    if (box.dataset.key !== key) return; // another one by now
+    if (!f) { delete box.dataset.key; return; } // tried again the next time
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
     img.dataset.url = URL.createObjectURL(new Blob([f.data]));
     img.src = img.dataset.url;
-    box.hidden = false;
-  }).catch(() => {});
+    box.hidden = !lib.item || lib.item.id !== it.id;
+  });
+}
+
+function forgetPhoto() {
+  const img = $('#lib-photo-img');
+  $('#lib-photo').hidden = true;
+  delete $('#lib-photo').dataset.key;
+  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+  delete img.dataset.url;
+  img.removeAttribute('src');
 }
 
 function renderItemParts() {
@@ -6453,9 +6577,19 @@ function renderItemVersions() {
     const back = el('button', 'btn small subtle', t('Wiederherstellen'));
     back.type = 'button';
     back.addEventListener('click', async () => {
-      const r = await api.libraryVersionRestore(lib.item.id, v.index).catch(() => null);
+      const id = lib.item.id;
+      // The words typed last belong to the version that is kept; unsaved, they would be lost.
+      if (!saveItemNow({ leaving: true })) return;
+      await lib.saving;
+      const open = () => lib.view === 'item' && lib.item && lib.item.id === id;
+      if (!open() || lib.item.unsaved) return;
+      const r = await api.libraryVersionRestore(id, v.index).catch(() => null);
       if (r && r.error) showToast({ text: r.error, level: 'error' });
-      else if (r && r.ok) showToast(t('Die frühere Fassung ist wieder das Original. Alias erstellt die pseudonymisierte Fassung neu.'));
+      if (!r || !r.ok) return;
+      // A text's editor shows it at once: the next key would save the old text over it.
+      const detail = open() && lib.item.kind === 'text' ? await api.libraryGet(id).catch(() => null) : null;
+      if (detail && open()) showStoredText(detail);
+      showToast(t('Die frühere Fassung ist wieder das Original. Alias erstellt die pseudonymisierte Fassung neu.'));
     });
     const save = el('button', 'btn small subtle', t('Exportieren…'));
     save.type = 'button';
@@ -6523,11 +6657,7 @@ api.onLibraryOpened(async (ev) => {
       showToast({ text: t('Du hast den Text gleichzeitig hier und im anderen Programm geändert. Alias behält den Text von hier. Was du im anderen Programm gespeichert hast, findest du unter „Frühere Fassungen des Originals“.'), level: 'warning', sticky: true });
       return;
     }
-    if (it && detail) {
-      lib.item = detail;
-      renderItem({ fill: true });
-      checkItemSoon(0);
-    }
+    if (it && detail) showStoredText(detail);
   }
   showToast(t('Alias hat die Änderung aus dem anderen Programm gespeichert.'));
 });
@@ -6739,6 +6869,8 @@ api.onLocked(() => {
   lib.locking = true;
   setTimeout(() => { lib.locking = false; }, 1000);
   if (lib.docEdit && lib.docEdit.dirty) lib.docEdit.keep = libEditor.getDoc();
+  // The same for a text too long to be saved.
+  if (lib.view === 'item' && lib.item && lib.item.kind === 'text' && libEditor.plainText().length > LIB_MAX_TEXT) lib.item.keep = libEditor.getDoc();
   resetRestoreForm(); // the password of a backup does not wait behind the lock
 });
 
@@ -7005,8 +7137,9 @@ async function restoreLibBack() {
 
 $('#lib-back-text').addEventListener('input', () => restoreLibBackSoon());
 $('#lib-back-copy').addEventListener('click', async (event) => {
+  const button = event.currentTarget; // gone from the event after the await
   const r = await api.composerRestore(DOCS_ID, $('#lib-back-text').value, true).catch(() => null);
-  if (r) libButtonDone(event.currentTarget, t('Kopiert')); else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
+  if (r) libButtonDone(button, t('Kopiert')); else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
 });
 $('#lib-back-file').addEventListener('click', async () => {
   const m = lib.backMatch;
@@ -7048,7 +7181,7 @@ $('#lib-backup-form').addEventListener('submit', async (event) => {
 function resetRestoreForm() {
   if (lib.restorePicked) api.libraryRestoreCancel();
   lib.restorePicked = false;
-  $('#lib-restore-pw').value = '';
+  for (const id of ['#lib-backup-pw', '#lib-backup-pw2', '#lib-restore-pw']) $(id).value = '';
   $('#lib-restore-file').textContent = '';
   $('#lib-restore-step').hidden = true;
   $('#lib-restore-start').hidden = false;
@@ -7602,6 +7735,7 @@ $('#lock-forgot').addEventListener('click', async () => {
 // open sheet already (lockApp, cancelWaiting): nothing is answered from here.
 api.onLocked(() => {
   stopDictation();
+  dictation.locks += 1; // words still on their way are not written any more
   // Sheets with their state: the add dialog, "Vor dem Senden prüfen", files,
   // screen sharing, tab search, downloads.
   review = null;
@@ -7622,14 +7756,6 @@ api.onLocked(() => {
   els.snapshot.hidden = true;
   els.snapshot.removeAttribute('src');
   if (findOpenFor) closeFind({ refocus: false });
-  // Einstellungen › Zuordnungen.
-  revealedValues.clear();
-  entryMatches = null;
-  entryEdit = null;
-  identityPending = null;
-  $('#entries-password').hidden = true;
-  renderPerson(null);
-  $('#person-input').value = '';
   // The right panel: the text, what was marked or switched off in it, the
   // chips under "Wird ersetzt", "So kommt es an", and "Zurückholen". Answers
   // still on their way are dropped (seq), then the panel works itself out anew.
@@ -7650,24 +7776,40 @@ api.onLocked(() => {
   renderCopyButtons(false);
   checkComposerSoon(0);
   restoreBackSoon(0);
-  closeApplockForm();
   if (pageOpen) closePage();
+  forgetSettings();
   if (docsOpen) closeDocs();
   closeReader();
-  // "Dokumente": back to the list; the open document, its answers and
-  // "Zurückholen" are emptied.
   showLibView('list');
+  forgetLib();
+  $('#crumbs').replaceChildren();
+});
+
+/**
+ * Alias locks: what "Dokumente" shows and knows of the documents goes (their
+ * names, texts, answers and photos). Opening it again draws all of it anew.
+ * Only changes that could not be saved wait (keep, see openDocs).
+ */
+function forgetLib() {
+  Object.assign(lib, { data: null, query: '', seq: lib.seq + 1, itemSeq: lib.itemSeq + 1, backSeq: lib.backSeq + 1 });
+  if (!lib.item) lib.choices = { off: [], on: [], manual: [] };
   libEditor.setDoc(null);
   markEmpty();
-  $('#lib-original-view').textContent = '';
-  $('#lib-answers').replaceChildren();
-  $('#lib-answers-count').textContent = '';
-  $('#lib-answer-text').value = '';
+  clearLibMark();
+  renderFoundChips([]);
+  renderPseudo('');
+  hidePseudoStatus();
+  closeSendForm();
+  forgetPhoto();
+  for (const id of ['#lib-folders', '#lib-types', '#lib-tags', '#lib-tag-list', '#lib-scope-path', '#lib-scope-title', '#lib-scope-count', '#lib-busy-text',
+    '#lib-items', '#lib-empty', '#lib-ask-label', '#lib-ask-select', '#lib-item-meta', '#lib-item-parent-btn', '#lib-item-folder', '#lib-item-tags',
+    '#lib-item-error', '#lib-item-notes', '#lib-name-original', '#lib-name-pseudo', '#lib-original-view', '#lib-send-tab', '#lib-sent', '#lib-parts',
+    '#lib-versions', '#lib-answers', '#lib-answers-count', '#lib-doc-title']) $(id).replaceChildren();
+  for (const id of ['#lib-name-original', '#lib-name-pseudo']) $(id).removeAttribute('title');
+  for (const id of ['#lib-search', '#lib-ask-input', '#lib-item-title', '#lib-tag-input', '#lib-send-instruction', '#lib-answer-text', '#lib-back-text']) $(id).value = '';
   $('#lib-answer-add').disabled = true;
-  $('#lib-back-text').value = '';
-  lib.backSeq += 1;
   restoreLibBackSoon(0);
-});
+}
 
 let applockMode = null; // 'set' | 'change' | 'clear' while the form is open
 
@@ -7826,7 +7968,9 @@ const SPEECH_ERRORS = {
 };
 const speechError = (code) => t(SPEECH_ERRORS[code] || tk('Das Diktat hat nicht geklappt. Versuche es noch einmal.'));
 
-const dictation = { status: null, stream: null, reader: null, starting: false, seg: null, rs: null, target: null, button: null, pending: 0, chain: Promise.resolve(), chosen: null };
+// starting: a recording whose microphone is still being opened ({ target, place }),
+// place: where the words belong (dictationPlace), locks: how often Alias was locked.
+const dictation = { status: null, stream: null, reader: null, starting: null, seg: null, rs: null, target: null, place: null, button: null, pending: 0, chain: Promise.resolve(), chosen: null, locks: 0 };
 const speechInstalled = (st) => Boolean(st && st.installedTiers && st.installedTiers.length && st.state !== 'downloading');
 
 function renderDictation() {
@@ -7945,9 +8089,60 @@ function insertDictated(target, text, { cut = false } = {}) {
   }
   const node = sel.anchorNode;
   const prev = node && node.nodeType === 3 ? node.textContent.slice(0, sel.anchorOffset) : '';
-  const space = prev && !/\s$/u.test(prev) && !/^[.,;:!?]/u.test(text) ? ' ' : '';
-  document.execCommand('insertText', false, space + text);
+  document.execCommand('insertText', false, spaceBefore(prev, text) + text);
 }
+
+/** Where dictated words belong: the tab of the right panel, or the document in the editor. */
+const dictationPlace = (target) => (target === composerText ? { tab: composer.id } : { item: lib.item, edit: lib.docEdit });
+
+/**
+ * The words of an utterance arrive late. They go where they were spoken, also
+ * when that is not on screen any more: into the draft of that tab, or into
+ * that document. If it is gone, so are they.
+ */
+async function deliverDictated(target, place, text, options) {
+  if (target === composerText) {
+    if (composer.id === place.tab) { insertDictated(target, text, options); return; }
+    if (!state.tabs.some((tab) => tab.id === place.tab)) return;
+    const draft = composer.drafts.get(place.tab) || { text: '', off: [], on: [] };
+    composer.drafts.set(place.tab, { ...draft, text: AliasSpeech.joinText(draft.text, text, options) });
+    return;
+  }
+  const { item, edit } = place;
+  await lib.saving; // a document that is being left is saved first
+  const here = edit ? lib.docEdit === edit
+    : lib.view === 'item' && Boolean(lib.item) && (lib.item === item || (Boolean(item.id) && lib.item.id === item.id));
+  if (here && docsOpen) { insertDictated(target, text, options); return; }
+  if (here) {
+    // "Dokumente" is closed; its editor still holds the text.
+    libEditor.setDoc(withWords(libEditor.getDoc(), text));
+    markEmpty();
+    if (edit) docEditChanged(); else saveItemNow();
+    return;
+  }
+  if (edit || item.kind !== 'text') return;
+  const step = lib.saving.then(async () => {
+    const made = item.id ? {} : { title: item.title, tags: item.tags, folder: item.folder || null }; // the first words of a new text
+    if (!item.id) item.id = await api.libraryNewText(item.folder || null);
+    const detail = item.id ? await api.libraryGet(item.id) : null;
+    if (!detail) return;
+    const doc = withWords(detail.doc, text);
+    await api.libraryUpdate(item.id, { ...made, text: AliasEditor.plainText(doc), doc });
+  });
+  lib.saving = step.then(() => {}, () => {});
+  await lib.saving;
+}
+
+/** A text (editor.js model) with more words at its end. */
+function withWords(doc, text) {
+  const blocks = [...((doc && doc.blocks) || [])];
+  const last = blocks[blocks.length - 1];
+  if (!last || last.type === 'table') return { v: 1, blocks: [...blocks, { type: 'p', runs: [{ text }] }] };
+  const runs = last.runs || [];
+  blocks[blocks.length - 1] = { ...last, runs: [...runs, { text: spaceBefore(runs.map((r) => r.text).join(''), text) + text }] };
+  return { v: 1, blocks };
+}
+const spaceBefore = (before, text) => (before && !/\s$/u.test(before) && !/^[.,;:!?]/u.test(text) ? ' ' : '');
 
 function markDictation() {
   const b = dictation.button;
@@ -7955,31 +8150,36 @@ function markDictation() {
 }
 
 function sendUtterance(u) {
-  const target = dictation.target;
-  const draftOf = composer.id; // the panel's text belongs to one tab
+  const { target, place, locks } = dictation;
   dictation.pending += 1;
   markDictation();
   const job = api.transcribe(u.audio).catch(() => ({ error: 'failed' }));
   dictation.chain = dictation.chain.then(() => job).then((res) => {
     dictation.pending -= 1;
     markDictation();
-    if (!res) return;
+    if (!res || dictation.locks !== locks) return null; // locked meanwhile: what was forgotten stays so
     if (res.error) {
       showToast({ text: speechError(res.error), level: 'error' });
       stopDictation();
-      return;
+      return null;
     }
-    // Another tab's draft is in the panel now: this text is not for it.
-    if (target === composerText && composer.id !== draftOf) { stopDictation(); return; }
-    if (res.text) insertDictated(target, res.text, { cut: u.forced });
-  });
+    return res.text ? deliverDictated(target, place, res.text, { cut: u.forced }) : null;
+  }).catch(() => {}); // the next utterance still gets its turn
 }
 
 async function startDictation(target, button) {
+  if (dictation.starting || appLocked || lib.locking) return;
+  // Until the microphone is open, stopDictation takes this away: Alias locked,
+  // the text was left, or the user changed their mind.
+  const mine = { target, place: dictationPlace(target) };
+  dictation.starting = mine;
+  const ended = () => dictation.starting !== mine;
   // Asked fresh: a download or removal may have changed it since the last event.
   const st = await api.speechStatus().catch(() => dictation.status);
   dictation.status = st;
+  if (ended()) return;
   if (!speechInstalled(st)) {
+    dictation.starting = null;
     showToast(t('Richte zuerst das Diktat ein: Alias lädt dafür einmal ein Sprachmodell herunter.'));
     // openPage shows the page late (it loads its data first), then scrolls
     // to the top and focuses the topic: go to "Diktat" only after that.
@@ -7991,28 +8191,35 @@ async function startDictation(target, button) {
     if (!install.hidden) install.focus({ preventScroll: true });
     return;
   }
-  if (dictation.starting) return;
-  dictation.starting = true;
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (_) {
+    if (ended()) return;
+    dictation.starting = null;
     showToast({ text: t('Alias kann kein Mikrofon nutzen. Prüfe, ob eines angeschlossen ist. Erlaube Apps den Zugriff in den Windows-Einstellungen unter „Datenschutz und Sicherheit › Mikrofon“.'), level: 'error' });
     return;
-  } finally {
-    dictation.starting = false;
   }
+  if (ended()) {
+    for (const track of stream.getTracks()) track.stop();
+    return;
+  }
+  dictation.starting = null;
   api.speechWarm();
   // The microphone's frames as they come (no AudioContext: an AudioWorklet
   // needs a module URL our CSP does not allow, ScriptProcessor is deprecated).
   const [track] = stream.getAudioTracks();
   const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
   const seg = AliasSpeech.createSegmenter();
-  Object.assign(dictation, { stream, reader, rs: null, seg, target, button });
+  Object.assign(dictation, { stream, reader, rs: null, seg, target, place: mine.place, button });
   (async () => {
     for (;;) {
       const { value: frame, done } = await reader.read().catch(() => ({ done: true }));
-      if (done || !frame) return;
+      if (done || !frame) {
+        // The microphone is gone (a headset was pulled out): what was said still counts, the button shows it.
+        if (dictation.reader === reader) stopDictation();
+        return;
+      }
       try {
         if (dictation.reader !== reader) return;
         if (!dictation.rs) dictation.rs = AliasSpeech.createResampler(frame.sampleRate);
@@ -8031,8 +8238,10 @@ async function startDictation(target, button) {
   announce(t('Diktat läuft. Sprich jetzt. Zum Beenden klicke noch einmal auf das Mikrofon oder drücke Esc.'));
 }
 
-function stopDictation() {
-  if (!dictation.stream) return;
+/** Ends the dictation, also one that is only starting. field: only if it writes there. */
+function stopDictation(field = null) {
+  if (dictation.starting && (!field || dictation.starting.target === field)) dictation.starting = null;
+  if (!dictation.stream || (field && dictation.target !== field)) return;
   const { stream, reader, rs, seg, button } = dictation;
   dictation.stream = null;
   dictation.reader = null;
@@ -8084,7 +8293,7 @@ $('#composer-dictate').addEventListener('click', () => {
 $('#lib-dictate').addEventListener('mousedown', (event) => event.preventDefault());
 $('#lib-dictate').addEventListener('click', () => toggleDictation($('#lib-original'), $('#lib-dictate')));
 window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !dictation.stream) return;
+  if (event.key !== 'Escape' || (!dictation.stream && !dictation.starting)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   stopDictation();

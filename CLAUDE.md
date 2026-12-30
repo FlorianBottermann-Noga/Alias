@@ -309,7 +309,8 @@ Placeholders in our UI are `tokenSpan`: an `aria-hidden` token plus
 `user-select: none`, read the aria-hidden child in tests). Windows
 contrast themes: `@media (forced-colors: active)` rules use system colours
 only. Text size of our UI: setting `uiZoom` (`UI_ZOOMS`, 0.9–2) →
-`setZoomFactor` on our window only (it does not reach the tab views); the
+`setZoomFactor` on our window only (it does not reach the tab views; the
+window's own buttons do not grow, styles.css counts with `--ui-zoom`); the
 `layout:viewport` rect from our page is in CSS px and ipc.js scales it by
 the zoom before `tabs.setViewport`. Targets are at least 24 px or spaced
 (WCAG 2.5.8): the sidebar's right gutter is 12 px because of the 8 px
@@ -327,15 +328,24 @@ forgets what it showed (`api.onLocked` in renderer.js): every sheet and
 dialog with its state, the find bar, the page snapshot, the reader,
 settings/help, the whole right panel (text, drafts, marks, chips, preview,
 "Zurückholen") and "Dokumente" (back to the list, the open document, its
-answers and "Zurückholen" emptied). New state that holds a real value
-must be cleared there too.
+answers and "Zurückholen" emptied): `forgetSettings`, `forgetLib`. New state
+that holds a real value must be cleared there too (`test/renderer.test.js`
+looks for a name in the whole page after a lock). Only what could not be
+saved waits: changes in "Bearbeiten" (`lib.docEdit.keep`) and a text over
+`LIB_MAX_TEXT` (`lib.item.keep`). Such a text is never left silently:
+`leaveText()` before anything takes its place.
 
 Dictation UI: `#composer-dictate` (right panel), `#lib-dictate` (editor);
 the mic is allowed only for our window's main frame from `file:`, audio
 only (`session.defaultSession` permission handlers). Capture:
 `MediaStreamTrackProcessor` → `AliasSpeech.createResampler` /
 `createSegmenter` → `api.transcribe` (main adds `namesPrompt`,
-`cleanTranscript`) → `insertDictated`. A protected page asking for the
+`cleanTranscript`) → `deliverDictated`. The words arrive late and belong to
+the tab or document they were spoken for (`dictationPlace`), never to what is
+on screen by then; what was on its way when Alias locked is dropped
+(`dictation.locks`). Whatever hides or leaves the text calls
+`stopDictation`, which also ends a recording whose microphone is still being
+opened (`dictation.starting`). A protected page asking for the
 microphone alone gets a third button "Lokal in Alias diktieren"
 (`permissions.js` `onDictate`): the page is refused, main sends
 `command('dictate', tabId)` and the panel listens.
@@ -500,7 +510,7 @@ overwrites the clipboard.
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
-| `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP |
+| `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP. `test/renderer.test.js` runs index.html, renderer.js and editor.js in a stand-in for the page (`test/helpers/page.js`: no layout, no real typing) |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
 | `install.ps1`, `install.sh`, `scripts/ci-install.*`, `scripts/ci-asks.js`, `.github/workflows/{release,new-version,interface,install,weekly}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines, runs the interface tests, signs, publishes and then installs the published release, which must ask for updates; `new-version.yml` sets the tag from a browser; a branch `release-check/*` does all but sign and publish (`docs/RELEASE.md`, `test/install.test.js`) |

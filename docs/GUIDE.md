@@ -209,7 +209,7 @@ In the right panel and in the editor under *Documents*, Alias underlines misspel
 Speak instead of typing: the microphone button in the right panel and in the editor under *Documents* writes down what you say. Speech recognition (Whisper by OpenAI, MIT licence) runs **entirely on your PC**, in an isolated window without network: sound and text don't leave your PC, and the text goes through pseudonymisation like typed text before anything is sent. Names Alias knows (*My details*, lists, mappings) are more likely to be written correctly.
 
 - **Setting up:** *Settings › General › Dictation*. Alias measures what your PC can do and suggests one of three levels (with a suitable graphics card the most accurate one, otherwise a smaller one that won't slow the PC down). Alias downloads the speech model once from Hugging Face, states the size beforehand and checks every file (SHA-256); after that, dictation works offline. Removing it frees the space again.
-- **Dictating:** press the button and speak in whole sentences; after a short pause the text appears. Click again or press `Esc` to stop.
+- **Dictating:** press the button and speak in whole sentences; after a short pause the text appears. Click again or press `Esc` to stop. Dictation also ends when you leave the text, for example when you switch tabs or close the document. Alias still writes your last words into the text you spoke them for.
 - **If a page in a protected tab wants the microphone**, Alias offers **Dictate locally in Alias** besides "Allow this time only" and "Don't allow": the page gets no microphone, and the right panel listens.
 - Windows dictation (Win+H) writes into the page; Alias takes the text out of there (see *Honest limits*). Alias's own dictation is the safe way.
 
@@ -234,7 +234,9 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | `Ctrl+Shift+J` | Downloads |
 | `Ctrl+P` | Print |
 | `Esc` (on the page) | Stop loading |
-| `F12` | Developer tools |
+| `F1` | Help |
+| `F9` | Reading mode on/off (browser tab) |
+| `F12` | Developer tools, if you turn them on under *Settings › Tabs* |
 | `Ctrl+,` | Settings |
 | `Ctrl+W` | Close tab |
 | `Ctrl+L` | Address bar (browser tab) |
@@ -248,6 +250,7 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | `P` (in the sidebar) | Pseudonymisation of the selected tab on/off |
 | `↑` / `↓` (in the sidebar) | Previous / next tab |
 | `←` / `→` (in a choice such as the protection level) | Choose another option |
+| `←` / `→` (on a folder in *Documents*) | Collapse / expand the folder |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
 | `Ctrl+R` or `F5` | Reload |
 | `Alt+←` / `Alt+→` | Back / Forward |
