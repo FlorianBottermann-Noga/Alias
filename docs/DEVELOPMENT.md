@@ -68,7 +68,7 @@ Nothing here needs a PC of one's own. Open *Actions*, choose the workflow, *Run 
 | CI | Unit tests on Windows and Ubuntu. Alias starts ten times in a row and in every language on Ubuntu, under X11 and Wayland. Second start and screen sharing on GNOME | every push to `main`, every pull request |
 | Interface | `smoke:shield` dark and light on Windows and on Ubuntu under X11 and Wayland, `smoke:i18n` on Windows | with every release, or by hand |
 | Internet | `smoke` with real pages on Windows and Ubuntu. Skips the Google sign-in, and says so, when claude.ai shows the test machine its bot check | with every new Electron, or by hand |
-| Installation | Installs the published release with the commands of the README, on Ubuntu under X11 and Wayland, and starts it ten times | after every release, or by hand |
+| Installation | Installs the published release with the commands of the README, on Ubuntu under X11 and Wayland, and starts it ten times | after every release, every Saturday (*Weekly*), or by hand |
 | Update | A real update from one installed version to the next, with throwaway keys; changed files must be refused. On Ubuntu under X11 and Wayland | with every new Electron, or by hand after changes to updater, setup or signing |
 | Electron | Looks for a new Electron, runs all of the above, opens a pull request | daily |
 | Release, New version | Builds, tests, signs and publishes a version | only when the maintainer publishes, see [RELEASE.md](RELEASE.md) |
