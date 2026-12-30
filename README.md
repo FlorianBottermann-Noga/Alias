@@ -114,6 +114,10 @@ If you pass on Alias or a changed version for a permitted purpose, the licence t
 
 Third-party components keep their own licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Private project
+
+Alias is a purely private project by Florian Bottermann-Noga. It was created outside his working hours, using private resources only, and has nothing to do with his professional work in public administration.
+
 ## Disclaimer
 
 Florian Bottermann-Noga has developed, tested and optimised Alias to the best of his knowledge and belief, also with the help of artificial intelligence. The code may still contain errors. **You use Alias at your own risk.** Back up your data regularly and check important results yourself.
