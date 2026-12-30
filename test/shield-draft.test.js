@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Shield } = require('../src/main/shield');
+const { Shield, DOCUMENTS_TAB } = require('../src/main/shield');
 const { ShieldStore } = require('../src/main/shield-store');
 const i18n = require('../src/main/i18n');
 
@@ -129,4 +129,16 @@ test('i18n.known: our own messages pass, a message of the system does not', () =
   assert.equal(i18n.known("ENOENT: no such file or directory, open 'C:\\Ordner\\brief.docx'"), false);
   assert.equal(i18n.known(''), false);
   assert.equal(i18n.known(null), false);
+});
+
+test('"Dokumente": the preview says which link addresses may stay, and looking at them stores nothing', async () => {
+  const { shield, store } = setup();
+  const links = ['mailto:max.mustermann@example.org', 'https://example.org/?an=max.mustermann%40example.org', 'https://example.org/preise'];
+  const res = await shield.composeCheck(DOCUMENTS_TAB, 'Schreib mir', {}, { links });
+  assert.deepEqual(res.links, ['https://example.org/preise']);
+  assert.equal(store.vault('persist:adk-documents').size, 0);
+  // A first quick look has not checked them: none may stay yet.
+  assert.deepEqual((await shield.composeCheck(DOCUMENTS_TAB, 'Schreib mir', {}, { quick: true, links })).links, []);
+  // A value the user switched off stays in the link too.
+  assert.equal((await shield.composeCheck(DOCUMENTS_TAB, 'Schreib mir', { off: ['max.mustermann@example.org'] }, { links })).links.includes(links[0]), true);
 });

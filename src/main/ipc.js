@@ -17,7 +17,7 @@ const { DOCUMENTS } = require('./shield-store');
 const { SECTIONS } = require('./store');
 const { localStamp } = require('./library');
 const { markOfTheWeb } = require('./downloads');
-const { t, tm } = require('./i18n');
+const { t, tm, known } = require('./i18n');
 
 // Argument checks. A tab's renderer is untrusted: if a page ever broke out of
 // its sandboxed world, it could send any message on any channel. So every
@@ -404,7 +404,8 @@ function registerIpc(ctx) {
 
   // opts: { quick } – a first look without the name recognition;
   // { ticket } – a number of the UI's: what the recognition is doing comes
-  // back as 'composer-progress' (id, ticket, { phase, done, total }).
+  // back as 'composer-progress' (id, ticket, { phase, done, total });
+  // { links } – the addresses behind links in a text of "Dokumente".
   handle('composer:check', async (e, id, text, choices, opts) => {
     if (!fromUi(e) || !isId(id) || typeof text !== 'string') return null;
     if (id !== DOCUMENTS_TAB) {
@@ -427,7 +428,8 @@ function registerIpc(ctx) {
         total: Number.isInteger(p.total) ? p.total : null,
       });
     };
-    return shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress });
+    const links = Array.isArray(o.links) && o.links.length <= 5000 && o.links.every((x) => typeof x === 'string' && x.length <= 2100) ? o.links : [];
+    return shield.composeCheck(id, text, choicesOf(choices), { quick: o.quick === true, onProgress, links });
   });
 
   // "Zurückholen" in the panel: text with placeholders (pasted by the
@@ -911,6 +913,8 @@ function registerIpc(ctx) {
     return { ok: true };
   });
   // Backups: one file, encrypted with the user's password.
+  /** An error in our words, or '': one of the system is English and may hold a path. */
+  const ownText = (err) => (err && known(err.message) ? tm(err.message) : '');
   handle('library:backup', async (e, password) => {
     if (!fromUi(e) || !isText(200)(password) || !lib()) return null;
     // Where to first: the dialog comes at once, and the button's "Sicherung
@@ -920,9 +924,10 @@ function registerIpc(ctx) {
     if (!file) return { ok: false, cancelled: true };
     if (!lib()) return null;
     let data;
-    try { data = await lib().backup(password); } catch (err) { return { ok: false, error: (err && err.message) || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.') }; }
+    const missing = [];
+    try { data = await lib().backup(password, { missing }); } catch (err) { return { ok: false, error: ownText(err) || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.') }; }
     try { await fs.promises.writeFile(file, data); } catch (_) { return NOT_SAVED(); }
-    return { ok: true, file, name: path.basename(file) };
+    return { ok: true, file, name: path.basename(file), missing };
   });
   // "Sicherung laden…": the file first, then its password. The chosen file is
   // kept here (never a path from our UI) until it is loaded or given up, so a
@@ -962,7 +967,7 @@ function registerIpc(ctx) {
       return { ok: true, ...r };
     } catch (err) {
       // The file stays chosen: the password can be typed again.
-      return { ok: false, error: (err && err.message) || t('Die Sicherung ließ sich nicht laden.') };
+      return { ok: false, error: ownText(err) || t('Die Sicherung ließ sich nicht laden.') };
     }
   });
   // A library this Windows account cannot open: set aside, start anew.

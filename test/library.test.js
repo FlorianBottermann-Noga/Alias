@@ -11,6 +11,9 @@ const path = require('path');
 const { Library, seal, unseal, sealBackup, unsealBackup } = require('../src/main/library');
 const { FileGuard } = require('../src/main/files');
 const { Vault } = require('../src/protect/vault');
+const { readZip } = require('../src/protect/zip');
+const { known } = require('../src/main/i18n');
+const { buildMsg, PT } = require('./helpers/cfb');
 
 const crypt = {
   isEncryptionAvailable: () => true,
@@ -1282,4 +1285,116 @@ test('texts: a version made for an older text does not stand as the current one'
   assert.equal(lib.item(id).pseudo, `Neu: ${kunigunde}`);
   assert.deepEqual(lib.item(id).tokens, [kunigunde]);
   assert.equal(lib.detail(id).pseudo, `Neu: ${kunigunde}`);
+});
+
+test('texts: the address behind a link is checked like the text; where something would be replaced only the text is left', async () => {
+  const { lib, vault } = setup({ protect: ['Hiltrud Pfannenstiel', 'hiltrud.pfannenstiel@example.org'] });
+  const id = lib.addText({ title: 'Notiz', doc: { v: 1, blocks: [{ type: 'p', runs: [
+    { text: 'Bitte ' }, { text: 'Hiltrud Pfannenstiel', href: 'mailto:hiltrud.pfannenstiel@example.org' }, { text: ' fragen, siehe ' }, { text: 'Preise', href: 'https://example.org/preise' },
+  ] }] } });
+  const token = vault.tokenFor('PERSON', 'Hiltrud Pfannenstiel').token;
+  const docx = await lib.pseudonymised(id);
+  const md = String((await lib.pseudonymised(id, 'md')).data);
+  const parts = readZip(docx.data).map((e) => e.data.toString('utf8')).join('\n');
+  for (const s of [docx.html, md, parts]) {
+    assert.equal(/pfannenstiel/i.test(s), false, s);
+    assert.ok(s.includes(token));
+    assert.ok(s.includes('https://example.org/preise'), 'a harmless link stays');
+  }
+  // The original is as it was.
+  assert.match(String(lib.original(id, 'md').data), /mailto:hiltrud/);
+});
+
+const mailWith = (subject, attachment, content) => ['From: Max Mustermann <max@example.com>', `Subject: ${subject}`, 'MIME-Version: 1.0',
+  'Content-Type: multipart/mixed; boundary="b"', '', '--b', 'Content-Type: text/plain; charset=utf-8', '', `Hallo, ${subject}`,
+  '--b', 'Content-Type: text/plain; charset=utf-8', `Content-Disposition: attachment; filename="${attachment}"`, '', content, '--b--', ''].join('\r\n');
+/** Each document with the title of its mail. */
+const tree = (lib) => lib.data.items.map((it) => `${it.title}${it.parent ? ` < ${(lib.item(it.parent) || { title: 'FEHLT' }).title}` : ''}`).sort();
+
+test('backups: a file that vanishes or cannot be read does not cost the whole backup; the user learns which document lacks it', async () => {
+  const { lib, dir } = setup();
+  const { ids } = await lib.importPaths(files(dir, { 'eins.txt': 'Inhalt eins', 'zwei.txt': 'Inhalt zwei', 'drei.txt': 'Inhalt drei', 'vier.txt': 'Inhalt vier' }));
+  await idle(lib);
+  const [eins, zwei, drei] = ids.map((id) => lib.item(id));
+  fs.rmSync(path.join(lib.blobDir, `${eins.blob}.bin`)); // really gone
+  const missing = [];
+  const running = lib.backup('geheim-123', { missing });
+  lib.remove(zwei.id); // deleted while the backup is being made
+  await lib.replaceFile(drei.id, 'pseudo', Buffer.from('von Hand')); // its old version goes, a new one is there
+  const box = await running;
+  assert.deepEqual(missing, ['eins']);
+
+  const other = setup();
+  const r = await other.lib.restoreBackup(box, 'geheim-123');
+  await idle(other.lib);
+  assert.deepEqual(tree(other.lib), ['drei', 'vier']);
+  assert.equal(r.added, 2);
+  assert.equal(r.missing, 2);
+  assert.equal(r.skipped, 0, 'not called "already here"');
+  for (const it of other.lib.data.items) assert.match(String((await other.lib.pseudonymised(it.id)).data), /^Inhalt/);
+
+  // The document without its file: an error in our words, not the system's.
+  lib.remake(eins.id);
+  await idle(lib);
+  assert.equal(eins.status, 'error');
+  assert.ok(known(eins.reason), eins.reason);
+  // What stops a backup is one of our texts as well (ipc.js shows no other).
+  await assert.rejects(lib.backup('kurz'), (err) => known(err.message));
+  await assert.rejects(lib.restoreBackup(box, 'falsch-falsch'), (err) => known(err.message));
+  lib.stop();
+  other.lib.stop();
+});
+
+test('backups: a mail comes back with its attachments, also if the same attachment hangs on another mail here', async () => {
+  const a = setup();
+  await a.lib.importPaths(files(a.dir, { 'Angebot.eml': mailWith('Angebot', 'AGB.txt', 'Allgemeine Bedingungen'), 'AGB einzeln.txt': 'Andere Bedingungen' }));
+  await idle(a.lib);
+  const box = await a.lib.backup('geheim-123');
+  const b = setup();
+  await b.lib.importPaths(files(b.dir, { 'Rechnung.eml': mailWith('Rechnung', 'AGB.txt', 'Allgemeine Bedingungen') }));
+  await idle(b.lib);
+  await b.lib.restoreBackup(box, 'geheim-123');
+  await idle(b.lib);
+  assert.deepEqual(tree(b.lib), ['AGB < Angebot', 'AGB < Rechnung', 'AGB einzeln', 'Angebot', 'Rechnung']);
+  // Once more: everything is here already.
+  assert.deepEqual(await b.lib.restoreBackup(box, 'geheim-123'), { added: 0, skipped: 3, conflicts: 0 });
+
+  // The mail itself is here under another id: its attachments do not come a second time – only one the user changed.
+  const c = setup();
+  await c.lib.importPaths(files(c.dir, { 'Angebot.eml': mailWith('Angebot', 'AGB.txt', 'Allgemeine Bedingungen') }));
+  await idle(c.lib);
+  await c.lib.restoreBackup(box, 'geheim-123');
+  assert.deepEqual(tree(c.lib), ['AGB < Angebot', 'AGB einzeln', 'Angebot']);
+  const agb = a.lib.data.items.find((it) => it.title === 'AGB');
+  await a.lib.replaceFile(agb.id, 'original', Buffer.from('Bedingungen, vom Benutzer geändert'));
+  await idle(a.lib);
+  await c.lib.restoreBackup(await a.lib.backup('geheim-123'), 'geheim-123');
+  await idle(c.lib);
+  assert.deepEqual(tree(c.lib), ['AGB', 'AGB < Angebot', 'AGB einzeln', 'Angebot']);
+  for (const x of [a, b, c]) x.lib.stop();
+});
+
+test('backups: a mail inside a mail keeps its place and its own attachments', async () => {
+  const { buf } = buildMsg({
+    props: [[0x0037, PT.UNICODE, 'Unterlagen'], [0x0c1a, PT.UNICODE, 'Max Mustermann'], [0x1000, PT.UNICODE, 'Anbei die Mail.']], recipients: [],
+    attachments: [{ props: [[0x3001, PT.UNICODE, 'Termin']], embedded: {
+      props: [[0x0037, PT.UNICODE, 'Termin'], [0x0c1a, PT.UNICODE, 'Jean Dupont'], [0x1000, PT.UNICODE, 'Der Termin passt.']], recipients: [],
+      attachments: [{ props: [[0x3707, PT.UNICODE, 'Notiz.txt'], [0x3705, PT.LONG, 1], [0x3701, PT.BINARY, Buffer.from('Notiz zum Termin')]] }],
+    } }],
+  });
+  const a = setup();
+  await a.lib.importPaths(files(a.dir, { 'Unterlagen.msg': buf }));
+  await idle(a.lib);
+  const before = tree(a.lib);
+  assert.equal(before.length, 3);
+  const b = setup();
+  const r = await b.lib.restoreBackup(await a.lib.backup('geheim-123'), 'geheim-123');
+  await idle(b.lib);
+  assert.equal(r.added, 3);
+  assert.deepEqual(tree(b.lib), before);
+  b.lib.stop();
+  b.lib.load();
+  assert.deepEqual(tree(b.lib), before, 'after a restart too');
+  a.lib.stop();
+  b.lib.stop();
 });

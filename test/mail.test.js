@@ -521,6 +521,31 @@ test('simple messages: LF endings, mbox line, raw UTF-8 headers, HTML only', T, 
   assert.deepEqual(latin.from, { name: '', address: '' });
 });
 
+test('a body in several parts is read whole and in order; two versions of one text count once', T, () => {
+  const part = (type, text) => ['Content-Type: ' + type + '; charset=utf-8', '', text];
+  const multi = (sub, b, parts) => [`Content-Type: multipart/${sub}; boundary="${b}"`, '', ...parts.flatMap((x) => ['--' + b, ...x]), `--${b}--`, ''];
+  const read = (lines) => readMail('x.eml', Buffer.from(['From: Max Mustermann <max@example.com>', 'MIME-Version: 1.0', ...lines].join('\r\n')));
+  const html = part('text/html', '<p>Termin am Montag in <b>Graz</b>.</p>');
+  const footer = part('text/plain', 'Verteiler abmelden');
+  const pdf = ['Content-Type: application/pdf; name="a.pdf"', 'Content-Disposition: attachment; filename="a.pdf"', '', 'x'];
+
+  // A mailing list adds a plain footer to an HTML mail.
+  assert.equal(read(multi('mixed', 'm', [html, footer])).body, 'Termin am Montag in Graz.\n\nVerteiler abmelden');
+  // Apple Mail: text, attachment, text in HTML.
+  const apple = read(multi('mixed', 'm', [part('text/plain', 'Anbei die Liste.'), pdf, part('text/html', '<p>Bitte bis Freitag.</p>')]));
+  assert.equal(apple.body, 'Anbei die Liste.\n\nBitte bis Freitag.');
+  assert.deepEqual(apple.attachments.map((a) => a.name), ['a.pdf']);
+  // The same text as plain and as HTML side by side: once.
+  assert.equal(read(multi('mixed', 'm', [part('text/plain', 'Termin am Montag in Graz.'), html])).body, 'Termin am Montag in Graz.');
+
+  // Alternatives: one of them, whole; an empty plain version does not count.
+  const both = (plain) => multi('alternative', 'a', [part('text/plain', plain), multi('related', 'r', [html, ['Content-Type: image/png', 'Content-ID: <logo>', '', 'x']])]);
+  assert.equal(read(multi('mixed', 'm', [both('Termin am Montag, reiner Text.'), footer])).body, 'Termin am Montag, reiner Text.\n\nVerteiler abmelden');
+  const empty = read(multi('mixed', 'm', [both(' '), footer]));
+  assert.equal(empty.body, 'Termin am Montag in Graz.\n\nVerteiler abmelden');
+  assert.match(empty.html, /<b>Graz<\/b>/);
+});
+
 test('encoded words, parameters and address lists', () => {
   assert.equal(decodeWords('=?utf-8?B?' + Buffer.from('Grüße aus Zürich').toString('base64') + '?='), 'Grüße aus Zürich');
   assert.equal(decodeWords('=?ISO-8859-15?Q?Preis_=A4_5?= =?windows-1252?Q?=80?= ok'), 'Preis € 5€ ok');

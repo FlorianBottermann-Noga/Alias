@@ -18,8 +18,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { privateDir, PRIVATE_FILE } = require('./disk');
 const { t } = require('./i18n');
 
 const FOLDER_PREFIX = 'adk-sandbox-';
@@ -74,12 +74,12 @@ function createSandbox({
     }
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, error: t('Die Datei gibt es nicht mehr.') };
     try {
-      const base = path.join(tempDir, `${FOLDER_PREFIX}${crypto.randomBytes(6).toString('hex')}`);
+      const base = privateDir(tempDir, FOLDER_PREFIX);
       const shared = path.join(base, 'Download');
       fs.mkdirSync(shared, { recursive: true });
       fs.copyFileSync(file, path.join(shared, path.basename(file)));
       const config = path.join(base, 'Alias.wsb');
-      fs.writeFileSync(config, buildConfig(shared), 'utf8');
+      fs.writeFileSync(config, buildConfig(shared), PRIVATE_FILE);
       api.launch(exe, [config]);
       return { ok: true, folder: base, config };
     } catch (err) {

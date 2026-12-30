@@ -95,6 +95,8 @@ src/main/          Main process
   folders.js       Protected folders: copies in the background, encrypted index (folders.bin)
   uploads.js       File uploads of protected tabs (own file dialog, drag/paste, hand-over to the page)
   library.js       "Documents": encrypted library (originals, versions, answers, folders, tags, search, backup)
+  doc-open.js      "Open in Word": the working copy, saved changes back into the library
+  kept-changes.js  Such changes that have to wait, encrypted (Alias was locked as it quit)
   screenshare.js   Screen sharing: choice of tab, window or screen, hand-over to the page
   useragent.js     Identifier of service tabs: Chrome's, with the built-in Chromium version (not for Google and AI)
   crypto-policy.js Rating of the algorithms and crypto inventory (source for docs/CRYPTO.md, CBOM)

@@ -12,11 +12,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { analyze, normalize, tokensFor } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
 const { safeFileName } = require('./urls');
+const { privateDir, PRIVATE_FILE } = require('./disk');
 const { isMail, readMail, mailToText } = require('../protect/mail');
 const i18n = require('./i18n');
 
@@ -249,8 +249,7 @@ class FileGuard {
 
   /** Writes pseudonymised files for the page to pick up; returns their paths. */
   writeTemp(files) {
-    const dir = path.join(this.tempDir, `${TEMP_PREFIX}${crypto.randomBytes(6).toString('hex')}`);
-    fs.mkdirSync(dir, { recursive: true });
+    const dir = privateDir(this.tempDir, TEMP_PREFIX);
     const used = new Set();
     return files.map((f) => {
       let name = safeName(f.name);
@@ -258,7 +257,7 @@ class FileGuard {
       for (let n = 2; used.has(name.toLowerCase()); n++) name = `${name.slice(0, name.length - ext.length)} (${n})${ext}`;
       used.add(name.toLowerCase());
       const file = path.join(dir, name);
-      fs.writeFileSync(file, f.data);
+      fs.writeFileSync(file, f.data, PRIVATE_FILE);
       return file;
     });
   }

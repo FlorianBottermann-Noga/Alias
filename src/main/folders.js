@@ -13,15 +13,18 @@
 //   placeholders used) in folders.bin, encrypted the same way (account-crypt.js).
 // - A file is done again when it changed or when the settings that decide
 //   what is replaced changed (store.fingerprint()).
-// - Files that cannot be pseudonymised (PDF, …) get no copy: the folder of
-//   copies never holds anything unchecked.
+// - Files that cannot be pseudonymised (a scan, an archive …) get no copy.
+// - The folder of copies is open to the user and to other programs. So a copy
+//   is only "ready" while its content is exactly what Alias wrote (SHA-256 in
+//   the index); anything else goes through the normal check of an upload.
 
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const { kindOf, unsupportedReason, pseudonymiseName } = require('../protect/files');
 const { safeName } = require('./files');
-const { t, tk, tm } = require('./i18n');
+const { t, tk, tm, known } = require('./i18n');
 const { sealWith, openWith, isSealed, isLockedError } = require('./applock');
 const { readSteady } = require('./disk');
 const { isNotNow } = require('./account-crypt');
@@ -37,6 +40,12 @@ const SKIP_DIR = /^(\.|\$recycle\.bin$|system volume information$|node_modules$)
 // Windows and macOS do not tell "Briefe" from "briefe"; Linux does.
 const sameCase = process.platform === 'linux' ? (s) => s : (s) => s.toLowerCase();
 const key = (p) => sameCase(path.resolve(p));
+const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
+/** "Brief.docx", 2 → "Brief (2).docx" */
+const numbered = (rel, n) => {
+  const ext = path.extname(rel);
+  return n < 2 ? rel : `${rel.slice(0, rel.length - ext.length)} (${n})${ext}`;
+};
 /** Folders of the system itself; USB sticks under /media, /mnt and /run/media are the user's. */
 const isLinuxSystemFolder = (p) => /^\/(?:(?:bin|boot|dev|etc|lib\w*|opt|proc|root|sbin|snap|sys|usr|var)(?:\/|$)|run(?!\/media\/)(?:\/|$)|(?:home|media|mnt|tmp)$)/.test(p);
 const inside = (child, parent) => {
@@ -334,12 +343,14 @@ class Folders {
       seen.add(x.rel);
       const e = files[x.rel];
       if (!kindOf(x.rel)) {
-        if (e && e.out) this.removeOutput(f, e.out);
+        this.removeOutput(f, x.rel);
         files[x.rel] = { size: x.size, mtime: x.mtime, status: 'unsupported', reason: unsupportedReason(x.rel) };
         continue;
       }
+      // An error of the system (the file was open in Excel) says nothing
+      // about the file: tried again. Our own messages are about the file.
       const fresh = e && e.size === x.size && e.mtime === x.mtime
-        && ((e.status === 'ok' && e.fp === fp && e.out && fs.existsSync(path.join(f.out, e.out))) || e.status === 'error');
+        && ((e.status === 'ok' && e.fp === fp && this.copyThere(f, e)) || (e.status === 'error' && !e.retry && known(e.reason)));
       if (!fresh && !this.queue.some((q) => q.folder.path === f.path && q.rel === x.rel)) this.queue.push({ folder: f, rel: x.rel });
     }
     // Originals that are gone: their copies go too. Not those in a folder
@@ -347,7 +358,7 @@ class Folders {
     for (const rel of Object.keys(files)) {
       if (seen.has(rel)) continue;
       if (unread.some((dir) => inside(path.join(f.path, rel), path.join(f.path, dir)))) continue;
-      if (files[rel].out) this.removeOutput(f, files[rel].out);
+      this.removeOutput(f, rel);
       delete files[rel];
     }
     this.saveSoon();
@@ -355,8 +366,47 @@ class Folders {
     this.pump();
   }
 
+  /**
+   * Whether the copy of an entry is there. Notes when it is no longer what
+   * Alias wrote (the user changed it): it stays as it is, see lookup().
+   * An entry of an older version does not say what was written: made again.
+   */
+  copyThere(f, e) {
+    if (!e.out || !e.outHash) return false;
+    const file = path.join(f.out, e.out);
+    try {
+      const st = fs.statSync(file);
+      const mtime = Math.floor(st.mtimeMs);
+      if (st.size === e.outSize && mtime === e.outMtime) { delete e.changed; return true; }
+      if (st.size === e.outSize && sha(fs.readFileSync(file)) === e.outHash) { e.outMtime = mtime; delete e.changed; } else e.changed = true;
+      return true;
+    } catch (err) { return Boolean(err && err.code !== 'ENOENT'); } // in use: it is there
+  }
+
+  /** Whether another file's copy has this name (two originals, one name: "Max Mustermann" and "Max_Mustermann"). */
+  outTaken(f, rel, out) {
+    return Object.entries(this.filesOf(f)).some(([other, e]) => other !== rel && e.out && sameCase(e.out) === sameCase(out));
+  }
+
+  /** The name for a file's copy: its own again if it still fits, else the first one no other copy has. */
+  outNameFor(f, rel, wanted) {
+    const old = (this.filesOf(f)[rel] || {}).out;
+    const free = (out) => !this.outTaken(f, rel, out);
+    for (let n = 1; old && n <= MAX_FILES; n++) {
+      const name = numbered(wanted, n);
+      if (sameCase(name) === sameCase(old) && free(name)) return name;
+      if (name.length > old.length) break;
+    }
+    let n = 1;
+    while (!free(numbered(wanted, n))) n += 1;
+    return numbered(wanted, n);
+  }
+
+  /** The copy of a file goes (not one another file has as well: older versions gave out a name twice). */
   removeOutput(f, rel) {
-    const p = path.join(f.out, rel);
+    const { out } = this.filesOf(f)[rel] || {};
+    if (!out || this.outTaken(f, rel, out)) return;
+    const p = path.join(f.out, out);
     if (!inside(p, f.out)) return;
     try { fs.rmSync(p, { force: true }); } catch (_) { /* in use: next scan */ }
     // Empty folders left behind.
@@ -399,8 +449,11 @@ class Folders {
     // now could hold values the user always protects.
     const run = this.run || 0;
     const stale = () => this.stopped || run !== (this.run || 0);
+    // What went wrong, in our words, if the system stops us here.
+    let trouble = tk('Alias konnte die Datei nicht lesen. Vielleicht ist sie in einem anderen Programm geöffnet. Alias versucht es später noch einmal.');
     try {
       const data = fs.readFileSync(src);
+      trouble = tk('Alias kann diese Datei nicht pseudonymisieren.');
       const a = this.guard.analyzer(vault);
       const r = await this.guard.process({ name: path.basename(rel), data }, vault, {
         onProgress: (done, total) => {
@@ -413,7 +466,7 @@ class Folders {
       if (now.size !== st.size || Math.floor(now.mtimeMs) !== Math.floor(st.mtimeMs)) return;
       if (!r.kind) {
         // No copy rather than an outdated one (the file had one before it became unreadable).
-        if (old && old.out) this.removeOutput(f, old.out);
+        this.removeOutput(f, rel);
         files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'unsupported', reason: r.reason };
         return;
       }
@@ -422,23 +475,34 @@ class Folders {
       const outDirs = [];
       for (const d of dirs) outDirs.push(safeName((await pseudonymiseName(`${d}.x`, a.analyzeAll)).slice(0, -2)));
       if (stale()) return;
-      const outRel = path.join(...outDirs, safeName(r.name));
+      const outRel = this.outNameFor(f, rel, path.join(...outDirs, safeName(r.name)));
       const target = path.join(f.out, outRel);
       if (!inside(target, f.out)) throw new Error(tk('Ungültiger Dateiname.'));
+      trouble = tk('Alias konnte die Kopie nicht speichern. Vielleicht ist sie in einem anderen Programm geöffnet, oder das Laufwerk ist voll. Alias versucht es später noch einmal.');
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const tmp = `${target}.adk-tmp`;
-      fs.writeFileSync(tmp, r.data);
-      fs.renameSync(tmp, target);
-      if (old && old.out && old.out !== outRel) this.removeOutput(f, old.out);
+      try {
+        fs.writeFileSync(tmp, r.data);
+        fs.renameSync(tmp, target);
+      } catch (err) {
+        try { fs.rmSync(tmp, { force: true }); } catch (_) { /* next time */ }
+        throw err;
+      }
+      const copy = fs.statSync(target);
+      if (old && old.out && sameCase(old.out) !== sameCase(outRel)) this.removeOutput(f, rel);
       files[rel] = {
+        outSize: r.data.length, outMtime: Math.floor(copy.mtimeMs), outHash: sha(r.data),
+        // A mail's attachments are not in its copy: an upload of the mail makes them (lookup).
+        ...((r.parts || []).length ? { parts: r.parts.length } : {}),
         size: st.size, mtime: Math.floor(st.mtimeMs), fp, status: 'ok', kind: r.kind, out: outRel,
         replaced: r.replaced, removed: r.removed, notes: r.notes, tokens: [...new Set([...r.tokens, ...a.used])], at: Date.now(),
       };
     } catch (err) {
       if (stale()) return; // an error of the interrupted work says nothing about the file
       // No copy rather than an outdated one.
-      if (old && old.out) this.removeOutput(f, old.out);
-      files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: (err && err.message) || tk('Unbekannter Fehler') };
+      this.removeOutput(f, rel);
+      const own = Boolean(err) && known(err.message);
+      files[rel] = { size: st.size, mtime: Math.floor(st.mtimeMs), status: 'error', reason: own ? err.message : trouble, ...(own ? {} : { retry: true }) };
     } finally {
       if (!stale() && vault.size !== before) {
         this.store.saveSoon();
@@ -451,8 +515,9 @@ class Folders {
 
   /**
    * A file the user picked for an upload: the ready copy if it is up to
-   * date ({ file, name, entry }), else null. Works for the original and
-   * for the copy itself.
+   * date and unchanged ({ data, name, entry }), else null: then the file is
+   * checked like any other. Works for the original and for the copy itself.
+   * `data` is what was compared, so nothing can change in between.
    */
   lookup(absPath) {
     const p = path.resolve(absPath);
@@ -470,23 +535,21 @@ class Folders {
             const st = fs.statSync(p);
             if (st.size !== entry.size || Math.floor(st.mtimeMs) !== entry.mtime) entry = null;
           } catch (_) { entry = null; }
+          // A mail with attachments: the copy is only its text. Made now, with all of them.
+          if (entry && entry.parts) entry = null;
         }
       } else if (inside(p, f.out)) {
         const outRel = path.relative(f.out, p);
         const hit = Object.entries(files).find(([, e]) => e.out && sameCase(e.out) === sameCase(outRel));
         if (hit) [rel, entry] = hit;
       }
-      if (!entry || entry.status !== 'ok' || entry.fp !== fp) continue;
-      const file = path.join(f.out, entry.out);
-      if (!fs.existsSync(file)) continue;
-      return { file, name: path.basename(entry.out), entry };
+      if (!entry || entry.status !== 'ok' || entry.fp !== fp || !entry.outHash) continue;
+      let data;
+      try { data = fs.readFileSync(path.join(f.out, entry.out)); } catch (_) { continue; }
+      if (sha(data) !== entry.outHash) continue;
+      return { data, name: path.basename(entry.out), entry };
     }
     return null;
-  }
-
-  /** Is this path one of the pseudonymised copies (which may go out as they are)? */
-  isCopy(absPath) {
-    return this.folders.some((f) => inside(path.resolve(absPath), f.out));
   }
 
   /** Where the file dialog for uploads starts. */
@@ -505,7 +568,7 @@ class Folders {
       return {
         path: f.path,
         out: f.out,
-        ready: files.filter((e) => e.status === 'ok' && e.fp === fp).length,
+        ready: files.filter((e) => e.status === 'ok' && e.fp === fp && !e.changed).length,
         unsupported: files.filter((e) => e.status === 'unsupported').length,
         failed: files.filter((e) => e.status === 'error').length,
         pending: pending + (busy ? 1 : 0),
@@ -514,6 +577,9 @@ class Folders {
         problems: Object.entries((this.index.folders[key(f.path)] || { files: {} }).files)
           .filter(([, e]) => e.status !== 'ok').slice(0, 50)
           .map(([rel, e]) => ({ rel, status: e.status, reason: e.reason ? tm(e.reason) : '' })),
+        hints: Object.entries((this.index.folders[key(f.path)] || { files: {} }).files)
+          .filter(([, e]) => e.status === 'ok' && (e.changed || e.parts)).slice(0, 50)
+          .map(([rel, e]) => ({ rel, reason: e.changed ? t('Diese Kopie wurde geändert. Alias prüft sie beim Hochladen noch einmal.') : t('In der Kopie steht nur der Text der E-Mail, ohne die Anhänge. Wählst du beim Hochladen die E-Mail selbst aus, bietet Alias auch die Anhänge an.') })),
       };
     });
   }
