@@ -110,7 +110,7 @@ Die ganze Liste steht im [Handbuch](docs/HANDBUCH.md#ehrliche-grenzen-der-pseudo
 
 Gibst du Alias oder eine veränderte Fassung für einen erlaubten Zweck weiter, gehören der Lizenztext und die Zeile „Required Notice“ aus [LICENSE](LICENSE) dazu. Die Tabelle ist eine Zusammenfassung. Es gilt der Lizenztext.
 
-**Kommerzielle Lizenz:** Es gibt sie nur auf Anfrage und schriftlich: Bottermann-Noga@SlowAutomatics.com
+**Kommerzielle Nutzung: bitte vorher fragen.** Florian Bottermann-Noga steht einer kommerziellen Nutzung grundsätzlich offen gegenüber, möchte aber vorher ausdrücklich kontaktiert und um Einwilligung gebeten werden: Bottermann-Noga@SlowAutomatics.com. Dieser Hinweis ist noch keine Erlaubnis. Eine kommerzielle Lizenz gibt es nur auf Anfrage und schriftlich.
 
 Komponenten Dritter behalten ihre eigenen Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

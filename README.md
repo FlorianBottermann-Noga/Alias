@@ -110,7 +110,7 @@ The full list is in the [guide](docs/GUIDE.md#honest-limits). Whom Alias protect
 
 If you pass on Alias or a changed version for a permitted purpose, the licence text and the "Required Notice" line from [LICENSE](LICENSE) must go with it. The table is a summary. The licence text decides.
 
-**Commercial licence:** there is one only on request and in writing: Bottermann-Noga@SlowAutomatics.com
+**Commercial use: please ask first.** Florian Bottermann-Noga is open to commercial use in principle, but asks to be contacted expressly beforehand and asked for consent: Bottermann-Noga@SlowAutomatics.com. This note is not a permission. A commercial licence is granted only on request and in writing.
 
 Third-party components keep their own licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
