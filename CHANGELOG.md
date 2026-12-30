@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.35.2 – 2026-12-30
+
+- **Electron 45.8.3** (Chromium 156.0.8078.159, Node 24.24.0): Sicherheitskorrekturen aus Chromium.
+
 ## 0.35.1 – 2026-12-29
 
 Namen bleiben jetzt auch beim Tippen in Suchfeldern durchgehend geschützt.
