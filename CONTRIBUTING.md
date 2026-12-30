@@ -43,23 +43,11 @@ examples only.*
 
 ## Rechte an Beiträgen
 
-Alias steht unter der PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE));
-kommerzielle Lizenzen vergibt der Urheber nur auf Anfrage und schriftlich. Damit das auch für Beiträge geht:
-
-Mit einem Beitrag (Code, Text, Daten, Grafik) bestätigst du, dass du ihn
-selbst geschaffen hast oder ihn beitragen darfst, und räumst Florian
-Bottermann-Noga (SlowAutomatics), dem Urheber und Lizenzgeber von Alias, ein
-einfaches, zeitlich und räumlich unbeschränktes, unwiderrufliches und
-kostenloses Recht ein, ihn zu nutzen, zu ändern, zu veröffentlichen und unter
-der Lizenz von Alias (PolyForm Noncommercial 1.0.0) **oder jeder anderen
-Lizenz, auch kommerziell**, weiterzugeben. Deine eigenen Rechte an deinem
-Beitrag bleiben dir.
+Alias steht unter der [GNU General Public License, Version 3](LICENSE). Mit
+einem Beitrag (Code, Text, Daten, Grafik) bestätigst du, dass du ihn selbst
+geschaffen hast oder ihn beitragen darfst, und stellst ihn unter dieselbe
+Lizenz (GPL-3.0-only). Deine eigenen Rechte an deinem Beitrag bleiben dir.
 
 *By contributing you confirm that the contribution is your own work (or that
-you may contribute it) and grant Florian Bottermann-Noga (SlowAutomatics), the
-author and licensor of Alias, a non-exclusive, worldwide, perpetual,
-irrevocable, royalty-free licence to use, modify, publish and sublicense it
-under the license of Alias or any other license, including commercial ones.
-You keep your own rights to it.*
-
-Ohne dieses Einverständnis können wir einen Beitrag leider nicht übernehmen.
+you may contribute it) and license it under the same licence as Alias
+(GPL-3.0-only). You keep your own rights to it.*

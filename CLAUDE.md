@@ -512,7 +512,7 @@ overwrites the clipboard.
 | `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP. `test/renderer.test.js` runs index.html, renderer.js and editor.js in a stand-in for the page (`test/helpers/page.js`: no layout, no real typing) |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
-| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (PolyForm Noncommercial 1.0.0 with the Required Notice; commercial use only with a separate license from the licensor) and every shipped third-party component with its license |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (GPL-3.0-only, unchanged text) and every shipped third-party component with its license |
 | `install.ps1`, `install.sh`, `scripts/ci-install.*`, `scripts/ci-asks.js`, `.github/workflows/{release,new-version,interface,install,weekly}.yml` | The install commands of the READMEs: newest release, SHA-256 checked, installed, started. The .ps1 files are pure ASCII (Windows PowerShell 5.1 reads them without a BOM). A tag `v<version>` builds, installs on clean machines, runs the interface tests, signs, publishes and then installs the published release, which must ask for updates; `new-version.yml` sets the tag from a browser; a branch `release-check/*` does all but sign and publish (`docs/RELEASE.md`, `test/install.test.js`) |
 | `.github/workflows/electron.yml`, `scripts/electron-pr.js` | Daily: a new Electron goes on a branch `electron/<version>` (`update-electron.js --raise`), every test workflow runs on it, then a pull request with the results; a draft if one failed. Merges and publishes nothing (`test/electron-pr.test.js`) |
 | `.github/workflows/{internet,update-test}.yml`, `scripts/ci-update.*`, `scripts/ci-linux.sh`, `scripts/ci-desktop.sh` | `npm run smoke` on clean machines; the desktop of the Linux tests (X11, Weston, GNOME); a real update from one installed version to the next, with throwaway keys and a server on the test machine, changed files refused |
@@ -1169,9 +1169,11 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   hand, with one's own login.
 - Branding: "SlowAutomatics Alias" (short: "Alias"), always marked as unofficial and not affiliated with
   Anthropic or any other provider. No provider logos.
-- **Source-available, never "open source".** The licence forbids commercial
-  use, so offers for OSI licences do not apply. LICENSE, the terms § 7, Über
-  Alias and both READMEs say the same about it; change them together.
+- **Open source, GPL-3.0-only** (owner's decision, 2026-12-30; before that
+  PolyForm Noncommercial). `LICENSE` is the unchanged original text, so that
+  GitHub recognises it. The terms (§ 7), Über Alias, both READMEs and
+  CONTRIBUTING say the same about it; change them together. Nothing in the app
+  or the terms may restrict what the GPL allows.
 - **Nothing real in the repository.** Code, tests, corpora, docs, commit
   messages and screenshots contain only made-up data: names like "Max
   Mustermann", "Elfriede Wunderlich", "Kunigunde Ochsenknecht", domains
@@ -1188,7 +1190,7 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   (`SlowAutomatics (Florian Bottermann-Noga)`). The author and
   licensor, Florian Bottermann-Noga, is named only as such (LICENSE, terms
   § 7, Über Alias, README), never as an example; the contact details are those
-  under Contact in the README and in LICENSE (his decision, 2026-12-30), and no other personal data
+  under Contact in the README (his decision, 2026-12-30), and no other personal data
   of a contributor goes into the repository.
 - **No third-party code in the app.** The app has no runtime npm
   dependencies; new ones need an issue first. Anything shipped from a third

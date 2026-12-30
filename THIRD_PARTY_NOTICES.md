@@ -1,8 +1,8 @@
 # Third-party components
 
 SlowAutomatics Alias is the work of Florian Bottermann-Noga (SlowAutomatics),
-developed with Claude (Anthropic), and licensed under the PolyForm
-Noncommercial License 1.0.0 (LICENSE). It is written from scratch: the code in `src/`, `scripts/`
+developed with Claude (Anthropic), and licensed under the GNU General Public
+License, version 3 (LICENSE). It is written from scratch: the code in `src/`, `scripts/`
 and `test/`, the user interface, the icons (`assets/`, inline SVG), the
 word lists in `src/protect/lists/` and `src/protect/famous.js` and the test
 corpora in `test/corpus/` are original work of this project. The app has no

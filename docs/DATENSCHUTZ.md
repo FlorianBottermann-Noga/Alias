@@ -181,14 +181,16 @@ wie Alias sie nutzt.
 - Wer Alias in einer Organisation einsetzt, ist „Betreiber“: Art. 4 verlangt
   ausreichende **KI-Kompetenz** der Nutzenden (seit 2. Februar 2025) – dazu
   gehört das Wissen, dass die Erkennung Fehler macht.
-- Die Ausnahme für freie und quelloffene Software greift nicht: Die Lizenz
-  von Alias (PolyForm Noncommercial) ist keine Open-Source-Lizenz.
+- Alias steht seit dem 30. Dezember 2026 unter der GPL 3, einer
+  Open-Source-Lizenz. Für KI-Systeme unter freien und quelloffenen Lizenzen
+  gilt die Verordnung nur eingeschränkt (Art. 2 Abs. 12); verbotene Praktiken,
+  Hochrisiko-Systeme und die Transparenzpflichten nach Art. 50 bleiben erfasst.
 - Für die genutzten KI-Dienste gelten deren eigene Pflichten als Anbieter.
 
 ## 9. Cyberresilienz-Verordnung (EU 2024/2847)
 
-Alias wird derzeit nicht kommerziell bereitgestellt. Für einen späteren
-kommerziellen Vertrieb ist vorbereitet: Liste der Kryptografie
+Alias ist Open Source und wird nicht im Rahmen einer Geschäftstätigkeit
+bereitgestellt. Unabhängig davon gibt es: Liste der Kryptografie
 (`docs/CRYPTO.md`, `docs/cbom.cdx.json`), Liste der Komponenten Dritter
 (`THIRD_PARTY_NOTICES.md`), Meldeweg für Schwachstellen (`SECURITY.md`).
 Updates sind doppelt signiert (Ed25519 + ML-DSA-65). Offen ist eine

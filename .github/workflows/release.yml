@@ -164,7 +164,7 @@ jobs:
           {
             printf '**Windows** (PowerShell):\n\n```powershell\nirm https://raw.githubusercontent.com/%s/main/install.ps1 | iex\n```\n\n' "$GITHUB_REPOSITORY"
             printf '**Ubuntu, Debian** (terminal):\n\n```bash\nwget -qO- https://raw.githubusercontent.com/%s/main/install.sh | sh\n```\n\n' "$GITHUB_REPOSITORY"
-            printf 'Free for private use, public authorities and non-profit organisations. Commercial use needs a licence, see [LICENSE](https://github.com/%s/blob/main/LICENSE).\n\n## Änderungen\n' "$GITHUB_REPOSITORY"
+            printf 'Open source under the GPL 3, see [LICENSE](https://github.com/%s/blob/main/LICENSE).\n\n## Änderungen\n' "$GITHUB_REPOSITORY"
             awk -v head="## $version " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
           } > notes.md
           # Setup, package, SHA256SUMS.txt and alias-update.json: installed copies

@@ -10,7 +10,7 @@
 - **Sichtbar:** Bevor etwas hinausgeht, zeigt die rechte Leiste genau, was der Dienst bekommt. Ein Klick schaltet einen Fund ab oder schützt, was Alias übersehen hat.
 - **Umkehrbar:** Antworten am Bildschirm, kopierter Text und heruntergeladene Dateien bekommen die echten Angaben zurück. Der Dienst bekommt sie nie.
 
-Kostenlos für private Nutzung, öffentliche Verwaltung und gemeinnützige Organisationen. Kommerzielle Nutzung braucht eine [Lizenz](#lizenz).
+Open Source und kostenlos für alle, privat wie beruflich ([Lizenz](#lizenz)).
 
 ## Installieren
 
@@ -96,21 +96,13 @@ Die ganze Liste steht im [Handbuch](docs/HANDBUCH.md#ehrliche-grenzen-der-pseudo
 
 ## Lizenz
 
-© 2026 Florian Bottermann-Noga (SlowAutomatics). Alias steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE). Der Quellcode ist öffentlich, aber Alias ist **kein Open Source** und für Unternehmen nicht frei.
+© 2026 Florian Bottermann-Noga (SlowAutomatics). **Alias ist Open Source** und steht unter der [GNU General Public License, Version 3](LICENSE) (GPL-3.0-only).
 
-| Wer und wofür | Erlaubt? |
-| --- | --- |
-| Private Nutzung, Lernen, Hobbyprojekte | Ja, kostenlos |
-| Behörden und andere staatliche Einrichtungen | Ja, kostenlos |
-| Gemeinnützige Organisationen | Ja, kostenlos |
-| Schulen, Hochschulen, öffentliche Forschung, Einrichtungen für öffentliche Sicherheit, Gesundheit und Umweltschutz | Ja, kostenlos |
-| Nutzung in einem Unternehmen oder für eine selbstständige Tätigkeit | Nur mit kommerzieller Lizenz |
-| Alias verkaufen, vermieten oder als Dienst betreiben, bezahlte Leistungen damit anbieten | Nur mit kommerzieller Lizenz |
-| Den Code oder Teile davon in einem kommerziellen Produkt verwenden, auch verändert | Nur mit kommerzieller Lizenz |
+- **Nutzen:** Jeder darf Alias kostenlos nutzen, privat wie beruflich, auch in Unternehmen und Behörden.
+- **Ansehen und ändern:** Der Quelltext liegt offen. Du darfst ihn lesen, ändern und weiterverwenden.
+- **Weitergeben:** Du darfst Alias weitergeben, auch verändert und auch gegen Geld. Dann gehören die GPL 3 und der Quelltext dazu, und Änderungen müssen erkennbar sein.
 
-Gibst du Alias oder eine veränderte Fassung für einen erlaubten Zweck weiter, gehören der Lizenztext und die Zeile „Required Notice“ aus [LICENSE](LICENSE) dazu. Die Tabelle ist eine Zusammenfassung. Es gilt der Lizenztext.
-
-**Kommerzielle Nutzung: bitte vorher fragen.** Florian Bottermann-Noga steht einer kommerziellen Nutzung grundsätzlich offen gegenüber, möchte aber vorher ausdrücklich kontaktiert und um Einwilligung gebeten werden: mail@bottermann-noga.com. Dieser Hinweis ist noch keine Erlaubnis. Eine kommerzielle Lizenz gibt es nur auf Anfrage und schriftlich.
+Das gilt auch für alle früheren Versionen in diesem Repository, selbst wenn dort noch die PolyForm Noncommercial License steht. Diese Zusammenfassung ist keine Lizenz: Verbindlich ist der englische Text in [LICENSE](LICENSE). Der [Haftungsausschluss](#haftungsausschluss) ergänzt ihn (Abschnitt 7 a der GPL).
 
 Komponenten Dritter behalten ihre eigenen Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

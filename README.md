@@ -10,7 +10,7 @@
 - **Visible:** before anything leaves, the right panel shows exactly what the service receives. One click switches a finding off or protects something Alias missed.
 - **Reversible:** answers on screen, copied text and downloaded files get the real details back. The service never does.
 
-Free for private use, public authorities and non-profit organisations. Commercial use needs a [licence](#licence).
+Open source and free for everyone, privately and at work ([licence](#licence)).
 
 ## Install
 
@@ -96,21 +96,13 @@ The full list is in the [guide](docs/GUIDE.md#honest-limits). Whom Alias protect
 
 ## Licence
 
-© 2026 Florian Bottermann-Noga (SlowAutomatics). Alias is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). The source code is public, but Alias is **not open source** and not free for businesses.
+© 2026 Florian Bottermann-Noga (SlowAutomatics). **Alias is open source** under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only).
 
-| Who and what for | Allowed? |
-| --- | --- |
-| Private use, study, hobby projects | Yes, free of charge |
-| Public authorities and other government institutions | Yes, free of charge |
-| Charitable organisations | Yes, free of charge |
-| Schools, universities, public research, public safety, health and environmental protection organisations | Yes, free of charge |
-| Use in a company or for self-employed work | Only with a commercial licence |
-| Selling, renting or hosting Alias, or offering paid services with it | Only with a commercial licence |
-| Using the code or parts of it in a commercial product, also after changes | Only with a commercial licence |
+- **Use:** Anyone may use Alias free of charge, privately and at work, also in companies and public authorities.
+- **Study and change:** The source code is public. You may read, change and reuse it.
+- **Share:** You may pass on Alias, changed or not, also for money. The GPL 3 and the source code have to go with it, and changes have to be marked.
 
-If you pass on Alias or a changed version for a permitted purpose, the licence text and the "Required Notice" line from [LICENSE](LICENSE) must go with it. The table is a summary. The licence text decides.
-
-**Commercial use: please ask first.** Florian Bottermann-Noga is open to commercial use in principle, but asks to be contacted expressly beforehand and asked for consent: mail@bottermann-noga.com. This note is not a permission. A commercial licence is granted only on request and in writing.
+This also applies to all earlier versions in this repository, even where they still name the PolyForm Noncommercial License. This summary is not a licence: the text in [LICENSE](LICENSE) decides. The [disclaimer](#disclaimer) supplements it (section 7 a of the GPL).
 
 Third-party components keep their own licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
