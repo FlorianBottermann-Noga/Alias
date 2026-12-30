@@ -78,6 +78,7 @@ const { Recognizer, registerScheme } = require('./recognizer');
 const { FileGuard } = require('./files');
 const pdfModule = require('./pdf');
 const { DocOpener } = require('./doc-open');
+const { KeptChanges } = require('./kept-changes');
 const { Folders } = require('./folders');
 const { Library } = require('./library');
 const { createUploads } = require('./uploads');
@@ -851,6 +852,12 @@ function startUsing() {
   startRetention();
   startUpdates();
   send('library-changed');
+  takeKept();
+}
+
+/** Changes saved in another program that could not go into "Dokumente" at the time; our UI is there to say so. */
+function takeKept() {
+  if (started && uiLoaded && opener && !isLocked()) opener.takeKept();
 }
 
 // -------------------------------------------------------------- updates ---
@@ -1014,6 +1021,7 @@ function afterUnlock() {
   }
   if (spelling) spelling.changed();
   if (opener) opener.resume();
+  takeKept();
   send('library-changed');
   broadcast();
 }
@@ -2046,7 +2054,7 @@ if (!app.requestSingleInstanceLock()) {
       guard,
       store: shieldStore,
       fingerprint: () => shieldStore.fingerprint() + (recognizer.available ? '' : '-nomodel'),
-      composeText: (text, choices) => shield.composeDocument(text, choices),
+      composeText: (text, choices, options) => shield.composeDocument(text, choices, options),
       onChange: () => {
         if (!libraryTimer) libraryTimer = setTimeout(() => { libraryTimer = null; send('library-changed'); }, 120);
       },
@@ -2057,9 +2065,13 @@ if (!app.requestSingleInstanceLock()) {
         : t('„Dokumente“ ist wieder gespeichert.'), failing ? 'error' : 'info', null, failing),
     });
     // Documents opened with another app; saved there → back into the library.
-    DocOpener.cleanStale(require('os').tmpdir());
     opener = new DocOpener({
       tempDir: require('os').tmpdir(),
+      kept: new KeptChanges({ dir: path.join(dataDir, 'library', 'saved'), crypt: accountCrypt }),
+      ready: () => library.available,
+      // Words typed here and not saved yet: they are not written over, the change waits.
+      takeNow: (id, which, data) => (docsUnsaved.text ? null : library.takeNow(id, which, data)),
+      keep: (id, which, data, at) => library.keepBeside(id, which, data, at),
       read: (id, which) => library.fileOf(id, which),
       write: async (id, which, data) => {
         // A new original makes the pseudonymised version again: one the user
@@ -2072,8 +2084,13 @@ if (!app.requestSingleInstanceLock()) {
       exists: (id) => Boolean(library.item(id)),
       mark: markOfTheWeb,
       openPath: (file) => files.tryOpen(file),
-      onEvent: (ev) => send('library-opened', ev),
+      onEvent: (ev) => {
+        if (ev.type !== 'left') { send('library-opened', ev); return; }
+        toast(t('Alias konnte deine Änderungen aus einem anderen Programm nicht verschlüsseln. Sie liegen deshalb noch lesbar im Ordner für temporäre Dateien: „{name}“.', { name: path.basename(ev.file) }), 'warning',
+          noticeAction(t('Im Ordner zeigen'), () => files.show(ev.file)), true);
+      },
     });
+    opener.sweep();
     library.onRemove = (id) => opener.forget(id);
     // Retention keeps every placeholder a document or a folder copy uses
     // (null: cannot tell right now, nothing is deleted).
@@ -2155,7 +2172,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     {
       const w = getWindow();
-      if (w) w.webContents.once('did-finish-load', () => setTimeout(warnBlockedData, 800));
+      if (w) w.webContents.once('did-finish-load', () => setTimeout(() => { warnBlockedData(); takeKept(); }, 800));
     }
     startUsing();
     // With a password set, Alias locks with Windows (setting lockWithWindows).
@@ -2181,8 +2198,8 @@ if (!app.requestSingleInstanceLock()) {
     if (speech) speech.dispose();
     if (spelling) spelling.dispose();
     if (folders) folders.stop();
+    if (opener) opener.stopAll(); // hands over what was just saved in Word: before the library stops
     if (library) library.stop();
-    if (opener) opener.stopAll();
     if (screenLock) screenLock.stop();
     if (shieldStore) shieldStore.flush();
     if (guard) guard.cleanTemp(true);

@@ -44,3 +44,25 @@ test('the pseudonymised doc keeps formatting; a name over two runs goes into the
   // Lines that do not fit: null (the caller falls back to plain text).
   assert.equal(E.pseudonymisedDoc(doc, 'eine Zeile'), null);
 });
+
+test('links: an address the check would change goes, its text stays; unchecked ones never stay', async () => {
+  const hrefs = ['mailto:erika.musterfrau@example.org', 'https://example.org/profil/erika-musterfrau', 'https://example.org/?q=Erika%20Musterfrau', 'https://example.org/preise'];
+  const linked = { v: 1, blocks: [
+    { type: 'p', runs: [{ text: 'Erika Musterfrau', b: true, href: hrefs[0] }, { text: ', ' }, { text: 'Profil', href: hrefs[1] }] },
+    { type: 'table', rows: [[{ blocks: [{ type: 'p', runs: [{ text: 'Suche', href: hrefs[2] }, { text: ' und ' }, { text: 'Preise', href: hrefs[3] }] }] }]] },
+  ] };
+  assert.deepEqual(E.linksOf(linked), hrefs);
+  // Stands in for the real check: the name and the mail address, as written.
+  const compose = async (s) => s.replace(/erika musterfrau/gi, '[[PERSON_AAAAAA]]').replace(/[\w.]+@[\w.]+/g, '[[EMAIL_BBBBBB]]');
+  const links = await E.checkedLinks(E.linksOf(linked), compose);
+  assert.deepEqual(links, [hrefs[3]]);
+  const pseudo = '[[PERSON_AAAAAA]], Profil\nSuche und Preise';
+  const out = E.pseudonymisedDoc(linked, pseudo, () => 'Erika Musterfrau', links);
+  assert.deepEqual(out.blocks[0].runs, [{ text: '[[PERSON_AAAAAA]]', b: true }, { text: ', ' }, { text: 'Profil' }]);
+  assert.deepEqual(out.blocks[1].rows[0][0].blocks[0].runs, [{ text: 'Suche' }, { text: ' und ' }, { text: 'Preise', href: hrefs[3] }]);
+  // The original keeps its links; without the list of checked ones none is left.
+  assert.equal(linked.blocks[0].runs[0].href, hrefs[0]);
+  assert.equal(JSON.stringify(E.pseudonymisedDoc(linked, pseudo, () => 'Erika Musterfrau')).includes('href'), false);
+  // An answer that cannot be told apart per link: none counts as checked.
+  assert.deepEqual(await E.checkedLinks(hrefs, async () => 'etwas anderes'), []);
+});

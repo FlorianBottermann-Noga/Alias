@@ -2658,11 +2658,12 @@ function renderFolders(folders) {
     if (f.failed) extra.push(t('{n} mit Fehler', { n: f.failed }));
     info.append(el('small', f.error ? 'warn-text' : '', [line, ...extra].join(' · ')));
     info.append(el('small', 'fine', t('Kopien: {path}', { path: f.out })));
-    if (f.problems && f.problems.length) {
+    for (const [label, rows] of [[t('Dateien ohne Kopie'), f.problems], [t('Hinweise zu Kopien'), f.hints]]) {
+      if (!rows || !rows.length) continue;
       const d = el('details', 'folder-problems');
-      d.append(el('summary', '', t('Dateien ohne Kopie')));
+      d.append(el('summary', '', label));
       const ul = el('ul');
-      for (const p of f.problems) ul.append(el('li', '', `${p.rel}: ${tm(p.reason)}`));
+      for (const p of rows) ul.append(el('li', '', `${p.rel}: ${tm(p.reason)}`));
       d.append(ul);
       info.append(d);
     }
@@ -5934,7 +5935,7 @@ async function checkItem() {
   }
   setTextButtons(true);
   let settled = false;
-  const full = api.composerCheck(DOCS_ID, text, lib.choices, { ticket: seq })
+  const full = api.composerCheck(DOCS_ID, text, lib.choices, { ticket: seq, links: AliasEditor.linksOf(libEditor.getDoc()) })
     .then((res) => ({ res }), (err) => ({ err }))
     .finally(() => { settled = true; });
   const quick = api.composerCheck(DOCS_ID, text, lib.choices, { quick: true }).catch(() => null);
@@ -5974,7 +5975,7 @@ async function checkItem() {
 function renderCheckResult(res, { provisional }) {
   const seen = new Set();
   renderFoundChips(res.found.filter((x) => { const k = `${x.kind}|${choiceKey(x.value)}`; return !seen.has(k) && seen.add(k); }));
-  renderPseudo(res.preview || '', '–');
+  renderPseudo(res.preview || '', '–', res.links || []);
   $('#lib-pseudo').classList.toggle('pending', provisional);
   if (provisional) $('#lib-pseudo-sum').textContent = t('vorläufig');
   if (!provisional) setTextNotes(res.modelMissing ? [MODEL_MISSING_NOTE] : []);
@@ -6054,8 +6055,11 @@ api.onComposerProgress((id, ticket, p) => {
   if (!$('#lib-pstatus').hidden && !$('#lib-pstatus').classList.contains('error')) showCheckStatus(p);
 });
 
-/** The pseudonymised text, placeholders marked; hovering one shows its real value. */
-async function renderPseudo(text, fallback = '') {
+/**
+ * The pseudonymised text, placeholders marked; hovering one shows its real value.
+ * links: the link addresses that were checked and may stay (AliasEditor.checkedLinks).
+ */
+async function renderPseudo(text, fallback = '', links = []) {
   const box = $('#lib-pseudo');
   // Calls overlap (provisional, then final): only the newest may draw.
   const seq = (lib.pseudoSeq = (lib.pseudoSeq || 0) + 1);
@@ -6066,7 +6070,7 @@ async function renderPseudo(text, fallback = '') {
   const res = await api.composerRestore(DOCS_ID, text).catch(() => null);
   if (seq !== lib.pseudoSeq) return;
   // A text written here is drawn again when only its formatting changed.
-  const look = lib.item && lib.item.kind === 'text' ? JSON.stringify(libEditor.getDoc()) : '';
+  const look = lib.item && lib.item.kind === 'text' ? JSON.stringify([libEditor.getDoc(), links]) : '';
   if (box.dataset.text === text && box.dataset.look === look && box.childNodes.length) return;
   box.dataset.text = text;
   box.dataset.look = look;
@@ -6075,7 +6079,7 @@ async function renderPseudo(text, fallback = '') {
   // A text written here: the pseudonymised version with its formatting.
   if (lib.item && lib.item.kind === 'text') {
     const values = new Map(res.parts.filter((p) => typeof p !== 'string' && p.value !== null).map((p) => [p.token, p.value]));
-    const pdoc = AliasEditor.pseudonymisedDoc(libEditor.getDoc(), text, (tok) => values.get(tok) || null);
+    const pdoc = AliasEditor.pseudonymisedDoc(libEditor.getDoc(), text, (tok) => values.get(tok) || null, links);
     if (pdoc) {
       const marks = (str) => str.split(/(\[\[[A-Z][A-Z0-9_]*\]\])/).filter(Boolean).map((piece) => {
         if (!/^\[\[[A-Z][A-Z0-9_]*\]\]$/.test(piece)) return document.createTextNode(piece);
@@ -6488,6 +6492,17 @@ async function openWithApp(which) {
 // Another program saved a document that was opened from here ("Mit Word öffnen").
 api.onLibraryOpened(async (ev) => {
   if (!ev) return;
+  // The document changed here too, or needs an answer first: nothing was replaced (library.js keepBeside).
+  if (ev.type === 'kept') {
+    showToast({
+      text: ev.name
+        ? t('Alias konnte deine Änderung aus einem anderen Programm nicht in „{title}“ übernehmen. Du findest sie als eigenes Dokument in „Dokumente“: „{name}“.', { title: ev.title, name: ev.name })
+        : t('Alias hat deine Änderung an „{title}“ aus einem anderen Programm aufbewahrt. Das Dokument selbst ist unverändert. Deine Änderung findest du dort unter „Frühere Fassungen des Originals“.', { title: ev.title }),
+      level: 'warning',
+      sticky: true,
+    });
+    return;
+  }
   if (ev.type !== 'saved') {
     showToast({ text: t('Alias konnte die Änderung aus dem anderen Programm nicht speichern: {reason}', { reason: tm(ev.error) || t('unbekannter Fehler') }), level: 'error' });
     return;
@@ -7020,6 +7035,11 @@ $('#lib-backup-form').addEventListener('submit', async (event) => {
   if (!r.ok) { showToast({ text: r.error || t('Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.'), level: 'error' }); return; }
   $('#lib-backup-pw').value = '';
   $('#lib-backup-pw2').value = '';
+  if (r.missing && r.missing.length) {
+    const titles = r.missing.slice(0, 5).join(', ') + (r.missing.length > 5 ? ' …' : '');
+    showToast({ text: t('Sicherung gespeichert: „{name}“. Sie ist nicht vollständig, weil Alias einige Dateien nicht lesen konnte. Betroffene Dokumente: {titles}', { name: r.name, titles }), level: 'warning', sticky: true });
+    return;
+  }
   showToast(t('Sicherung gespeichert: „{name}“.', { name: r.name }));
 });
 
@@ -7068,8 +7088,10 @@ $('#lib-restore-form').addEventListener('submit', async (event) => {
   }
   lib.restorePicked = false; // main forgot the file with the loading
   resetRestoreForm();
-  const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen')) : t('Nichts Neues, alle Dokumente waren schon vorhanden')];
+  const bits = [r.added ? tn(r.added, tk('1 Dokument geladen'), tk('{n} Dokumente geladen'))
+    : r.missing ? t('Nichts geladen') : t('Nichts Neues, alle Dokumente waren schon vorhanden')];
   if (r.skipped) bits.push(t('{n} schon vorhanden', { n: r.skipped }));
+  if (r.missing) bits.push(tn(r.missing, tk('1 Dokument fehlt, weil seine Datei nicht in der Sicherung ist'), tk('{n} Dokumente fehlen, weil ihre Dateien nicht in der Sicherung sind')));
   if (r.conflicts) bits.push(tn(r.conflicts, tk('1 Platzhalter stand auf diesem PC schon für eine andere Angabe und wurde übersprungen'), tk('{n} Platzhalter standen auf diesem PC schon für andere Angaben und wurden übersprungen')));
   // What came of it is worth reading in peace: it stays until it is ticked off.
   showToast({ text: `${bits.join(' · ')}.`, sticky: true });

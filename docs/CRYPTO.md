@@ -18,7 +18,7 @@ Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6
 | --- | --- | --- | --- | --- |
 | `tls-tabs` | Verbindungen aller Tabs | TLS 1.3; Schlüsselaustausch X25519MLKEM768 (hybrid) oder X25519/P-256; AES-GCM, ChaCha20-Poly1305 | Chromium (BoringSSL) | **mittel** |
 | `webpki` | Server-Zertifikate | RSA, ECDSA | Chromium, Windows | niedrig |
-| `vault` | Zuordnungen der Pseudonymisierung (`shield.bin`), Verzeichnis der geschützten Ordner (`folders.bin`) | AES-256-GCM, Schlüssel (256 Bit, CSPRNG) per DPAPI verschlüsselt (`account.bin`) | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |
+| `vault` | Zuordnungen der Pseudonymisierung (`shield.bin`), Verzeichnis der geschützten Ordner (`folders.bin`), zurückgestellte Änderungen an Dokumenten (`library/saved/*.bin`) | AES-256-GCM, Schlüssel (256 Bit, CSPRNG) per DPAPI verschlüsselt (`account.bin`) | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |
 | `library` | Bibliothek „Dokumente“ (`library/index.bin`, `library/blobs/*.bin`) | AES-256-GCM, Schlüssel (256 Bit, CSPRNG) in `key.bin`, verschlüsselt mit dem Schlüssel aus `account.bin` | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |
 | `library-backup` | Sicherung der Bibliothek (`.aliasbackup`) | scrypt (N=2^15, r=8, p=1) + AES-256-GCM | Node.js `crypto` | niedrig |
 | `app-lock` | App-Sperre mit Passwort (opt-in): `lock.bin` und eine zusätzliche Schicht in `shield.bin`, `folders.bin`, `library/key.bin` | scrypt (N=2^17, r=8, p=1) → AES-256-GCM (Schlüssel verpackt einen zufälligen 256-Bit-Hauptschlüssel) → AES-256-GCM je Datei; darunter weiter DPAPI | Node.js `crypto`, Windows DPAPI über `safeStorage` | niedrig |

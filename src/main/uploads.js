@@ -91,7 +91,7 @@ function createUploads(deps) {
         // tab's vault takes every one of them over without a clash.
         const r = shieldStore.adoptTokens(partition, hit.entry.tokens || [], { from: DOCUMENTS });
         if (!r.conflicts.length && !r.ambiguous.length && !r.missing.length) {
-          const data = fs.readFileSync(hit.file);
+          const { data } = hit;
           const excerpt = hit.entry.kind === 'text' ? data.toString('utf8').slice(0, 1500) : '';
           return { data, name: hit.name, view: summary({ ...hit.entry, name: hit.name, excerpt }, { ready: true }) };
         }

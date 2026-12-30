@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Folders, isLinuxSystemFolder } = require('../src/main/folders');
+const { known } = require('../src/main/i18n');
 
 const crypt = {
   isEncryptionAvailable: () => true,
@@ -23,12 +24,17 @@ function setup() {
   const out = path.join(base, 'Projekte (pseudonymisiert)');
   fs.mkdirSync(path.join(root, 'Unterordner'), { recursive: true });
   fs.mkdirSync(out, { recursive: true });
-  const state = { unreadable: new Set() };
+  // rename: the name of a file's copy; parts: attachments of a mail; fail: an error thrown while a file is worked on.
+  const state = { unreadable: new Set(), rename: (name) => name, parts: {}, fail: null, made: [] };
   const guard = {
     analyzer: () => ({ analyzeAll: async (texts) => texts.map(() => []), used: new Set() }),
-    process: async ({ name, data }) => (state.unreadable.has(name)
-      ? { kind: null, name, reason: 'Die Datei ist beschädigt.' }
-      : { kind: 'text', name, data, replaced: 0, removed: [], notes: [], tokens: [] }),
+    process: async ({ name, data }) => {
+      state.made.push(name);
+      if (state.fail) throw state.fail;
+      return state.unreadable.has(name)
+        ? { kind: null, name, reason: 'Die Datei ist beschädigt.' }
+        : { kind: 'text', name: state.rename(name), data, replaced: 0, removed: [], notes: [], tokens: [], parts: state.parts[name] };
+    },
   };
   const folder = { path: root, out };
   const store = { settings: { folders: [folder] }, fingerprint: () => 'fp', documents: () => ({ size: 0 }), saveSoon() {}, setFolders(list) { this.settings.folders = list; } };
@@ -138,4 +144,127 @@ test('whole folders of the user are refused under the name the system gives them
 test('system folders of Linux are refused, USB sticks and the user\'s own folders are not', () => {
   for (const p of ['/etc', '/etc/ssl', '/usr/share', '/var/lib', '/home', '/media', '/lib64', '/run/user/1000', '/run']) assert.equal(isLinuxSystemFolder(p), true, p);
   for (const p of ['/home/max/Briefe', '/media/max/STICK', '/mnt/daten', '/run/media/max/STICK', '/etcetera', '/srv/daten', 'C:\\etc']) assert.equal(isLinuxSystemFolder(p), false, p);
+});
+
+test('a copy the user changed is not handed over as ready; an index without its hash is not trusted either', async () => {
+  const { folders, folder, root, out, state, scan } = setup();
+  const src = path.join(root, 'Brief.txt');
+  const copy = path.join(out, 'Brief.txt');
+  fs.writeFileSync(src, 'Brief an [[PERSON_AAAAAA]]');
+  await scan();
+  for (const p of [src, copy]) assert.equal(String(folders.lookup(p).data), 'Brief an [[PERSON_AAAAAA]]');
+  const entry = folders.filesOf(folder)['Brief.txt'];
+  assert.match(entry.outHash, /^[0-9a-f]{64}$/);
+
+  // Changed by hand, even with the same length and the same time.
+  const { atime, mtime } = fs.statSync(copy);
+  fs.writeFileSync(copy, 'Brief an Max Mustermann !!');
+  fs.utimesSync(copy, atime, mtime);
+  for (const p of [src, copy]) assert.equal(folders.lookup(p), null);
+  fs.writeFileSync(copy, 'Brief an Max Mustermann, von Hand ergänzt');
+  for (const p of [src, copy]) assert.equal(folders.lookup(p), null);
+  // The user's work stays, and the settings say why the copy is not ready.
+  await scan();
+  assert.match(fs.readFileSync(copy, 'utf8'), /von Hand ergänzt/);
+  assert.equal(folders.list()[0].ready, 0);
+  assert.equal(folders.list()[0].hints[0].rel, 'Brief.txt');
+
+  // Only touched (a backup program, a sync): still ready.
+  fs.writeFileSync(copy, 'Brief an [[PERSON_AAAAAA]]');
+  await scan();
+  assert.equal(folders.list()[0].ready, 1);
+  assert.ok(folders.lookup(copy));
+
+  // An index written by an older version says nothing about the content: the copy is made again.
+  delete entry.outHash;
+  fs.writeFileSync(copy, 'Brief an Max Mustermann');
+  assert.equal(folders.lookup(copy), null);
+  state.made.length = 0;
+  await scan();
+  assert.deepEqual(state.made, ['Brief.txt']);
+  assert.equal(String(folders.lookup(src).data), 'Brief an [[PERSON_AAAAAA]]');
+  folders.stop();
+});
+
+test('two originals never share a copy, and each keeps its name between scans', async () => {
+  const { folders, folder, root, out, state, scan } = setup();
+  // "Max Mustermann" and "Max_Mustermann" are the same person: the same placeholder; a mail becomes a .txt.
+  state.rename = (name) => name.replace(/max.mustermann/i, '[[PERSON_AAAAAA]]').replace(/\.eml$/, '.txt');
+  const files = { 'Max Mustermann.txt': 'Zeugnis', 'Max_Mustermann.txt': 'Kontoauszug', 'Angebot.txt': 'Notizen', 'Angebot.eml': 'Text der Mail' };
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
+  await scan();
+  const outs = () => Object.fromEntries(Object.keys(files).map((n) => [n, (folders.filesOf(folder)[n] || {}).out]));
+  const first = outs();
+  assert.equal(new Set(Object.values(first)).size, 4);
+  assert.deepEqual(fs.readdirSync(out).sort(), Object.values(first).sort());
+  for (const [name, text] of Object.entries(files)) assert.equal(String(folders.lookup(path.join(root, name)).data), text);
+  // Everything is made again (other settings), in another order too: the names stay.
+  folders.fingerprint = () => 'fp2';
+  await scan();
+  assert.deepEqual(outs(), first);
+  // One original goes: only its own copy goes, the other keeps its name.
+  fs.rmSync(path.join(root, 'Max Mustermann.txt'));
+  fs.writeFileSync(path.join(root, 'Max_Mustermann.txt'), 'Kontoauszug, neu');
+  await scan();
+  assert.equal(outs()['Max_Mustermann.txt'], first['Max_Mustermann.txt']);
+  assert.equal(String(folders.lookup(path.join(root, 'Max_Mustermann.txt')).data), 'Kontoauszug, neu');
+  assert.equal(fs.existsSync(path.join(out, first['Max Mustermann.txt'])), false);
+
+  // An index of an older version, where two files had one name: sorted out, nothing is lost.
+  const index = folders.filesOf(folder);
+  index['Angebot.eml'].out = index['Angebot.txt'].out;
+  for (const n of ['Angebot.eml', 'Angebot.txt']) delete index[n].outHash;
+  folders.removeOutput(folder, 'Angebot.eml');
+  assert.ok(fs.existsSync(path.join(out, index['Angebot.txt'].out)), 'the copy of the other file stays');
+  await scan();
+  for (const n of ['Angebot.eml', 'Angebot.txt']) assert.equal(String(folders.lookup(path.join(root, n)).data), files[n]);
+  folders.stop();
+});
+
+test('an error that passes is tried again, one about the file itself is not; the system\'s words are never shown', async () => {
+  const { folders, folder, root, out, state, scan } = setup();
+  const src = path.join(root, 'Liste.txt');
+  fs.writeFileSync(src, 'eins');
+  await scan();
+  // Open in Excel: the file cannot be read for a while.
+  fs.writeFileSync(src, 'eins und zwei');
+  const real = fs.readFileSync;
+  fs.readFileSync = (p, ...rest) => { if (p === src) throw Object.assign(new Error(`EBUSY: resource busy or locked, open '${src}'`), { code: 'EBUSY' }); return real(p, ...rest); };
+  try { await scan(); } finally { fs.readFileSync = real; }
+  const entry = () => folders.filesOf(folder)['Liste.txt'];
+  assert.equal(entry().status, 'error');
+  assert.ok(known(entry().reason) && !entry().reason.includes('EBUSY'), entry().reason);
+  assert.equal(folders.lookup(src), null);
+  await scan();
+  assert.equal(entry().status, 'ok');
+  assert.equal(fs.readFileSync(path.join(out, 'Liste.txt'), 'utf8'), 'eins und zwei');
+  // An index of an older version holds the system's words: tried again too.
+  folders.filesOf(folder)['Liste.txt'] = { size: entry().size, mtime: entry().mtime, status: 'error', reason: 'EPERM: operation not permitted' };
+  await scan();
+  assert.equal(entry().status, 'ok');
+  // Our own message is about the file: again only when the file changes.
+  state.fail = new Error('Alias kann diese Office-Datei nicht lesen. Vielleicht ist sie beschädigt oder mit einem Passwort geschützt.');
+  fs.writeFileSync(src, 'beschädigt');
+  await scan();
+  assert.equal(entry().reason, state.fail.message);
+  state.made.length = 0;
+  await scan();
+  assert.deepEqual(state.made, []);
+  folders.stop();
+});
+
+test('a mail with attachments is not answered with its ready text: the upload makes it with all of them', async () => {
+  const { folders, root, out, state, scan } = setup();
+  state.rename = (name) => name.replace(/\.eml$/, '.txt');
+  state.parts['Anfrage.eml'] = [{ name: 'Liste.txt' }];
+  fs.writeFileSync(path.join(root, 'Anfrage.eml'), 'siehe Anlage');
+  fs.writeFileSync(path.join(root, 'Kurz.eml'), 'ohne Anlage');
+  await scan();
+  assert.equal(folders.lookup(path.join(root, 'Anfrage.eml')), null);
+  assert.equal(String(folders.lookup(path.join(root, 'Kurz.eml')).data), 'ohne Anlage');
+  // The copy picked itself is a text file like any other.
+  assert.equal(String(folders.lookup(path.join(out, 'Anfrage.txt')).data), 'siehe Anlage');
+  assert.deepEqual(folders.list()[0].hints.map((h) => h.rel), ['Anfrage.eml']);
+  assert.match(folders.list()[0].hints[0].reason, /ohne die Anhänge/);
+  folders.stop();
 });

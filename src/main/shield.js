@@ -29,6 +29,7 @@ const { TypingMemory } = require('../protect/typing');
 const { rewriteBody, rewriteUrl, rewriteForm, bodyText, multipartFiles, decodePercent, decodeFormValue } = require('../protect/body');
 const { isPromptEndpoint, authKind, isAuthTenant } = require('../protect/providers');
 const { buildMatchers, findProfile } = require('../protect/profile');
+const { checkedLinks } = require('../renderer/editor');
 const { siteOf } = require('./urls');
 const { DOCUMENTS } = require('./shield-store');
 const { t, lang } = require('./i18n');
@@ -1338,8 +1339,10 @@ class Shield {
    * quick: without the name recognition (a first look, marked as such).
    * onProgress: what the name recognition is doing. A newer check of the
    * same tab cancels this one: { cancelled: true }.
+   * links: the addresses behind links in a text of "Dokumente"; the answer's
+   * `links` are those nothing would be replaced in (none after a quick look).
    */
-  async composeCheck(tabId, text, choices, { quick = false, onProgress } = {}) {
+  async composeCheck(tabId, text, choices, { quick = false, onProgress, links = [] } = {}) {
     const tab = this.composeTab(tabId);
     if (!tab || typeof text !== 'string') return null;
     // The newest check of a tab sets its count; an older one that ends later does not.
@@ -1355,9 +1358,11 @@ class Shield {
     if (tab !== this.docs && seq === tab.draftSeq) this.setDraft(tab, all);
     // A copy of the vault: the placeholders the text will get, unstored.
     const r = apply(text, on, this.store.vault(tab.partition).clone());
+    const kept = quick || tab !== this.docs ? [] : await checkedLinks(links, async (s) => (await this.composeDocument(s, choices, { store: false })).text);
     return {
       found: all.map(({ kind, value, source, off, suggest }) => ({ kind, value, source, off: Boolean(off), suggest: Boolean(suggest) })),
       preview: r.text,
+      links: kept,
       modelMissing: Boolean(plan && plan.modelMissing),
       quick,
     };
@@ -1408,14 +1413,16 @@ class Shield {
    * "Kopieren" / "Als Datei speichern" on the page "Dokumente": the text as
    * the panel showed it, with the user's choices. The mappings go into the
    * documents vault, so "Zurückholen" (and every tab) knows them later.
-   * Returns { text, replaced }.
+   * store: false – only looked at (the addresses behind links): no mapping
+   * is kept. Returns { text, replaced }.
    */
-  async composeDocument(text, choices = {}) {
+  async composeDocument(text, choices = {}, { store = true } = {}) {
     const tab = this.documentsTab;
     const plan = await this.plan(tab, text, { forceUser: true, suggest: true });
     const { on } = this.composeSpans(text, plan, choices);
-    const r = apply(text, on, this.store.vault(tab.partition));
-    if (r.replaced.some((x) => x.created)) this.store.saveSoon();
+    const vault = this.store.vault(tab.partition);
+    const r = apply(text, on, store ? vault : vault.clone());
+    if (store && r.replaced.some((x) => x.created)) this.store.saveSoon();
     return { text: r.text, replaced: r.replaced.length };
   }
 

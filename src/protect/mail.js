@@ -1425,16 +1425,18 @@ const isMessageType = (type) => type === 'message/rfc822' || type === 'message/g
 function collectParts(node, acc, depth, ctx) {
   if (node.children) {
     if (node.type === 'multipart/alternative') {
-      // Each alternative on its own; keep the last plain and the last HTML version.
-      let plain = null;
+      // The same text several times. The body is one of them, whole: the last
+      // that is plain text alone, else the last with any text.
+      let body = null;
       let html = null;
       for (const child of node.children) {
-        const sub = { plain: [], html: [], attachments: acc.attachments };
+        const sub = { body: [], html: [], attachments: acc.attachments };
         collectParts(child, sub, depth, ctx);
-        if (sub.plain.length) plain = sub.plain;
         if (sub.html.length) html = sub.html;
+        const plain = !sub.html.length;
+        if (sub.body.some((p) => p.text.trim()) && (plain || !body || !body.plain)) body = { plain, parts: sub.body };
       }
-      if (plain) acc.plain.push(...plain);
+      if (body) acc.body.push(...body.parts);
       if (html) acc.html.push(...html);
       return;
     }
@@ -1447,7 +1449,9 @@ function collectParts(node, acc, depth, ctx) {
     const text = textOf(node, decodeTransfer(node.raw, node.cte));
     ctx.total += text.length;
     if (ctx.total > ctx.maxTotal) throw mailError('TOO_LARGE');
-    (node.type === 'text/html' ? acc.html : acc.plain).push(text);
+    const html = node.type === 'text/html';
+    if (html) acc.html.push(text);
+    acc.body.push({ html, text });
     return;
   }
 
@@ -1474,6 +1478,19 @@ function collectParts(node, acc, depth, ctx) {
   acc.attachments.push(att);
 }
 
+/**
+ * The body as text: every part in its order, for a mailing list adds its
+ * plain footer to an HTML mail, and Apple Mail writes on in a second part
+ * after a picture. An HTML part that says the same as a plain one is left out.
+ */
+function bodyOf(parts) {
+  const letters = (s) => s.replace(/[^\p{L}\p{N}]+/gu, '');
+  const plain = new Set(parts.filter((p) => !p.html).map((p) => letters(p.text)));
+  return parts.map((p) => (p.html ? htmlToText(p.text) : p.text))
+    .filter((text, i) => text.trim() && !(parts[i].html && plain.has(letters(text))))
+    .join('\n\n');
+}
+
 function parseEml(buf, depth, ctx) {
   if (depth > ctx.maxDepth) throw mailError('TOO_DEEP');
   let start = 0;
@@ -1491,11 +1508,9 @@ function parseEml(buf, depth, ctx) {
   const list = (name) => h.all(name).flatMap(parseAddressList);
   const from = list('from')[0] || list('sender')[0] || { name: '', address: '' };
 
-  const acc = { plain: [], html: [], attachments: [] };
+  const acc = { body: [], html: [], attachments: [] };
   collectParts(root, acc, depth, ctx);
   const html = acc.html.join('\n');
-  let body = acc.plain.join('\n\n');
-  if (!body.trim() && html) body = htmlToText(html);
   for (const a of acc.attachments) {
     if (!a.inline && a.contentId && html.includes('cid:' + a.contentId) && !a.mail) a.inline = true;
   }
@@ -1507,7 +1522,7 @@ function parseEml(buf, depth, ctx) {
     cc: list('cc'),
     bcc: list('bcc'),
     date: parseDate(h.get('date')),
-    body: normaliseBody(body),
+    body: normaliseBody(bodyOf(acc.body)),
     html,
     attachments: acc.attachments,
   };
