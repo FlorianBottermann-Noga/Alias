@@ -1872,6 +1872,22 @@ async function run() {
   await capture('shield-28-live-mark');
   await confWc.executeJavaScript(`window.__stream.getTracks().forEach((t) => t.stop()); true`, true);
   check('the mark goes when sharing stops', Boolean(await waitFor(async () => !(await status(confId)).media, 3000)));
+  // A tab in which nothing moves: without help every third share had no picture.
+  const pictures = [];
+  for (let i = 0; i < 12; i++) {
+    await waitFor(() => !dockApp.getTabs().overlayOpen, 3000);
+    await confWc.executeJavaScript(`window.__share = navigator.mediaDevices.getDisplayMedia({ video: true }).then(async (s) => {
+      window.__stream = s; const v = document.createElement('video'); v.muted = true; v.srcObject = s; await v.play(); return v.videoWidth;
+    }, (e) => e.name); true`, true);
+    await waitFor(() => isOpen('#share'), 5000);
+    await waitFor(() => dockApp.getTabs().overlayOpen, 3000);
+    await ui(`document.querySelector('#share-list .share-item[data-id=${JSON.stringify(confId)}]').click(); document.querySelector('#share-ok').click()`);
+    pictures.push(await within(confWc.executeJavaScript('window.__share', true), 5000));
+    await confWc.executeJavaScript(`window.__stream.getTracks().forEach((t) => t.stop()); true`, true);
+  }
+  check('a shared tab in which nothing moves: its picture arrives every time', pictures.every((w) => w > 0), pictures);
+  await waitFor(() => !dockApp.getTabs().overlayOpen, 3000);
+  listedSources = 0;
   await confWc.executeJavaScript(`window.__share = navigator.mediaDevices.getDisplayMedia({ video: true }).then(() => 'shared', (e) => e.name); true`, true);
   await waitFor(() => isOpen('#share'), 5000);
   // Open for main too: until then it takes the picture of the page behind the
@@ -1880,7 +1896,7 @@ async function run() {
   if (ON_WAYLAND) await ui(`document.querySelector('.share-item[data-kind="system"]').click(); document.querySelector('#share-ok').click()`); // cancelled in the dialog of the desktop
   else await ui(`document.querySelector('#share-cancel').click()`);
   const cancelled = await within(confWc.executeJavaScript('window.__share', true), 8000);
-  check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError' && listedSources === (ON_WAYLAND ? 1 : 2), { cancelled, listedSources });
+  check('cancel shares nothing (the page gets an error, never hangs)', cancelled === 'AbortError' && listedSources === 1, { cancelled, listedSources });
   // The sheet is closing; fullscreen only works once it is gone (an open
   // sheet ends fullscreen on purpose).
   await waitFor(() => !dockApp.getTabs().overlayOpen, 3000);

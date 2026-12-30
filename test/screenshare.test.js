@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createScreenShare, streamsFor } = require('../src/main/screenshare');
+const { createScreenShare, streamsFor, wakePicture } = require('../src/main/screenshare');
 
 const img = (empty = false) => ({ isEmpty: () => empty, toDataURL: () => 'data:image/png;base64,AA' });
 const SOURCES = [
@@ -153,6 +153,35 @@ test('Wayland: the dialog of the desktop cancelled shares nothing', async () => 
     const { got } = await answered(setupWayland(cancelled), { kind: 'system', id: 'system' });
     assert.equal(got, undefined);
   }
+});
+
+test('a shared tab changes a little, so that its picture arrives; a window or nothing does not', async () => {
+  const run = async (choice) => {
+    const seen = [];
+    const tab = { isDestroyed: () => false, insertCSS: async (css, o) => { seen.push(o.cssOrigin); return `k${seen.length}`; }, removeInsertedCSS: async (key) => { seen.push(key); } };
+    const page = { isDestroyed: () => false, insertCSS: async () => { throw new Error('the page that asked is not the one shared'); } };
+    const s = setup({ contentsOf: (frame) => (frame === FRAME ? tab : page), pause: async () => {} });
+    let got;
+    const done = s.share.handle(request(), (x) => { got = x; });
+    await tick(); await tick();
+    s.share.answer(s.sent[0].arg.requestId, choice);
+    await done; await tick(); await tick();
+    return { got, seen };
+  };
+  const shared = await run({ kind: 'tab', id: 't2' });
+  assert.deepEqual(shared.got, { video: FRAME });
+  assert.deepEqual(shared.seen, ['user', 'k1', 'user', 'k3', 'user', 'k5', 'user', 'k7'], 'each line goes again');
+  assert.deepEqual((await run({ kind: 'window', id: 'window:42:0' })).seen, []);
+  assert.deepEqual((await run(null)).seen, []);
+});
+
+test('a shared tab closed or moved on meanwhile: no error, and no more lines in it', async () => {
+  let calls = 0;
+  let gone = false;
+  await wakePicture({ isDestroyed: () => gone, insertCSS: async () => { calls += 1; gone = true; return 'k'; }, removeInsertedCSS: async () => assert.fail('the tab is closed') }, async () => {});
+  assert.equal(calls, 1);
+  await wakePicture({ isDestroyed: () => false, insertCSS: async () => { calls += 1; throw new Error('another page'); } }, async () => {});
+  assert.equal(calls, 5);
 });
 
 test('elsewhere there is no such entry, and it cannot be chosen', async () => {

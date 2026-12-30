@@ -40,6 +40,7 @@ Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stel
 
 - **Texte in „Dokumente“:** Wechselst du schnell zu einem anderen Dokument, gehen deine letzten Worte nicht mehr verloren. Ein zu langer Text bleibt offen, und Alias sagt dir, warum.
 - **App-Sperre:** Nach dem Sperren steht in der Oberfläche nichts mehr von dir, auch nicht unsichtbar im Hintergrund.
+- **Tab teilen in Videokonferenzen:** Bewegte sich in dem geteilten Tab nichts, sahen die anderen manchmal kein Bild. Jetzt kommt es sofort an.
 - **Schmale Fenster und große Schrift:** Alle Knöpfe bleiben erreichbar.
 - **Tastatur:** Die Liste der Tastenkürzel in der Hilfe ist jetzt vollständig. Ordner in „Dokumente“ klappst du mit den Pfeiltasten auf und zu. Auf französischen Tastaturen wechselst du die Tabs ohne die Umschalttaste.
 - **Tab umbenennen:** Alias speichert nur noch einen Namen, den du selbst eingegeben hast.

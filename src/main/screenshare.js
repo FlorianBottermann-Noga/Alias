@@ -16,6 +16,27 @@
 const { t } = require('./i18n');
 const THUMB = { width: 320, height: 180 };
 
+// A shared tab in which nothing moves often sent no picture at all until
+// something in it changed (measured in one of three tries on Windows): the
+// capture misses the page as it stands, and only the next change reaches it.
+// So the page changes a little, a few times while the capture starts: a line
+// at its edge that nobody can see. Painting it anew without a change, hiding
+// and showing it or taking a picture of it did not help.
+const LINE = ':root { outline: 2px solid rgba(127, 127, 127, .02); outline-offset: -2px; }';
+const WAKE_AFTER = [100, 300, 700, 1500]; // ms, one after the other
+
+async function wakePicture(wc, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+  for (const ms of WAKE_AFTER) {
+    await pause(ms);
+    if (wc.isDestroyed()) return;
+    try {
+      const key = await wc.insertCSS(LINE, { cssOrigin: 'user' });
+      await pause(100);
+      if (!wc.isDestroyed()) await wc.removeInsertedCSS(key);
+    } catch (_) { /* the tab shows another page by now */ }
+  }
+}
+
 /**
  * What the page gets for the user's choice: Electron's `Streams`, or null
  * (nothing / not available any more). Pure.
@@ -55,6 +76,7 @@ function streamsFor(choice, { sources = [], frameOf = () => null, audioRequested
  * @param {(tabId: string) => {title, host, protect}|null} deps.describe
  * @param {(tabId: string) => void} deps.activate
  * @param {(frame) => Electron.WebContents|null} deps.contentsOf   webContents.fromFrame
+ * @param {(ms: number) => Promise<void>} [deps.pause]              (tests)
  */
 function createScreenShare(deps) {
   const requests = new Map(); // id -> { resolve }
@@ -120,7 +142,10 @@ function createScreenShare(deps) {
       };
       if ((choice.kind === 'system') !== system && choice.kind !== 'tab') { finish(null); return; }
       const picked = choice.kind === 'system' ? await listSources() : sources;
-      finish(streamsFor(choice, { sources: picked, frameOf, audioRequested: request.audioRequested }));
+      const streams = streamsFor(choice, { sources: picked, frameOf, audioRequested: request.audioRequested });
+      finish(streams);
+      const shared = streams && choice.kind === 'tab' ? deps.contentsOf(streams.video) : null;
+      if (shared) wakePicture(shared, deps.pause).catch(() => { /* the tab is gone */ });
     } catch (_) {
       finish(null);
     } finally {
@@ -147,4 +172,4 @@ function createScreenShare(deps) {
   return { handle, answer, cancelAll, setSourcesForTests };
 }
 
-module.exports = { createScreenShare, streamsFor, THUMB };
+module.exports = { createScreenShare, streamsFor, wakePicture, THUMB };
