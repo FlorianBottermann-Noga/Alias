@@ -1,6 +1,6 @@
 # Nutzungsbedingungen von SlowAutomatics Alias
 
-Stand: 8. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
+Stand: 30. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
 
 ## 1. Was Alias ist
 
@@ -32,4 +32,4 @@ Erkennung und Zuordnungen bleiben auf deinem PC; Alias sendet nichts an einen ei
 
 ## 7. Rechte und Lizenz
 
-Alias ist von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Du darfst Alias unter der Lizenz *PolyForm Noncommercial 1.0.0* privat und für andere nicht-kommerzielle Zwecke nutzen, verändern und weitergeben; das gilt auch für gemeinnützige Organisationen, Bildungseinrichtungen und Behörden. Jede kommerzielle Nutzung braucht eine eigene, schriftliche Lizenz. Anfragen und Kontakt: mail@bottermann-noga.com. Enthaltene Komponenten Dritter stehen unter ihren eigenen Lizenzen (Hilfe › Über Alias).
+Alias ist von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Alias ist Open Source und steht unter der *GNU General Public License, Version 3* (GPL 3). Jeder darf Alias kostenlos nutzen, ansehen, ändern und weitergeben, auch beruflich. Wer Alias weitergibt, gibt den Quellcode unter derselben Lizenz mit. Diese Bedingungen schränken deine Rechte aus der GPL 3 nicht ein; Abschnitt 5 ergänzt sie. Quellcode: github.com/FlorianBottermann-Noga/Alias. Kontakt: mail@bottermann-noga.com. Enthaltene Komponenten Dritter stehen unter ihren eigenen Lizenzen (Hilfe › Über Alias).
