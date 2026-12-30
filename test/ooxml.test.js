@@ -142,6 +142,32 @@ test('Excel: names of sheets change everywhere at once, without brackets', async
   assert.match(part(back.data, 'xl/worksheets/sheet2.xml').toString(), /<f>SUM\('Max Mustermann'!A1:A9\)\+Tabelle2!B1<\/f>/);
 });
 
+test('no text gets longer than Office accepts', async () => {
+  const people = Array.from({ length: 16 }, () => 'Max Mustermann').join(',');
+  const { r, back } = await roundTrip({
+    'word/comments.xml': `<w:comments ${W}><w:comment w:initials="MM" w:author="Max Mustermann"><w:p><w:r><w:t>x</w:t></w:r></w:p></w:comment></w:comments>`,
+    'xl/worksheets/sheet1.xml': `<worksheet ${XL}><dataValidations><dataValidation promptTitle="Max Mustermann, Erika Musterfrau" prompt="von Max Mustermann"><formula1>"${people}"</formula1></dataValidation></dataValidations><headerFooter><oddHeader>&amp;L${people}&amp;RSeite &amp;P</oddHeader></headerFooter></worksheet>`,
+  });
+  assert.match(part(r.data, 'word/comments.xml').toString(), /w:initials=""/);
+  const sheet = part(r.data, 'xl/worksheets/sheet1.xml').toString();
+  const list = /<formula1>"(.*)"<\/formula1>/.exec(sheet)[1];
+  assert.ok(list.length <= 255 && list.length > 200, list);
+  assert.doesNotMatch(list.replace(/\[\[PERSON_[A-Z0-9]{6}\]\]/g, ''), /[[\]]/);
+  assert.match(sheet, /promptTitle="\[\[PERSON_[A-Z0-9]{6}\]\], " prompt="von \[\[PERSON_[A-Z0-9]{6}\]\]"/);
+  const header = /<oddHeader>(.*)<\/oddHeader>/.exec(sheet)[1].replace(/&amp;/g, '&');
+  assert.ok(header.length <= 255 && header.endsWith('&RSeite &P'), header);
+  assert.match(part(back.data, 'xl/worksheets/sheet1.xml').toString(), /prompt="von Max Mustermann"/);
+});
+
+test('Excel: a sheet name counts in any spelling', async () => {
+  const { g, r } = await roundTrip({
+    'xl/worksheets/sheet1.xml': `<worksheet ${XL}><sheetData><row><c><f>'MAX MUSTERMANN'!A1+'max mustermann:Ende'!B2</f><v>1</v></c></row></sheetData></worksheet>`,
+    'xl/workbook.xml': `<workbook ${XL}><sheets><sheet name="Max Mustermann"/><sheet name="Ende"/></sheets></workbook>`,
+  });
+  const name = g.bare('Max Mustermann');
+  assert.ok(part(r.data, 'xl/worksheets/sheet1.xml').toString().includes(`<f>'${name}'!A1+'${name}:Ende'!B2</f>`), part(r.data, 'xl/worksheets/sheet1.xml').toString());
+});
+
 test('Excel: results and texts of formulas, headers, table columns, filters, pivot cache', async () => {
   const { g, r, back } = await roundTrip({
     'xl/sharedStrings.xml': `<sst ${XL}><si><t>Max Mustermann</t></si><si><t>Erika Musterfrau_x000D_</t></si></sst>`,

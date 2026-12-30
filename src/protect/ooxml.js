@@ -169,6 +169,22 @@ const IDENTIFIERS = { bookmarkStart: 'name', definedName: 'name', table: 'name d
 // References to a sheet: 'Max Mustermann'!A1
 const REF_ATTRS = set('location linkedCell listFillRange fmlaLink fmlaRange fmlaTxbx');
 
+// Longer texts there and Office calls the file damaged. A placeholder is often
+// longer than the name it stands for.
+const MAX_QUOTED = 255; // a text in a formula, also the list of a drop-down
+const MAX_HEADER = 255;
+const MAX_ATTR = {
+  comment: { initials: 9 }, statusText: { val: 140 }, helpText: { val: 256 }, alias: { val: 64 }, tag: { val: 64 },
+  dataValidation: { promptTitle: 32, errorTitle: 32, prompt: 255, error: 255 }, hyperlink: { tooltip: 255 }, scenario: { name: 255, comment: 255 },
+};
+/** next, no longer than max if the text it replaces was not either; never cut through a placeholder. */
+function fit(next, max, was) {
+  if (next.length <= max || was.length > max) return next;
+  let end = Math.max(0, max);
+  for (const m of next.matchAll(TOKEN)) if (m.index < end && m.index + m[0].length > end) end = m.index;
+  return next.slice(0, end);
+}
+
 // The names Office gives by itself.
 const OWN_THEMES = /^(?:Office|Larissa)(?:[ -](?:Theme|Design|Classic|Thème|Tema))?(?: ?\d+)?$/i;
 const OWN_SHEETS = /^(?:Tabelle|Sheet|Feuil|Hoja|Blatt|Diagramm|Chart|Graphique|Gráfico) ?\d+$/i;
@@ -208,7 +224,7 @@ function rewriteFormula(f, { text, sheet, columns }) {
   let next = f.replace(FORMULA_PIECE, (m, quoted, long, short) => {
     if (quoted !== undefined) {
       const was = quoted.replace(/""/g, '"');
-      const now = text(was);
+      const now = fit(text(was), MAX_QUOTED, was);
       return now === was ? m : `"${now.replace(/"/g, '""')}"`;
     }
     const { book, names } = refParts(long !== undefined ? long.replace(/''/g, "'") : short);
@@ -339,7 +355,7 @@ function readPart(xml, name) {
     for (const a of attributes(raw, base)) {
       if (/^xmlns(?::|$)|^(?:xsi|xml):/.test(a.name) || !a.value.trim()) continue;
       const text = decode(a.value);
-      const spot = { start: a.start, end: a.end, text, attr: true, hidden: true, controls };
+      const spot = { start: a.start, end: a.end, text, attr: true, hidden: true, controls, max: (MAX_ATTR[local] || {})[a.local] };
       if (PERSON_ATTRS[a.local]) out.values.push({ ...spot, kind: PERSON_ATTRS[a.local] });
       else if (person === a.local) out.values.push({ ...spot, kind: 'PERSON' });
       else if ((local === 'sheet' && a.name === 'name') || (local === 'sheetName' && a.local === 'val') || (local === 'worksheetSource' && a.name === 'sheet')) out.sheets.push(spot);
@@ -380,7 +396,8 @@ function readPart(xml, name) {
       const text = decode(raw);
       if (readable(text)) out.values.push({ start: el.inner, end, text, controls, hidden: local !== 'pt' });
     } else if (HEADERS.has(local)) {
-      out.headers.push({ start: el.inner, end, parts: headerParts(decode(raw)) });
+      const line = decode(raw);
+      out.headers.push({ start: el.inner, end, parts: headerParts(line), was: line.length });
     } else if (FORMULAS.has(local)) {
       const text = contentText(raw);
       if (/["![]/.test(text)) out.formulas.push({ start: el.inner, end, text });
@@ -523,11 +540,21 @@ function editsOf(part, { reps, change, sheet, columns, direct, number }) {
       const list = reps(s);
       if (list.length) { applyToNodes(s, list); n += list.length; hit = true; }
     }
-    if (hit) edits.push({ start: h.start, end: h.end, raw: escapeText(encodeControls(headerXml(h.parts))) });
+    if (!hit) continue;
+    let line = headerXml(h.parts);
+    // Too long for Excel: what grew is shortened, from the end.
+    for (const p of h.was <= MAX_HEADER ? [...h.parts].reverse() : []) {
+      if (line.length <= MAX_HEADER) break;
+      if (p.code || p.next === undefined || p.next.length <= p.text.length) continue;
+      p.next = fit(p.next, Math.max(0, p.next.length - (line.length - MAX_HEADER)), '');
+      line = headerXml(h.parts);
+    }
+    edits.push({ start: h.start, end: h.end, raw: escapeText(encodeControls(line)) });
   }
   for (const v of part.values) {
     const r = v.kind && direct ? { text: direct(v.kind, v.text), n: 0 } : change(v.text);
-    const next = direct && v.path ? hideUserPath(r.text) : r.text;
+    const whole = direct && v.path ? hideUserPath(r.text) : r.text;
+    const next = v.max ? fit(whole, v.max, v.text) : whole;
     if (next === v.text) continue;
     n += r.n;
     edits.push({ start: v.start, end: v.end, raw: spotXml(v, next) });
@@ -563,17 +590,18 @@ const isOoxml = (entries) => entries.some((e) => e.name === '[Content_Types].xml
 
 /** A sheet name Excel accepts: at most 31 characters, none of []:*?/\ in it. */
 function sheetNames(names, make) {
-  const map = new Map();
+  const map = new Map(); // by the name in lower case: to Excel "MÄRZ" and "März" are one sheet
   const taken = new Set([...names].map((n) => n.toLowerCase()));
   for (const name of names) {
-    const next = make(name);
+    const key = name.toLowerCase();
+    const next = map.has(key) ? name : make(name);
     if (next === name) continue;
     let unique = next;
     for (let i = 2; taken.has(unique.toLowerCase()); i++) unique = `${next.slice(0, 27)} ${i}`;
     taken.add(unique.toLowerCase());
-    map.set(name, unique);
+    map.set(key, unique);
   }
-  return map;
+  return (name) => map.get(name.toLowerCase()) || name;
 }
 
 /**
@@ -660,7 +688,7 @@ async function rewriteOoxml(buf, o, depth = 0) {
     }
     return changed.get(text);
   };
-  const sheetMap = sheetNames(sheets, (name) => {
+  const sheet = sheetNames(sheets, (name) => {
     const { text, n } = change(name);
     if (!n) return name;
     const bare = text.replace(/\[\[|\]\]/g, '');
@@ -672,7 +700,7 @@ async function rewriteOoxml(buf, o, depth = 0) {
   for (const p of parts) {
     if (p.part.names.some((name) => change(name).n)) notes.add(NOTE_NAMES);
     const { edits, n } = editsOf(p.part, {
-      reps: (s) => repsAt(s.index), change, sheet: (s) => sheetMap.get(s) || s, columns: columnMap, direct, number: o.number,
+      reps: (s) => repsAt(s.index), change, sheet, columns: columnMap, direct, number: o.number,
     });
     replaced += n;
     if (edits.length) p.e.data = encodePart(writeEdits(p.xml, edits), p.utf8);
@@ -742,12 +770,12 @@ async function restoreOoxml(buf, restore, depth = 0) {
     for (const f of [...part.formulas, ...part.refs]) for (const s of formulaParts(f.text).sheets) sheets.add(s);
     for (const c of part.columns) { const next = change(c.text).text; if (next !== c.text) columns.set(c.text, next); }
   }
-  const sheetMap = sheetNames(sheets, (name) => {
+  const sheet = sheetNames(sheets, (name) => {
     const next = name.replace(BARE_TOKEN, (x) => { const real = restore(`[[${x}]]`); return real === `[[${x}]]` ? x : real; });
     return next.length <= 31 && !/[[\]:*?/\\]|^'|'$/.test(next) ? next : name;
   });
   for (const p of parts) {
-    const { edits, n } = editsOf(p.part, { reps, change, sheet: (s) => sheetMap.get(s) || s, columns });
+    const { edits, n } = editsOf(p.part, { reps, change, sheet, columns });
     restored += n;
     let next = writeEdits(p.xml, edits);
     // Places this reader does not look at: whole placeholders only.
