@@ -22,6 +22,7 @@ const REPO = 'example/alias';
 const FEED = `https://github.com/${REPO}/releases/latest/download/alias-update.json`;
 const VERSION = require('../package.json').version;
 const SETUP = `SlowAutomatics-Alias-Setup-${VERSION}.exe`;
+const PACKAGE = `slowautomatics-alias_${VERSION}_amd64.deb`;
 const NAMES = Object.values(tools.SECRETS);
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
@@ -138,14 +139,20 @@ test('check and sign: with the right secrets only, and only the files of the rel
   const dist = path.join(repo, 'dist');
   fs.mkdirSync(dist);
   const setup = Buffer.from('MZ pretend setup');
+  const deb = Buffer.from('!<arch>\npretend package');
   fs.writeFileSync(path.join(dist, SETUP), setup);
-  const sums = (hash, linux = true) => fs.writeFileSync(path.join(dist, 'SHA256SUMS.txt'), `${hash}  ${SETUP}\n${linux ? `${'c'.repeat(64)}  slowautomatics-alias_${VERSION}_amd64.deb\n` : ''}`);
+  const sums = (...lines) => fs.writeFileSync(path.join(dist, 'SHA256SUMS.txt'), lines.map(([hash, name]) => `${hash}  ${name}\n`).join(''));
   assert.match(run('release-sign.js').text, /SHA256SUMS\.txt fehlt/);
-  sums('d'.repeat(64));
-  assert.match(run('release-sign.js').text, /Nichts signiert/);
-  sums(sha(setup), false);
-  assert.match(run('release-sign.js').text, /fehlt das Linux-Paket/);
-  sums(sha(setup));
+  sums(['d'.repeat(64), SETUP], [sha(deb), PACKAGE]);
+  assert.match(run('release-sign.js').text, /Prüfsumme von SlowAutomatics-Alias-Setup-.* Nichts signiert/);
+  sums([sha(setup), SETUP], [sha(deb), PACKAGE]);
+  assert.match(run('release-sign.js').text, /_amd64\.deb fehlt/);
+  fs.writeFileSync(path.join(dist, PACKAGE), Buffer.concat([deb, Buffer.from('!')]));
+  assert.match(run('release-sign.js').text, /Prüfsumme von slowautomatics-alias_.* Nichts signiert/);
+  fs.writeFileSync(path.join(dist, PACKAGE), deb);
+  sums([sha(setup), SETUP]);
+  assert.match(run('release-sign.js').text, /Prüfsumme von slowautomatics-alias_.* Nichts signiert/);
+  sums([sha(setup), SETUP], [sha(deb), PACKAGE]);
   assert.equal(run('release-sign.js', { ...gh.secrets, [NAMES[0]]: foreign }).ok, false);
   assert.equal(fs.existsSync(path.join(dist, 'alias-update.json')), false);
   const signed = run('release-sign.js');
@@ -154,6 +161,7 @@ test('check and sign: with the right secrets only, and only the files of the rel
   assert.equal(m.version, VERSION);
   assert.equal(m.file.sha256, sha(setup));
   assert.equal(m.file.url, `https://github.com/${REPO}/releases/download/v${VERSION}/${SETUP}`);
+  assert.deepEqual(m.deb, { name: PACKAGE, size: deb.length, sha256: sha(deb), url: `https://github.com/${REPO}/releases/download/v${VERSION}/${PACKAGE}` });
 });
 
 test('workflows: only release.yml names the keys, only for a tag, and without code from npm', () => {

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.36.0 – 2026-12-30
+
+Das Paket für Ubuntu und Debian ist jetzt digital unterschrieben. An der Bedienung ändert sich nichts.
+
+- **Unterschrift für das Linux-Paket:** Bisher trug nur das Setup für Windows die zwei digitalen Unterschriften. Für das Linux-Paket gab es nur eine Prüfsumme aus demselben Release. Jetzt gelten die Unterschriften für beide.
+- **Für andere Programme:** Ein Programm kann damit prüfen, ob das Paket wirklich vom Herausgeber von Alias kommt, und es dann selbst aktualisieren. Wie das geht, steht mit einem fertigen Beispiel in [PAKET-PRUEFEN.md](docs/PAKET-PRUEFEN.md).
+- **Updates unter Windows:** Installierte Versionen ab 0.35.0 nehmen neue Versionen weiterhin an.
+
 ## 0.35.3 – 2026-12-30
 
 Alias kommt unter Ubuntu mit Wayland besser zurecht. Unter Windows ändert sich nichts.

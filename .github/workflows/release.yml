@@ -129,6 +129,8 @@ jobs:
         env:
           ALIAS_RELEASE_ED25519: ${{ secrets.ALIAS_RELEASE_ED25519 }}
           ALIAS_RELEASE_ML_DSA_65: ${{ secrets.ALIAS_RELEASE_ML_DSA_65 }}
+      - name: Counter-check of the Linux package, as another program does it (docs/PAKET-PRUEFEN.md)
+        run: python3 scripts/check-package.py --trust update-trust.json --installed 0.0.0 dist/alias-update.json dist/slowautomatics-alias_*_amd64.deb
       - uses: actions/upload-artifact@v7
         with:
           name: signed

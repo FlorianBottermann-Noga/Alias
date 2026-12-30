@@ -113,9 +113,10 @@ jobs:
 
   sign:
     needs: [keys, build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04 # its openssl knows ML-DSA, so check-package.py checks both signatures
     timeout-minutes: 10
     env:
+      OLD: ${{ needs.keys.outputs.old }}
       NEW: ${{ needs.keys.outputs.new }}
     steps:
       - uses: actions/checkout@v7
@@ -137,6 +138,7 @@ jobs:
           npm version "$NEW" --no-git-tag-version --allow-same-version
           rm dist/SHA256SUMS.txt && npm run -s checksums
           (set -a; . test-keys/throwaway.env; node scripts/release-sign.js)
+          python3 scripts/check-package.py --trust update-trust.json --installed "$OLD" dist/alias-update.json "dist/slowautomatics-alias_${NEW}_amd64.deb"
       - uses: actions/upload-artifact@v7
         with:
           name: feed

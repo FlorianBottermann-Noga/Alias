@@ -146,6 +146,14 @@ installiert wird mit dem Installationsbefehl. Ohne Adresse und Schlüssel
 bleiben Updates aus: Wer einen solchen Build hat (alles vor 0.35), holt den
 ersten Build mit Schlüsseln noch von Hand.
 
+Seit 0.36.0 nennt das Manifest neben dem Setup (`file`) auch das Linux-Paket
+(`deb`), jeweils mit Name, Größe, SHA-256 und Adresse. Beide müssen beim
+Signieren in `dist` liegen und zu `SHA256SUMS.txt` passen, sonst signiert
+`release-sign.js` nichts. Danach prüft `scripts/check-package.py` das Paket
+noch einmal so, wie es ein anderes Programm tut
+([PAKET-PRUEFEN.md](PAKET-PRUEFEN.md)). Format und `file` dürfen sich nicht
+ändern: Ältere Kopien von Alias nähmen sonst kein Update mehr an.
+
 **Die Release-Schlüssel** liegen als Secrets in der Umgebung `release` des
 Repositorys (*Settings › Environments › release*): `ALIAS_RELEASE_ED25519` und
 `ALIAS_RELEASE_ML_DSA_65`.

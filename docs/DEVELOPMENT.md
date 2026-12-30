@@ -116,4 +116,4 @@ third_party/licenses/  Licence texts of model and runtime, note on the place lis
 model-assets.json  Sources, sizes and SHA-256 of the model files (likewise pdfjs-, dictionaries- and speech-assets.json)
 ```
 
-More on structure and rules: [CLAUDE.md](../CLAUDE.md). Contributing: [CONTRIBUTING.md](../CONTRIBUTING.md). Reporting security vulnerabilities: [SECURITY.md](../SECURITY.md). Publishing a release: [docs/RELEASE.md](RELEASE.md). Changes: [CHANGELOG.md](../CHANGELOG.md). What is planned and what is deliberately not: [docs/ROADMAP.md](ROADMAP.md).
+More on structure and rules: [CLAUDE.md](../CLAUDE.md). Contributing: [CONTRIBUTING.md](../CONTRIBUTING.md). Reporting security vulnerabilities: [SECURITY.md](../SECURITY.md). Publishing a release: [docs/RELEASE.md](RELEASE.md). Checking the Linux package from another program: [docs/PAKET-PRUEFEN.md](PAKET-PRUEFEN.md) (German). Changes: [CHANGELOG.md](../CHANGELOG.md). What is planned and what is deliberately not: [docs/ROADMAP.md](ROADMAP.md).
