@@ -29,6 +29,17 @@ test('both scripts take the files the build writes', () => {
   assert.match(deb, /^slowautomatics-alias_\d+\.\d+\.\d+_amd64\.deb$/);
 });
 
+test('the packaged app holds every file it opens', () => {
+  const { PATHS } = require('../src/main/config');
+  const files = [...Object.values(PATHS).filter((p) => typeof p === 'string'), PATHS.iconFor(true), PATHS.iconFor(false)];
+  const packed = (rel) => pkg.build.files.some((x) => (x.endsWith('/**/*') ? rel.startsWith(x.slice(0, -4)) : rel === x));
+  for (const file of files) {
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    assert.ok(fs.existsSync(file), `${rel} exists`);
+    assert.ok(packed(rel), `${rel} is in build.files`);
+  }
+});
+
 test('Windows PowerShell 5.1 and sh can read the scripts', () => {
   // Without a byte order mark PowerShell 5.1 takes a file for ANSI.
   for (const script of ['install.ps1', 'scripts/ci-install.ps1']) {

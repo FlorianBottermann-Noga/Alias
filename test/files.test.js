@@ -141,3 +141,43 @@ test('unsupported files say why; images lose their metadata only', async () => {
     .catch((e) => e);
   assert.ok(png.kind === 'image' || png instanceof Error);
 });
+
+test('escaped text is read as it says and replaced where it stands', async () => {
+  const cases = {
+    'a.json': ['{"kunde":"J\\u00fcrgen Testmann","text":"von\\nJ\\u00FCrgen Testmann\\/x \\"gut\\""}', (t) => `{"kunde":"${t}","text":"von\\n${t}\\/x \\"gut\\""}`],
+    'a.html': ['<p title="J&uuml;rgen Testmann">J&#252;rgen&nbsp;<b class="n">Test</b>mann &amp; Co</p>', (t) => `<p title="${t}">${t}<b class="n"></b> &amp; Co</p>`],
+    'a.xml': ['<a>J&#xFC;rgen Testmann &lt;x&gt;</a>', (t) => `<a>${t} &lt;x&gt;</a>`],
+    'a.vcf': ['BEGIN:VCARD\r\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:J=C3=BCrgen=20Test=\r\nmann\r\nNOTE:Gruß von Jürgen Te\r\n stmann\\, bis bald\r\nEND:VCARD\r\n', (t) => `BEGIN:VCARD\r\nFN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:${t}\r\nNOTE:Gruß von ${t}\\, bis bald\r\nEND:VCARD\r\n`],
+    'a.tex': ['Herr J{\\"u}rgen~Testmann und J\\"urgen Test\\-mann \\& Co', (t) => `Herr ${t} und ${t} \\& Co`],
+    'a.txt': ['Jür\u00adgen Test\u200bmann', (t) => t],
+  };
+  for (const [name, [source, expected]] of Object.entries(cases)) {
+    const analyzeAll = async (texts) => texts.map((s) => [...s.matchAll(/Jürgen[ \u00a0]Testmann/g)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: '[[PERSON_K7QM2X]]' })));
+    const r = await pseudonymiseFile({ name, data: Buffer.from(source) }, { analyzeAll });
+    assert.equal(r.data.toString(), expected('[[PERSON_K7QM2X]]'), name);
+  }
+});
+
+test('a real value goes back into a file as its format writes it', async () => {
+  const real = 'Müller, "Söhne" & Co';
+  const back = async (name, source) => (await restoreFile({ name, data: Buffer.from(source) }, (t) => (t === '[[ORG_K7QM2X]]' ? real : t))).data.toString();
+  assert.deepEqual(JSON.parse(await back('a.json', '{"a":"[[ORG_K7QM2X]]"}')), { a: real });
+  assert.equal(await back('a.html', '<p>[[ORG_K7QM2X]]</p>'), '<p>Müller, &quot;Söhne&quot; &amp; Co</p>');
+  assert.equal(await back('a.vcf', 'ORG:[[ORG_K7QM2X]]\r\nNOTE;ENCODING=QUOTED-PRINTABLE:von =\r\n[[ORG_K7QM2X]]'), 'ORG:Müller\\, "Söhne" & Co\r\nNOTE;ENCODING=QUOTED-PRINTABLE:von =\r\nM=C3=BCller, "S=C3=B6hne" & Co');
+  assert.equal(await back('a.txt', '[[ORG_K7QM2X]]'), real);
+  // A name Windows-1252 cannot write: the file becomes UTF-8, the name stays.
+  const polish = await restoreFile({ name: 'a.csv', data: Buffer.from('Größe;[[PERSON_K7QM2X]]', 'latin1') }, () => 'Łukasz Testmann');
+  assert.equal(decodeText(polish.data).text, 'Größe;Łukasz Testmann');
+});
+
+test('UTF-16 without a mark is read as text, anything else with zero bytes is refused', async () => {
+  for (const encoding of ['utf16le-bare', 'utf16be-bare']) {
+    const vault = new Vault();
+    const data = encodeText('Name;Ort\nMax Mustermann;Köln\n', encoding);
+    assert.equal(decodeText(data).encoding, encoding);
+    const r = await pseudonymiseFile({ name: 'liste.csv', data }, callbacks(vault));
+    assert.equal(decodeText(r.data).text, `Name;Ort\n${vault.peek('PERSON', 'Max Mustermann')};Köln\n`);
+    assert.equal(decodeText(r.data).encoding, encoding);
+  }
+  assert.throws(() => decodeText(Buffer.from('Max\u0000Mustermann war hier')), /nicht nach Text/);
+});

@@ -1598,6 +1598,7 @@ function mailToText(mail, labels = {}) {
 }
 
 module.exports = {
+  decodeEntities,
   isMail, readMail, mailToText, htmlToText,
   // lower-level pieces, exported for tests and other readers
   decompressRtf, rtfToText, rtfToHtml, decodeWords, parseAddressList, parseStructured, parseHeaderBlock,

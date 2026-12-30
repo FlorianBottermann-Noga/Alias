@@ -12,11 +12,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { apparmorProfile, PROFILE_NAME } = require('./linux-desktop');
+const { apparmorProfile, profileName } = require('./linux-desktop');
 
 const SWITCH = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
-const FILE = `/etc/apparmor.d/${PROFILE_NAME}`;
 const electron = path.join(fs.realpathSync(path.join(__dirname, '..')), 'node_modules', 'electron', 'dist', 'electron');
+const FILE = `/etc/apparmor.d/${profileName(electron)}`;
 
 function main() {
   if (process.platform !== 'linux') { console.log('Only needed on Linux.'); return 0; }

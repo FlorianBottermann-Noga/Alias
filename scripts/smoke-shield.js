@@ -3931,7 +3931,18 @@ async function updateStep() {
   await waitFor(async () => (await state()).settings.autoUpdate === true, 3000);
 
   // "Jetzt neu starten": the checked installer starts silently and runs the new version; Alias quits.
+  // With unsaved changes in "Bearbeiten" nothing starts before the user answered.
+  const page = win.webContents;
+  const pass = page.send;
+  let asked = null;
+  page.send = (channel, ...args) => { if (channel === 'library-leave') asked = { spawned: spawned.length, quits }; else pass.call(page, channel, ...args); };
+  await ui('window.dock.libraryUnsaved({ text: false, edit: true })');
   await ui(`document.querySelector('#update-restart').click()`);
+  await waitFor(() => asked, 3000);
+  await wait(500);
+  delete page.send;
+  check('updates: unsaved changes are asked about before the installer starts', asked && asked.spawned === 0 && asked.quits === 0 && spawned.length === 0 && quits === 0, { asked, spawned, quits });
+  await ui('window.dock.libraryQuit()'); // saved or discarded
   await waitFor(() => quits > 0, 3000);
   check('updates: restart starts the installer (silent, run afterwards) and quits', spawned.length === 1 && spawned[0].file === path.join(updatesDir, name)
     && spawned[0].args.join(' ') === '/S --updated --force-run' && quits === 1, { spawned, quits });

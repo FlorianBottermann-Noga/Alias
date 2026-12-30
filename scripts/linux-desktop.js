@@ -3,8 +3,17 @@
 // Linux: the texts of the two files that belong to this development copy.
 // Electron-free, unit-tested; used by dev-shortcut.js and linux-setup.js.
 
+const crypto = require('crypto');
+
 const DESKTOP_FILE = 'slowautomatics-alias.desktop'; // also "desktopName" in package.json
-const PROFILE_NAME = 'slowautomatics-alias';
+
+/**
+ * The AppArmor rule of this copy has a name of its own: the installed
+ * package keeps its rule in /etc/apparmor.d/slowautomatics-alias, and two
+ * rules of one name would take the sandbox from each other. The path of the
+ * program is part of it, so each project folder has its rule.
+ */
+const profileName = (electron) => `slowautomatics-alias-dev-${crypto.createHash('sha256').update(electron).digest('hex').slice(0, 8)}`;
 
 /** One argument of an Exec= line (Desktop Entry Specification: quoting, then the escapes of a string value; % is a field code). */
 function execArg(s) {
@@ -37,16 +46,17 @@ function desktopEntry({ name, electron, root, icon, wmClass }) {
  */
 function apparmorProfile(electron) {
   if (/["\n\r{}[\]*?^\\@]/.test(electron)) throw new Error(`AppArmor does not allow this path: ${electron}`);
+  const name = profileName(electron);
   return `# Lets the development copy of SlowAutomatics Alias use the browser sandbox.
 abi <abi/4.0>,
 include <tunables/global>
 
-profile ${PROFILE_NAME} "${electron}" flags=(unconfined) {
+profile ${name} "${electron}" flags=(unconfined) {
   userns,
 
-  include if exists <local/${PROFILE_NAME}>
+  include if exists <local/${name}>
 }
 `;
 }
 
-module.exports = { DESKTOP_FILE, PROFILE_NAME, execArg, desktopEntry, apparmorProfile };
+module.exports = { DESKTOP_FILE, profileName, execArg, desktopEntry, apparmorProfile };

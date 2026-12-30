@@ -20,6 +20,7 @@
 const path = require('path');
 const { rewriteOoxml, restoreOoxml } = require('./ooxml');
 const { stripImageMeta } = require('./imagemeta');
+const { readView, writeAs } = require('./textview');
 
 const TEXT_EXT = new Set(['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html', 'htm', 'log',
   'yaml', 'yml', 'ini', 'vcf', 'ics', 'srt', 'vtt', 'tex', 'sql']);
@@ -56,22 +57,36 @@ function unsupportedReason(name) {
 // Windows-1252 (German Excel CSV exports): bytes 0x80–0x9F differ from Latin-1.
 const CP1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
 
+/** Big-endian UTF-16 (an odd last byte is left out). */
+function utf16be(buf) {
+  const swapped = Buffer.from(buf.subarray(0, buf.length - (buf.length % 2)));
+  return swapped.swap16().toString('utf16le');
+}
+
 function decodeText(buf) {
   if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
     return { text: buf.subarray(3).toString('utf8'), encoding: 'utf8bom' };
   }
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return { text: buf.subarray(2).toString('utf16le'), encoding: 'utf16le' };
-  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
-    const swapped = Buffer.from(buf.subarray(2));
-    swapped.swap16();
-    return { text: swapped.toString('utf16le'), encoding: 'utf16be' };
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return { text: utf16be(buf.subarray(2)), encoding: 'utf16be' };
+  // UTF-16 without a mark: every other byte is 0. Read as UTF-8 it would
+  // look like text to us ("M a x") and like the plain name to the service.
+  if (buf.includes(0)) {
+    const head = buf.subarray(0, 4000);
+    const zeros = [0, 0];
+    for (let i = 0; i < head.length; i++) if (head[i] === 0) zeros[i % 2] += 1;
+    const half = head.length / 2;
+    const even = buf.length % 2 === 0;
+    const text = even && zeros[1] > half * 0.4 && zeros[0] < half * 0.05 ? buf.toString('utf16le')
+      : even && zeros[0] > half * 0.4 && zeros[1] < half * 0.05 ? utf16be(buf) : null;
+    if (text === null || text.includes('\u0000')) throw new Error('Die Datei sieht nicht nach Text aus.');
+    return { text, encoding: zeros[1] > zeros[0] ? 'utf16le-bare' : 'utf16be-bare' };
   }
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), encoding: 'utf8' };
   } catch (_) {
     let text = '';
     for (const b of buf) text += b >= 0x80 && b <= 0x9f ? CP1252[b - 0x80] : String.fromCharCode(b);
-    if (/\u0000/.test(text)) throw new Error('Die Datei sieht nicht nach Text aus.');
     return { text, encoding: 'cp1252' };
   }
 }
@@ -80,18 +95,19 @@ function encodeText(text, encoding) {
   switch (encoding) {
     case 'utf8bom': return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')]);
     case 'utf16le': return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
-    case 'utf16be': {
-      const b = Buffer.from(text, 'utf16le');
-      b.swap16();
-      return Buffer.concat([Buffer.from([0xfe, 0xff]), b]);
-    }
+    case 'utf16be': return Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(text, 'utf16le').swap16()]);
+    case 'utf16le-bare': return Buffer.from(text, 'utf16le');
+    case 'utf16be-bare': return Buffer.from(text, 'utf16le').swap16();
     case 'cp1252': {
       const out = Buffer.alloc(text.length);
       let n = 0;
       for (const ch of text) {
         const c = ch.codePointAt(0);
         const i = CP1252.indexOf(ch);
-        out[n++] = i >= 0 ? 0x80 + i : c < 256 ? c : 0x3f; // '?' (placeholders are ASCII)
+        // A real value Windows-1252 cannot write ("Łukasz"): the whole file
+        // as UTF-8 instead of a question mark in the name.
+        if (i < 0 && c > 255) return encodeText(text, 'utf8bom');
+        out[n++] = i >= 0 ? 0x80 + i : c;
       }
       return out.subarray(0, n);
     }
@@ -144,13 +160,18 @@ async function pseudonymiseFile(file, o) {
   const name = await pseudonymiseName(file.name, o.analyzeAll);
   if (kind === 'text') {
     const { text, encoding } = decodeText(file.data);
-    const reps = text ? (await o.analyzeAll([text]))[0] || [] : [];
-    const next = applyReplacements(text, reps);
+    // Analysed as it reads ("Müller"), replaced where it stands ("M\\u00fcller").
+    const view = readView(text, extOf(file.name));
+    const reps = view.text ? (await o.analyzeAll([view.text]))[0] || [] : [];
+    const next = applyReplacements(text, reps.map((r) => {
+      const { start, end, after } = view.range(r.start, r.end);
+      return { start, end, text: r.text + after };
+    }));
     return { kind, name, data: encodeText(next, encoding), replaced: reps.length, removed: [], notes: [], excerpt: next.slice(0, 1500) };
   }
   if (kind === 'office') {
     const r = await rewriteOoxml(file.data, o);
-    return { kind, name, data: r.data, replaced: r.replaced, removed: ['Autor, Firma und Bearbeiter'], notes: r.notes, excerpt: '' };
+    return { kind, name, data: r.data, replaced: r.replaced, removed: ['Autor, Firma und Bearbeiter', ...(r.pictures ? ['Bilder und Grafiken'] : [])], notes: r.notes, excerpt: '' };
   }
   if (kind === 'pdf') return pseudonymisePdf(file, name, o);
   if (kind === 'mail') return { kind: null, name: file.name, reason: 'Die Datei ist keine lesbare E-Mail.' };
@@ -207,10 +228,12 @@ async function restoreFile(file, restore) {
   if (kind === 'text') {
     const { text, encoding } = decodeText(file.data);
     let restored = 0;
-    const next = text.replace(TOKEN, (t) => {
+    const ext = extOf(file.name);
+    const next = text.replace(TOKEN, (t, at) => {
       const real = restore(t);
-      if (real !== t) restored += 1;
-      return real;
+      if (real === t) return t;
+      restored += 1;
+      return writeAs(real, ext, text, at);
     });
     return { name, data: restored ? encodeText(next, encoding) : file.data, restored };
   }

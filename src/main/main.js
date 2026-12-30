@@ -68,7 +68,7 @@ const { ScreenLockWatch } = require('./screenlock');
 const { whenReadyToShow } = require('./first-show');
 const { bringForward } = require('./bring-forward');
 const { Speech } = require('./speech');
-const { Updater } = require('./updater');
+const { Updater, checkDue } = require('./updater');
 const { isHttps } = require('./speech-models');
 const updateTrust = require('./update-trust');
 const childProcess = require('child_process');
@@ -166,6 +166,7 @@ let opener = null; // "Mit Word öffnen" (src/main/doc-open.js)
 const docsUnsaved = { text: false, edit: false };
 let lockTimer = null; // locking waits (at most LOCK_WAIT_MS) for the typed text
 let quitConfirmed = false; // the question about unsaved changes was answered
+let restartAfterEdit = false; // that question came from "Jetzt neu starten": the update goes on after it
 let uiAlive = () => false; // our UI is loaded and running (set by createWindow)
 const LOCK_WAIT_MS = 500;
 let uploads = null;
@@ -931,7 +932,7 @@ async function checkForUpdates({ manual = false } = {}) {
 
 function startUpdates() {
   if (!updater || !updater.available || updateTimers) return;
-  const due = () => autoUpdate() && Date.now() - Number(store.getSetting('updateCheckedAt', 0) || 0) >= UPDATE_EVERY_MS;
+  const due = () => autoUpdate() && checkDue(Number(store.getSetting('updateCheckedAt', 0) || 0), UPDATE_EVERY_MS);
   const tick = () => { if (due()) checkForUpdates().catch(() => {}); };
   updateTimers = [setTimeout(tick, UPDATE_FIRST_MS), setInterval(tick, 60 * 60 * 1000)];
   for (const timer of updateTimers) if (timer.unref) timer.unref();
@@ -940,6 +941,9 @@ function startUpdates() {
 
 /** "Jetzt neu starten": installer started (it runs the new version), Alias quits. */
 function restartToUpdate() {
+  // Unsaved changes first: the installer ends a running Alias after a second
+  // or two, also while the question is still open.
+  if (holdForUnsavedEdit({ restart: true })) return true;
   if (!updater || !updater.install({ restart: true })) {
     toast(t('Alias konnte das Update nicht starten. Versuche es später noch einmal.'), 'error');
     return false;
@@ -1031,9 +1035,10 @@ function setDocsUnsaved(state) {
  * and quits itself after the first two (quitAfterEdit). Not while locked or
  * without a living UI: nobody could answer.
  */
-function holdForUnsavedEdit() {
+function holdForUnsavedEdit({ restart = false } = {}) {
   const w = getWindow();
   if (!docsUnsaved.edit || quitConfirmed || !w || !uiAlive() || !termsAccepted() || isLocked()) return false;
+  restartAfterEdit = restart;
   bringForward(w);
   send('library-leave');
   return true;
@@ -1043,7 +1048,9 @@ function holdForUnsavedEdit() {
 function quitAfterEdit() {
   quitConfirmed = true;
   docsUnsaved.edit = false;
-  app.quit();
+  if (!restartAfterEdit) { app.quit(); return; }
+  restartAfterEdit = false;
+  if (!restartToUpdate()) quitConfirmed = false; // the update did not start: Alias goes on
 }
 
 /**

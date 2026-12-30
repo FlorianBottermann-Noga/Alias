@@ -985,9 +985,12 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
    preload catches drop/paste of files (capture, `webUtils.getPathForFile`
    or the bytes → `shield:files-in`) and deletes `showOpenFilePicker`/
    `showDirectoryPicker`. Every file is processed with the tab's vault
-   (text with its encoding; OOXML runs joined per paragraph, replacement in
-   the first run touched, comments/charts/docProps/author attributes,
-   embedded images removed, embedded Office files recursive; images lose
+   (text with its encoding, read as it says and not as it is escaped:
+   `src/protect/textview.js`; OOXML `ooxml.js`: one reader for every XML
+   part whatever its folder, prefix or encoding, runs joined per paragraph,
+   replacement in the first run touched, attributes by table, formulas and
+   sheet names renamed alike everywhere, pictures replaced by blank ones
+   `blankimage.js`, embedded Office files recursive; images lose
    EXIF/XMP/IPTC/GPS), the `#files` sheet shows the result, only
    "Hochladen" hands over the copies (`DOM.setFileInputFiles` with temp
    paths, or a synthetic drop/paste with new `File`s). Unsupported files

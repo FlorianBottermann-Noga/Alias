@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const trustLib = require('../src/main/update-trust');
-const { Updater, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started } = require('../src/main/updater');
+const { Updater, checkDue, INSTALL_ARGS, RESTART_ARGS, PENDING, STALL_MS, CLEAN_AGAIN_MS, RETRY_AFTER_MS, readLimited, matchesSync, started } = require('../src/main/updater');
 
 const PRODUCT = 'SlowAutomatics Alias';
 const FEED = 'https://updates.example.org/alias-update.json';
@@ -321,6 +321,27 @@ test('installs: false (Linux): a newer release is only told, from the same signe
   assert.deepEqual(fs.readdirSync(dir), []);
   const foreign = make(trustLib.sealEnvelope(manifest(), [{ alg: 'ed25519', key: other.privateKey }, PRIVATE[1]]));
   assert.equal((await foreign.check()).error, 'signature');
+});
+
+test('a clock that was ahead does not put the daily check off', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.UTC(2026, 11, 30, 12);
+  assert.equal(checkDue(0, day, now), true, 'never checked');
+  assert.equal(checkDue(now - day + 1, day, now), false);
+  assert.equal(checkDue(now - day, day, now), true);
+  assert.equal(checkDue(now + 40 * day, day, now), true, 'last check in the future');
+});
+
+test('a folder that cannot be written keeps no news back and says what is wrong', async () => {
+  const blocked = path.join(tmp(), 'updates');
+  fs.writeFileSync(blocked, 'a file where the folder should be');
+  const good = trustLib.sealEnvelope(manifest(), PRIVATE);
+  const linux = updater(good, { dir: blocked });
+  linux.installs = false;
+  assert.equal((await linux.check()).status, 'newer');
+  const windows = await updater(good, { dir: blocked }).check();
+  assert.equal(windows.status, 'error');
+  assert.equal(windows.error, 'write');
 });
 
 test('concurrent checks share one run', async () => {

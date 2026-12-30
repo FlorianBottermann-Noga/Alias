@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 $command = if ($env:ALIAS_INSTALL_FROM) { Get-Content -Raw install.ps1 } else { Invoke-RestMethod 'https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.ps1' }
 $name = 'SlowAutomatics Alias'
 
-function Get-Installed {
-  Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+function Get-Installed($hive = 'HKCU') {
+  Get-ItemProperty "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like "$name*" }
 }
 function Wait-Window {
@@ -53,8 +53,31 @@ if (-not $env:ALIAS_INSTALL_FROM) {
   Get-Process -Name $name | Stop-Process -Force
   Start-Sleep -Seconds 3
 }
-$uninstaller = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
-Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S', '/currentuser' -Wait
-foreach ($i in 1..30) { if (-not (Test-Path $exe)) { break }; Start-Sleep -Seconds 1 }
-if ((Test-Path $exe) -or (Get-Installed)) { throw 'Alias is still installed.' }
-'removed again'
+function Remove-Alias($exe, $scope) {
+  $uninstaller = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
+  Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S', $scope -Wait
+  foreach ($i in 1..30) { if (-not (Test-Path $exe)) { break }; Start-Sleep -Seconds 1 }
+  if ((Test-Path $exe) -or (Get-Installed) -or (Get-Installed 'HKLM')) { throw 'Alias is still installed.' }
+  'removed again'
+}
+Remove-Alias $exe '/currentuser'
+
+# Installed for all users with the setup: the command updates that copy and
+# puts no second one beside it.
+if ($env:ALIAS_INSTALL_FROM) {
+  $setup = Get-ChildItem $env:ALIAS_INSTALL_FROM -Filter 'SlowAutomatics-Alias-Setup-*.exe' | Select-Object -First 1
+  Start-Process -FilePath $setup.FullName -ArgumentList '/S', '/allusers' -Wait
+  $before = @(Get-Installed 'HKLM')
+  if ($before.Count -ne 1) { throw 'The setup did not install for all users.' }
+  $exe = ($before[0].DisplayIcon -replace ',\d+$', '').Trim('"')
+  $written = (Get-Item $exe).CreationTimeUtc
+  Start-Sleep -Seconds 2
+  Invoke-Expression $command
+  Wait-Window | Out-Null
+  Get-Process -Name $name | Stop-Process -Force
+  Start-Sleep -Seconds 3
+  if (@(Get-Installed 'HKLM').Count -ne 1 -or (Get-Installed)) { throw 'A second copy was installed beside the one for all users.' }
+  if ((Get-Item $exe).CreationTimeUtc -eq $written) { throw 'The copy for all users was not updated.' }
+  "for all users: $exe"
+  Remove-Alias $exe '/allusers'
+}

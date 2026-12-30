@@ -49,10 +49,12 @@
   'Eingebettete Objekte': 'Embedded objects',
   // ooxml.js
   'Die Datei ist keine Office-Datei.': 'The file is not an Office file.',
-  'ein eingebettetes Bild konnte nicht geprüft werden': 'an embedded picture could not be checked',
   'verschachtelte Office-Dateien nicht geprüft': 'nested Office files not checked',
   'eine eingebettete Datei konnte nicht geprüft werden': 'an embedded file could not be checked',
   'eingebettete OLE-Objekte nicht geprüft': 'embedded OLE objects not checked',
+  'eingebettete Videos und Tonaufnahmen nicht geprüft': 'embedded videos and sound recordings not checked',
+  'Makros nicht geprüft': 'macros not checked',
+  'Namen von Textmarken, Tabellen und Bereichen bleiben stehen. Prüfe sie selbst.': 'The names of bookmarks, tables and ranges stay as they are. Check them yourself.',
   // imagemeta.js: what was removed from a picture
   'Standort (GPS)': 'Location (GPS)',
   'Kameradaten': 'Camera data',

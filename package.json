@@ -49,6 +49,8 @@
     "files": [
       "src/**/*",
       "assets/icon.png",
+      "assets/icon-dark.png",
+      "assets/icon-light.png",
       "package.json",
       "model-assets.json",
       "dictionaries-assets.json",

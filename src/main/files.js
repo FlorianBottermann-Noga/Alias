@@ -15,6 +15,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { analyze, normalize, tokensFor } = require('../protect/engine');
 const { isKind } = require('../protect/kinds');
+const { findProfile } = require('../protect/profile');
 const { pseudonymiseFile, restoreFile, kindOf } = require('../protect/files');
 const { safeFileName } = require('./urls');
 const { isMail, readMail, mailToText } = require('../protect/mail');
@@ -145,7 +146,10 @@ class FileGuard {
       used.add(placeholder);
       return placeholder;
     };
-    const analyzeAll = async (texts) => {
+    // hidden: texts of a file the user does not see in its program (names of
+    // shapes, document properties); previews show them only if something in
+    // them was replaced.
+    const analyzeAll = async (texts, { hidden } = {}) => {
       const { hits, missing } = await this.modelHits(texts, onProgress);
       if (missing) state.missing = true;
       const chosen = texts.map((text, i) => choose(text, analyze(text, {
@@ -160,10 +164,28 @@ class FileGuard {
         used.add(placeholder);
         return { start: x.start, end: x.end, text: placeholder };
       }));
-      captured.push({ texts, reps: out });
+      captured.push({ texts, reps: out, hidden });
       return out;
     };
-    return { analyzeAll, token, used, state, found, captured };
+    // Cells of a table that hold a bare number: only numbers the user chose
+    // ("Immer schützen", "Meine Angaben"). The rules would take turnovers and
+    // dates for phone numbers.
+    const listed = new Map();
+    for (const { value, kind } of [...(s.dictionary || []), ...manual]) {
+      const digits = String(value).replace(/[\s()+/.-]/g, '');
+      if (/^\d{4,15}$/.test(digits) && !off.has(keyOf(value))) listed.set(digits.replace(/^0+/, ''), { kind: isKind(kind) ? kind : 'OTHER', value: String(value).trim() });
+    }
+    const number = (digits) => {
+      let hit = listed.get(digits.replace(/^0+/, ''));
+      for (const text of hit ? [] : [digits, `0${digits}`, `+${digits}`]) {
+        const own = findProfile(text, profile, 'full').find((x) => x.kind === 'PHONE' && x.start === 0 && x.end === text.length);
+        if (own && !off.has(keyOf(own.value))) { hit = own; break; }
+      }
+      if (!hit) return null;
+      note(hit.kind, hit.value, 'manual');
+      return token(hit.kind, hit.value);
+    };
+    return { analyzeAll, token, number, used, state, found, captured };
   }
 
   /**
@@ -192,7 +214,8 @@ class FileGuard {
     const ext = path.extname(file.name);
     const readable = file.name.slice(0, file.name.length - ext.length).replace(/[_.+-]/g, ' ');
     const calls = a.captured.filter((c, i) => !(i === 0 && c.texts.length === 1 && c.texts[0] === readable));
-    const pieces = calls.flatMap((c) => c.texts.map((text, i) => ({ before: text, after: applyReps(text, c.reps[i] || []) })));
+    const pieces = calls.flatMap((c) => c.texts.map((text, i) => (
+      c.hidden && c.hidden.has(i) && !(c.reps[i] || []).length ? null : { before: text, after: applyReps(text, c.reps[i] || []) }))).filter(Boolean);
     return {
       ...r, notes, tokens: [...a.used], modelMissing: a.state.missing,
       found: [...a.found.values()],
