@@ -114,6 +114,16 @@ If you pass on Alias or a changed version for a permitted purpose, the licence t
 
 Third-party components keep their own licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Disclaimer
+
+Florian Bottermann-Noga has developed, tested and optimised Alias to the best of his knowledge and belief, also with the help of artificial intelligence. The code may still contain errors. **You use Alias at your own risk.** Back up your data regularly and check important results yourself.
+
+Alias is provided free of charge and without warranty. Liability for damage arising from its use is excluded as far as the law allows, for example for damage caused by errors in the code, data loss, outages or wrong results.
+
+Liability is not excluded for intent and gross negligence, for injury to life, body or health, for defects that were fraudulently concealed, or under the German Product Liability Act and other mandatory law. If the language versions differ, the German one applies.
+
+Alias can make mistakes when pseudonymising. Check the result yourself every time before you send anything. The [terms of use](docs/NUTZUNGSBEDINGUNGEN.md) (German) that you accept at the first start apply. For the installed program they take precedence over this note.
+
 ## Contact
 
 Florian Bottermann-Noga<br>
