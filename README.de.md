@@ -110,9 +110,19 @@ Die ganze Liste steht im [Handbuch](docs/HANDBUCH.md#ehrliche-grenzen-der-pseudo
 
 Gibst du Alias oder eine veränderte Fassung für einen erlaubten Zweck weiter, gehören der Lizenztext und die Zeile „Required Notice“ aus [LICENSE](LICENSE) dazu. Die Tabelle ist eine Zusammenfassung. Es gilt der Lizenztext.
 
-**Kommerzielle Nutzung: bitte vorher fragen.** Florian Bottermann-Noga steht einer kommerziellen Nutzung grundsätzlich offen gegenüber, möchte aber vorher ausdrücklich kontaktiert und um Einwilligung gebeten werden: Bottermann-Noga@SlowAutomatics.com. Dieser Hinweis ist noch keine Erlaubnis. Eine kommerzielle Lizenz gibt es nur auf Anfrage und schriftlich.
+**Kommerzielle Nutzung: bitte vorher fragen.** Florian Bottermann-Noga steht einer kommerziellen Nutzung grundsätzlich offen gegenüber, möchte aber vorher ausdrücklich kontaktiert und um Einwilligung gebeten werden: mail@bottermann-noga.com. Dieser Hinweis ist noch keine Erlaubnis. Eine kommerzielle Lizenz gibt es nur auf Anfrage und schriftlich.
 
 Komponenten Dritter behalten ihre eigenen Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Kontakt
+
+Florian Bottermann-Noga<br>
+Im Hufschmied 8<br>
+45894 Gelsenkirchen<br>
+Nordrhein-Westfalen, Deutschland
+
+E-Mail: [mail@bottermann-noga.com](mailto:mail@bottermann-noga.com)<br>
+Website: [bottermann-noga.com](https://bottermann-noga.com)
 
 ## Mehr
 

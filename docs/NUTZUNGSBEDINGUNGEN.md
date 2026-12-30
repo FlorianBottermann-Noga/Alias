@@ -32,4 +32,4 @@ Erkennung und Zuordnungen bleiben auf deinem PC; Alias sendet nichts an einen ei
 
 ## 7. Rechte und Lizenz
 
-Alias ist von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Du darfst Alias unter der Lizenz *PolyForm Noncommercial 1.0.0* privat und für andere nicht-kommerzielle Zwecke nutzen, verändern und weitergeben; das gilt auch für gemeinnützige Organisationen, Bildungseinrichtungen und Behörden. Jede kommerzielle Nutzung braucht eine eigene, schriftliche Lizenz. Anfragen und Kontakt: Bottermann-Noga@SlowAutomatics.com. Enthaltene Komponenten Dritter stehen unter ihren eigenen Lizenzen (Hilfe › Über Alias).
+Alias ist von Florian Bottermann-Noga (SlowAutomatics), entwickelt mit Claude (Anthropic). Du darfst Alias unter der Lizenz *PolyForm Noncommercial 1.0.0* privat und für andere nicht-kommerzielle Zwecke nutzen, verändern und weitergeben; das gilt auch für gemeinnützige Organisationen, Bildungseinrichtungen und Behörden. Jede kommerzielle Nutzung braucht eine eigene, schriftliche Lizenz. Anfragen und Kontakt: mail@bottermann-noga.com. Enthaltene Komponenten Dritter stehen unter ihren eigenen Lizenzen (Hilfe › Über Alias).

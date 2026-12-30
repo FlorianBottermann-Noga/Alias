@@ -1109,7 +1109,8 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   here. Commits use the project identity set in the repository
   (`SlowAutomatics (Florian Bottermann-Noga)`). The author and
   licensor, Florian Bottermann-Noga, is named only as such (LICENSE, terms
-  § 7, Über Alias, README), never as an example, and no other personal data
+  § 7, Über Alias, README), never as an example; the contact details are those
+  under Contact in the README and in LICENSE (his decision, 2026-12-30), and no other personal data
   of a contributor goes into the repository.
 - **No third-party code in the app.** The app has no runtime npm
   dependencies; new ones need an issue first. Anything shipped from a third

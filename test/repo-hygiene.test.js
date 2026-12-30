@@ -41,8 +41,8 @@ test('e-mail addresses in the repository are made up', { skip: !files && 'not a 
   // Reserved example domains (RFC 2606), plus a few short test domains.
   const ok = (domain) => /(^|\.)example(\.[a-z]+)?$/i.test(domain) || /\.(test|example|invalid|localhost)$/i.test(domain)
     || /^(localhost|b\.de|d\.de|musterseite\.de)$/i.test(domain)
-    // the project's own contact address
-    || /^slowautomatics\.com$/i.test(domain);
+    // the licensor's contact address and the project's commit identity
+    || /^(bottermann-noga|slowautomatics)\.com$/i.test(domain);
   const bad = [];
   for (const f of files.filter((x) => TEXT.test(x) && !FOREIGN.test(x))) {
     for (const m of read(f).matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g)) {

@@ -9,7 +9,7 @@ library) or lets a web page reach Alias' own interface is a security issue.
 **Please do not open a public issue.** Use GitHub's private reporting
 instead: *Security* tab of this repository › *Report a vulnerability*. Only
 the maintainers see the report. If that is not possible, write to
-Bottermann-Noga@SlowAutomatics.com with "Alias security" in the subject.
+mail@bottermann-noga.com with "Alias security" in the subject.
 
 Please include:
 
