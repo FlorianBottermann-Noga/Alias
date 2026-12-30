@@ -263,13 +263,15 @@ function registerIpc(ctx) {
 
   const tabOfSender = (e) => tabs.idForWebContents(e.sender);
 
+  // Any length: a text left out here would leave as the page's own, with
+  // the light check only.
   listen('shield:typed', (e, text) => {
     const id = tabOfSender(e);
-    if (id && isText(MAX_TEXT)(text)) shield.onTyped(id, text);
+    if (id && typeof text === 'string') shield.onTyped(id, text);
   });
   listen('shield:submit', (e, text) => {
     const id = tabOfSender(e);
-    if (id && isText(MAX_TEXT)(text)) shield.onSubmit(id, text);
+    if (id && typeof text === 'string') shield.onSubmit(id, text);
   });
   // Pointer over a placeholder of a protected tab: show its real value in
   // our own tip above the page (never sent to the page).
@@ -300,8 +302,8 @@ function registerIpc(ctx) {
     const id = tabOfSender(e);
     const tab = id && store.find(id);
     if (!tab || !ctx.protectOf(tab) || !shield.composerOn) return;
-    if (!isText(MAX_TEXT)(text) || !isText(MAX_TEXT)(extra)) return;
-    if (store.activeId !== id) return;
+    if (typeof text !== 'string' || typeof extra !== 'string' || store.activeId !== id) return;
+    if (text.length > MAX_TEXT || extra.length > MAX_TEXT) { shield.tooLong(id, MAX_TEXT); return; }
     // The field may be in a frame of the page (chat widgets): the text goes
     // back to that frame.
     composeFrames.set(id, e.senderFrame || null);
@@ -602,12 +604,12 @@ function registerIpc(ctx) {
     const id = tabOfSender(e);
     const tab = id && store.find(id);
     if (!tab || !ctx.protectOf(tab) || !shield.isProtected(id) || store.activeId !== id) return null;
-    if (!Array.isArray(items) || !items.length || items.length > 50 || !items.every(isInput)) return null;
+    if (!Array.isArray(items) || !items.length || !items.every(isInput)) return null;
     const inputs = [];
     for (const x of items) {
       if (typeof x.path === 'string') {
-        // Only regular files the user dragged in (the preload names them).
-        try { if (!fs.statSync(x.path).isFile()) return null; } catch (_) { return null; }
+        // What the user dragged in (the preload names it); folders are left
+        // out, and more files than fit are counted, in uploads.js.
         inputs.push({ name: path.basename(x.path), path: x.path, type: x.type || '' });
       } else {
         inputs.push({ name: x.name, data: Buffer.from(x.bytes.buffer, x.bytes.byteOffset, x.bytes.length), type: x.type || '' });

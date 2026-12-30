@@ -6,6 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('path');
 const { createUploads } = require('../src/main/uploads');
 
 function setup({ process, keepOn = true } = {}) {
@@ -13,13 +14,14 @@ function setup({ process, keepOn = true } = {}) {
   const updates = [];
   const kept = [];
   const approved = [];
+  const notices = [];
   const vault = { size: 0, valueOf: () => 'known' };
   const uploads = createUploads({
     guard: {
       process: process || (async (file) => ({ kind: 'text', name: file.name.replace(/\.txt$/, ' (pseudonymisiert).txt'), data: Buffer.from(`safe ${file.name}`), replaced: 1 })),
     },
     folders: { lookup: () => null },
-    shield: { isProtected: () => true, pushMap: () => {}, approveUploads: (_id, list) => approved.push(...list) },
+    shield: { isProtected: () => true, pushMap: () => {}, approveUploads: (_id, list) => approved.push(...list), notify: (_id, text) => notices.push(text) },
     shieldStore: { vault: () => vault, settings: { fileUploads: keepOn }, adoptTokens: () => ({ added: 0 }), saveSoon: () => {} },
     getWindow: () => ({ isDestroyed: () => false, isMinimized: () => false, webContents: { send: (...args) => updates.push(args) } }),
     command: (name, payload) => shown.push({ name, payload }),
@@ -37,7 +39,7 @@ function setup({ process, keepOn = true } = {}) {
     }
     throw new Error('the sheet never got its rows');
   };
-  return { uploads, shown, updates, kept, approved, ready };
+  return { uploads, shown, updates, kept, approved, notices, ready };
 }
 
 const INPUTS = [
@@ -63,6 +65,31 @@ test('a finished file without its tick stays here, and is not kept in "Dokumente
   assert.deepEqual(out.map((f) => f.name), ['notiz (pseudonymisiert).txt']);
   assert.deepEqual(kept, ['notiz.txt']);
   assert.equal(approved.length, 1);
+});
+
+test('a folder dropped on the page is named in a notice, the files next to it still go', async () => {
+  const folder = { name: 'fixtures', path: path.join(__dirname, 'fixtures') };
+  const alone = setup();
+  assert.equal(await alone.uploads.fromPage('t1', [folder]), null);
+  assert.equal(alone.notices.length, 1);
+  assert.match(alone.notices[0], /^Ordner kann Alias hier nicht hochladen\./);
+  assert.deepEqual(alone.shown, []);
+
+  const { uploads, ready, notices, shown } = setup();
+  const run = uploads.fromPage('t1', [folder, ...INPUTS]);
+  uploads.answer(await ready(), { action: 'upload', include: [], exclude: [], keep: false });
+  assert.equal((await run).length, 2);
+  assert.equal(notices.length, 1);
+  assert.deepEqual(shown[0].payload.items.map((x) => x.name), ['brief.txt', 'notiz.txt']);
+});
+
+test('more files than fit are counted in the sheet', async () => {
+  const { uploads, ready, shown, notices } = setup();
+  const run = uploads.fromPage('t1', Array.from({ length: 60 }, (_, i) => ({ name: `${i}.txt`, data: Buffer.from('x') })));
+  uploads.answer(await ready(), { action: 'cancel' });
+  assert.equal(await run, null);
+  assert.equal(shown[0].payload.dropped, 40);
+  assert.deepEqual(notices, []);
 });
 
 test('no tick left: nothing is uploaded', async () => {
