@@ -81,6 +81,12 @@ test('addressToUrl tells links from searches', () => {
   assert.equal(urls.addressToUrl('node.js', s), 'https://node.js/');
   assert.equal(urls.addressToUrl('was ist node.js', s), 'https://duckduckgo.com/?q=was%20ist%20node.js');
   assert.throws(() => urls.addressToUrl('  ', s), /Adresse/);
+  // Only what stands before the path and the query makes it an address.
+  assert.equal(urls.addressToUrl('example.org?q=1#a', s), 'https://example.org/?q=1#a');
+  assert.equal(urls.addressToUrl('was?node.js', s), 'https://duckduckgo.com/?q=was%3Fnode.js');
+  const t = Date.now();
+  urls.addressToUrl('!.xn---#'.repeat(20000), s);
+  assert.ok(Date.now() - t < 1000, `took ${Date.now() - t} ms`);
 });
 
 test('addressToUrl: an e-mail address is searched, not opened as a sign-in', () => {

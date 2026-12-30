@@ -3600,14 +3600,14 @@ async function privacyStep(tabId) {
   await ui(`document.querySelector('#composer-dictate').click()`);
   check('dictation: the microphone records (our window may use it, nothing else)', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
   // Something was said: the whole way from the recording to the field.
-  const draft = await ui(`(() => { const f = document.querySelector('#composer-text'); const was = f.value; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); sendUtterance({ audio: new Float32Array(16000), forced: false }); return was; })()`);
+  await ui(`(() => { const f = document.querySelector('#composer-text'); window.__draftBefore = f.value; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); sendUtterance({ audio: new Float32Array(16000), forced: false }); })()`);
   check('dictation: what was said arrives in the field, cleaned', Boolean(await waitFor(() => ui(`document.querySelector('#composer-text').value.startsWith('Hallo Elfriede, wie geht es dir?')`), 5000))
     && !(await ui(`document.querySelector('#composer-text').value`)).includes('[Musik]'), await ui(`document.querySelector('#composer-text').value`));
   await wait(600);
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('dictation: Esc stops it', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000)));
   check('dictation: nothing is left waiting', Boolean(await waitFor(() => ui(`dictation.pending === 0 && !document.querySelector('#composer-dictate').classList.contains('busy')`), 5000)));
-  await ui(`(() => { const f = document.querySelector('#composer-text'); f.value = ${JSON.stringify(draft)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await ui(`(() => { const f = document.querySelector('#composer-text'); f.value = window.__draftBefore; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   store.addDictionary('Jean Dupont', 'PERSON');
   const heard = await ui(`window.dock.transcribe(new Float32Array(16000))`);
   check('dictation: the text comes back cleaned (no "[Musik]")', heard && heard.text === 'Hallo Elfriede, wie geht es dir?', heard);

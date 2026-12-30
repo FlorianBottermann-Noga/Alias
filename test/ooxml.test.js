@@ -31,7 +31,7 @@ function guard() {
 }
 
 const CT = '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>';
-const file = (parts) => writeZip([{ name: '[Content_Types].xml', data: Buffer.from(CT) },
+const file = ({ types = CT, ...parts }) => writeZip([{ name: '[Content_Types].xml', data: Buffer.from(types) },
   ...Object.entries(parts).map(([name, data]) => ({ name, data: Buffer.isBuffer(data) ? data : Buffer.from(data) }))]);
 const part = (buf, name) => readZip(buf).find((e) => e.name === name).data;
 const all = (buf) => readZip(buf).map((e) => e.data.toString('utf8')).join('\n');
@@ -214,7 +214,10 @@ test('PowerPoint: alternative texts, sections, tags, who changed what', async ()
 
 test('pictures are replaced by blank ones, signatures go, the rest is named', async () => {
   const g = guard();
+  const word = '<Override PartName="/word/document.xml" ContentType="x"/>';
+  const types = (list) => CT.replace('/>', `>${list}</Types>`);
   const src = file({
+    types: types(`${word}<Override ContentType="y" PartName="/_xmlsignatures/sig1.xml"/>`),
     '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin" Target="_xmlsignatures/origin.sigs"/><Relationship Id="rId2" Type="http://x/officeDocument" Target="word/document.xml"/></Relationships>',
     'word/document.xml': `<w:document ${W}><w:p><w:r><w:t>Hallo</w:t></w:r></w:p></w:document>`,
     'word/media/image1.png': 'Unterschrift von Max Mustermann',
@@ -231,6 +234,7 @@ test('pictures are replaced by blank ones, signatures go, the rest is named', as
   assert.equal(r.pictures, 5);
   const names = readZip(r.data).map((e) => e.name);
   assert.ok(!names.some((n) => n.startsWith('_xmlsignatures/')));
+  assert.equal(part(r.data, '[Content_Types].xml').toString(), types(word), 'its entry in the list of parts is gone, the others stay');
   assert.equal(part(r.data, '_rels/.rels').toString(), '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://x/officeDocument" Target="word/document.xml"/></Relationships>');
   // Real pictures of their type, not empty files.
   assert.equal(stripImageMeta(part(r.data, 'word/media/image1.png')).format, 'png');

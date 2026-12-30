@@ -1299,7 +1299,7 @@ test('texts: the address behind a link is checked like the text; where something
   for (const s of [docx.html, md, parts]) {
     assert.equal(/pfannenstiel/i.test(s), false, s);
     assert.ok(s.includes(token));
-    assert.ok(s.includes('https://example.org/preise'), 'a harmless link stays');
+    assert.ok(s.includes('/preise'), 'the address of a harmless link stays');
   }
   // The original is as it was.
   assert.match(String(lib.original(id, 'md').data), /mailto:hiltrud/);

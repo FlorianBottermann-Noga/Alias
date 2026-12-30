@@ -629,7 +629,7 @@ async function rewriteOoxml(buf, o, depth = 0) {
     for (const e of entries) {
       if (e.name !== '[Content_Types].xml') continue;
       const { text, utf8 } = decodePart(e.data);
-      e.data = encodePart(text.replace(/<[^<>]*Override\b[^<>]*PartName\s*=\s*["']\/_xmlsignatures\/[^<>]*\/>/gi, ''), utf8);
+      e.data = encodePart(text.replace(/<(?:[\w.-]+:)?Override\s[^<>]*>/g, (tag) => (/\sPartName\s*=\s*["']\/_xmlsignatures\//i.test(tag) ? '' : tag)), utf8);
     }
   }
 

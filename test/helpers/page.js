@@ -305,7 +305,7 @@ for (const size of ['offsetWidth', 'offsetHeight', 'clientWidth', 'clientHeight'
 function parse(document, html) {
   const root = new Node(document);
   let at = root;
-  const re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/gi;
+  const re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*(\/?)>|([^<]+)/gi;
   for (const m of html.matchAll(re)) {
     if (m[5] !== undefined) { at.append(document.createTextNode(decode(m[5]))); continue; }
     if (!m[2]) continue;

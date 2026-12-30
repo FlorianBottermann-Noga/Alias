@@ -146,7 +146,8 @@ function writeAs(value, ext, text, at) {
     case 'vcf': case 'ics':
       if (inQuoted(text, at)) return [...Buffer.from(value, 'utf8')].map((b) => (b < 0x20 || b > 0x7e || b === 0x3d ? `=${b.toString(16).toUpperCase().padStart(2, '0')}` : String.fromCharCode(b))).join('');
       return value.replace(/[\\,;]/g, '\\$&').replace(/\r?\n/g, '\\n');
-    case 'tex': return value.replace(/[&%$#_{}]/g, '\\$&');
+    // A command read from such a file is still one ("\textbackslash{}"): its braces stay.
+    case 'tex': return value.replace(/\\[A-Za-z]+\{\}|[&%$#_{}]/g, (m) => (m.length > 1 ? m : `\\${m}`));
     default: return value;
   }
 }

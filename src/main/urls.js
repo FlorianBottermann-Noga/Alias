@@ -109,8 +109,9 @@ function addressToUrl(input, searchTemplate) {
   const email = /^(?:mailto:)?[^\s/:@?#]+@[^\s/:@?#]+$/i.test(text);
   // Endings in other scripts too ("пример.рф", "xn--p1ai"). None with an
   // umlaut or accent: "St.Pölten" is a search.
-  const domain = /^[^\s/]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+|(?:(?!\p{Script=Latin})[\p{L}\p{M}]){2,})(?::\d+)?(?:[/?#].*)?$/iu;
-  if (full || secret || plainHttp || (noSpace && !email && domain.test(text))) {
+  const domain = /^[^\s/]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+|(?:(?!\p{Script=Latin})[\p{L}\p{M}]){2,})(?::\d+)?$/iu;
+  const host = text.split(/[/?#]/, 1)[0];
+  if (full || secret || plainHttp || (noSpace && !email && domain.test(host))) {
     try { return normalizeUrl(plainHttp ? `http://${text}` : text); } catch (err) {
       // A full link that cannot be opened is never sent to the search
       // engine: it may be an internal address with a key in it.

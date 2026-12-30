@@ -165,6 +165,9 @@ test('a real value goes back into a file as its format writes it', async () => {
   assert.equal(await back('a.html', '<p>[[ORG_K7QM2X]]</p>'), '<p>Müller, &quot;Söhne&quot; &amp; Co</p>');
   assert.equal(await back('a.vcf', 'ORG:[[ORG_K7QM2X]]\r\nNOTE;ENCODING=QUOTED-PRINTABLE:von =\r\n[[ORG_K7QM2X]]'), 'ORG:Müller\\, "Söhne" & Co\r\nNOTE;ENCODING=QUOTED-PRINTABLE:von =\r\nM=C3=BCller, "S=C3=B6hne" & Co');
   assert.equal(await back('a.txt', '[[ORG_K7QM2X]]'), real);
+  // LaTeX: signs are escaped, a command the value was read with stays one.
+  const tex = await restoreFile({ name: 'a.tex', data: Buffer.from('[[SECRET_K7QM2X]]') }, () => 'ab\\textbackslash{}c_d{e}');
+  assert.equal(tex.data.toString(), 'ab\\textbackslash{}c\\_d\\{e\\}');
   // A name Windows-1252 cannot write: the file becomes UTF-8, the name stays.
   const polish = await restoreFile({ name: 'a.csv', data: Buffer.from('Größe;[[PERSON_K7QM2X]]', 'latin1') }, () => 'Łukasz Testmann');
   assert.equal(decodeText(polish.data).text, 'Größe;Łukasz Testmann');
