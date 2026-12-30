@@ -1027,7 +1027,8 @@ function registerIpc(ctx) {
   // Spell checking in our own fields (src/main/spelling.js): the words of a
   // paragraph go out, the misspelled ones come back.
   const isWordList = (x) => Array.isArray(x) && x.length <= 2000 && x.every((w) => typeof w === 'string' && w.length <= 100);
-  handle('spell:check', (e, words) => (fromUi(e) && isWordList(words) && ctx.spelling ? ctx.spelling.check(words) : []));
+  // One pasted key of 200 characters must not leave the whole paragraph unchecked.
+  handle('spell:check', (e, words) => (fromUi(e) && Array.isArray(words) && ctx.spelling ? ctx.spelling.check(words.slice(0, 2000).filter((w) => typeof w === 'string' && w.length <= 100)) : []));
   handle('spell:info', (e) => (fromUi(e) && ctx.spelling ? ctx.spelling.info() : null));
   // Zuordnungen: real values of the active tab's placeholders, after
   // Windows Hello (main.js revealEntries).

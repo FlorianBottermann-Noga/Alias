@@ -214,7 +214,57 @@ test('cleanTranscript: subtitle credits in de/en/fr/es are removed', () => {
   assert.equal(core.cleanTranscript('Das passt. Untertitel der Amara.org-Community'), 'Das passt.');
 });
 
+test('cleanTranscript: more of the credits Whisper invents, each a whole sentence', () => {
+  for (const s of [
+    'Untertitelung des ZDF, 2020', 'Untertitel im Auftrag des ZDF für funk, 2017', 'Untertitelung im Auftrag des ZDF, 2021', 'Untertitel: ARD Text im Auftrag von Funk (2018)',
+    'Copyright WDR 2021', 'SWR 2020', 'Untertitel von Max Mustermann', 'Vielen Dank für\'s Zuschauen!', 'Bis zum nächsten Mal!', 'Abonniert jetzt den Kanal!',
+    'Please subscribe to my channel.', 'Don\'t forget to like and subscribe!', 'See you in the next video!', 'Thank you for watching this video.', 'Transcription by CastingWords', 'Transcribed by https://otter.ai',
+    'Sous-titrage Société Radio-Canada', 'Sous-titrage ST\' 501', 'Abonnez-vous !', 'Abonnez-vous à la chaîne !', 'À la prochaine !', 'Sous-titres réalisés para la communauté d\'Amara.org',
+    'Subtítulos por la comunidad de Amara.org', '¡Suscríbete al canal!', '¡Gracias por ver!', 'Nos vemos en el próximo video.',
+  ]) assert.equal(core.cleanTranscript(s), '', s);
+});
+
+test('cleanTranscript: a sentence that only begins like a credit is the user\'s own', () => {
+  for (const s of [
+    // German
+    'Zum nächsten Mal bringe ich die Unterlagen von Erika Musterfrau mit.', 'Bis zum nächsten Mal liest bitte jeder das dritte Kapitel.',
+    'Bitte prüfe die Untertitel der Folien drei bis fünf.', 'Die Untertitel des Films stimmen nicht.', 'Untertitel der zweiten Folie bitte kürzen.', 'Untertitel von Max Mustermann fehlen noch.',
+    'Untertitel gibt es auch auf amara.org zum Mitmachen.', 'Abonniere bitte die Zeitung ab Januar.', 'Abonniert hat das Heft niemand.', 'Vielen Dank fürs Zuhören gestern am Telefon, Frau Musterfrau.', 'Danke fürs Zusehen beim Aufbau.',
+    'Beim ZDF lief 2020 ein Bericht über uns.', 'ZDF.',
+    // English
+    'Subscribe Jean Dupont to the mailing list.', 'Please subscribe Erika Musterfrau to the newsletter.', 'Thanks for watching the children on Friday.', 'Thank you for watching my cat, Eleanor.',
+    'See you next time in Vienna, Max.', 'Transcription by hand is slow.', 'Subtitles by Monday, please.',
+    // French
+    'À la prochaine réunion, je présenterai le budget.', 'Merci d\'avoir regardé le dossier de Jean Dupont.', 'Abonnez-vous au journal avant mardi.', 'Sous-titres à corriger avant lundi.', 'Sous-titrage de la vidéo de Marie Martin à revoir.',
+    // Spanish
+    'Gracias por ver a mi madre ayer.', 'Gracias por mirar el informe de Juan Pérez.', 'Suscríbete al boletín de la escuela.', 'Subtítulos del vídeo para María García.', 'Nos vemos en el próximo congreso.',
+  ]) {
+    assert.equal(core.cleanTranscript(s), s);
+    assert.equal(core.cleanTranscript(s, { weak: true }), s, 'also when the audio was faint');
+  }
+});
+
+test('numbers are never shortened: digits, number words, what stands in brackets', () => {
+  for (const s of [
+    'Die Nummer lautet 5 5 5 5 1 2.', 'Die Kontonummer ist 0000 0000 0000 0000 12.', '0171 22 22 22 45', 'Zimmer 12 12 12.',
+    'Meine Nummer ist null null null null eins zwei.', 'Der Code ist zweiundzwanzig zweiundzwanzig zweiundzwanzig zweiundzwanzig.', 'Drei sieben drei sieben drei sieben.',
+    'My number is zero zero zero zero one two.', 'The code is seventy seventy seventy seventy.',
+    'Mon numéro est zéro zéro zéro zéro un deux.', 'Le code est quatre-vingt quatre-vingt quatre-vingt quatre-vingt.', 'Un un un un deux.',
+    'Mi número es cero cero cero cero uno dos.',
+    'Siehe Abschnitt [3] und [4].', 'Trag dort [Name einsetzen] ein.',
+  ]) assert.equal(core.cleanTranscript(s), s);
+  // Across the seam of two utterances.
+  assert.equal(core.joinText('Meine Nummer ist 0171 22', '22 45.'), 'Meine Nummer ist 0171 22 22 45.');
+  assert.equal(core.joinText('Meine Nummer ist 0171 22', '22 45.', { cut: true }), 'Meine Nummer ist 0171 22 22 45.');
+  assert.equal(core.joinText('Die Vorwahl ist null', 'null vier drei.'), 'Die Vorwahl ist null null vier drei.');
+  assert.equal(core.joinText('My number is zero one', 'one two.'), 'My number is zero one one two.');
+  // Loops of ordinary words still end, an article is no number.
+  assert.equal(core.cleanTranscript('Das ist ein Test. Das ist ein Test. Das ist ein Test.'), 'Das ist ein Test.');
+  assert.equal(core.joinText('Das ist ein', 'ein Haus.'), 'Das ist ein Haus.');
+});
+
 test('cleanTranscript: sound annotations go, real words in brackets stay', () => {
+  for (const s of ['[MUSIC PLAYING]', '[Musik spielt]', '[Applaus und Gelächter]', '[BLANK_AUDIO]', '[ Silence ]']) assert.equal(core.cleanTranscript(s), '', s);
   assert.equal(core.cleanTranscript('[Musik]'), '');
   assert.equal(core.cleanTranscript('(Applaus) Gut gemacht.'), 'Gut gemacht.');
   assert.equal(core.cleanTranscript('*Lachen* Na gut.'), 'Na gut.');

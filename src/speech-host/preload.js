@@ -7,8 +7,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('speechHost', {
   onJob: (callback) => ipcRenderer.on('speech:job', (_e, id, op, payload) => callback(id, op, payload)),
-  onCancel: (callback) => ipcRenderer.on('speech:cancel', (_e, id) => callback(id)),
   reply: (id, result) => ipcRenderer.send('speech:result', id, result),
-  progress: (id) => ipcRenderer.send('speech:progress', id),
   ready: () => ipcRenderer.send('speech:ready'),
 });

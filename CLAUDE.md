@@ -353,13 +353,19 @@ the best one grows while its parent holds clearly more text and snaps to an
 enclosing `article`/`main`; nav/aside/footer/forms and ad, cookie,
 newsletter, related, share, comment … boxes, teasers of other articles and
 lines of date, reading time and buttons are dropped; captions go to their
-picture. It returns `{ title, kicker, byline, date, site, lang, dir, url,
-blocks, pictures, words, partial }` (block kinds h, p with `lead`, li with
-depth, q, pre, img, t, hr; runs with link, bold, italic, code, sup/sub) or
-null for a start page, a page of teasers or link lists → a notice "kein
-Artikel". `partial`: the page itself shows only the beginning (a paywall
-box inside the article) → the note `#reader-partial`; Alias gets around
-nothing.
+picture. A heading that is a link is a teaser only with a reason for it (on
+this site and short in a box of its own, ending in "Weiterlesen", or below
+"Mehr zum Thema"), otherwise a section that stays: losing part of an
+article without a word is worse than showing a teaser. It returns
+`{ title, kicker, byline, date, site, lang, dir, url, blocks, pictures,
+words, partial, cut }` (block kinds h, p with `lead`, li with depth `d`, q,
+pre, img, t, hr; any other block with `d` belongs to the list item before
+it and is shown in it; table cells over several rows or columns are said
+again in each; runs with link, bold, italic, code, sup/sub) or null for a
+start page, a page of teasers or link lists → a notice "kein Artikel".
+`partial`: the page itself shows only the beginning (a paywall box inside
+the article) → the note `#reader-partial`; Alias gets around nothing.
+`cut`: one of our own limits was reached → the note `#reader-cut`.
 Pictures: their addresses never reach the UI. `readArticle` keeps them per
 tab (`readerPictures`: the page's address and the list) and hands the UI
 their count; the UI asks by number (`api.readerPicture` → `tab:reader-picture`
@@ -585,7 +591,9 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   and Office protected view apply.
 - IPC (`ipc.js`): every channel checks the sender (`fromUi`: our window's
   main frame only) and every argument (`isId`, `isText(max)`, …). New
-  channels go through `on(channel, checks, handler)`.
+  channels go through `on(channel, checks, handler)`. The few a tab's
+  preload uses act only on the tab they come from; `test/ipc.test.js` lists
+  them and reads every other registration for its check.
 - `protocol.registerSchemesAsPrivileged` may be called only once (a second
   call replaces the first): `recognizer.registerScheme(others)` registers
   `adk-model` and `pdf.schemeEntry()` together.
@@ -638,10 +646,13 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 - Spelling: an engine that fails (the Windows helper, the Hunspell window)
   gives no verdict (`spell-core.verdicts`, `FAILED`): nothing is flagged
   and nothing cached, instead of the other engine flagging every word of
-  the failed one's languages. A Hunspell window that cannot answer is closed
-  and built again after a growing wait (`HOST_RETRY_MS`). Words and texts
-  that were being checked when Alias locked are answered but not kept
-  (`epoch` in `spelling.js` and `recognizer.js`).
+  the failed one's languages. A Windows helper that hangs is ended and the
+  next request starts a new one; after three in a row it counts as
+  unavailable and Hunspell takes its languages. A Hunspell window that
+  cannot answer is closed and built again after a growing wait
+  (`HOST_RETRY_MS`). Words and texts that were being checked when Alias
+  locked are answered but not kept (`epoch` in `spelling.js` and
+  `recognizer.js`).
 - Crypto: no own implementations. Algorithm names and ratings live in
   `crypto-policy.js`; keep `docs/CRYPTO.md` and `npm run cbom` in step.
 - Offline tests for https use `scripts/fixtures/test-tls.*` (self-signed,

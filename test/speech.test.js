@@ -200,3 +200,24 @@ test('speech: the download session lets nothing out over plain http, redirects i
   assert.equal(cancelled('ws://cdn.example.net/x'), true);
   speech.dispose();
 });
+
+test('speech-host: a loop of words ends the text, repeated digits do not', () => {
+  // The page's script cannot be loaded here (it needs the model's library): the function alone.
+  const source = /function looping\([\s\S]*?\n\}\n/.exec(fs.readFileSync(path.join(__dirname, '..', 'src', 'speech-host', 'host.js'), 'utf8'))[0];
+  const looping = new Function(`${source} return looping;`)();
+  const words = ['Die', ' Nummer', ' ist', ' 0000', ' ja', ' null'];
+  const run = (...tokens) => looping(tokens, (list) => list.map((i) => words[i]).join(''));
+  assert.equal(run(0, 1, 2, 4, 4, 4, 4, 4), false);
+  assert.equal(run(0, 1, 2, 4, 4, 4, 4, 4, 4), true);
+  // "Die Nummer ist 0000 0000 0000 0000 0000 0000 12": the end must still come.
+  assert.equal(run(0, 1, 2, 3, 3, 3, 3, 3, 3), false);
+  assert.equal(run(0, 1, 2, 5, 5, 5, 5, 5, 5), false);
+});
+
+test('speech-host: every channel of its bridge is one main uses', () => {
+  const read = (...rel) => fs.readFileSync(path.join(__dirname, '..', 'src', ...rel), 'utf8');
+  const bridge = [...read('speech-host', 'preload.js').matchAll(/'(speech:[a-z]+)'/g)].map((m) => m[1]);
+  assert.ok(bridge.length >= 3);
+  const main = read('main', 'speech.js');
+  assert.deepEqual(bridge.filter((channel) => !main.includes(`'${channel}'`)), []);
+});

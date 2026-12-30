@@ -225,7 +225,7 @@ self.addEventListener('message', (e) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `sitz=1; Path=/; Max-Age=3600${req.socket.encrypted ? '; SameSite=None; Secure' : ''}` });
       res.end(`<!doctype html><html lang="de"><meta charset="utf-8"><title>Die Uhrmacherin | Testzeitung</title>
 <header class="site-header"><a href="/">Testzeitung</a><nav><a href="/politik">Politik</a> <a href="/sport">Sport</a></nav></header>
-<div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
+<div style="display: contents"><div class="layout"><article class="story"><h1>Die Uhrmacherin</h1><p class="byline">Von Max Mustermann</p>
 <p class="article-intro">In einer kleinen Werkstatt am See bringt eine Frau Uhren zum Laufen, die andere längst aufgegeben haben.</p>
 <figure><img id="bild" src="/bild/werkbank.png" width="900" height="600" alt="Eine Werkbank mit Uhren"><figcaption>Die Werkbank der Uhrmacherin. Foto: Erika Musterfrau</figcaption></figure>
 <p>Elfriede Wunderlich eröffnete am Montag in Bregenz eine kleine Werkstatt für alte Uhren, in der sie Pendeluhren, Taschenuhren und Wecker repariert.</p>
@@ -236,10 +236,12 @@ self.addEventListener('message', (e) => {
 <p>Am Nachmittag zeigt sie Schulklassen, wie ein Uhrwerk aufgebaut ist, welche Teile sich abnutzen und warum Geduld wichtiger ist als Werkzeug.</p>
 <h2>Kurse im Winter</h2>
 <p>Im Winter plant die Uhrmacherin einen Kurs für Anfänger, in dem jede und jeder einen einfachen Wecker zerlegt, reinigt und wieder zusammensetzt.</p>
+<ol><li>Den Wecker öffnen:<pre>Deckel ab<br>Feder lösen</pre></li><li>Alle Teile reinigen</li></ol>
+<table><tr><th>Kurs</th><th>Tag</th><th>Uhrzeit</th></tr><tr><td rowspan="2">Wecker</td><td>Montag</td><td>9 Uhr</td></tr><tr><td>Dienstag</td><td>17 Uhr</td></tr></table>
 <h2>Hilfe von der Stadt</h2>
 <p>Die Stadt unterstützt das Vorhaben mit einem kleinen Zuschuss, weil altes Handwerk im Ort sonst kaum noch zu finden ist und Lehrstellen fehlen.</p>
 <p style="display:none">Unsichtbarer Absatz, den niemand lesen soll, weil er versteckt ist.</p></article>
-<aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div>
+<aside class="sidebar"><h3>Meistgelesen</h3><a href="/1">Ein anderer Artikel mit langem Titel</a></aside></div></div>
 <footer>Impressum · Datenschutz</footer>
 <script>window.__changes = 0; new MutationObserver((m) => { window.__changes += m.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });</script>`);
       return;
@@ -2603,6 +2605,10 @@ async function readerStep(id, tls) {
   check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && !/Von /.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta) && shown.site === 'site-a.test', shown);
   check('reader: the article text, headings kept, byline not repeated', /Elfriede Wunderlich eröffnete/.test(shown.body) && !/Von Max Mustermann/.test(shown.body) && /Ein Handwerk mit Zukunft/.test(shown.body) && /Geduld wichtiger/.test(shown.body), shown.body);
   check('reader: no ads, navigation, sidebar, footer or hidden text', !/Anzeige|Politik|Meistgelesen|Impressum|Unsichtbarer/.test(shown.body), shown.body);
+  check('reader: a numbered list keeps its code, code its lines, each table value its column', await q(`document.querySelectorAll('#reader-body > ol').length === 1
+    && [...document.querySelectorAll('#reader-body > ol > li')].map((li) => li.innerText.replace(/\\s+/g, ' ').trim()).join('|') === 'Den Wecker öffnen: Deckel ab Feder lösen|Alle Teile reinigen'
+    && $('#reader-body > ol > li > pre').textContent === 'Deckel ab\\nFeder lösen'
+    && [...document.querySelectorAll('#reader-body tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' ')).join('|') === 'Kurs Tag Uhrzeit|Wecker Montag 9 Uhr|Wecker Dienstag 17 Uhr'`), await q(`$('#reader-body').innerHTML`));
   check('reader: the lead stands apart, paragraphs are set like a book', /^In einer kleinen Werkstatt/.test(shown.lead) && shown.first === '0px' && parseFloat(shown.next) > 10, shown);
   check('reader: button pressed, focus on the title', shown.pressed === 'true' && shown.focus === 'reader-title', shown);
   check('reader: address bar stays, no right panel', await ui(`!document.querySelector('#address-form').hidden && getComputedStyle(document.querySelector('#address-form')).display !== 'none' && document.querySelector('#composer').hidden`));
@@ -3550,13 +3556,20 @@ async function privacyStep(tabId) {
   await leavePage();
   await ui(`document.querySelector('#composer-dictate').click()`);
   check('dictation: the microphone records (our window may use it, nothing else)', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'true'`), 5000)));
+  // Something was said: the whole way from the recording to the field.
+  const draft = await ui(`(() => { const f = document.querySelector('#composer-text'); const was = f.value; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); sendUtterance({ audio: new Float32Array(16000), forced: false }); return was; })()`);
+  check('dictation: what was said arrives in the field, cleaned', Boolean(await waitFor(() => ui(`document.querySelector('#composer-text').value.startsWith('Hallo Elfriede, wie geht es dir?')`), 5000))
+    && !(await ui(`document.querySelector('#composer-text').value`)).includes('[Musik]'), await ui(`document.querySelector('#composer-text').value`));
   await wait(600);
   await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('dictation: Esc stops it', Boolean(await waitFor(() => ui(`document.querySelector('#composer-dictate').getAttribute('aria-pressed') === 'false'`), 3000)));
+  check('dictation: nothing is left waiting', Boolean(await waitFor(() => ui(`dictation.pending === 0 && !document.querySelector('#composer-dictate').classList.contains('busy')`), 5000)));
+  await ui(`(() => { const f = document.querySelector('#composer-text'); f.value = ${JSON.stringify(draft)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  store.addDictionary('Jean Dupont', 'PERSON');
   const heard = await ui(`window.dock.transcribe(new Float32Array(16000))`);
   check('dictation: the text comes back cleaned (no "[Musik]")', heard && heard.text === 'Hallo Elfriede, wie geht es dir?', heard);
-  const names = [store.settings.profile && store.settings.profile.name, ...store.settings.dictionary.filter((d) => d.kind === 'PERSON').map((d) => d.value)].filter(Boolean);
-  check('dictation: names Alias knows go to Whisper as spelling help', prompts.length > 0 && (names.length === 0 || names.some((n) => prompts[prompts.length - 1].includes(n))), { prompt: prompts[prompts.length - 1], names });
+  check('dictation: names Alias knows go to Whisper as spelling help', prompts.length > 0 && prompts[prompts.length - 1].includes('Jean Dupont'), prompts);
+  store.removeDictionary('Jean Dupont');
   check('dictation: refused audio (too short) is dropped', (await ui(`window.dock.transcribe(new Float32Array(10))`)) === null);
   check('dictation: a page cannot reach it', (await viewOf(tabId).view.webContents.executeJavaScript(`typeof window.dock`, true)) === 'undefined');
   // The page asks for the microphone: "Lokal in Alias diktieren" refuses it
