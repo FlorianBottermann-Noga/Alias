@@ -199,6 +199,7 @@
   'Die pseudonymisierte Fassung ist noch nicht fertig.': 'La version pseudonymisée n’est pas encore prête.',
   'Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.': 'Alias n’a pas pu enregistrer vos modifications. Réessayez.',
   'Alias konnte deine Änderungen aus einem anderen Programm nicht verschlüsseln. Sie liegen deshalb noch lesbar im Ordner für temporäre Dateien: „{name}“.': 'Alias n’a pas pu chiffrer vos modifications faites dans un autre programme. Elles sont donc encore lisibles dans le dossier des fichiers temporaires : « {name} ».',
+  'Alias konnte die Datei nicht neben dem Original speichern. Kopiere das Original in einen anderen Ordner und versuche es dort noch einmal.': 'Alias n’a pas pu enregistrer le fichier à côté de l’original. Copiez l’original dans un autre dossier et réessayez depuis celui-ci.',
   'Alias versucht es beim nächsten Start noch einmal.': 'Alias réessaiera au prochain démarrage.',
   'Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.': 'Alias n’a pas pu créer la sauvegarde. Réessayez.',
   'Pseudonymisierte Fassung speichern': 'Enregistrer la version pseudonymisée',

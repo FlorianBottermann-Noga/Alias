@@ -161,11 +161,11 @@ test('no text gets longer than Office accepts', async () => {
 
 test('Excel: a sheet name counts in any spelling', async () => {
   const { g, r } = await roundTrip({
-    'xl/worksheets/sheet1.xml': `<worksheet ${XL}><sheetData><row><c><f>'MAX MUSTERMANN'!A1+'max mustermann:Ende'!B2</f><v>1</v></c></row></sheetData></worksheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet ${XL}><sheetData><row><c><f>'MAX MUSTERMANN'!A1+'max mustermann:Ende'!B2+SUM('max mustermann:Ende' B2)</f><v>1</v></c></row></sheetData></worksheet>`,
     'xl/workbook.xml': `<workbook ${XL}><sheets><sheet name="Max Mustermann"/><sheet name="Ende"/></sheets></workbook>`,
   });
   const name = g.bare('Max Mustermann');
-  assert.ok(part(r.data, 'xl/worksheets/sheet1.xml').toString().includes(`<f>'${name}'!A1+'${name}:Ende'!B2</f>`), part(r.data, 'xl/worksheets/sheet1.xml').toString());
+  assert.ok(part(r.data, 'xl/worksheets/sheet1.xml').toString().includes(`<f>'${name}'!A1+'${name}:Ende'!B2+SUM('${name}:Ende' B2)</f>`), part(r.data, 'xl/worksheets/sheet1.xml').toString());
 });
 
 test('Excel: results and texts of formulas, headers, table columns, filters, pivot cache', async () => {

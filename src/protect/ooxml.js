@@ -201,7 +201,8 @@ const isPath = (s) => /^file:|^[a-z]:[\\/]|^\\\\|^\/(?:home|Users)\//i.test(s) |
 
 // --------------------------------------------------------------- formulas ---
 
-const FORMULA_PIECE = /"((?:[^"]|"")*)"|'((?:[^']|'')+)'!|(?<![#\p{L}\p{N}_.\\])((?:\[\d+\])?[\p{L}\p{N}_.\\]+(?::[\p{L}\p{N}_.\\]+)?)!/gu;
+// The third: a sheet in quotes without "!", as LibreOffice writes a reference it did not understand.
+const FORMULA_PIECE = /"((?:[^"]|"")*)"|'((?:[^']|'')+)'!|(?<=^|[(,;=+*/&<>^ -])'((?:[^']|'')+)'(?![\p{L}\p{N}'\]])|(?<![#\p{L}\p{N}_.\\])((?:\[\d+\])?[\p{L}\p{N}_.\\]+(?::[\p{L}\p{N}_.\\]+)?)!/gu;
 
 /** The names in a reference to a sheet: "[1]Januar:März" → prefix and names. */
 const refParts = (ref) => { const m = /^((?:.*\])?)([\s\S]*)$/.exec(ref); return { book: m[1], names: m[2].split(':') }; };
@@ -211,7 +212,7 @@ function formulaParts(f) {
   const texts = [];
   const sheets = [];
   for (const m of f.matchAll(FORMULA_PIECE)) {
-    if (m[1] !== undefined) { if (readable(m[1])) texts.push(m[1].replace(/""/g, '"')); } else sheets.push(...refParts(m[2] !== undefined ? m[2].replace(/''/g, "'") : m[3]).names);
+    if (m[1] !== undefined) { if (readable(m[1])) texts.push(m[1].replace(/""/g, '"')); } else sheets.push(...refParts(m[4] !== undefined ? m[4] : (m[2] || m[3]).replace(/''/g, "'")).names);
   }
   return { texts, sheets };
 }
@@ -221,15 +222,15 @@ function formulaParts(f) {
  * stands there from now on; columns is a Map of changed table columns.
  */
 function rewriteFormula(f, { text, sheet, columns }) {
-  let next = f.replace(FORMULA_PIECE, (m, quoted, long, short) => {
+  let next = f.replace(FORMULA_PIECE, (m, quoted, long, loose, short) => {
     if (quoted !== undefined) {
       const was = quoted.replace(/""/g, '"');
       const now = fit(text(was), MAX_QUOTED, was);
       return now === was ? m : `"${now.replace(/"/g, '""')}"`;
     }
-    const { book, names } = refParts(long !== undefined ? long.replace(/''/g, "'") : short);
+    const { book, names } = refParts(short !== undefined ? short : (long || loose).replace(/''/g, "'"));
     const now = names.map(sheet);
-    return now.every((x, i) => x === names[i]) ? m : `'${(book + now.join(':')).replace(/'/g, "''")}'!`;
+    return now.every((x, i) => x === names[i]) ? m : `'${(book + now.join(':')).replace(/'/g, "''")}'${loose === undefined ? '!' : ''}`;
   });
   if (columns && columns.size && next.includes('[')) {
     // Table1[Name] and Table1[[#This Row],[Name]]: special characters get

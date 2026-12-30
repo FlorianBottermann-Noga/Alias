@@ -996,7 +996,7 @@ function registerIpc(ctx) {
         const base = safeFileName(r.name.slice(0, r.name.length - ext.length), 'datei');
         let target = path.join(path.dirname(file), t('{base} (mit echten Angaben){ext}', { base, ext }));
         for (let n = 2; fs.existsSync(target); n++) target = path.join(path.dirname(file), t('{base} (mit echten Angaben {n}){ext}', { base, ext, n }));
-        trouble = NOT_SAVED().error;
+        trouble = t('Alias konnte die Datei nicht neben dem Original speichern. Kopiere das Original in einen anderen Ordner und versuche es dort noch einmal.');
         fs.writeFileSync(target, r.data);
         results.push({ name: path.basename(file), restored: r.restored, file: target, copy: path.basename(target) });
       } catch (err) {

@@ -199,6 +199,7 @@
   'Die pseudonymisierte Fassung ist noch nicht fertig.': 'La versión seudonimizada aún no está lista.',
   'Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.': 'Alias no ha podido guardar tus cambios. Vuelve a intentarlo.',
   'Alias konnte deine Änderungen aus einem anderen Programm nicht verschlüsseln. Sie liegen deshalb noch lesbar im Ordner für temporäre Dateien: „{name}“.': 'Alias no ha podido cifrar tus cambios hechos en otro programa. Por eso siguen siendo legibles en la carpeta de archivos temporales: «{name}».',
+  'Alias konnte die Datei nicht neben dem Original speichern. Kopiere das Original in einen anderen Ordner und versuche es dort noch einmal.': 'Alias no ha podido guardar el archivo junto al original. Copia el original en otra carpeta e inténtalo de nuevo allí.',
   'Alias versucht es beim nächsten Start noch einmal.': 'Alias lo intentará de nuevo en el próximo inicio.',
   'Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.': 'Alias no ha podido crear la copia de seguridad. Vuelve a intentarlo.',
   'Pseudonymisierte Fassung speichern': 'Guardar la versión seudonimizada',

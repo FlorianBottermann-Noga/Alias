@@ -225,6 +225,7 @@
   'Die pseudonymisierte Fassung ist noch nicht fertig.': 'The pseudonymised version is not ready yet.',
   'Alias konnte deine Änderungen nicht speichern. Versuche es noch einmal.': 'Alias could not save your changes. Try again.',
   'Alias konnte deine Änderungen aus einem anderen Programm nicht verschlüsseln. Sie liegen deshalb noch lesbar im Ordner für temporäre Dateien: „{name}“.': 'Alias could not encrypt your changes from another program. So they are still readable in the folder for temporary files: “{name}”.',
+  'Alias konnte die Datei nicht neben dem Original speichern. Kopiere das Original in einen anderen Ordner und versuche es dort noch einmal.': 'Alias could not save the file next to the original. Copy the original to another folder and try again there.',
   'Alias versucht es beim nächsten Start noch einmal.': 'Alias will try again at the next start.',
   'Alias konnte die Sicherung nicht erstellen. Versuche es noch einmal.': 'Alias could not create the backup. Try again.',
   'Pseudonymisierte Fassung speichern': 'Save pseudonymised version',
