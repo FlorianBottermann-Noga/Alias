@@ -8,8 +8,8 @@ const { tk } = require('./i18n'); // texts translated where shown (permissions.j
 const ROOT = path.join(__dirname, '..', '..');
 
 module.exports = {
-  APP_NAME: 'SlowAutomatics Alias',
-  SHORT_NAME: 'Alias', // in running text
+  APP_NAME: 'Alias',
+  KEYRING_NAME: 'SlowAutomatics Alias', // kept: the Linux keyring has the key under the name used until 0.37 (main.js)
   APP_ID: 'io.github.artifactdock', // kept: taskbar grouping and installer
   DATA_DIR: 'ArtifactDock', // %APPDATA% folder, kept from the first name
   IS_MAC: process.platform === 'darwin',

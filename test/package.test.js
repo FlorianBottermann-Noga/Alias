@@ -29,7 +29,7 @@ const manifest = (over = {}) => ({
   product: PRODUCT,
   version: '0.36.0',
   released: '2026-12-30T10:00:00Z',
-  file: entry('SlowAutomatics-Alias-Setup-0.36.0.exe', Buffer.from('MZ')),
+  file: entry('Alias-Setup-0.36.0.exe', Buffer.from('MZ')),
   deb: entry('slowautomatics-alias_0.36.0_amd64.deb', DEB),
   ...over,
 });

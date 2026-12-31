@@ -6,7 +6,7 @@
 #   refuse   a changed manifest and a changed setup are never installed
 param([Parameter(Mandatory)][ValidateSet('quit', 'restart', 'refuse')][string]$Scenario, [string]$Old, [string]$New)
 $ErrorActionPreference = 'Stop'
-$name = 'SlowAutomatics Alias'
+$name = 'Alias', 'SlowAutomatics Alias' # now, and until 0.37
 $work = Join-Path $env:RUNNER_TEMP 'update-work'
 $pictures = Join-Path (Get-Location) 'pictures'
 $updates = Join-Path $env:APPDATA 'ArtifactDock\updates'
@@ -16,7 +16,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient,
 function Say($text) { Write-Host ('{0:HH:mm:ss}  {1}' -f (Get-Date), $text) }
 function Get-Installed {
   @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like "$name*" })
+    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match '^(SlowAutomatics )?Alias \d' })
 }
 function Get-Exe { (@(Get-Installed)[0].DisplayIcon -replace ',\d+$', '').Trim('"') }
 function Wait-For($what, $seconds, [scriptblock]$test) {
@@ -49,10 +49,35 @@ function Assert-Version($version) {
   if ($entries[0].DisplayVersion -ne $version -or $file -notlike "$version*") { throw "Installed: $($entries[0].DisplayVersion), program file: $file, expected: $version" }
   Say "installed: $version (list of apps and program file)"
 }
+# Shortcuts: one in the Start menu, and one on the desktop unless the user had
+# deleted it. A button pinned to the taskbar still starts Alias.
+$desktop = [Environment]::GetFolderPath('Desktop')
+$startMenu = [Environment]::GetFolderPath('Programs')
+$pinned = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\SlowAutomatics Alias.lnk'
+$shell = New-Object -ComObject WScript.Shell
+function Set-Shortcuts {
+  if ($Scenario -eq 'quit') { Get-ChildItem $desktop -Filter '*Alias.lnk' | Remove-Item; Say 'the shortcut on the desktop is deleted' }
+  New-Item -ItemType Directory -Force (Split-Path $pinned) | Out-Null
+  $link = $shell.CreateShortcut($pinned)
+  $link.TargetPath = Get-Exe
+  $link.Save()
+}
+function Assert-Shortcuts {
+  $found = @(Get-ChildItem $startMenu, $desktop -Recurse -Filter '*Alias.lnk')
+  $expected = @("$startMenu\Alias.lnk")
+  if ($Scenario -ne 'quit') { $expected += "$desktop\Alias.lnk" }
+  if (Compare-Object @($found.FullName) $expected) { throw "Shortcuts: $($found.FullName -join ', '), expected: $($expected -join ', ')" }
+  foreach ($file in $expected + $pinned) {
+    $target = $shell.CreateShortcut($file).TargetPath
+    if ($target -ne (Get-Exe)) { throw "$file starts '$target', not '$(Get-Exe)'." }
+  }
+  if (@(Get-ChildItem (Split-Path (Get-Exe)) -Filter '*Alias.exe').Count -ne 2) { throw 'The folder does not hold exactly the program and its uninstaller.' }
+  Say "called $(@(Get-Installed)[0].DisplayName), program $(Get-Exe), shortcuts: $($expected -join ', ')"
+}
 function Wait-Installed($version) {
   Wait-For "version $version installed" 180 {
     $e = @(Get-Installed)
-    $e.Count -eq 1 -and $e[0].DisplayVersion -eq $version -and (Test-Path (Get-Exe)) -and -not (Get-Process -Name 'SlowAutomatics-Alias-Setup*' -ErrorAction SilentlyContinue)
+    $e.Count -eq 1 -and $e[0].DisplayVersion -eq $version -and (Test-Path (Get-Exe)) -and -not (Get-Process -Name '*Alias-Setup*' -ErrorAction SilentlyContinue)
   } | Out-Null
 }
 function Set-Mode($mode) { Set-Content -Path "$work\mode" -Value $mode -Encoding ascii; Say "server: $mode" }
@@ -72,6 +97,7 @@ Wait-For 'a window of Alias' 60 { Get-Window } | Out-Null
 Start-Sleep -Seconds 6
 Assert-Version $Old
 Close-Alias
+Set-Shortcuts
 node scripts/ci-update.js prepare
 $before = Get-Fingerprint
 Say "before: $before"
@@ -94,7 +120,7 @@ if ($Scenario -eq 'refuse') {
   Save-Picture 'tampered'
   Close-Alias
   Start-Sleep -Seconds 20
-  if (Get-Process -Name 'SlowAutomatics-Alias-Setup*' -ErrorAction SilentlyContinue) { throw 'The changed setup was started.' }
+  if (Get-Process -Name '*Alias-Setup*' -ErrorAction SilentlyContinue) { throw 'The changed setup was started.' }
   Assert-Version $Old
   Say 'changed setup: deleted, never started'
 } else {
@@ -124,6 +150,7 @@ if ($Scenario -eq 'refuse') {
     Wait-For 'the new version opened by itself' 90 { $w = Get-Window; $w -and $w.Id -ne $running } | Out-Null
     Assert-Version $New
   }
+  Assert-Shortcuts
   Start-Sleep -Seconds 8
   Save-Picture 'after'
   $running = @(Get-Process -Name $name).Count

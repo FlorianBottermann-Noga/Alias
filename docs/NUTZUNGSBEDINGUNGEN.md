@@ -1,6 +1,6 @@
-# Nutzungsbedingungen von SlowAutomatics Alias
+# Nutzungsbedingungen von Alias
 
-Stand: 30. Dezember 2026. Diese Bedingungen gelten für die Nutzung von SlowAutomatics Alias („Alias“). Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
+Stand: 30. Dezember 2026. Diese Bedingungen gelten für die Nutzung von Alias. Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
 
 ## 1. Was Alias ist
 

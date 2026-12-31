@@ -71,13 +71,14 @@ Schlägt ein Lauf aus einem Grund fehl, der nichts mit Alias zu tun hat:
 
 Die Befehle in der README holen `install.ps1` und `install.sh` immer aus
 `main` und das Setup oder Paket aus dem neuesten Release. Heißen die Dateien
-einmal anders, müssen beide Skripte mit (`test/install.test.js`).
+einmal anders, müssen beide Skripte mit (`test/install.test.js`). Bis das neue
+Release da ist, müssen sie auch die alten Namen noch kennen.
 
 Von Hand bauen:
 
 ```powershell
 npm run model -- --download   # einmalig, ebenso pdfjs und dictionaries (SHA-256-geprüft)
-npm run dist                  # Windows: dist\SlowAutomatics-Alias-Setup-<version>.exe und dist\SHA256SUMS.txt
+npm run dist                  # Windows: dist\Alias-Setup-<version>.exe und dist\SHA256SUMS.txt
 npm run dist:linux            # Linux: dist/slowautomatics-alias_<version>_amd64.deb
 ```
 
@@ -152,7 +153,10 @@ Signieren in `dist` liegen und zu `SHA256SUMS.txt` passen, sonst signiert
 `release-sign.js` nichts. Danach prüft `scripts/check-package.py` das Paket
 noch einmal so, wie es ein anderes Programm tut
 ([PAKET-PRUEFEN.md](PAKET-PRUEFEN.md)). Format und `file` dürfen sich nicht
-ändern: Ältere Kopien von Alias nähmen sonst kein Update mehr an.
+ändern: Ältere Kopien von Alias nähmen sonst kein Update mehr an. Aus demselben
+Grund stehen in den signierten Angaben weiter der frühere Name „SlowAutomatics
+Alias“ und der Paketname `slowautomatics-alias`. Zu sehen ist beides in der App
+nirgends.
 
 **Die Release-Schlüssel** liegen als Secrets in der Umgebung `release` des
 Repositorys (*Settings › Environments › release*): `ALIAS_RELEASE_ED25519` und
@@ -193,7 +197,7 @@ mitbringt. Dafür gibt es noch kein Skript.
 ## Prüfsumme kontrollieren (für Nutzer)
 
 ```powershell
-Get-FileHash .\SlowAutomatics-Alias-Setup-0.34.0.exe -Algorithm SHA256
+Get-FileHash .\Alias-Setup-0.38.0.exe -Algorithm SHA256
 ```
 
 Der Wert muss mit der Zeile in `SHA256SUMS.txt` des Releases übereinstimmen.

@@ -315,7 +315,7 @@ test('docToDocx writes a complete, well-formed package without personal metadata
 
   assert.match(xml['docProps/core.xml'], /<dc:title>Bericht &amp; &lt;Entwurf&gt;<\/dc:title>/);
   assert.doesNotMatch(xml['docProps/core.xml'], /creator|lastModifiedBy|created|modified/);
-  assert.match(xml['docProps/app.xml'], /<Application>SlowAutomatics Alias<\/Application>/);
+  assert.match(xml['docProps/app.xml'], /<Application>Alias<\/Application>/);
   assert.match(xml['word/_rels/document.xml.rels'], /Type="[^"]+\/hyperlink" Target="https:\/\/example\.org\/pfad\?x=1&amp;y=2" TargetMode="External"/);
   assert.match(xml['word/_rels/document.xml.rels'], /Target="mailto:erika@example\.org" TargetMode="External"/);
   for (const id of ['Normal', 'Heading1', 'Heading2', 'Heading3', 'Hyperlink', 'ListParagraph', 'TableGrid']) {

@@ -1,4 +1,4 @@
-# SlowAutomatics Alias
+# Alias
 
 *[Deutsch](README.de.md)*
 

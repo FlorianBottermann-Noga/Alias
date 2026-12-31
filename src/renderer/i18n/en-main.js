@@ -399,7 +399,7 @@
   'Wenn du neu beginnst, sind diese Daten danach leer: die Zuordnungen der Platzhalter, „Meine Angaben“, deine eigenen Listen, „Dokumente“ und die geschützten Ordner. Die alten Dateien werden nicht gelöscht. Alias legt sie unlesbar zur Seite. Deine Tabs und Anmeldungen bleiben erhalten.': 'If you start over, the following will then be empty: the placeholder mappings, “My details”, your own lists, “Documents” and the protected folders. The old files are not deleted. Alias sets them aside as unreadable. Your tabs and sign-ins are kept.',
   '„Dokumente“ und geschützte Ordner': '“Documents” and protected folders',
   'Früherer Tab (geschlossen)': 'Earlier tab (closed)',
-  'Auskunft aus SlowAutomatics Alias zu „{value}“': 'Report from SlowAutomatics Alias on “{value}”',
+  'Auskunft aus Alias zu „{value}“': 'Report from Alias on “{value}”',
   'Erstellt am {date} auf diesem PC.': 'Created on {date} on this PC.',
   'Zuordnungen (Platzhalter → echte Angabe):': 'Mappings (placeholder → real detail):',
   'angelegt {date}': 'created {date}',

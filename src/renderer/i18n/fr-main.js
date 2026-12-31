@@ -369,7 +369,7 @@
   'Wenn du neu beginnst, sind diese Daten danach leer: die Zuordnungen der Platzhalter, „Meine Angaben“, deine eigenen Listen, „Dokumente“ und die geschützten Ordner. Die alten Dateien werden nicht gelöscht. Alias legt sie unlesbar zur Seite. Deine Tabs und Anmeldungen bleiben erhalten.': 'Si vous recommencez, les éléments suivants seront vides : les correspondances des marqueurs, « Mes informations », vos propres listes, « Documents » et les dossiers protégés. Les anciens fichiers ne sont pas supprimés. Alias les met de côté comme illisibles. Vos onglets et connexions sont conservés.',
   '„Dokumente“ und geschützte Ordner': '« Documents » et dossiers protégés',
   'Früherer Tab (geschlossen)': 'Ancien onglet (fermé)',
-  'Auskunft aus SlowAutomatics Alias zu „{value}“': 'Informations de SlowAutomatics Alias sur « {value} »',
+  'Auskunft aus Alias zu „{value}“': 'Informations de Alias sur « {value} »',
   'Erstellt am {date} auf diesem PC.': 'Créé le {date} sur ce PC.',
   'Zuordnungen (Platzhalter → echte Angabe):': 'Correspondances (marqueur → donnée réelle) :',
   'angelegt {date}': 'créée le {date}',

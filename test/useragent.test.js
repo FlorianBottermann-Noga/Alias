@@ -7,7 +7,7 @@ const {
 } = require('../src/main/useragent');
 
 const ELECTRON_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'SlowAutomaticsAlias/0.19.0 Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36';
+  + 'Alias/0.38.0 Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36';
 const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
 
 test('plain Chrome user agent: app and Electron removed, version reduced like Chrome', () => {

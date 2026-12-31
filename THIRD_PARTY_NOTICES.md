@@ -1,6 +1,6 @@
 # Third-party components
 
-SlowAutomatics Alias is the work of Florian Bottermann-Noga (SlowAutomatics),
+Alias is the work of Florian Bottermann-Noga (SlowAutomatics),
 developed with Claude (Anthropic), and licensed under the GNU General Public
 License, version 3 (LICENSE). It is written from scratch: the code in `src/`, `scripts/`
 and `test/`, the user interface, the icons (`assets/`, inline SVG), the

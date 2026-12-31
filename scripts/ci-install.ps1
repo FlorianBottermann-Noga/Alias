@@ -3,7 +3,7 @@
 # Without ALIAS_INSTALL_FROM everything comes from the published release.
 $ErrorActionPreference = 'Stop'
 $command = if ($env:ALIAS_INSTALL_FROM) { Get-Content -Raw install.ps1 } else { Invoke-RestMethod 'https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.ps1' }
-$name = 'SlowAutomatics Alias'
+$name = 'Alias'
 
 function Get-Installed($hive = 'HKCU') {
   Get-ItemProperty "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
@@ -27,6 +27,7 @@ foreach ($round in 'first installation', 'installed again') {
   if ($running -lt 3) { throw "Only $running processes: the pages do not run." }
   $entry = @(Get-Installed)
   if ($entry.Count -ne 1) { throw "$($entry.Count) entries among the installed apps." }
+  if ($entry[0].DisplayName -ne "$name $($entry[0].DisplayVersion)") { throw "Among the installed apps it is called '$($entry[0].DisplayName)'." }
   "${round}: '$($window.MainWindowTitle)', $running processes, $($entry[0].DisplayName), $($entry[0].DisplayIcon)"
   if ($round -eq 'first installation') {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -65,7 +66,7 @@ Remove-Alias $exe '/currentuser'
 # Installed for all users with the setup: the command updates that copy and
 # puts no second one beside it.
 if ($env:ALIAS_INSTALL_FROM) {
-  $setup = Get-ChildItem $env:ALIAS_INSTALL_FROM -Filter 'SlowAutomatics-Alias-Setup-*.exe' | Select-Object -First 1
+  $setup = Get-ChildItem $env:ALIAS_INSTALL_FROM -Filter 'Alias-Setup-*.exe' | Select-Object -First 1
   Start-Process -FilePath $setup.FullName -ArgumentList '/S', '/allusers' -Wait
   $before = @(Get-Installed 'HKLM')
   if ($before.Count -ne 1) { throw 'The setup did not install for all users.' }

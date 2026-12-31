@@ -55,6 +55,12 @@ In `payload` steckt das Manifest:
 
 Unbekannte Felder überspringst du. Später können weitere dazukommen.
 
+Seit 0.38.0 heißt die App nur noch „Alias“. In den signierten Angaben bleibt der
+frühere Name: `product`, der signierte Text und der Name des Pakets ändern sich
+nicht. Neu ist nur der Ordner des Programms. Er heißt jetzt `/opt/Alias` statt
+`/opt/SlowAutomatics Alias`. Der Befehl `slowautomatics-alias` startet Alias
+in beiden Fällen.
+
 ## So prüfst du
 
 Halte dich an diese Reihenfolge. Schlägt ein Schritt fehl, brich ab und

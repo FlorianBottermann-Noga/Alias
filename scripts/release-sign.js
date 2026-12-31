@@ -24,7 +24,7 @@ const trustLib = require('../src/main/update-trust');
 const tools = require('./release-tools');
 const pkg = require('../package.json');
 
-const PRODUCT = pkg.build.productName;
+const { PRODUCT } = trustLib; // not the name of the app: installed copies know only this one
 
 function downloadUrl(feed, version, name) {
   const gh = /^(https:\/\/github\.com\/[^/]+\/[^/]+\/releases)\/latest\/download\/[^/]+$/.exec(feed || '');
@@ -53,7 +53,7 @@ function main() {
     product: PRODUCT,
     version,
     released: new Date().toISOString(),
-    file: entry(`SlowAutomatics-Alias-Setup-${version}.exe`, tools.argValue(args, '--url')),
+    file: entry(`Alias-Setup-${version}.exe`, tools.argValue(args, '--url')),
     deb: entry(trustLib.packageName(version)),
   };
   const envelope = trustLib.sealEnvelope(manifest, tools.keysFromEnv(), { product: PRODUCT });

@@ -3151,7 +3151,7 @@ function renderHelp() {
   renderHelpToc();
   fillHelpList($('#tabmenu-help'), TAB_MENU_HELP);
   fillHelpList($('#shortcut-help'), SHORTCUTS);
-  $('#about-version').textContent = `SlowAutomatics Alias ${state.settings.version || ''} · ${state.settings.engines || ''}`;
+  $('#about-version').textContent = `Alias ${state.settings.version || ''} · ${state.settings.engines || ''}`;
   $('#setting-devtools').checked = state.settings.devTools === true;
   // "Erweitert" opens by itself when something there differs from the default.
   if (state.settings.devTools === true) $('#tabs-advanced').open = true;

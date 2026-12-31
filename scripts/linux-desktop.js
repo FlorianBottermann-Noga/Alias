@@ -47,7 +47,7 @@ function desktopEntry({ name, electron, root, icon, wmClass }) {
 function apparmorProfile(electron) {
   if (/["\n\r{}[\]*?^\\@]/.test(electron)) throw new Error(`AppArmor does not allow this path: ${electron}`);
   const name = profileName(electron);
-  return `# Lets the development copy of SlowAutomatics Alias use the browser sandbox.
+  return `# Lets the development copy of Alias use the browser sandbox.
 abi <abi/4.0>,
 include <tunables/global>
 

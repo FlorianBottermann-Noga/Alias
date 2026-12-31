@@ -218,7 +218,7 @@ body{margin:0;width:1280px;height:640px;overflow:hidden;font-family:"Segoe UI",s
 .l{position:absolute;left:64px;top:104px;width:450px}.logo{width:72px;height:72px}.logo svg{width:72px;height:72px}
 h1{font-size:40px;font-weight:600;margin:20px 0 14px;letter-spacing:-.5px;white-space:nowrap}p{font-size:22px;line-height:1.4;margin:0 0 14px;color:#3a3a3a}
 .s{font-size:17px;color:#5d5d5d}img{position:absolute;left:556px;top:108px;width:680px;border-radius:10px;box-shadow:0 18px 48px rgba(0,0,0,.18)}
-</style></head><body><div class="l"><div class="logo">${icon}</div><h1>SlowAutomatics Alias</h1><p>${TEXT.en.tagline}</p><p class="s">${TEXT.en.sub}</p></div><img src="${shot}"></body></html>`;
+</style></head><body><div class="l"><div class="logo">${icon}</div><h1>Alias</h1><p>${TEXT.en.tagline}</p><p class="s">${TEXT.en.sub}</p></div><img src="${shot}"></body></html>`;
   const w = new BrowserWindow({ show: false, width: 1280, height: 640, useContentSize: true, webPreferences: { offscreen: true } });
   await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   await wait(600);

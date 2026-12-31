@@ -3,7 +3,7 @@
 // The user agent of service tabs (WhatsApp Web and other web apps).
 //
 // Electron's default user agent names the app and Electron next to the
-// Chromium version ("… SlowAutomaticsAlias/0.19.0 Chrome/156.0.8078.129
+// Chromium version ("… Alias/0.38.0 Chrome/156.0.8078.129
 // Electron/45.6.1 …"). Some web apps read that as an unknown, outdated
 // browser and refuse to start (WhatsApp Web: "works with Google Chrome
 // 100+"). Service tabs therefore send what Chrome itself sends for the very

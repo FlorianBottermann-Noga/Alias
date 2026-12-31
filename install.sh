@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or updates SlowAutomatics Alias on Ubuntu, Debian and their relatives:
+# Installs or updates Alias on Ubuntu, Debian and their relatives:
 #
 #   wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.sh | sh
 #
@@ -11,7 +11,8 @@
 set -eu
 
 RELEASES='https://github.com/FlorianBottermann-Noga/Alias/releases'
-PROGRAM='/opt/SlowAutomatics Alias/slowautomatics-alias'
+PROGRAM='/opt/Alias/slowautomatics-alias'
+OLD_PROGRAM='/opt/SlowAutomatics Alias/slowautomatics-alias' # until 0.37
 
 say() { # English, German
   case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) echo "$2" ;; *) echo "$1" ;; esac
@@ -34,7 +35,7 @@ main() {
   command -v apt-get >/dev/null 2>&1 || fail \
     'There is a package for Ubuntu and Debian only. On other systems Alias runs from its source code, see the README.' \
     'Ein Paket gibt es nur für Ubuntu und Debian. Auf anderen Systemen läuft Alias aus dem Quellcode, siehe README.'
-  if pgrep -f "^$PROGRAM" >/dev/null 2>&1; then
+  if pgrep -f "^$PROGRAM" >/dev/null 2>&1 || pgrep -f "^$OLD_PROGRAM" >/dev/null 2>&1; then
     fail 'Alias is open. Quit it, then run the command again.' 'Alias ist noch offen. Beende Alias und starte den Befehl dann noch einmal.'
   fi
 
@@ -49,7 +50,7 @@ main() {
   version=${file#slowautomatics-alias_}
   version=${version%_amd64.deb}
 
-  say "Downloading SlowAutomatics Alias $version. This can take a few minutes ..." "SlowAutomatics Alias $version wird geladen. Das kann ein paar Minuten dauern ..."
+  say "Downloading Alias $version. This can take a few minutes ..." "Alias $version wird geladen. Das kann ein paar Minuten dauern ..."
   fetch "download/v$version" "$file" || fail 'The download did not finish. Try again later.' 'Der Download wurde nicht fertig. Versuche es später noch einmal.'
   (cd "$tmp" && grep -F "  $file" SHA256SUMS.txt | sha256sum -c - >/dev/null 2>&1) || fail \
     'The checksum of the download is wrong. Nothing was installed.' 'Die Prüfsumme des Downloads stimmt nicht. Es wurde nichts installiert.'

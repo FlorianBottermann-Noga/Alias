@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.38.0 – 2026-12-31
+
+**Neuer Name: Alias**
+
+- **Die App heißt jetzt nur noch „Alias“.** Bisher stand an vielen Stellen „SlowAutomatics Alias“. Der neue Name steht im Fenster, im Startmenü, auf dem Desktop, in der Liste der installierten Apps, im Setup, in den Texten und auf GitHub.
+- **Es bleibt alles erhalten:** Tabs, Anmeldungen, Einstellungen, Zuordnungen und Dokumente. Das Update kommt wie gewohnt.
+- **Windows:** Das Update ersetzt die Verknüpfungen im Startmenü und auf dem Desktop. Ein angeheftetes Symbol in der Taskleiste kann noch den alten Namen zeigen oder fehlen. Hefte Alias dann einfach neu an.
+- **Linux:** Das Programm liegt jetzt in `/opt/Alias`. Das Paket heißt technisch weiter `slowautomatics-alias`, sonst würden installierte Kopien das Update ablehnen.
+
+**Installation**
+
+- Der Installationsbefehl für Windows verwechselt Alias nicht mehr mit einem anderen Programm, dessen Datei ebenfalls `Alias.exe` heißt.
+
 ## 0.37.0 – 2026-12-30
 
 Der ganze Code wurde noch einmal durchgesehen. Alias schützt jetzt auch an Stellen, die es bisher übersah, und bewahrt deine Änderungen zuverlässiger auf. Die Erkennung kann weiterhin Fehler machen: Prüfe das Ergebnis, bevor du etwas absendest.

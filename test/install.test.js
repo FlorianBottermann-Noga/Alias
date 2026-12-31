@@ -23,8 +23,10 @@ test('both scripts take the files the build writes', () => {
   }
   const setup = fileName(pkg.build.nsis?.artifactName || pkg.build.win.artifactName, 'exe');
   const deb = fileName(pkg.build.deb.artifactName, 'deb');
-  const [, winPattern] = read('install.ps1').match(/'([^']*SlowAutomatics-Alias-Setup[^']*)'/);
+  const [, winPattern] = read('install.ps1').match(/'([^']*Alias-Setup[^']*)'/);
   assert.match(`${'0'.repeat(64)}  ${setup}`, new RegExp(winPattern));
+  // The scripts come from main: until the first release with the new name is out, they install the one before.
+  assert.match(`${'0'.repeat(64)}  SlowAutomatics-Alias-Setup-0.37.0.exe`, new RegExp(winPattern));
   assert.ok(read('install.sh').includes('slowautomatics-alias_'));
   assert.match(deb, /^slowautomatics-alias_\d+\.\d+\.\d+_amd64\.deb$/);
 });

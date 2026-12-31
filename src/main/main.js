@@ -107,6 +107,11 @@ registerScheme([pdfModule.schemeEntry()]); // one call for all privileged scheme
 if (path.basename(app.getPath('userData')) === app.getName()) {
   app.setPath('userData', path.join(app.getPath('appData'), config.DATA_DIR));
 }
+// Linux: the keyring keeps the key of the stored data (sign-ins, account.bin)
+// under the name the app has while Chromium starts. Under a new name it would
+// find no key and make another one, and nothing stored could be opened any
+// more. So Alias has its former name until it is ready, before anything shows.
+if (config.IS_LINUX) app.setName(config.KEYRING_NAME);
 
 // Spell checking: the dictionaries Alias ships, never Google's servers, no
 // plain-text word lists (src/main/spelling.js). Every session is cut off
@@ -885,7 +890,7 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
   }
   updateReason = !packaged ? 'dev' : (pinned.ready && ['win32', 'linux'].includes(process.platform) ? null : 'setup');
   const ses = session.fromPartition(UPDATE_PARTITION);
-  ses.setUserAgent('SlowAutomatics-Alias-Update');
+  ses.setUserAgent('Alias-Update');
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   // Never over plain http, each hop of a redirect included (a release's
   // files come from a file store on another host): Electron's fetch does not
@@ -896,7 +901,7 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
   return new Updater({
     trust: updateReason ? updateTrust.loadTrust(null) : pinned,
     version: app.getVersion(),
-    product: APP_NAME,
+    product: updateTrust.PRODUCT,
     dir: path.join(app.getPath('userData'), 'updates'),
     fetchFn: (url, init) => ses.fetch(url, init),
     spawnFn,
@@ -1321,7 +1326,7 @@ async function saveReport(value) {
   const date = (ms) => new Date(ms).toISOString().slice(0, 10);
   const none = '  ' + t('keine');
   const lines = [
-    t('Auskunft aus SlowAutomatics Alias zu „{value}“', { value: rep.value }),
+    t('Auskunft aus Alias zu „{value}“', { value: rep.value }),
     t('Erstellt am {date} auf diesem PC.', { date: date(Date.now()) }),
     '',
     t('Zuordnungen (Platzhalter → echte Angabe):'),
@@ -1921,6 +1926,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
+    if (config.IS_LINUX) app.setName(APP_NAME); // Chromium has read the name for the keyring by now
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(IS_MAC
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])

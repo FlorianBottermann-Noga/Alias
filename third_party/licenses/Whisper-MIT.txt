@@ -1,5 +1,5 @@
 Whisper (code and model weights), https://github.com/openai/whisper
-Used by SlowAutomatics Alias for dictation, as the ONNX conversions published
+Used by Alias for dictation, as the ONNX conversions published
 by onnx-community on Hugging Face (whisper-large-v3-turbo, whisper-small,
 whisper-base; the revisions are pinned in speech-assets.json). The models are
 not shipped with the app: the user downloads one on request.

@@ -119,7 +119,7 @@ test('shortcut: paths with spaces and special characters stay one argument', () 
   assert.equal(execArg('/home/max/Projekte/Alias'), '"/home/max/Projekte/Alias"');
   assert.equal(execArg('/a b/100%'), '"/a b/100%%"');
   assert.equal(execArg('/a$b"c'), '"/a\\\\$b\\\\"c"');
-  const text = desktopEntry({ name: 'SlowAutomatics Alias', electron: '/p/electron', root: '/p q', icon: '/p q/icon.png', wmClass: pkg.name });
+  const text = desktopEntry({ name: 'Alias', electron: '/p/electron', root: '/p q', icon: '/p q/icon.png', wmClass: pkg.name });
   assert.match(text, /^\[Desktop Entry\]\n/);
   assert.match(text, /\nExec="\/p\/electron" "\/p q"\n/);
   assert.doesNotMatch(text, /no-sandbox/);

@@ -215,7 +215,7 @@ function buildCbom(version) {
     specVersion: '1.6',
     version: 1,
     metadata: {
-      component: { type: 'application', 'bom-ref': 'artifactdock', name: 'SlowAutomatics Alias', version: String(version) },
+      component: { type: 'application', 'bom-ref': 'artifactdock', name: 'Alias', version: String(version) },
       properties: INVENTORY.map((e) => ({ name: `artifactdock:inventory:${e.id}`, value: `${e.component} | ${e.provider} | Quantenrisiko: ${e.quantum}` })),
     },
     components,

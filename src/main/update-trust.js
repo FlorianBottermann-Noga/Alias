@@ -24,6 +24,11 @@ const crypto = require('crypto');
 
 const ENVELOPE_FORMAT = 'alias-update-envelope/1';
 const MANIFEST_FORMAT = 'alias-update/1';
+// The name Alias had until 0.37. It is signed along and never shown: installed
+// copies (and other programs, docs/PAKET-PRUEFEN.md) accept a manifest only
+// with exactly this product, this prefix and the package name below. A new
+// name in any of the three would cut every copy off from updates.
+const PRODUCT = 'SlowAutomatics Alias';
 const DOMAIN = Buffer.from('SlowAutomatics Alias update v1\0', 'utf8');
 const REQUIRED_ALGS = Object.freeze(['ed25519', 'ml-dsa-65']);
 const MAX_ENVELOPE_BYTES = 64 * 1024;
@@ -157,6 +162,7 @@ function sealEnvelope(manifest, privateKeys, { product } = {}) {
 module.exports = {
   ENVELOPE_FORMAT,
   MANIFEST_FORMAT,
+  PRODUCT,
   REQUIRED_ALGS,
   MAX_ENVELOPE_BYTES,
   VERSION,

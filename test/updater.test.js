@@ -33,10 +33,10 @@ function manifest(over = {}) {
     version: '0.25.0',
     released: '2026-12-09T10:00:00Z',
     file: {
-      name: 'SlowAutomatics-Alias-Setup-0.25.0.exe',
+      name: 'Alias-Setup-0.25.0.exe',
       size: INSTALLER.length,
       sha256: crypto.createHash('sha256').update(INSTALLER).digest('hex'),
-      url: 'https://updates.example.org/v0.25.0/SlowAutomatics-Alias-Setup-0.25.0.exe',
+      url: 'https://updates.example.org/v0.25.0/Alias-Setup-0.25.0.exe',
       ...(over.file || {}),
     },
     ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'file')),
@@ -455,7 +455,7 @@ test('the wait belongs to one release file: another one is fetched at once', asy
   let clock = Date.UTC(2026, 11, 9, 10);
   let envelope = trustLib.sealEnvelope(manifest(), PRIVATE);
   const calls = [];
-  const next = manifest({ version: '0.26.0', file: { name: 'SlowAutomatics-Alias-Setup-0.26.0.exe', url: 'https://updates.example.org/v0.26.0/SlowAutomatics-Alias-Setup-0.26.0.exe' } });
+  const next = manifest({ version: '0.26.0', file: { name: 'Alias-Setup-0.26.0.exe', url: 'https://updates.example.org/v0.26.0/Alias-Setup-0.26.0.exe' } });
   const u = new Updater({
     trust: TRUST, version: '0.24.0', product: PRODUCT, dir: tmp(), now: () => clock,
     fetchFn: async (url) => {

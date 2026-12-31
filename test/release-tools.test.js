@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 const REPO = 'example/alias';
 const FEED = `https://github.com/${REPO}/releases/latest/download/alias-update.json`;
 const VERSION = require('../package.json').version;
-const SETUP = `SlowAutomatics-Alias-Setup-${VERSION}.exe`;
+const SETUP = `Alias-Setup-${VERSION}.exe`;
 const PACKAGE = `slowautomatics-alias_${VERSION}_amd64.deb`;
 const NAMES = Object.values(tools.SECRETS);
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -144,7 +144,7 @@ test('check and sign: with the right secrets only, and only the files of the rel
   const sums = (...lines) => fs.writeFileSync(path.join(dist, 'SHA256SUMS.txt'), lines.map(([hash, name]) => `${hash}  ${name}\n`).join(''));
   assert.match(run('release-sign.js').text, /SHA256SUMS\.txt fehlt/);
   sums(['d'.repeat(64), SETUP], [sha(deb), PACKAGE]);
-  assert.match(run('release-sign.js').text, /Prüfsumme von SlowAutomatics-Alias-Setup-.* Nichts signiert/);
+  assert.match(run('release-sign.js').text, /Prüfsumme von Alias-Setup-.* Nichts signiert/);
   sums([sha(setup), SETUP], [sha(deb), PACKAGE]);
   assert.match(run('release-sign.js').text, /_amd64\.deb fehlt/);
   fs.writeFileSync(path.join(dist, PACKAGE), Buffer.concat([deb, Buffer.from('!')]));

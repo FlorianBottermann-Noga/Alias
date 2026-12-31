@@ -5,7 +5,6 @@
 # With CI_WAYLAND=1 all of it under Wayland (ci-desktop.sh).
 set -euo pipefail
 old=$1 new=$2
-program='/opt/SlowAutomatics Alias/slowautomatics-alias'
 data="$HOME/.config/ArtifactDock" work="$RUNNER_TEMP/update-work"
 mkdir -p "$work" pictures "$HOME/.pki/nssdb"
 . "$(dirname "$0")/ci-desktop.sh"
@@ -17,6 +16,8 @@ wait_for() { # what, seconds, command
   picture pictures/linux-failed.png; cat "$work/requests.log" 2>/dev/null || true; ls -la "$data/updates" 2>/dev/null || true
   echo "After $seconds seconds still not: $what"; exit 1
 }
+# The folder has the name of the app, which was "SlowAutomatics Alias" until 0.37.
+find_program() { program=$(dpkg -L slowautomatics-alias | grep -E '^/opt/[^/]+/slowautomatics-alias$'); say "program: $program"; }
 stopped() { ! pgrep -f "^$program"; }
 start_alias() { (setsid "$program" >/dev/null 2>&1 </dev/null &); wait_for 'a window of Alias' 60 alias_window; sleep 3; say 'Alias runs'; }
 stop_alias() { pkill -f "^$program" || true; wait_for 'Alias has quit' 30 stopped; say 'Alias closed'; }
@@ -38,6 +39,7 @@ ALIAS_INSTALL_FROM="$PWD/old" sh < install.sh
 wait_for 'a window of Alias' 60 alias_window
 sleep 6
 is_version "$old"
+find_program; before_program=$program
 stop_alias
 node scripts/ci-update.js prepare
 before=$(node scripts/ci-update.js fingerprint)
@@ -64,6 +66,11 @@ ALIAS_INSTALL_FROM="$PWD/new" sh < install.sh
 wait_for 'a window of Alias' 60 alias_window
 sleep 8; picture pictures/linux-after.png
 is_version "$new"
+find_program
+if [ "$program" != "$before_program" ]; then test ! -e "$(dirname "$before_program")"; say 'the old folder is gone'; fi
+grep -qx 'Name=Alias' /usr/share/applications/slowautomatics-alias.desktop
+# The rule for the sandbox follows the program to its folder.
+grep -q '^slowautomatics-alias' "/proc/$(pgrep -o -f "^$program")/attr/current"
 nothing_kept || { echo 'The old note was not cleaned up.'; exit 1; }
 stop_alias
 after=$(node scripts/ci-update.js fingerprint)

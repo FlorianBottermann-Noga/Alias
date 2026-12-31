@@ -1,4 +1,4 @@
-# Barrierefreiheit von SlowAutomatics Alias
+# Barrierefreiheit von Alias
 
 Stand: 25. Dezember 2026.
 

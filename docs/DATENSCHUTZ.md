@@ -137,7 +137,7 @@ vorhanden.
 
 | Feld | Beispiel (anpassen) |
 | --- | --- |
-| Bezeichnung | Nutzung von KI-Assistenten mit vorgeschalteter Pseudonymisierung (SlowAutomatics Alias) |
+| Bezeichnung | Nutzung von KI-Assistenten mit vorgeschalteter Pseudonymisierung (Alias) |
 | Zweck | Texte entwerfen, zusammenfassen, übersetzen; Daten Dritter werden vor dem Senden pseudonymisiert |
 | Kategorien betroffener Personen | z. B. Kundinnen und Kunden, Beschäftigte, Ansprechpartner |
 | Kategorien personenbezogener Daten | Namen, Kontaktdaten, Kennnummern, Inhalte von Schreiben; besondere Kategorien (Art. 9) nur nach eigener Prüfung |

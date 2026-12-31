@@ -4,7 +4,7 @@
 # the removal. Without ALIAS_INSTALL_FROM everything comes from the published
 # release. With CI_WAYLAND=1 all of it under Wayland (ci-desktop.sh).
 set -euo pipefail
-program='/opt/SlowAutomatics Alias/slowautomatics-alias'
+program='/opt/Alias/slowautomatics-alias'
 . "$(dirname "$0")/ci-desktop.sh"
 
 install_alias() {
@@ -63,6 +63,7 @@ fi
 
 desktop-file-validate /usr/share/applications/slowautomatics-alias.desktop 2>/dev/null || true
 grep -E '^(Name|Exec|StartupWMClass)=' /usr/share/applications/slowautomatics-alias.desktop
+grep -qx 'Name=Alias' /usr/share/applications/slowautomatics-alias.desktop
 sudo apt-get remove -y slowautomatics-alias >/dev/null
 test ! -e "$program"
 echo 'removed again'

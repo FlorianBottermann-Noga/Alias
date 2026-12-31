@@ -175,7 +175,7 @@ jobs:
           latest=true
           if [ "$(printf '%s\n' "$newest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" != "$GITHUB_REF_NAME" ]; then latest=false; fi
           # gh uploads into a draft and publishes it once every file is there.
-          gh release create "$GITHUB_REF_NAME" release/* --latest="$latest" --verify-tag --title "SlowAutomatics Alias $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --latest="$latest" --verify-tag --title "Alias $version" --notes-file notes.md
 
   # The published release from the internet: the commands of the README, and
   # Alias asks it for updates.

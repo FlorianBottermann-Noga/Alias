@@ -1,11 +1,11 @@
-# SlowAutomatics Alias – notes for contributors and coding agents
+# Alias – notes for contributors and coding agents
 
 Electron desktop app for Windows and Linux (Ubuntu first; see "Linux" below): a sidebar of vertical tabs, each tab a
 web page in its own `WebContentsView`, plus local **pseudonymisation** (in
 code: the "shield") that replaces personal data before it reaches cloud AI
 services. In the UI it is always called "Pseudonymisierung", never "Schild".
 
-SlowAutomatics Alias ("Alias"; formerly Paravent, before that ArtifactDock) is a standalone project. It is not part of, and does not depend
+Alias (formerly SlowAutomatics Alias, Paravent, and first ArtifactDock) is a standalone project. It is not part of, and does not depend
 on, any other project.
 
 ## What Alias should be
@@ -255,11 +255,23 @@ background, only in greys: `assets/icon-dark.*` / `icon-light.*` from
 `npm run icons` (line width per size: `strokeFor`); the window icon follows
 `nativeTheme`. Tabs without a site icon get a single-colour tile with the
 initial, never a colour of their own.
-The app was renamed from ArtifactDock to Paravent in 0.13.0 and to
-SlowAutomatics Alias (`config.APP_NAME`, short "Alias" in running text) in
-0.15.0; the data
-folder (`config.DATA_DIR`), `appId`, partitions and `adk-` ids keep the
-old name on purpose (existing data, sign-ins, vaults).
+The app was renamed from ArtifactDock to Paravent in 0.13.0, to
+SlowAutomatics Alias in 0.15.0 and to **Alias** (`config.APP_NAME`) in 0.38.0.
+Whatever a user sees says "Alias" and nothing else. Old names stay on purpose
+where another name would cost users their data or their updates
+(`test/name.test.js` has the list):
+- `ArtifactDock`: the data folder (`config.DATA_DIR`), `appId`, partitions and
+  `adk-` ids (existing data, sign-ins, vaults).
+- `SlowAutomatics Alias` in the signed update manifest (`PRODUCT` and `DOMAIN`
+  in `update-trust.js`): installed copies accept no other.
+- `config.KEYRING_NAME`: on Linux the keyring has the key of the stored data
+  under the app's name. main.js sets the former name until `ready`; without
+  that nothing stored could be opened any more (measured).
+- `slowautomatics-alias`: the Linux package, its program and its desktop entry
+  (copies since 0.36 check the package's file name; a program called `alias`
+  would clash with the shell's own command).
+The author's brand "SlowAutomatics" stays in the copyright, never in the
+name of the app.
 
 UI wording (keep it uniform): the left "Seitenleiste", the right "rechte
 Leiste" (panel "Pseudonymisierung"); "privater Tab" (never "Wegwerf-Tab";
@@ -1167,7 +1179,7 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
 - **Never test against real AI services automatically.** `smoke-shield.js`
   uses a local mock server; ChatGPT, Claude and Gemini are tested by
   hand, with one's own login.
-- Branding: "SlowAutomatics Alias" (short: "Alias"), always marked as unofficial and not affiliated with
+- Branding: "Alias" (the maintainer's decision, 2026-12-31), always marked as unofficial and not affiliated with
   Anthropic or any other provider. No provider logos.
 - **Open source, GPL-3.0-only** (owner's decision, 2026-12-30; before that
   PolyForm Noncommercial). `LICENSE` is the unchanged original text, so that

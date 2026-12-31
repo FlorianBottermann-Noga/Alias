@@ -1,4 +1,4 @@
-# Kryptografie in SlowAutomatics Alias – Inventar und Bewertung
+# Kryptografie in Alias – Inventar und Bewertung
 
 Stand 0.37.0 (Dezember 2026). Maßstab: BSI TR-02102-1 (Version 2026-01) und die *Leitlinie zur Umstellung auf PQC* (BMDS/BMI/BSI, September 2026). Dieses Dokument ist das Krypto-Inventar im Sinne der Leitlinie (Abschnitt 4.3): Welche kryptografischen Verfahren nutzt Alias, wofür, wie stark sind sie durch Quantencomputer bedroht, und was folgt daraus.
 

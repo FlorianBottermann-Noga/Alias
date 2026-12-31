@@ -627,7 +627,7 @@ function docToDocx(doc, opts) {
       + ' xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/"'
       + ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
       + (title ? `<dc:title>${escXml(title)}</dc:title>` : '') + '</cp:coreProperties>'],
-    ['docProps/app.xml', HEAD + `<Properties xmlns="${NS.ep}" xmlns:vt="${NS.vt}"><Application>SlowAutomatics Alias</Application></Properties>`],
+    ['docProps/app.xml', HEAD + `<Properties xmlns="${NS.ep}" xmlns:vt="${NS.vt}"><Application>Alias</Application></Properties>`],
   ];
   return writeZip(parts.map(([name, xml]) => ({ name, data: Buffer.from(xml, 'utf8') })));
 }

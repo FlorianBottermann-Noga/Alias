@@ -27,8 +27,8 @@ const { APP_ID } = require('../src/main/config');
 const { DESKTOP_FILE, desktopEntry } = require('./linux-desktop');
 
 const ROOT = path.join(__dirname, '..');
-const NAME = 'SlowAutomatics Alias (aktuell).lnk';
-const OLD_NAMES = ['ArtifactDock (aktuell).lnk', 'Paravent (aktuell).lnk'];
+const NAME = 'Alias (aktuell).lnk';
+const OLD_NAMES = ['ArtifactDock (aktuell).lnk', 'Paravent (aktuell).lnk', 'SlowAutomatics Alias (aktuell).lnk'];
 
 /** Start menu shortcuts (top level and one folder down) that start this electron.exe: our icon. */
 function fixStartMenu(icon) {
@@ -58,7 +58,7 @@ function fixStartMenu(icon) {
 
 function linuxShortcut() {
   const text = desktopEntry({
-    name: 'SlowAutomatics Alias',
+    name: 'Alias',
     electron: process.execPath,
     root: ROOT,
     icon: path.join(ROOT, 'assets', nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon-light.png'),
@@ -92,7 +92,7 @@ app.whenReady().then(() => {
       target: process.execPath,
       args: `"${ROOT}"`,
       cwd: ROOT,
-      description: 'SlowAutomatics Alias',
+      description: 'Alias',
       icon,
       iconIndex: 0,
       appUserModelId: APP_ID,

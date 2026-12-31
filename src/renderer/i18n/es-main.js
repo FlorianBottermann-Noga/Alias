@@ -369,7 +369,7 @@
   'Wenn du neu beginnst, sind diese Daten danach leer: die Zuordnungen der Platzhalter, „Meine Angaben“, deine eigenen Listen, „Dokumente“ und die geschützten Ordner. Die alten Dateien werden nicht gelöscht. Alias legt sie unlesbar zur Seite. Deine Tabs und Anmeldungen bleiben erhalten.': 'Si empiezas de nuevo, lo siguiente quedará vacío: las correspondencias de los marcadores, «Mis datos», tus propias listas, «Documentos» y las carpetas protegidas. Los archivos antiguos no se borran. Alias los aparta como ilegibles. Tus pestañas e inicios de sesión se mantienen.',
   '„Dokumente“ und geschützte Ordner': '«Documentos» y carpetas protegidas',
   'Früherer Tab (geschlossen)': 'Pestaña anterior (cerrada)',
-  'Auskunft aus SlowAutomatics Alias zu „{value}“': 'Información de SlowAutomatics Alias sobre «{value}»',
+  'Auskunft aus Alias zu „{value}“': 'Información de Alias sobre «{value}»',
   'Erstellt am {date} auf diesem PC.': 'Creado el {date} en este PC.',
   'Zuordnungen (Platzhalter → echte Angabe):': 'Correspondencias (marcador → dato real):',
   'angelegt {date}': 'creada el {date}',

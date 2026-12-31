@@ -1,4 +1,4 @@
-; SlowAutomatics Alias – additions to electron-builder's assisted NSIS installer.
+; Alias – additions to electron-builder's assisted NSIS installer.
 ;
 ; Run by hand while Alias is already installed, the installer says so: a first
 ; page names the installed and the new version ("update", "same" version again,
@@ -27,6 +27,7 @@ Var aliasInstTitle
 Var aliasInstText
 Var aliasFinishTitle
 Var aliasFinishText
+Var aliasNoDesktopLink ; "1": the update must not bring back a desktop shortcut the user deleted
 
 !macro customHeader
   Caption "$aliasCaption"
@@ -146,6 +147,40 @@ Var aliasFinishText
   ${ElseIf} $aliasMode == "older"
     StrCpy $aliasWelcomeTitle "$(aliasWelcomeTitleOlder)"
     StrCpy $aliasWelcomeText "$(aliasWelcomeTextOlder)"
+  ${EndIf}
+!macroend
+
+; Until 0.37 the app was called "SlowAutomatics Alias", its program and its
+; shortcuts too. electron-builder removes the old shortcuts with the old
+; version and makes both anew, because the program has another name. Two things
+; it does not see:
+; - A desktop shortcut the user had deleted would come back with the update.
+; - A button pinned to the taskbar starts the old program, which is gone.
+!define ALIAS_OLD_NAME "SlowAutomatics Alias"
+
+!macro customInit
+  StrCpy $aliasNoDesktopLink ""
+  ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" ShortcutName
+  ${If} ${isUpdated}
+  ${AndIf} $R0 == "${ALIAS_OLD_NAME}"
+  ${AndIfNot} ${FileExists} "$DESKTOP\${ALIAS_OLD_NAME}.lnk"
+    StrCpy $aliasNoDesktopLink "1"
+  ${EndIf}
+!macroend
+
+!macro customInstall
+  ${If} $aliasNoDesktopLink == "1"
+    Delete "$newDesktopLink"
+  ${EndIf}
+  SetShellVarContext current ; pinned buttons belong to the user
+  StrCpy $R0 "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${ALIAS_OLD_NAME}.lnk"
+  ${If} ${FileExists} "$R0"
+    CreateShortCut "$R0" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    WinShell::SetLnkAUMI "$R0" "${APP_ID}"
+    ClearErrors
+  ${EndIf}
+  ${If} $installMode == "all"
+    SetShellVarContext all
   ${EndIf}
 !macroend
 

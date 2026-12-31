@@ -177,7 +177,7 @@ class Folders {
     const parent = path.dirname(folder);
     const name = path.basename(folder) || t('Laufwerk');
     if (parent && parent !== folder) return path.join(parent, t('{name} (pseudonymisiert)', { name }));
-    return path.join(os.homedir(), 'Documents', 'SlowAutomatics Alias', t('{name} (pseudonymisiert)', { name: name.replace(/[:\\]/g, '') }));
+    return path.join(os.homedir(), 'Documents', 'Alias', t('{name} (pseudonymisiert)', { name: name.replace(/[:\\]/g, '') }));
   }
 
   /** Checks a folder the user picked; returns an error text or null. */

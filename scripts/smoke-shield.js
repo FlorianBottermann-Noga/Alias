@@ -3897,7 +3897,7 @@ async function updateStep() {
   const foreign = keyPair('ed25519');
   const signWith = [{ alg: 'ed25519', key: ed.privateKey }, { alg: 'ml-dsa-65', key: ml.privateKey }];
   const installer = Buffer.from('MZ smoke installer, never run');
-  const name = 'SlowAutomatics-Alias-Setup-999.0.0.exe';
+  const name = 'Alias-Setup-999.0.0.exe';
   const files = {};
   const requests = [];
   let feedHits = 0;
@@ -3919,7 +3919,7 @@ async function updateStep() {
   session.fromPartition('adk-update').setCertificateVerifyProc((req, cb) => cb(/\.test$/.test(req.hostname) ? 0 : -3));
   const manifest = (version, file = {}) => ({
     format: trustLib.MANIFEST_FORMAT,
-    product: 'SlowAutomatics Alias',
+    product: trustLib.PRODUCT,
     version,
     released: new Date().toISOString(),
     file: { name, size: installer.length, sha256: crypto.createHash('sha256').update(installer).digest('hex'), url: fileUrl, ...file },
@@ -3953,7 +3953,7 @@ async function updateStep() {
     files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), signWith);
     requests.length = 0;
     const newer = await checkNow(['newer', 'ready', 'error']);
-    check('updates: on Linux a newer version is told, nothing is downloaded', newer && newer.status === 'newer' && newer.version === '999.0.0' && requests.every((r) => r.url === '/alias-update.json' && !r.cookie && r.ua === 'SlowAutomatics-Alias-Update') && inDir().join() === 'pending.json', { newer, requests, dir: inDir() });
+    check('updates: on Linux a newer version is told, nothing is downloaded', newer && newer.status === 'newer' && newer.version === '999.0.0' && requests.every((r) => r.url === '/alias-update.json' && !r.cookie && r.ua === 'Alias-Update') && inDir().join() === 'pending.json', { newer, requests, dir: inDir() });
     check('updates: on Linux a notice names the version', Boolean(await toast('Version 999.0.0 ist da.')));
     check('updates: on Linux the switch speaks of telling, not of installing', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('sagt dir Bescheid')`));
     check('updates: on Linux the settings offer the command', /Version 999\.0\.0 ist da\. Kopiere den Befehl/.test(await statusText()) && await ui(`!document.querySelector('#update-copy').hidden && document.querySelector('#update-restart').hidden`), await statusText());
@@ -3973,7 +3973,7 @@ async function updateStep() {
   files['/alias-update.json'] = trustLib.sealEnvelope(manifest(app.getVersion()), signWith);
   const cur = await checkNow(['current', 'error']);
   check('updates: the same version counts as current', cur && cur.status === 'current' && /ist aktuell/.test(await statusText()), { cur, text: await statusText() });
-  check('updates: the check sends no cookie and no version', requests.length > 0 && requests.every((r) => !r.cookie && r.ua === 'SlowAutomatics-Alias-Update'), requests);
+  check('updates: the check sends no cookie and no version', requests.length > 0 && requests.every((r) => !r.cookie && r.ua === 'Alias-Update'), requests);
 
   // Tampered: the manifest points elsewhere, the signatures do not match.
   const env = JSON.parse(trustLib.sealEnvelope(manifest('999.0.0'), signWith));

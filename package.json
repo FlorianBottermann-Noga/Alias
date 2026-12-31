@@ -1,8 +1,8 @@
 {
   "name": "slowautomatics-alias",
-  "productName": "SlowAutomatics Alias",
-  "version": "0.37.0",
-  "description": "SlowAutomatics Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
+  "productName": "Alias",
+  "version": "0.38.0",
+  "description": "Alias – vertikale Tabs für KI-Assistenten, Web-Apps, Claude-Artefakte und freies Surfen – mit lokaler Pseudonymisierung persönlicher Daten und abgesicherten Browser-Tabs. Inoffiziell, mit keinem Anbieter verbunden.",
   "main": "src/main/main.js",
   "desktopName": "slowautomatics-alias.desktop",
   "private": true,
@@ -44,7 +44,7 @@
   },
   "build": {
     "appId": "io.github.artifactdock",
-    "productName": "SlowAutomatics Alias",
+    "productName": "Alias",
     "copyright": "© 2026 Florian Bottermann-Noga (SlowAutomatics) – inoffiziell, mit keinem Anbieter verbunden",
     "files": [
       "src/**/*",
@@ -79,7 +79,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SlowAutomatics Alias",
+      "shortcutName": "Alias",
       "license": "assets/installer-license.rtf",
       "include": "assets/installer.nsh",
       "installerLanguages": [
@@ -88,7 +88,7 @@
         "fr_FR",
         "es_ES"
       ],
-      "artifactName": "SlowAutomatics-Alias-Setup-${version}.${ext}"
+      "artifactName": "Alias-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [

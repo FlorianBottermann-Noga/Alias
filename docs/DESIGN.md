@@ -1,4 +1,4 @@
-# SlowAutomatics Alias – Gestaltung
+# Alias – Gestaltung
 
 Stand 0.28.0. Diese Datei hält fest, wie Alias aussieht und warum. Die
 Werte stehen als CSS-Variablen in `src/renderer/styles.css` (`:root`, dunkel
