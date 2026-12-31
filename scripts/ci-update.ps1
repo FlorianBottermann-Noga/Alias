@@ -153,7 +153,7 @@ if ($Scenario -eq 'refuse') {
   Assert-Shortcuts
   Start-Sleep -Seconds 8
   Save-Picture 'after'
-  $running = @(Get-Process -Name $name).Count
+  $running = @(Get-Process -Name $name -ErrorAction SilentlyContinue).Count
   if ($running -lt 3) { throw "Only $running processes: the pages do not run." }
   # The setup that restarted Alias still runs for a moment; Alias tries again after 30 seconds.
   Wait-For 'the setup file is deleted' 60 { -not (Get-ChildItem $updates -ErrorAction SilentlyContinue) } | Out-Null
