@@ -58,6 +58,8 @@ main() {
   say 'The checksum is right. Installing, sudo may ask for your password ...' 'Die Prüfsumme stimmt. Alias wird installiert, sudo fragt vielleicht nach deinem Passwort ...'
   apt_install || { as_root apt-get update </dev/null && apt_install; } || fail 'The package could not be installed.' 'Das Paket ließ sich nicht installieren.'
 
+  # Which of the two folders it is depends on the version just installed.
+  [ -x "$PROGRAM" ] || PROGRAM=$OLD_PROGRAM
   # Never as root: Alias does not run without the browser sandbox.
   if [ "$(id -u)" -ne 0 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     (setsid "$PROGRAM" >/dev/null 2>&1 </dev/null &)

@@ -28,6 +28,7 @@ test('both scripts take the files the build writes', () => {
   // The scripts come from main: until the first release with the new name is out, they install the one before.
   assert.match(`${'0'.repeat(64)}  SlowAutomatics-Alias-Setup-0.37.0.exe`, new RegExp(winPattern));
   assert.ok(read('install.sh').includes('slowautomatics-alias_'));
+  assert.match(read('install.sh'), /apt_install \|\|[^]*\[ -x "\$PROGRAM" \] \|\| PROGRAM=\$OLD_PROGRAM[^]*setsid "\$PROGRAM"/, 'starts the version just installed, in the old folder too');
   assert.match(deb, /^slowautomatics-alias_\d+\.\d+\.\d+_amd64\.deb$/);
 });
 
