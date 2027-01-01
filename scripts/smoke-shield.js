@@ -996,8 +996,13 @@ async function run() {
   // 11a. Settings: default search engine from the usual list, or an own one.
   dockApp.getWindow().webContents.send('command', 'settings');
   check('settings open', await waitFor(() => isOpen('#settings'), 3000));
-  await ui(`document.querySelector('.page-nav-item[data-page="tabs"]').click()`);
-  check('the search engine and the link target are on the page "Tabs"', await ui(`(() => { const p = document.querySelector('.page-sec[data-page="tabs"]'); return !p.hidden && p.contains(document.querySelector('#engine-list')) && p.contains(document.querySelector('#setting-links')); })()`));
+  // It was on the page "Tabs" from 0.31 to 0.38, and was not found there.
+  check('the search engine is on the first page of the settings, seen without scrolling', await ui(`(() => {
+    const list = document.querySelector('#engine-list');
+    const box = list.getBoundingClientRect();
+    return document.querySelector('.page-sec[data-page="general"]').contains(list) && list.checkVisibility()
+      && document.querySelector('#page-body').scrollTop === 0 && box.top > 0 && box.bottom <= window.innerHeight;
+  })()`), await ui(`(() => { const b = document.querySelector('#engine-list').getBoundingClientRect(); return { top: b.top, bottom: b.bottom, window: window.innerHeight }; })()`));
   const engines = await ui(`[...document.querySelectorAll('#engine-list .engine-name')].map((x) => x.textContent)`);
   check('usual search engines offered', ['Google', 'Bing', 'DuckDuckGo', 'Ecosia', 'Startpage', 'Brave Search', 'Qwant'].every((n) => engines.includes(n)) && engines.includes('Eigene Suchmaschine'), engines);
   await ui(`document.querySelector('#engine-list input[value="google"]').click()`);
@@ -2392,6 +2397,7 @@ async function run() {
   await ui(`document.querySelector('.page-nav-item[data-page="files"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
   check('arrow keys move through the pages', await ui(`!document.querySelector('.page-sec[data-page="tabs"]').hidden`));
   check('settings › Tabs: the developer tools switch, off, folded under "Erweitert"', await ui(`!document.querySelector('#setting-devtools').checked && document.querySelector('#tabs-advanced').contains(document.querySelector('#setting-devtools')) && !document.querySelector('#tabs-advanced').open`));
+  check('settings › Tabs: where links from services open', await ui(`document.querySelector('.page-sec[data-page="tabs"]').contains(document.querySelector('#setting-links')) && document.querySelector('#setting-links').checkVisibility()`));
   await capture('shield-25g-prefs-tabs');
   await ui(`document.querySelector('.page-nav-item[data-page="shield"]').click()`);
   await ui(`(() => { const t = document.querySelector('#composer-toggle'); t.checked = false; t.dispatchEvent(new Event('change')); })()`);

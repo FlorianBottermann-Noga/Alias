@@ -763,6 +763,17 @@
             <button type="button" data-lang="es" role="radio" lang="es" translate="no">Español</button>
           </div>
 
+          <h2>Standard-Suchmaschine</h2>
+          <p class="fine">Alias sucht mit der gewählten Suchmaschine, wenn du in die Adressleiste eines Browser-Tabs einen Suchbegriff tippst. Das gilt auch für „Im Web suchen“ im Rechtsklick-Menü.</p>
+          <div id="engine-list" class="engine-list" role="radiogroup" aria-label="Standard-Suchmaschine"></div>
+          <div id="custom-engine" class="custom-engine" hidden>
+            <label><span>Name</span><input id="custom-name" type="text" maxlength="60" spellcheck="false" placeholder="Zum Beispiel: Meine Suche"></label>
+            <label><span>Adresse für Suchanfragen</span><input id="custom-url" type="text" spellcheck="false" placeholder="https://example.org/suche?q=%s"></label>
+            <p class="fine">Setze <code>%s</code> an die Stelle, an der der Suchbegriff stehen soll.</p>
+            <p id="custom-error" class="error" role="alert" hidden></p>
+            <div><button type="button" id="custom-save" class="btn small primary">Speichern</button></div>
+          </div>
+
           <h2>Schriftgröße</h2>
           <label class="switch-row select-row">
             <span><small>Diese Größe gilt für die Oberfläche von Alias. Seiten in den Tabs vergrößerst du mit Strg und + oder −.</small></span>
@@ -1014,17 +1025,6 @@
         </div>
 
         <div class="page-sec" data-page="tabs" hidden>
-          <h2>Standard-Suchmaschine</h2>
-          <p class="fine">Alias sucht mit der gewählten Suchmaschine, wenn du in die Adressleiste eines Browser-Tabs einen Suchbegriff tippst. Das gilt auch für „Im Web suchen“ im Rechtsklick-Menü.</p>
-          <div id="engine-list" class="engine-list" role="radiogroup" aria-label="Standard-Suchmaschine"></div>
-          <div id="custom-engine" class="custom-engine" hidden>
-            <label><span>Name</span><input id="custom-name" type="text" maxlength="60" spellcheck="false" placeholder="Zum Beispiel: Meine Suche"></label>
-            <label><span>Adresse für Suchanfragen</span><input id="custom-url" type="text" spellcheck="false" placeholder="https://example.org/suche?q=%s"></label>
-            <p class="fine">Setze <code>%s</code> an die Stelle, an der der Suchbegriff stehen soll.</p>
-            <p id="custom-error" class="error" role="alert" hidden></p>
-            <div><button type="button" id="custom-save" class="btn small primary">Speichern</button></div>
-          </div>
-
           <h2>Links aus Diensten und KI-Antworten</h2>
           <p class="fine">Manchmal will ein Dienst einen Link in einem neuen Fenster öffnen, zum Beispiel eine Quelle in einer KI-Antwort. Wähle, wo Alias solche Links öffnet.</p>
           <div id="setting-links" class="segmented" role="radiogroup" aria-label="Links aus Diensten und KI-Antworten">
@@ -1157,7 +1157,7 @@
           <h2>Dienste, Browser-Tabs und Artefakte</h2>
           <dl class="help-list">
             <dt>Dienst</dt><dd>Ein Tab für eine Anwendung im Internet wie WhatsApp, Gmail oder ChatGPT, ohne Adressleiste. Du fügst ihn mit dem Plus neben „Dienste“ hinzu. Jeder Dienst-Tab hat seine eigene Anmeldung. So kannst du zum Beispiel zwei Gmail-Konten nebeneinander nutzen.</dd>
-            <dt>Browser-Tab</dt><dd>Zum freien Surfen, mit Adressleiste und Suche (Strg+T). Ungeschützte Browser-Tabs teilen sich Anmeldungen und Cookies. Geschützte Browser-Tabs teilen sich eigene Anmeldungen und Cookies, getrennt von den ungeschützten. Für alle Browser-Tabs gelten außerdem „Nur sichere Verbindungen“ und der Tracking-Schutz.</dd>
+            <dt>Browser-Tab</dt><dd>Zum freien Surfen, mit Adressleiste und Suche (Strg+T). Die Suchmaschine wählst du unter Einstellungen › Allgemein. Ungeschützte Browser-Tabs teilen sich Anmeldungen und Cookies. Geschützte Browser-Tabs teilen sich eigene Anmeldungen und Cookies, getrennt von den ungeschützten. Für alle Browser-Tabs gelten außerdem „Nur sichere Verbindungen“ und der Tracking-Schutz.</dd>
             <dt>Privater Tab</dt><dd>Ein privater Tab speichert nichts auf deinem PC und kennt keine deiner Anmeldungen. Wenn du ihn schließt, sind Verlauf, Cookies und Anmeldungen weg. Du öffnest ihn mit Strg+Umschalt+N.</dd>
             <dt>Lesemodus</dt><dd>In Browser-Tabs zeigt das Symbol mit dem Buch oben (F9) einen Artikel wie eine Buchseite: nur den Text und die Bilder des Artikels, ohne Werbung und Menüs. Oben rechts stellst du unter „Aa“ die Schriftgröße, die Schrift und die Farben ein und schaltest die Bilder aus. „Inhalt“ springt zu einer Zwischenüberschrift, „Zur Seite“ führt zurück. Die Seite selbst bleibt, wie sie ist. Klickst du im Lesemodus auf einen Link, öffnet er sich im selben Tab. Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, dann zeigt auch der Lesemodus nur diesen Anfang.</dd>
             <dt>Claude-Artefakt</dt><dd>Ein veröffentlichtes Claude-Artefakt in einem eigenen Tab. Alle Artefakte teilen sich eine Anmeldung bei Claude.</dd>

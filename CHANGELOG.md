@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.38.1 – 2027-01-01
+
+- **Suchmaschine wieder leicht zu finden:** Die Auswahl der Standard-Suchmaschine steht wieder auf der ersten Seite der Einstellungen, unter „Allgemein“ gleich nach der Sprache. Seit 0.31.0 war sie unter „Tabs“ versteckt. Zur Wahl stehen Google, Bing, Yahoo, DuckDuckGo, Ecosia, Qwant, Startpage, Brave Search, Mojeek und eine eigene. Deine bisherige Wahl bleibt erhalten.
+
 ## 0.38.0 – 2026-12-31
 
 **Neuer Name: Alias**

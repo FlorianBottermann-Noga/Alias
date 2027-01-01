@@ -116,7 +116,8 @@ likewise `#tabs-advanced` (Entwicklerwerkzeuge) and `#files-advanced`
 ("Erweitert: Geschützte Ordner", open when a folder exists);
 `#entries-advanced` on "Zuordnungen" holds "Auskunft und Löschen zu
 einer Person" and "Speichern und aufbewahren" and stays as the user left
-it. "Tabs" holds the search engine, the target of links from services and
+it. "Allgemein" holds the search engine, right below the language (it was on
+"Tabs" from 0.31 to 0.38 and was not found there). "Tabs" holds the target of links from services and
 the permissions; explanations in the settings are one or two short
 sentences, the long version lives in the help, which starts with a jump
 list of its headings (`#help-toc`, `renderHelpToc`). Under 1000 px the
