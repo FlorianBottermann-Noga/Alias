@@ -61,7 +61,7 @@ Auf der Seite stehen immer nur Platzhalter. Zeigst du mit der Maus auf einen, si
 | | |
 | --- | --- |
 | **Texte** | Personen, Organisationen, Adressen, E-Mail-Adressen, Telefonnummern, IBANs, Karten- und Kennnummern, Passwörter, API-Schlüssel und besondere Angaben, etwa zur Gesundheit. Auf Deutsch, Englisch, Französisch und Spanisch, egal in welcher Sprache die Oberfläche ist. |
-| **Dateien** | Word, Excel, PowerPoint, PDF, E-Mails, Textdateien und die Metadaten von Fotos pseudonymisiert Alias vor dem Hochladen. Heruntergeladene Antworten bekommen die echten Angaben zurück. |
+| **Dateien** | Word, Excel, PowerPoint, PDFs mit Text, E-Mails, Textdateien und die Metadaten von Fotos pseudonymisiert Alias vor dem Hochladen. Heruntergeladene Antworten bekommen die echten Angaben zurück. |
 | **Dokumente** | Eine verschlüsselte Ablage auf deinem PC: Dokumente vorbereiten, an eine KI senden und ihre Antworten dazulegen. |
 | **Diktat** | Sprechen statt tippen. Die Spracherkennung läuft auf deinem PC. |
 | **Browser** | Senkrechte Tabs, eine eigene Anmeldung für jeden Dienst, private Tabs, HTTPS zuerst, Tracking-Schutz und ein Lesemodus wie eine Buchseite. |
@@ -88,7 +88,7 @@ Selbst nachmessen kannst du mit `npm run eval:model`, siehe [Entwicklung](docs/D
 
 - **Pseudonymisierung, keine Anonymisierung.** Der Zusammenhang deines Textes bleibt lesbar. Wer genug weiß, kann Personen vielleicht trotzdem erkennen.
 - **Dein Konto und deine IP-Adresse** bleiben für den Dienst sichtbar.
-- **Bilder und Scans:** Alias entfernt nur die Metadaten. Was darauf zu sehen ist, prüft es nicht.
+- **Bilder und Scans:** Bei Fotos entfernt Alias nur die Metadaten. Was darauf zu sehen ist, prüft es nicht. Auch gescannte PDFs ohne Text kann es nicht prüfen. Sie gehen nur hinaus, wenn du das ausdrücklich ankreuzt.
 - **Live-Verbindungen (WebSocket)** lassen sich nicht umschreiben. Alias warnt dich, wenn darüber eine geschützte Angabe hinausgeht.
 - **Dienste ändern ihre Seiten.** Prüfe nach einer Änderung kurz, ob dein Text weiter mit Platzhaltern ankommt.
 

@@ -61,7 +61,7 @@ The page only ever shows placeholders. Hover over one and Alias shows you the re
 | | |
 | --- | --- |
 | **Text** | People, organisations, addresses, email addresses, phone numbers, IBANs, card and ID numbers, passwords, API keys and special categories of data such as health. In German, English, French and Spanish, whatever language the interface uses. |
-| **Files** | Word, Excel, PowerPoint, PDF, emails, text files and photo metadata are pseudonymised before the upload. Downloaded answers get the real details back. |
+| **Files** | Word, Excel, PowerPoint, PDFs with text, emails, text files and photo metadata are pseudonymised before the upload. Downloaded answers get the real details back. |
 | **Documents** | An encrypted library on your PC: prepare documents, send them to an AI and file its answers with them. |
 | **Dictation** | Speak instead of typing. The speech recognition runs on your PC. |
 | **Browser** | Vertical tabs, a separate sign-in for every service, private tabs, HTTPS first, tracking protection and a reading mode like a page in a book. |
@@ -88,7 +88,7 @@ Measure it yourself with `npm run eval:model`, see [Development](docs/DEVELOPMEN
 
 - **Pseudonymisation, not anonymisation.** The context of your text stays readable. Someone who knows enough may still recognise people.
 - **Your account and your IP address** stay visible to the service.
-- **Pictures and scans:** Alias removes only the metadata. It does not check what can be seen on them.
+- **Pictures and scans:** Alias removes only the metadata from photos. It does not check what can be seen on them. It cannot check scanned PDFs without text either. They only go out if you expressly tick a box.
 - **Live connections (WebSocket)** cannot be rewritten. Alias warns you if a protected detail goes out over one.
 - **Services change their sites.** Test briefly after a change whether your text still arrives with placeholders.
 

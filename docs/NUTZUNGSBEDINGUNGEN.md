@@ -1,6 +1,6 @@
 # Nutzungsbedingungen von Alias
 
-Stand: 30. Dezember 2026. Diese Bedingungen gelten für die Nutzung von Alias. Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
+Stand: 1. Januar 2027. Diese Bedingungen gelten für die Nutzung von Alias. Alias fragt beim ersten Start nach deiner Zustimmung und erneut, wenn sich diese Bedingungen ändern; ohne Zustimmung lässt sich Alias nicht nutzen. Das Installationsprogramm zeigt sie ebenfalls zur Zustimmung an. In der App: Zahnrad unten links › *Nutzungsbedingungen*.
 
 ## 1. Was Alias ist
 
@@ -12,7 +12,7 @@ Alias zeigt Web-Dienste, KI-Assistenten und Webseiten als Tabs und kann persönl
 - **Prüfe das Ergebnis der Pseudonymisierung deshalb jedes Mal selbst, bevor du etwas absendest oder hochlädst** – in der rechten Leiste unter „So kommt es an“, in der Vorschau oder beim Hochladen von Dateien.
 - Ist die Pseudonymisierung ausgeschaltet oder wählst du „Ohne Schutz einfügen“ bzw. „Ohne Schutz senden“, gehen deine Angaben unverändert hinaus.
 - Pseudonymisierung ist keine Anonymisierung: Aus Zusammenhang und Inhalt kann sich weiterhin ergeben, um wen es geht. Pseudonymisierte Daten bleiben personenbezogene Daten im Sinne der DSGVO.
-- Nicht geprüft werden unter anderem: was ein Bild, Ton oder Video zeigt, der Inhalt von PDF-, älteren Office- und Archivdateien, was du teilst (Bildschirm, Kamera, Mikrofon) und Nachrichten, die eine Seite über WebSockets sendet.
+- Nicht geprüft werden unter anderem: was ein Bild, Ton oder Video zeigt, der Inhalt von gescannten PDFs ohne Text, von älteren Office-Dateien und von Archiven, was du teilst (Bildschirm, Kamera, Mikrofon) und Nachrichten, die eine Seite über WebSockets sendet.
 
 ## 3. Deine Verantwortung
 

@@ -34,6 +34,29 @@ test('TERMS_VERSION is the "Stand" date of the terms (a new date asks again)', (
   assert.equal(standOf(MD), config.TERMS_VERSION, 'docs/NUTZUNGSBEDINGUNGEN.md');
 });
 
+test('the translations of the terms carry the same date', () => {
+  const months = {
+    en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+    fr: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
+  };
+  for (const [lang, names] of Object.entries(months)) {
+    const line = /'Stand: [^']*': '([^']*)/.exec(read(`src/renderer/i18n/${lang}-html.js`));
+    assert.ok(line, `${lang}: the line with the date is missing`);
+    const m = /(\d{1,2})(?:er)? (?:de )?(\p{L}+) (?:de )?(\d{4})/u.exec(line[1]);
+    assert.ok(m && names.includes(m[2]), `${lang}: no date in "${line[1].slice(0, 40)}"`);
+    const date = `${m[3]}-${String(names.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    assert.equal(date, config.TERMS_VERSION, lang);
+  }
+});
+
+test('the terms say what really happens to PDFs: only scans without text are not checked', () => {
+  const { kindOf } = require('../src/protect/files');
+  assert.equal(kindOf('a.pdf'), 'pdf', 'Alias pseudonymises PDFs');
+  assert.match(MD, /der Inhalt von gescannten PDFs ohne Text/);
+  assert.doesNotMatch(MD, /Inhalt von PDF-/);
+});
+
 test('the terms screen covers the window from the start (fails closed)', () => {
   const gate = /<section id="terms-gate"[^>]*>/.exec(HTML);
   assert.ok(gate, 'no #terms-gate');

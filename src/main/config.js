@@ -75,7 +75,7 @@ module.exports = {
 
   // The terms of use ("Stand" date of the terms page, ISO). Alias stays
   // locked until the user has accepted this version; a new date asks again.
-  TERMS_VERSION: '2026-12-30',
+  TERMS_VERSION: '2027-01-01',
 
   // AI services: they keep Electron's own user agent (useragent.js).
   AI_HOSTS: [

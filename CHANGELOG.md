@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.38.2 – 2027-01-01
+
+- **Nutzungsbedingungen berichtigt:** Dort stand noch, dass Alias den Inhalt von PDFs nicht prüft. Seit 0.22.0 pseudonymisiert Alias aber PDFs mit Text. Nicht prüfen kann es nur gescannte PDFs ohne Text. Alias fragt deshalb beim nächsten Start noch einmal nach deiner Zustimmung. An der Pseudonymisierung selbst ändert sich nichts.
+- **README:** Auch dort steht jetzt, dass gescannte PDFs ohne Text nicht geprüft werden und nur mit deinem Häkchen hinausgehen.
+
 ## 0.38.1 – 2027-01-01
 
 - **Suchmaschine wieder leicht zu finden:** Die Auswahl der Standard-Suchmaschine steht wieder auf der ersten Seite der Einstellungen, unter „Allgemein“ gleich nach der Sprache. Seit 0.31.0 war sie unter „Tabs“ versteckt. Zur Wahl stehen Google, Bing, Yahoo, DuckDuckGo, Ecosia, Qwant, Startpage, Brave Search, Mojeek und eine eigene. Deine bisherige Wahl bleibt erhalten.
