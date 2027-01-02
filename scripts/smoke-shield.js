@@ -455,7 +455,10 @@ const closePage = async () => {
 const PANEL_OPEN = "(!document.querySelector('#composer').hidden && !document.querySelector('#composer').classList.contains('folded'))";
 // Settings › Pseudonymisierung, as the menu opens it. (The pill in the top
 // bar leads to the right panel of a protected tab, or offers to protect it.)
-const openShieldPage = () => dockApp.getWindow().webContents.send('command', 'settings', 'shield');
+const openShieldPage = () => {
+  dockApp.getWindow().webContents.send('command', 'settings', 'shield');
+  return waitFor(async () => await isOpen('#page') && await isOpen('#shield-panel'), 3000);
+};
 
 // Chromium drops every key until a page has been drawn for the first time.
 // Under Wayland that can take a moment after the window is there: wait until
@@ -467,6 +470,18 @@ async function keysArrive(wc) {
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
     return wc.executeJavaScript('window.__keyArrived');
   }, 15000);
+}
+
+/**
+ * A key that Alias only acts on once the page left it alone. The invisible
+ * menu says so, in the window in front only, and under Weston without a
+ * screen none is: there the test says it. Real keys on a real Wayland
+ * desktop: smoke-gnome.js, step "keys".
+ */
+async function menuKey(wc, keyCode, modifiers = []) {
+  wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+  wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+  if (ON_WAYLAND) { await wait(300); dockApp.keyUnused(); }
 }
 
 async function typeAndSend(wc, text) {
@@ -648,7 +663,10 @@ async function run() {
   check('page title restored in the sidebar', Boolean(title), (await state()).tabs.find((x) => x.id === id).title);
   // The title is saved as the page sent it; only the display is restored.
   const savedTitle = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'tabs.json'), 'utf8')).tabs.find((x) => x.id === id).title; } catch (_) { return null; } };
-  check('tabs.json keeps the title with its placeholder, never the real value', /\[\[PERSON_/.test(savedTitle() || '') && !/Elfriede/.test(savedTitle() || ''), savedTitle());
+  // It is written up to two seconds later: looked at all that time.
+  const savedTitles = new Set();
+  await waitFor(() => { savedTitles.add(savedTitle() || ''); return [...savedTitles].some((x) => /\[\[PERSON_|Elfriede/.test(x)); }, 6000);
+  check('tabs.json keeps the title with its placeholder, never the real value', [...savedTitles].some((x) => /\[\[PERSON_/.test(x)) && ![...savedTitles].some((x) => /Elfriede/.test(x)), [...savedTitles]);
   check('the page\'s own title is left alone (the main process restores it for display)', /\[\[PERSON_/.test(await wc.executeJavaScript('document.title')), await wc.executeJavaScript('document.title'));
   await ui(`window.dock.renameTab(${JSON.stringify(id)}, 'Eigener Name')`);
   await waitFor(() => savedTitle() === 'Eigener Name', 3000);
@@ -1446,7 +1464,7 @@ async function run() {
   // update changed TLS. Our UI only says "Verschlüsselt", without a label.
   await new Promise((resolve) => pqServer.listen(0, '127.0.0.1', resolve));
   const pqPort = pqServer.address().port;
-  const lockOnly = (box) => ui(`(() => { const n = document.querySelector('${box}'); return !n.hidden && n.title === 'Verschlüsselt' && n.textContent.trim() === ''; })()`);
+  const lockOnly = (box) => ui(`(() => { const n = document.querySelector('${box}'); return !n.hidden && n.title === 'Verschlüsselt' && n.innerText.trim() === ''; })()`);
   await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://pq.test:${pqPort}/page3')`);
   check('page loads over the quantum-safe key exchange (X25519MLKEM768 only)', await waitFor(async () => {
@@ -1504,8 +1522,7 @@ async function run() {
     recognizer.dir = fake;
     recognizer.warmUp();
     check('changed model file is refused', Boolean(await waitFor(() => recognizer.state === 'error' && /verändert/.test(recognizer.detail), 15000)), { state: recognizer.state, detail: recognizer.detail });
-    openShieldPage();
-    await waitFor(() => isOpen('#shield-panel'), 3000);
+    await openShieldPage();
     check('the panel says why', Boolean(await waitFor(() => ui(`/Datei verändert/.test(document.querySelector('#shield-status').textContent)`), 3000)),
       await ui(`document.querySelector('#shield-status').textContent`));
     await capture('shield-21-model-changed');
@@ -1646,8 +1663,7 @@ async function run() {
   await capture('shield-22-search-answer');
 
   // 19a. "So sieht es der Dienst": placeholders instead of real values.
-  openShieldPage();
-  await waitFor(() => isOpen('#shield-panel'), 3000);
+  await openShieldPage();
   check('panel offers the service\'s view', await ui(`document.querySelectorAll('#shield-view button').length === 2 && document.querySelector('#shield-view button.selected').dataset.view === 'real'`));
   await ui(`document.querySelector('#shield-view button[data-view="tokens"]').click()`);
   await closePage();
@@ -1679,8 +1695,7 @@ async function run() {
   check('own name and e-mail taken from the Windows account', shieldStore.settings.accountChecked
     && shieldStore.settings.profile.name === 'Max Mustermann'
     && shieldStore.settings.profile.emails.includes('max.mustermann@example.org'), shieldStore.settings.profile);
-  openShieldPage();
-  await waitFor(() => isOpen('#shield-panel'), 3000);
+  await openShieldPage();
   check('panel shows "Meine Angaben"', await ui(`document.querySelector('#shield-profile [data-field="name"]').value === 'Max Mustermann'`));
   await ui(`(() => { const f = document.querySelector('#shield-profile [data-field="phones"]'); f.value = '0761 123456'; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   check('a phone number added in the panel is saved', Boolean(await waitFor(() => shieldStore.settings.profile.phones.includes('0761 123456'), 2000)), shieldStore.settings.profile);
@@ -2369,8 +2384,7 @@ async function run() {
   await ui(`({ open: ${PANEL_OPEN}, focus: (document.activeElement || {}).id, settings: !document.querySelector('#page').hidden })`));
 
   // Switched off in the panel: typing goes to the page again.
-  openShieldPage();
-  await waitFor(() => isOpen('#shield-panel'), 3000);
+  await openShieldPage();
   check('panel offers the protected input, on by default', await ui(`document.querySelector('#composer-toggle').checked`));
   check('the preview setting only shows without it', await ui(`document.querySelector('#preview-section').hidden`));
   check('settings fill the main area, topics on the left', await ui(`(() => { const p = document.querySelector('#page').getBoundingClientRect(); const m = document.querySelector('#main').getBoundingClientRect(); return Math.abs(p.left - m.left) < 2 && Math.abs(p.right - m.right) < 2 && document.querySelector('.page-nav-item[data-page="shield"]').getAttribute('aria-current') === 'page'; })()`));
@@ -2709,7 +2723,7 @@ async function handlingStep(base) {
   await wait(600);
   check('keys: a page with its own search keeps Ctrl+F', await page.executeJavaScript('window.own') === 1 && await ui(`document.querySelector('#findbar').hidden`));
   await page.executeJavaScript('window.takes = false');
-  key(page, 'F', ['control']);
+  await menuKey(page, 'F', ['control']);
   check('keys: otherwise Alias searches', Boolean(await waitFor(() => ui(`!document.querySelector('#findbar').hidden`), 3000)));
   await ui(`document.querySelector('#find-close').click()`);
 
@@ -2837,8 +2851,7 @@ async function readerStep(id, tls) {
   check('reader: closing empties the view', await ui(`document.querySelector('#reader-body').children.length === 0 && document.querySelector('#reader-toc-list').children.length === 0`));
   // F9 from our window (main's shortcut) opens it again.
   const uiWc = dockApp.getWindow().webContents;
-  uiWc.sendInputEvent({ type: 'keyDown', keyCode: 'F9' });
-  uiWc.sendInputEvent({ type: 'keyUp', keyCode: 'F9' });
+  await menuKey(uiWc, 'F9');
   check('reader: F9 opens it', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden`), 5000)));
   // A link: this tab goes there, the reading view closes.
   await ui(`document.querySelector('#reader-body a.reader-link').click()`);
@@ -3644,6 +3657,7 @@ async function docsStep() {
 
   // Settings › Dateien und Ordner: protected folders and restoring, and the way here.
   dockApp.getWindow().webContents.send('command', 'settings');
+  await waitFor(() => isOpen('#page'), 3000);
   await ui(`document.querySelector('.page-nav-item[data-page="files"]') && document.querySelector('.page-nav-item[data-page="files"]').click()`);
   const fromSettings = await waitFor(() => ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open') && !document.body.classList.contains('docs-open')`), 3000);
   check('settings replace "Dokumente" (the tab stays hidden)', Boolean(fromSettings) && dockApp.getTabs().pageOpen === true);

@@ -51,6 +51,7 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
   - `desktopCapturer.getSources` opens a dialog of the desktop, every time. Ask only after the user chose "Fenster oder ganzer Bildschirm" in our sheet (`screenshare.js`), never to look around.
   - Windows have no position (`getBounds()` says something, `setPosition` does nothing), and `minimize()` followed at once by `restore()` leaves the window minimised.
   - Chromium drops every key until a page has been drawn for the first time, and that can take seconds. Tests wait until a key arrives (`keysArrive` in `smoke-shield.js`).
+  - The invisible menu (`shortcuts.js`) hears keys only in the window in front. Weston without a screen has none: `menuKey` in `smoke-shield.js` stands in there, real keys are pressed in `smoke:gnome` (step `keys`).
   - Faults come only now and then, so tests start Alias several times. Tests: `smoke:start`, `smoke:shield` and `smoke:i18n` with `CI_WAYLAND=1` (Weston), `smoke:gnome` with `CI_WAYLAND=gnome` (`scripts/ci-desktop.sh`), on Ubuntu 24.04 and 26.04, also with the installed package and a real update. `smoke` still needs X11 there, its screenshots come from the desktop.
 
 Tab kinds (`tab.kind`):

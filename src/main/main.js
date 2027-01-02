@@ -2412,6 +2412,7 @@ module.exports = {
   getSpeech: () => speech,
   getAppLock: () => appLock,
   getUpdater: () => updater,
+  keyUnused, // what the invisible menu calls
   /** Opening and showing files (tests replace open/show: never a real program). */
   files,
   /** Tests: an updater with their own keys, feed and spawn; quit replaced. */

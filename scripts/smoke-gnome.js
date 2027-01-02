@@ -3,10 +3,10 @@
 // Alias on Ubuntu's real desktop: GNOME under Wayland. The other tests run on
 // Weston, which gives every new window the keyboard and has no dialog for
 // sharing the screen. This one asks GNOME itself which window has the
-// keyboard, and clicks in its dialog.
+// keyboard, clicks in its dialog and presses real keys.
 //
 //   CI_WAYLAND=gnome bash scripts/ci-linux.sh smoke:gnome
-//   (SMOKE_STARTS: second starts per case, 3 by default)
+//   (SMOKE_STARTS: second starts per case, 3 by default; SMOKE_ONLY=keys: that step alone)
 //
 // GNOME answers and clicks only because ci-desktop.sh starts it without a
 // screen and with --unsafe-mode. It does not work on a normal desktop.
@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 const { spawn, execFile } = require('child_process');
 const { app, BrowserWindow } = require('electron');
@@ -81,12 +82,12 @@ const portal = async () => (await windows()).filter((w) => !/Alias/.test(w.title
 
 const device = (type) => `(global.alias_${type} = global.alias_${type} || imports.gi.Clutter.get_default_backend().get_default_seat().create_virtual_device(imports.gi.Clutter.InputDeviceType.${type}_DEVICE))`;
 const NOW = 'imports.gi.GLib.get_monotonic_time()';
-async function click(x, y) {
+async function click(x, y, button = 'imports.gi.Clutter.BUTTON_PRIMARY') {
   const move = `(${device('POINTER')}.notify_absolute_motion(${NOW}, ${x}, ${y}), 1)`;
   await gnome(move); await wait(150);
   await gnome(move); await wait(150);
   for (const state of ['PRESSED', 'RELEASED']) {
-    await gnome(`(${device('POINTER')}.notify_button(${NOW}, imports.gi.Clutter.BUTTON_PRIMARY, imports.gi.Clutter.ButtonState.${state}), 1)`);
+    await gnome(`(${device('POINTER')}.notify_button(${NOW}, ${button}, imports.gi.Clutter.ButtonState.${state}), 1)`);
     await wait(80);
   }
 }
@@ -96,6 +97,13 @@ async function type() {
     await gnome(`(${device('KEYBOARD')}.notify_keyval(${NOW}, imports.gi.Clutter.KEY_a, imports.gi.Clutter.KeyState.${state}), 1)`);
     await wait(50);
   }
+}
+/** Keys as a person presses them: press('Control_L', 'f'). Names of Clutter (KEY_…). */
+async function press(...names) {
+  const key = (name, state) => gnome(`(${device('KEYBOARD')}.notify_keyval(${NOW}, imports.gi.Clutter.KEY_${name}, imports.gi.Clutter.KeyState.${state}), 1)`);
+  for (const name of names) { await key(name, 'PRESSED'); await wait(40); }
+  for (const name of [...names].reverse()) { await key(name, 'RELEASED'); await wait(40); }
+  await wait(300);
 }
 const picture = (name) => new Promise((resolve) => {
   execFile('gdbus', ['call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell/Screenshot', '--method', 'org.gnome.Shell.Screenshot.Screenshot', 'false', 'false', path.join(OUT, `${name}.png`)], { timeout: 10000 }, resolve);
@@ -210,6 +218,90 @@ async function sharing(win) {
   server.close();
 }
 
+/**
+ * Real keys, as the desktop hands them on. Most shortcuts reach Alias only
+ * when the page left the key alone (src/main/shortcuts.js), and that works in
+ * the window in front only: no made-up key can show it.
+ */
+async function keys(win) {
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(`<!doctype html><title>${req.url.slice(1)}</title><p>${'Ein Satz mit Wort. '.repeat(400)}</p>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ui = (code) => win.webContents.executeJavaScript(code, true);
+  const tabs = dockApp.getTabs();
+  const active = () => tabs.activeEntry();
+  const at = () => active().wc.getURL().replace(/^.*\//, '');
+  const open = async (name) => {
+    await ui(`window.dock.addTab({ kind: 'web', url: '${base}/${name}' })`);
+    await waitFor(() => active() && at() === name && !active().status.loading, 10000);
+  };
+  const findOpen = () => ui(`!document.querySelector('#findbar').hidden`);
+  const good = (name, test, detail) => waitFor(test, 3000).then(async (ok) => check(`keys: ${name}`, ok, detail ? await detail() : undefined));
+  await activate(true);
+  await type(); await wait(500); // GNOME has no keyboard before the first key, and that one is lost
+  await open('eins');
+  await open('zwei');
+  const box = win.getContentBounds();
+  const frame = await alias();
+  const inPage = (button) => click(frame.x + tabs.viewport.x + Math.round(tabs.viewport.width / 2), frame.y + tabs.viewport.y + Math.round(tabs.viewport.height / 2) + Math.max(0, frame.h - box.height), button);
+  await inPage();
+  await good('a click gives the page the keyboard', () => active().wc.isFocused());
+  await press('Control_L', 'f');
+  await good('Ctrl+F in a page opens the search', findOpen);
+  await press('Escape');
+  await good('Esc closes it', async () => !(await findOpen()) && active().wc.isFocused());
+  await active().wc.executeJavaScript(`window.own = 0; addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'f') { e.preventDefault(); window.own += 1; } }); true`);
+  await press('Control_L', 'f');
+  await wait(400);
+  check('keys: a page with its own search keeps Ctrl+F', await active().wc.executeJavaScript('window.own') === 1 && !(await findOpen()));
+  // To another program and back: the keyboard is where it was, in the page.
+  await active().wc.executeJavaScript(`document.body.insertAdjacentHTML('afterbegin', '<input id="feld">'); document.querySelector('#feld').focus(); true`);
+  await activate(false); await wait(500);
+  await activate(true); await wait(500);
+  await press('b');
+  await good('back from another program, typing goes on in the page', () => active().wc.executeJavaScript(`document.querySelector('#feld').value === 'b'`),
+    () => active().wc.executeJavaScript(`[document.querySelector('#feld').value, document.hasFocus(), document.activeElement.id]`));
+  await press('Control_L', 'plus');
+  await good('Ctrl++ makes the page larger', () => active().wc.getZoomFactor() > 1.05);
+  await press('Control_L', '0');
+  await good('Ctrl+0 as it was', () => Math.abs(active().wc.getZoomFactor() - 1) < 0.01);
+  // The back button of a mouse, over the page and over the sidebar: one page back, not two.
+  const go = async (name) => { await ui(`window.dock.navigate('${dockApp.getStore().activeId}', '${base}/${name}')`); await waitFor(() => at() === name && !active().status.loading, 10000); };
+  for (const name of ['drei', 'vier', 'fünf'].map(encodeURIComponent)) await go(name);
+  await inPage(8);
+  await good('the back button of the mouse over the page', () => at() === 'vier', at);
+  await click(frame.x + 60, frame.y + Math.round(frame.h / 2), 8);
+  await wait(800);
+  await good('the back button of the mouse over the sidebar', () => at() === 'drei', at);
+  await go('zwei');
+  await press('Control_L', '1');
+  await good('Ctrl+1 goes to the first tab', () => at() === 'eins', at);
+  await press('Control_L', 'Tab');
+  await good('Ctrl+Tab goes to the next', () => at() === 'zwei', at);
+  await press('Control_L', 'w');
+  await good('Ctrl+W closes the tab', () => at() === 'eins', at);
+  await press('Control_L', 'Shift_L', 't');
+  await good('Ctrl+Shift+T opens it again', () => at() === 'zwei', at);
+  await press('F9');
+  await good('F9 opens the reading view', () => ui(`!document.querySelector('#reader').hidden`));
+  await press('F9');
+  await good('F9 closes it', () => ui(`document.querySelector('#reader').hidden`));
+  await press('Control_L', 'l');
+  await good('Ctrl+L goes to the address bar', () => ui(`document.activeElement.id === 'address-input' && document.hasFocus()`));
+  await press('Control_L', 'comma');
+  await good('Ctrl+, from our own window opens the settings', () => ui(`!document.querySelector('#page').hidden`));
+  await press('Escape');
+  await good('Esc leads back', () => ui(`document.querySelector('#page').hidden`));
+  await press('F11');
+  await good('F11: full screen', () => win.isFullScreen());
+  await press('F11');
+  await good('F11 ends it', () => !win.isFullScreen());
+  server.close();
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   await app.whenReady();
@@ -223,6 +315,8 @@ async function main() {
   const { ScreenLockWatch } = require('../src/main/screenlock');
   await wait(1200);
   check('GNOME tells the time without input', await new ScreenLockWatch({ onLock() {} }).idleSeconds() > 0);
+  await keys(win);
+  if (process.env.SMOKE_ONLY === 'keys') { other.kill(); return; }
   await secondStarts(win);
   other.kill();
   await sharing(win);
