@@ -32,6 +32,9 @@ const KEPT = {
   'install.ps1': 'updates a copy of before',
   'install.sh': 'updates a copy of before, the Linux package',
   'assets/installer.nsh': 'updates a copy of before',
+  'assets/linux/apply-update.py': 'the signed manifest, the Linux package',
+  'assets/linux/com.slowautomatics.alias.policy': 'the Linux package',
+  'src/main/linux-update.js': 'the Linux package',
   'package.json': 'the Linux package',
   'package-lock.json': 'the Linux package',
   'README.md': 'the Linux package',
@@ -45,6 +48,13 @@ test('what a user sees says "Alias"', () => {
   assert.equal(pkg.build.nsis.shortcutName, 'Alias');
   assert.equal(pkg.build.nsis.artifactName, 'Alias-Setup-${version}.${ext}');
   assert.match(read('.github/workflows/release.yml'), /--title "Alias \$version"/);
+});
+
+test('the question for the password says "Alias"', () => {
+  const policy = read('assets/linux/com.slowautomatics.alias.policy');
+  const shown = [...policy.matchAll(/<(?:description|message)[^>]*>([^<]*)</g)].map((m) => m[1]);
+  assert.equal(shown.length, 8, 'two texts in four languages');
+  for (const text of shown) assert.ok(text.includes('Alias') && !FORMER.test(text), text);
 });
 
 test('the former name stands only where it must', () => {
