@@ -1,8 +1,11 @@
 #!/bin/bash
 # A real update on a clean Ubuntu (.github/workflows/update-test.yml): the old
-# version is installed with install.sh, refuses a changed manifest, notices
-# the new release by itself, and the install command puts it over the old one.
-# With CI_WAYLAND=1 all of it under Wayland (ci-desktop.sh).
+# version is installed with install.sh, refuses a changed manifest and notices
+# the new release by itself. Then, under X11, one click in the sidebar installs
+# it while Alias runs, and Alias starts again as the new version: a changed
+# package and a missing right to install change nothing. Under Wayland
+# (CI_WAYLAND=1, ci-desktop.sh), where nobody can click, and from a version
+# before 0.40, which cannot do that yet, the install command does it.
 set -euo pipefail
 old=$1 new=$2
 data="$HOME/.config/ArtifactDock" work="$RUNNER_TEMP/update-work"
@@ -25,6 +28,20 @@ is_version() { local v; v=$(dpkg-query -W -f '${Version}' slowautomatics-alias);
 requests() { grep -cE "$1" "$work/requests.log" 2>/dev/null || true; }
 more_than() { test "$(requests "$1")" -gt "$2"; }
 nothing_kept() { test -z "$(ls -A "$data/updates" 2>/dev/null)"; }
+
+helper=/usr/lib/slowautomatics-alias/apply-update rules=/etc/polkit-1/rules.d/00-alias-update-test.rules
+# Nobody is here to type a password, so a rule answers for pkexec: YES or NO.
+may_install() {
+  echo "polkit.addRule(function (action) { if (action.id === 'com.slowautomatics.alias.update') return polkit.Result.$1; });" | sudo tee "$rules" >/dev/null
+  sleep 3
+}
+# The offer stands above the gear, at the lower end of the sidebar.
+click_offer() {
+  local window geometry
+  window=$(xdotool search --onlyvisible --class slowautomatics-alias | tail -1)
+  geometry=$(xdotool getwindowgeometry --shell "$window")
+  xdotool mousemove $(($(sed -n 's/^X=//p' <<<"$geometry") + 110)) $(($(sed -n 's/^Y=//p' <<<"$geometry") + $(sed -n 's/^HEIGHT=//p' <<<"$geometry") - 86)) click 1
+}
 
 echo '127.0.0.1 alias-update.test' | sudo tee -a /etc/hosts >/dev/null
 certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
@@ -59,11 +76,36 @@ sleep 1; picture pictures/linux-told.png
 test "$(ls "$data/updates")" = pending.json
 test "$(requests '\.(deb|exe)')" = 0
 say 'the new version is announced, nothing downloaded'
-stop_alias
-is_version "$old"
 
-ALIAS_INSTALL_FROM="$PWD/new" sh < install.sh
-wait_for 'a window of Alias' 60 alias_window
+if [ -x "$helper" ] && [ -z "${CI_WAYLAND:-}" ]; then
+  first=$(pgrep -o -f "^$program")
+  unchanged() { sleep 6; is_version "$old"; test "$(pgrep -o -f "^$program")" = "$first"; }
+  echo tampered > "$work/mode"; may_install YES
+  click_offer
+  wait_for 'the changed package was fetched' 120 more_than '^tampered .*[.]deb 200' 0
+  unchanged; picture pictures/linux-tampered.png
+  test "$(ls "$data/updates")" = pending.json
+  say 'changed package: refused'
+  echo good > "$work/mode"; may_install NO
+  click_offer
+  wait_for 'the package was fetched' 120 more_than '^good .*[.]deb 200' 0
+  unchanged; picture pictures/linux-not-allowed.png
+  say 'without the right to install: nothing changed, Alias runs on'
+  may_install YES
+  click_offer
+  sleep 1.5; picture pictures/linux-installing.png
+  new_start() { local pid; pid=$(pgrep -o -f "^$program") && test "$pid" != "$first" && alias_window; }
+  wait_for 'the new version opened by itself' 180 new_start
+  sudo rm "$rules"
+  test "$(requests '^good .*[.]deb 200')" = 1 # not fetched again after the refusal
+  test -z "$(sudo find /var/cache -maxdepth 1 -name 'slowautomatics-alias-update-*')"
+  say 'one click: installed, and Alias started again by itself'
+else
+  stop_alias
+  is_version "$old"
+  ALIAS_INSTALL_FROM="$PWD/new" sh < install.sh
+  wait_for 'a window of Alias' 60 alias_window
+fi
 sleep 8; picture pictures/linux-after.png
 is_version "$new"
 find_program

@@ -110,7 +110,7 @@ const INVENTORY = [
     algorithms: ['Ed25519', 'ML-DSA-65', 'SHA-256'],
     purpose: 'Echtheit neuer Versionen',
     quantum: 'low',
-    note: 'Seit 0.24.0: Manifest mit Ed25519 ‖ ML-DSA-65 (beide müssen gelten, Schlüssel fest eingebaut), Installer per SHA-256 darin, seit 0.36.0 auch das Linux-Paket; keine ältere Version.', // i18n-ignore
+    note: 'Seit 0.24.0: Manifest mit Ed25519 ‖ ML-DSA-65 (beide müssen gelten, Schlüssel fest eingebaut), Installer per SHA-256 darin, seit 0.36.0 auch das Linux-Paket; keine ältere Version. Unter Linux prüft OpenSSL des Systems vor der Installation noch einmal (seit 0.40.0).', // i18n-ignore
   },
   {
     id: 'random-ids',

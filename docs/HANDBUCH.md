@@ -323,7 +323,7 @@ Was unter Linux anders ist:
 | **App-Sperre** | Sperrt sich mit dem Bildschirm, wenn die Oberfläche das meldet (GNOME und KDE Plasma tun es), und im Ruhezustand. Das Sperren nach einer Zeit ohne Eingabe geht unter X11 und mit GNOME. Andere Oberflächen verraten diese Zeit unter Wayland nicht. |
 | **Downloads** | Programmdateien wie `.deb`, `.AppImage` oder `.sh` werden angehalten, bis du **Behalten** wählst. Es gibt keine Kennzeichnung „aus dem Internet“, kein SmartScreen und keine Windows-Sandbox. |
 | **Rechtschreibung** | Nur mit den mitgelieferten Wörterbüchern. |
-| **Updates** | Alias sagt dir, wenn es eine neue Version gibt. Du installierst sie mit dem Installationsbefehl. Eine Kopie, die aus dem Quellcode läuft: `git pull` und `npm install`. |
+| **Updates** | Eine neue Version installiert sich erst, wenn du auf „Update … installieren“ klickst. Das System fragt dabei nach deinem Passwort. Fehlt auf deinem System etwas dafür (`pkexec`, `python3` oder `openssl`), zeigt dir der Klick stattdessen den Installationsbefehl. Eine Kopie, die aus dem Quellcode läuft: `git pull` und `npm install`. |
 
 Von Windows nach Linux kommen deine Daten nicht durch Kopieren des Datenordners, denn der Schlüssel gehört zum Windows-Konto. *Dokumente* nimmst du mit der **Sicherung** mit. Deine Listen und *Meine Angaben* notierst du dir und gibst sie neu ein.
 
@@ -331,7 +331,12 @@ Von Windows nach Linux kommen deine Daten nicht durch Kopieren des Datenordners,
 
 Die installierte Programmdatei ist gehärtet (Electron-Fuses): Sie lässt sich nicht als Node.js-Interpreter missbrauchen, ignoriert `NODE_OPTIONS` und Debug-Schalter, lädt den Programmcode nur aus dem geprüften App-Archiv und verschlüsselt Cookies. Hinweis: `npm start` (Entwicklungsversion) und die installierte Version nutzen denselben Datenordner. Hat die installierte Version Cookies verschlüsselt, kann die Entwicklungsversion diese Anmeldungen nicht lesen. Bleib dann bei einer Version oder melde dich neu an.
 
-**Automatische Updates:** Alias fragt einmal am Tag nach einer neuen Version. Unter Windows lädt es sie herunter und installiert sie beim Beenden, unter Linux sagt es dir nur Bescheid. Alias nimmt nur an, was zwei gültige Signaturen trägt (Ed25519 und das quantensichere ML-DSA-65), zu den eingebauten Schlüsseln passt und neuer ist als die laufende Version.
+**Automatische Updates:** Alias fragt einmal am Tag nach einer neuen Version. Gibt es eine, steht unten in der Seitenleiste **Update … installieren**. Ein Klick genügt: Alias installiert die Version und startet neu, deine Tabs bleiben. Hast du unter *Dokumente › Bearbeiten* etwas noch nicht gespeichert, fragt Alias vorher.
+
+- **Windows:** Die neue Version ist dann schon geladen. Klickst du nicht, installiert sie sich beim Beenden.
+- **Linux:** Geladen wird erst mit deinem Klick, du kannst dabei weiterarbeiten. Dann fragt das System nach deinem Passwort. Brichst du ab, bleibt alles, wie es ist, und der nächste Klick versucht es noch einmal.
+
+Alias nimmt nur an, was zwei gültige Signaturen trägt (Ed25519 und das quantensichere ML-DSA-65), zu den eingebauten Schlüsseln passt und neuer ist als die laufende Version.
 
 ## Bekannte Grenzen
 

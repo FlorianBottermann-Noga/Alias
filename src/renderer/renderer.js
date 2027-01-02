@@ -472,6 +472,7 @@ function forgetClosedTabs() {
 
 function renderTabs() {
   renderSidebarFrame();
+  renderUpdateOffer();
   if (dragId || renamingId) return; // moving rows would cancel the drag or the rename
   const focused = document.activeElement && document.activeElement.closest
     ? document.activeElement.closest('.tab') : null;
@@ -1214,6 +1215,21 @@ function askUser(options) {
   });
 }
 
+/**
+ * The same card without a button while something runs that must not be
+ * interrupted from here (an update). Returns what ends it.
+ */
+function showRunning({ message, detail = '', icon: name = 'info' }) {
+  const entry = {
+    q: { type: 'none', tone: 'plain', icon: name, message, detail, buttons: [], defaultId: -1, cancelId: -1, checkboxLabel: '', checkboxChecked: false, fields: [], running: true },
+    own: true,
+    done: () => {},
+  };
+  askQueue.push(entry);
+  if (!askOpen) showNextAsk();
+  return () => dropAsks((e) => e.q === entry.q);
+}
+
 api.onAsk((q) => {
   if (!q || !Array.isArray(q.buttons)) return;
   askQueue.push({ q, own: false, done: (response, checked, values) => api.answerAsk(q.id, response, checked, values) });
@@ -1319,12 +1335,12 @@ function showNextAsk() {
       });
     }
   }
-  const focus = $('#ask-fields input') || box.querySelector(`[data-response="${q.defaultId}"]`) || box.lastElementChild;
+  const focus = $('#ask-fields input') || box.querySelector(`[data-response="${q.defaultId}"]`) || box.lastElementChild || askLayer.querySelector('.ask-card');
   focus.focus({ preventScroll: true });
 }
 
 function finishAsk(response) {
-  if (!askOpen) return;
+  if (!askOpen || askOpen.q.running) return;
   const fields = [...$('#ask-fields').querySelectorAll('input')];
   askOpen.done(response, $('#ask-check').checked, fields.length ? fields.map((f) => f.value) : null);
   nextOrCloseAsk();
@@ -1391,10 +1407,10 @@ askLayer.addEventListener('keydown', (event) => {
   // Tab stays inside the dialog (everything else is inert anyway).
   if (event.key === 'Tab') {
     const items = [...askLayer.querySelectorAll('button, input')].filter((x) => !x.closest('[hidden]'));
+    event.preventDefault();
     if (!items.length) return;
     const i = items.indexOf(document.activeElement);
     const to = event.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);
-    event.preventDefault();
     items[to].focus();
   }
   // Other keys never reach the shortcuts of the window behind.
@@ -3467,8 +3483,9 @@ function renderSettings() {
 
 // ---------------------------------------------------------------- updates --
 // Einstellungen › Allgemein › Updates (main.js, src/main/updater.js). Main
-// checks once a day and installs on quit; here: the switch, the status, "Jetzt
-// prüfen" and "Jetzt neu starten".
+// checks once a day; on Windows it installs on quit, on Linux it waits for the
+// click. Here: the offer in the sidebar and its one click, the switch, the
+// status, "Jetzt prüfen" and "Jetzt installieren".
 const UPDATE_OFFLINE = tk('Alias erreicht den Update-Server gerade nicht und versucht es später wieder.');
 const UPDATE_UNSIGNED = tk('Alias hat das angebotene Update verworfen, weil seine digitale Unterschrift nicht stimmte.');
 const UPDATE_DAMAGED = tk('Das Update kam beschädigt an. Alias hat es verworfen.');
@@ -3484,6 +3501,7 @@ const UPDATE_ERRORS = {
   write: tk('Alias konnte das Update nicht speichern. Vielleicht ist die Festplatte voll.'),
 };
 
+const RELEASES = 'https://github.com/FlorianBottermann-Noga/Alias/releases';
 // Linux: the command of the README, which installs and updates.
 const UPDATE_COMMAND = 'wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/install.sh | sh';
 
@@ -3493,12 +3511,18 @@ function updateStatusText(st) {
   if (!st.available) return t('Eine neue Version holst du mit demselben Befehl, mit dem du Alias installiert hast. Du findest ihn auf der Seite github.com/FlorianBottermann-Noga/Alias. Dies ist Version {current}.', { current: st.current });
   if (st.status === 'checking') return t('Suche nach Updates …');
   if (st.status === 'downloading') return t('Version {version} wird geladen …', { version: st.version });
+  if (st.status === 'installing' || st.status === 'installed') return t('Version {version} wird installiert …', { version: st.version });
   if (st.status === 'ready') {
     return st.auto
-      ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: st.version })
-      : t('Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.', { version: st.version });
+      ? t('Version {version} ist bereit. Alias installiert sie beim Beenden oder gleich, wenn du auf „Jetzt installieren“ klickst.', { version: st.version })
+      : t('Version {version} ist bereit. Klicke auf „Jetzt installieren“. Alias startet dabei neu.', { version: st.version });
   }
-  if (st.status === 'newer') return t('Version {version} ist da. Kopiere den Befehl, beende Alias und füge den Befehl im Terminal ein.', { version: st.version });
+  if (st.status === 'newer') {
+    const what = t('Version {version} vom {date} ist da ({size}).', { version: st.version, date: new Date(st.released).toLocaleDateString(I18N.locale, { dateStyle: 'medium' }), size: formatBytes(st.size) });
+    // The package manager did not want to, or this copy cannot ask it.
+    if (!st.oneClick || st.error === 'failed') return [what, t('Kopiere den Befehl, beende Alias und füge den Befehl im Terminal ein.')].join(' ');
+    return [what, t('Ein Klick lädt, prüft und installiert sie. Linux fragt dabei nach deinem Passwort. Danach startet Alias neu.')].join(' ');
+  }
   if (st.status === 'current') return [t('Version {current} ist aktuell.', { current: st.current }), when].filter(Boolean).join(' ');
   if (st.status === 'error') return [t(UPDATE_ERRORS[st.error] || UPDATE_OFFLINE), when].filter(Boolean).join(' ');
   return [t('Version {current}.', { current: st.current }), when || t('Noch nicht geprüft.')].join(' ');
@@ -3512,21 +3536,86 @@ function renderUpdates() {
   sw.disabled = !usable;
   sw.closest('label').hidden = !usable; // it speaks of a daily search that does not happen
   $('#update-status').textContent = st ? updateStatusText({ ...st, auto: state.settings.autoUpdate !== false }) : '';
-  const busy = Boolean(st) && ['checking', 'downloading'].includes(st.status);
+  const busy = Boolean(st) && ['checking', 'downloading', 'installing', 'installed'].includes(st.status);
   const check = $('#update-check');
-  const restart = $('#update-restart');
+  const install = $('#update-install');
+  const copy = $('#update-copy');
   const hadFocus = document.activeElement === check;
-  check.hidden = !usable || st.status === 'ready'; // a version is waiting: only "Jetzt neu starten"
+  const waits = Boolean(st) && ['ready', 'newer'].includes(st.status);
+  const byHand = waits && st.status === 'newer' && (!st.oneClick || st.error === 'failed');
+  check.hidden = !usable || waits; // one button, one next step
   check.disabled = busy;
-  restart.hidden = !st || st.status !== 'ready';
-  $('#update-copy').hidden = !st || st.status !== 'newer';
-  // The check that was started with the keyboard ended in "ready": the focus goes on to the restart.
-  if (hadFocus && check.hidden && !restart.hidden) restart.focus();
+  install.hidden = !waits || !st.oneClick;
+  copy.hidden = !byHand;
+  copy.classList.toggle('primary', install.hidden);
+  $('#update-news').hidden = !waits;
+  // The check that was started with the keyboard found something: the focus goes on to the next step.
+  if (hadFocus && check.hidden) (install.hidden ? copy : install).focus();
   const progress = $('#update-progress');
   progress.hidden = !st || st.status !== 'downloading';
   if (!progress.hidden) progress.value = st.progress || 0;
 }
 
+/**
+ * The offer above the gear, as long as a newer version waits. One click is
+ * all it takes; where Alias cannot install by itself (Linux without pkexec)
+ * the click leads to the command. While the update loads and installs, the
+ * same place says so.
+ */
+function renderUpdateOffer() {
+  const st = state.update;
+  const button = $('#update-offer');
+  button.hidden = !st || !st.offered;
+  if (button.hidden) return;
+  const working = ['downloading', 'installing', 'installed'].includes(st.status);
+  const text = st.status === 'downloading' ? t('Update wird geladen … {percent} %', { percent: Math.floor((st.progress || 0) * 100) })
+    : (working ? t('Update wird installiert …') : t('Update {version} installieren', { version: st.offered }));
+  button.querySelector('.update-offer-label').textContent = text;
+  button.setAttribute('aria-label', text);
+  button.title = working ? text : (st.oneClick
+    ? t('Alias {version} ist da. Ein Klick installiert das Update, danach startet Alias neu.', { version: st.offered })
+    : t('Alias {version} ist da. Ein Klick zeigt dir, wie du das Update installierst.', { version: st.offered }));
+  button.setAttribute('aria-disabled', String(working));
+  button.setAttribute('aria-busy', String(working));
+}
+
+/** Linux, while the package is installed: nothing typed now would outlive the new start. */
+let updateRunning = null; // ends the card
+function renderUpdateRun() {
+  const st = state.update;
+  const running = Boolean(st) && ['installing', 'installed'].includes(st.status) && !appLocked;
+  if (running && !updateRunning) {
+    updateRunning = showRunning({
+      icon: 'update',
+      message: t('Alias {version} wird installiert', { version: st.version }),
+      detail: t('Linux fragt nach deinem Passwort. Danach dauert es einen Moment, und Alias startet von selbst neu. Deine Tabs bleiben.'),
+    });
+  } else if (!running && updateRunning) {
+    const end = updateRunning;
+    updateRunning = null;
+    end();
+  }
+}
+
+/** The settings at "Updates", the last part of their first page. */
+async function showUpdates() {
+  await openPage('general');
+  const section = $('#updates').parentElement;
+  const show = () => section.scrollIntoView({ block: 'end' });
+  show();
+  // "Diktat" above it fills itself a moment later and would push it away.
+  const grows = new ResizeObserver(show);
+  grows.observe(section);
+  setTimeout(() => grows.disconnect(), 1500);
+}
+
+function installUpdate() {
+  const st = state.update;
+  if (!st || !st.offered || ['downloading', 'installing', 'installed'].includes(st.status)) return;
+  if (st.oneClick) api.installUpdate(); else showUpdates();
+}
+
+$('#update-offer').addEventListener('click', installUpdate);
 $('#setting-auto-update').addEventListener('change', (event) => {
   api.setWebSetting('autoUpdate', event.target.checked);
   state.settings = { ...state.settings, autoUpdate: event.target.checked };
@@ -3537,14 +3626,20 @@ $('#update-check').addEventListener('click', async () => {
   if (st) state.update = st;
   renderUpdates();
 });
-$('#update-restart').addEventListener('click', () => api.restartToUpdate());
+$('#update-install').addEventListener('click', installUpdate);
+$('#update-news').addEventListener('click', () => {
+  if (state.update && state.update.version) api.addTab({ kind: 'web', url: `${RELEASES}/tag/v${state.update.version}` });
+});
 $('#update-copy').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   if (await api.writeClipboard(UPDATE_COMMAND)) libButtonDone(button, t('Kopiert'));
   else showToast({ text: t('Alias konnte den Text nicht in die Zwischenablage kopieren. Versuche es noch einmal.'), level: 'error' });
 });
 api.onUpdateStatus((st) => {
+  if (!state) return;
   state.update = st;
+  renderUpdateOffer();
+  renderUpdateRun();
   if (pageOpen === 'general') renderUpdates();
 });
 
@@ -8570,6 +8665,7 @@ api.onState((next) => {
   state = next;
   renderTerms();
   render();
+  renderUpdateRun();
   syncComposer();
 });
 
@@ -8646,6 +8742,7 @@ api.onCommand((name, arg) => {
   else if (name === 'review') startReview(arg);
   else if (name === 'files') startFiles(arg);
   else if (name === 'share') startShare(arg);
+  else if (name === 'settings' && arg === 'updates') showUpdates();
   else if (name === 'settings') openPage(typeof arg === 'string' ? arg : 'general');
   else if (name === 'help') openPage('help');
   else if (name === 'rename') startRename(arg);

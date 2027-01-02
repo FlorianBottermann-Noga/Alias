@@ -323,7 +323,7 @@ What is different on Linux:
 | **App lock** | Locks together with the screen, if the desktop reports that (GNOME and KDE Plasma do), and when the PC goes to sleep. Locking after a time without input works on X11 and on GNOME; other desktops under Wayland do not tell the time. |
 | **Downloads** | Program files such as `.deb`, `.AppImage` or `.sh` are paused until you choose **Keep**. There is no mark "from the internet", no SmartScreen and no Windows Sandbox. |
 | **Spell checking** | With the bundled dictionaries only. |
-| **Updates** | Alias tells you about a new version. You install it with the install command. A copy that runs from the source code: `git pull` and `npm install`. |
+| **Updates** | A new version is installed only when you click “Install update …”. The system asks for your password. If something needed for that is missing on your system (`pkexec`, `python3` or `openssl`), the click shows you the install command instead. A copy that runs from the source code: `git pull` and `npm install`. |
 
 Data does not move from Windows to Linux by copying the data folder, because the key belongs to the Windows account. Take *Documents* along with its **Backup**; note down your lists and *My details* and enter them again.
 
@@ -331,7 +331,12 @@ Data does not move from Windows to Linux by copying the data folder, because the
 
 The installed program file is hardened (Electron fuses): it cannot be misused as a Node.js interpreter, ignores `NODE_OPTIONS` and debug switches, loads the program code only from the verified app archive and encrypts cookies. Note: `npm start` (development version) and the installed version use the same data folder. If the installed version has encrypted cookies, the development version cannot read those sign-ins. In that case stick to one version or sign in again.
 
-**Automatic updates:** Alias asks once a day for a new version. On Windows it downloads the version and installs it when you quit; on Linux it only tells you. It accepts only what carries two valid signatures (Ed25519 and the quantum-safe ML-DSA-65), matches the built-in keys and is newer than the running version.
+**Automatic updates:** Alias asks once a day for a new version. If there is one, **Install update …** appears at the bottom of the sidebar. One click is enough: Alias installs the version and restarts, and your tabs stay. If something under *Documents › Edit* is not saved yet, Alias asks first.
+
+- **Windows:** the new version has already been downloaded by then. If you do not click, it is installed when you quit.
+- **Linux:** nothing is downloaded before your click, and you can go on working meanwhile. Then the system asks for your password. If you cancel, everything stays as it is, and the next click tries again.
+
+Alias accepts only what carries two valid signatures (Ed25519 and the quantum-safe ML-DSA-65), matches the built-in keys and is newer than the running version.
 
 ## Known limits
 

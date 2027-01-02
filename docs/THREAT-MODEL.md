@@ -27,7 +27,7 @@ default for every new tab; you switch it on per tab or for all tabs.
 | **Trackers and other third parties a page loads** | The same interception covers every resource type (scripts, images, beacons), not only the chat request. | Block them. Alias is no ad or tracker blocker; browser tabs only strip third-party cookies. |
 | **Mistakes while typing** | In protected tabs the page never sees your keystrokes: you write in Alias' own panel, see what will be replaced and insert only the protected text. | Decide for you. You choose what to send. |
 | **Other programs and people on the same PC** | Encrypts the vault, lists and documents with Windows DPAPI (bound to your Windows account), optionally a second time under an app password (scrypt, AES-256-GCM). Keeps its window out of screenshots and screen sharing. Real values under *Mappings* only after Windows Hello. On Linux: the keyring instead of DPAPI, the app password instead of Windows Hello, and no protection from screenshots. | Protect against malware running under your account while Alias is unlocked, or against someone with your Windows password. |
-| **Tampered downloads** | The install command compares the SHA-256 of the file with the published one before it runs anything. | Help if someone took over the publisher's GitHub account: file and checksum come from the same place, and the keys for updates are stored there too, as secrets. Whoever has the account can have an update signed. The two signatures (Ed25519 and ML-DSA-65) protect against everything else, such as a swapped file or a forged answer on the network. The setup is not signed with Authenticode yet. On Linux Alias uses them only for the message about a new version; the install command compares the checksum alone. Since 0.36.0 the signatures cover the Linux package too, so other programs can check it before they install it ([instructions](PAKET-PRUEFEN.md), German). A program that checks only Ed25519 is safe from forgeries today, but not from a future quantum computer. |
+| **Tampered downloads** | The install command compares the SHA-256 of the file with the published one before it runs anything. | Help if someone took over the publisher's GitHub account: file and checksum come from the same place, and the keys for updates are stored there too, as secrets. Whoever has the account can have an update signed. The two signatures (Ed25519 and ML-DSA-65) protect against everything else, such as a swapped file or a forged answer on the network. The setup is not signed with Authenticode yet. Since 0.36.0 the signatures cover the Linux package too, and since 0.40.0 Alias installs it itself with one click: it checks both signatures and the SHA-256. Then a small program with administrator rights checks everything again (see below). The install command compares the checksum alone. Other programs can check the package in the same way ([instructions](PAKET-PRUEFEN.md), German). A program that checks only Ed25519 is safe from forgeries today, but not from a future quantum computer. |
 
 ## Where the protection ends
 
@@ -70,6 +70,15 @@ default for every new tab; you switch it on per tab or for all tabs.
   for Alias' own pages, every IPC message checked for its sender and its
   arguments, the installed app refuses to start with remote-debugging
   switches, Electron fuses in the installer. No runtime npm dependencies.
+- **Updates on Linux need administrator rights, Alias itself never gets them:**
+  the system (`pkexec`) asks for your password every time and starts a small
+  program from the installed package, only with your click. It trusts nothing
+  Alias hands it: it takes no path and no argument, checks the signature, the
+  version, the size and the SHA-256 again and installs only a newer, signed
+  Alias. So malware under your account cannot use it to install anything
+  else. OpenSSL before 3.5 (Ubuntu 24.04) does not know ML-DSA-65. There this
+  second check covers Ed25519 only; the first one, in Alias, always covers
+  both.
 - **No own cryptography:** Node's, Chromium's and the system's implementations only; the
   inventory is in [CRYPTO.md](CRYPTO.md) and `cbom.cdx.json`.
 

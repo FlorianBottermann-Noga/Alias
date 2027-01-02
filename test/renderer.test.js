@@ -48,6 +48,82 @@ test('rename: a name nobody typed is not saved, also when the page changed its t
   assert.deepEqual(page.asked('renameTab')[1], ['t1', '']);
 });
 
+// ------------------------------------------------------------- updates ---
+
+const UPDATE = {
+  available: true, status: 'newer', current: '0.40.0', version: '0.41.0', offered: '0.41.0', oneClick: true, auto: true,
+  released: '2027-01-20T10:00:00Z', size: 190 * 1024 * 1024, checkedAt: 1, error: null, progress: null, host: 'example.org', reason: null,
+};
+
+test('update: the offer stands in the sidebar while a version waits, and one click installs it', async () => {
+  const page = await openPage();
+  const offer = page.$('#update-offer');
+  const say = (over) => page.fire('onUpdateStatus', { ...UPDATE, ...over });
+  assert.equal(offer.hidden, true, 'nothing newer, nothing to see');
+  say({});
+  assert.equal(offer.hidden, false);
+  assert.equal(offer.textContent.trim(), 'Update 0.41.0 installieren');
+  assert.match(offer.title, /Ein Klick installiert das Update, danach startet Alias neu/);
+  offer.click();
+  assert.equal(page.asked('installUpdate').length, 1);
+  assert.equal(page.$('#page').hidden, true, 'the page on screen stays');
+  // While it loads: it says how far, a second click does nothing, Alias stays usable.
+  say({ status: 'downloading', progress: 0.426 });
+  assert.equal(offer.textContent.trim(), 'Update wird geladen … 42 %');
+  assert.equal(offer.getAttribute('aria-disabled'), 'true');
+  offer.click();
+  assert.equal(page.asked('installUpdate').length, 1);
+  assert.equal(page.$('#ask').hidden, true);
+  // Gone once there is nothing newer.
+  say({ status: 'current', version: null, offered: null });
+  assert.equal(offer.hidden, true);
+});
+
+test('update: while it is installed nothing can be changed any more, and a refusal gives everything back', async () => {
+  const page = await openPage();
+  const say = (over) => page.fire('onUpdateStatus', { ...UPDATE, ...over });
+  say({ status: 'installing' });
+  assert.equal(page.$('#ask').hidden, false);
+  assert.match(page.$('#ask').textContent, /Alias 0\.41\.0 wird installiert.*Linux fragt nach deinem Passwort/s);
+  assert.equal(page.$$('#ask-buttons button').length, 0);
+  page.document.activeElement.key_('Escape');
+  assert.equal(page.$('#ask').hidden, false, 'Esc does not close it');
+  assert.deepEqual(page.asked('answerAsk'), []);
+  assert.ok(page.$('#sidebar').inert && page.$('#main').inert);
+  say({ error: 'cancelled' });
+  assert.equal(page.$('#ask').hidden, true);
+  assert.ok(!page.$('#sidebar').inert && !page.$('#main').inert);
+  assert.equal(page.$('#update-offer').textContent.trim(), 'Update 0.41.0 installieren');
+  // Installed while the lock screen is up: the card does not stand above it.
+  say({ status: 'installing' });
+  await page.lock();
+  assert.equal(page.$('#ask').hidden, true);
+  await page.unlock();
+});
+
+test('update: where Alias cannot install by itself, the click leads to the command', async () => {
+  const page = await openPage();
+  page.state.update = { ...UPDATE, oneClick: false };
+  await page.send({});
+  page.$('#update-offer').click();
+  await page.tick(50);
+  assert.deepEqual(page.asked('installUpdate'), []);
+  assert.equal(page.$('#page').hidden, false);
+  assert.match(page.$('#update-status').textContent, /Version 0\.41\.0 vom .* ist da \(190,0 MB\)\. Kopiere den Befehl, beende Alias/);
+  assert.deepEqual([page.$('#update-install').hidden, page.$('#update-copy').hidden, page.$('#update-check').hidden], [true, false, true]);
+  // With everything there: one button. After the package manager refused, the command beside it.
+  page.fire('onUpdateStatus', UPDATE);
+  assert.match(page.$('#update-status').textContent, /Ein Klick lädt, prüft und installiert sie/);
+  assert.deepEqual([page.$('#update-install').hidden, page.$('#update-copy').hidden], [false, true]);
+  page.fire('onUpdateStatus', { ...UPDATE, error: 'failed' });
+  assert.match(page.$('#update-status').textContent, /Kopiere den Befehl/);
+  assert.deepEqual([page.$('#update-install').hidden, page.$('#update-copy').hidden], [false, false]);
+  // Windows: it lies ready.
+  page.fire('onUpdateStatus', { ...UPDATE, status: 'ready' });
+  page.$('#update-install').click();
+  assert.equal(page.asked('installUpdate').length, 1);
+});
+
 // -------------------------------------------------------- right panel ---
 
 test('a text that cannot be pseudonymised: the panel and "Dokumente" say why, and show nothing of an older text', async () => {

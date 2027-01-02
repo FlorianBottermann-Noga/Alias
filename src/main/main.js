@@ -72,6 +72,7 @@ const { Speech } = require('./speech');
 const { Updater, checkDue } = require('./updater');
 const { isHttps } = require('./speech-models');
 const updateTrust = require('./update-trust');
+const linuxUpdate = require('./linux-update');
 const childProcess = require('child_process');
 const speechCore = require('../renderer/speech-core');
 const { Shield } = require('./shield');
@@ -954,20 +955,28 @@ function takeKept() {
 // Signed updates (src/main/update-trust.js, src/main/updater.js): once a day
 // the feed in update-trust.json is asked from a session of its own (in
 // memory, cleared before every check, a user agent without version), a newer
-// release is downloaded and checked, and installed when Alias quits. Only the
-// installed app updates itself; a development copy (npm start) never does.
+// release is downloaded and checked, and installed when Alias quits. On Linux
+// it is only offered: one click in the sidebar (or in the settings) loads,
+// checks and installs it while Alias stays open, the system asks for the
+// password (src/main/linux-update.js), and Alias starts again as the new
+// version. On Windows the same button installs at once what lies ready. Only
+// the installed app updates itself; a development copy (npm start) never does.
 const UPDATE_PARTITION = 'adk-update';
 const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
-const UPDATE_FIRST_MS = 2 * 60 * 1000;
+const UPDATE_FIRST_MS = 30 * 1000;
 const UPDATE_TRUST_FILE = path.join(__dirname, '..', '..', 'update-trust.json');
 const autoUpdate = () => store.getSetting('autoUpdate', true) !== false;
 let updateTimers = null;
-let updateAnnounced = null;
 let updateReason = null; // why there are no updates: 'dev' | 'setup' | null
 let installOnQuit = true;
 let quitForUpdate = () => app.quit();
+let startAgain = () => linuxUpdate.startAfterExit({ spawnFn: childProcess.spawn });
 
-function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isPackaged } = {}) {
+/** apply: Linux, what installs a package; null where this copy cannot (no pkexec, not the installed package). */
+function createUpdater({
+  trust, spawnFn = childProcess.spawn, packaged = app.isPackaged,
+  apply = packaged && linuxUpdate.canInstall() ? (files) => linuxUpdate.applyPackage({ ...files, spawnFn: childProcess.spawn }) : null,
+} = {}) {
   let pinned = trust;
   if (!pinned) {
     try { pinned = updateTrust.loadTrust(JSON.parse(fs.readFileSync(UPDATE_TRUST_FILE, 'utf8'))); } catch (_) { pinned = updateTrust.loadTrust(null); }
@@ -990,18 +999,9 @@ function createUpdater({ trust, spawnFn = childProcess.spawn, packaged = app.isP
     fetchFn: (url, init) => ses.fetch(url, init),
     spawnFn,
     installs: process.platform === 'win32', // on Linux the package manager installs, with the user's password
+    apply,
     onChange: (snap) => {
       send('update-status', updateSnapshot(snap));
-      if (snap.status === 'newer' && snap.version !== updateAnnounced) {
-        updateAnnounced = snap.version;
-        toast(t('Version {version} ist da.', { version: snap.version }), 'info', { id: 'update-show', label: t('Anzeigen') });
-      }
-      if (snap.status === 'ready' && snap.version !== updateAnnounced) {
-        updateAnnounced = snap.version;
-        toast(autoUpdate()
-          ? t('Version {version} ist bereit. Alias installiert sie beim Beenden.', { version: snap.version })
-          : t('Version {version} ist bereit. Klicke auf „Jetzt neu starten“, um sie zu installieren.', { version: snap.version }), 'info', { id: 'update-restart', label: t('Jetzt neu starten') });
-      }
       if (snap.status !== lastStatus) { lastStatus = snap.status; broadcastSoon(); }
     },
   });
@@ -1031,8 +1031,59 @@ function startUpdates() {
   updater.restore().catch(() => {});
 }
 
+// What a click on the update says when it did not work. The offer stays.
+const UPDATE_LOADING = tk('Alias konnte das Update nicht laden. Prüfe deine Internetverbindung und klicke dann noch einmal auf das Update.');
+const UPDATE_DAMAGED = tk('Das Update kam beschädigt an. Alias hat es verworfen.');
+const UPDATE_FAILED = {
+  cancelled: tk('Ohne das Passwort bleibt alles, wie es ist. Ein Klick auf das Update versucht es noch einmal.'),
+  failed: tk('Alias konnte das Update nicht installieren. In den Einstellungen steht der Befehl, mit dem es im Terminal geht.'),
+  write: tk('Alias konnte das Update nicht speichern. Vielleicht ist die Festplatte voll.'),
+  hash: UPDATE_DAMAGED,
+  size: UPDATE_DAMAGED,
+  rejected: UPDATE_DAMAGED,
+};
+
+function updateFailed({ code, detail }) {
+  if (!code) return; // nothing was tried (another click was faster)
+  if (detail) console.warn('[update]', detail);
+  toast(t(UPDATE_FAILED[code] || UPDATE_LOADING), code === 'cancelled' ? 'info' : 'error',
+    code === 'failed' ? { id: 'update-show', label: t('Anzeigen') } : undefined);
+}
+
+/**
+ * The one click, in the sidebar and in the settings: everything up to the new
+ * version. Unsaved changes are asked about before the system asks for the
+ * password, because Alias ends by itself after that.
+ */
+async function installUpdate() {
+  if (!updater || !updater.available) return;
+  if (updater.installs) {
+    if (updater.busy) await updater.busy; // the daily check is running
+    restartToUpdate();
+    return;
+  }
+  const loaded = await updater.load();
+  if (!loaded.ok) { updateFailed(loaded); return; }
+  // Locked meanwhile: the package waits for the next click.
+  if (isLocked() || holdForUnsavedEdit({ restart: true })) return;
+  applyUpdate();
+}
+
+/** Linux: the loaded package is installed, then Alias starts again. */
+async function applyUpdate() {
+  const done = await updater.applyLoaded();
+  if (!done.ok) {
+    quitConfirmed = false; // Alias goes on
+    updateFailed(done);
+    return;
+  }
+  startAgain();
+  quitForUpdate();
+}
+
 /** "Jetzt neu starten": installer started (it runs the new version), Alias quits. */
 function restartToUpdate() {
+  if (updater && !updater.installs) { applyUpdate(); return true; } // after the question about unsaved changes
   // Unsaved changes first: the installer ends a running Alias after a second
   // or two, also while the question is still open.
   if (holdForUnsavedEdit({ restart: true })) return true;
@@ -2059,8 +2110,7 @@ const ctx = {
   toast: (text, level) => toast(text, level),
   runToastAction: (id) => {
     if (id === 'shield-panel') { command('settings', 'shield'); return; }
-    if (id === 'update-restart') { restartToUpdate(); return; }
-    if (id === 'update-show') { command('settings', 'general'); return; }
+    if (id === 'update-show') { command('settings', 'updates'); return; }
     if (String(id).startsWith('spell-relabel:')) { applyCorrection(String(id).slice(14)); return; }
     const run = noticeActions.get(String(id));
     if (run) { run(); return; }
@@ -2080,7 +2130,7 @@ const ctx = {
   get spelling() { return spelling; },
   restoreDownload,
   checkForUpdates,
-  restartToUpdate,
+  installUpdate,
   updateSnapshot: () => updateSnapshot(),
 };
 
@@ -2433,12 +2483,12 @@ module.exports = {
   keyUnused, // what the invisible menu calls
   /** Opening and showing files (tests replace open/show: never a real program). */
   files,
-  /** Tests: an updater with their own keys, feed and spawn; quit replaced. */
-  setUpdaterForTests({ trust, spawnFn, quit }) {
-    updater = createUpdater({ trust, spawnFn, packaged: true });
-    updateAnnounced = null;
+  /** Tests: an updater with their own keys, feed, spawn and (Linux) apply; quit and the new start replaced. */
+  setUpdaterForTests({ trust, spawnFn, apply = null, quit, again }) {
+    updater = createUpdater({ trust, spawnFn, apply, packaged: true });
     installOnQuit = true;
     if (quit) quitForUpdate = quit;
+    if (again) startAgain = again;
     send('update-status', updateSnapshot());
     broadcastSoon();
     return updater;

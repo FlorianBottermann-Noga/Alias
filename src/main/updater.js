@@ -19,8 +19,12 @@
 // restart without the network.
 //
 // On Linux the package manager installs (installs: false): the same feed and
-// the same signatures, but Alias only says that there is a newer version
-// (status 'newer'); nothing is downloaded.
+// the same signatures, but a check only offers the newer version (status
+// 'newer'). One click of the user then does the rest: load() fetches the
+// package the same manifest names and checks it, applyLoaded() has it
+// installed (apply: src/main/linux-update.js, the system asks for the
+// password). Without apply (no pkexec, a copy that is not the installed
+// package) the settings name the command instead.
 //
 // A download that failed is not started again at once: main asks every hour
 // until a check succeeds, and the installer is large (RETRY_AFTER_MS).
@@ -44,7 +48,7 @@ const CLEAN_AGAIN_MS = 30 * 1000;
 // How long the next try waits after the first, second and every further
 // failed download of the same release.
 const RETRY_AFTER_MS = Object.freeze([1, 4, 24].map((hours) => hours * 60 * 60 * 1000));
-const STATUSES = Object.freeze(['unavailable', 'idle', 'checking', 'downloading', 'current', 'ready', 'newer', 'error']);
+const STATUSES = Object.freeze(['unavailable', 'idle', 'checking', 'downloading', 'current', 'ready', 'newer', 'installing', 'installed', 'error']);
 // What the installer is started with (electron-builder's NSIS): silent,
 // "updated" (keeps the user's shortcut choices), and on restart run again.
 const INSTALL_ARGS = Object.freeze(['/S', '--updated']);
@@ -122,13 +126,14 @@ class Updater {
    * @param {string} o.dir       folder for downloads (<userData>/updates)
    * @param {Function} o.fetchFn WHATWG fetch (a cookie-less session's)
    * @param {Function} o.spawnFn child_process.spawn (replaced in tests)
-   * @param {boolean} [o.installs]  false: only tell about a newer release (Linux)
+   * @param {boolean} [o.installs]  false: only offer a newer release (Linux)
+   * @param {Function} [o.apply]    Linux: async ({ envelope, file }) -> { ok, code }, installs the package
    * @param {Function} [o.now]      the clock (ms), replaceable for tests
    * @param {number} [o.stallMs]    a download ends after this long without a byte
    * @param {object} [o.timers]     setTimeout/clearTimeout for that, replaceable for tests
    * @param {Function} [o.onChange] (snapshot) after every change of state
    */
-  constructor({ trust, version, product, dir, fetchFn, spawnFn, installs = true, now = Date.now, stallMs = STALL_MS, timers, onChange = () => {} } = {}) {
+  constructor({ trust, version, product, dir, fetchFn, spawnFn, installs = true, apply = null, now = Date.now, stallMs = STALL_MS, timers, onChange = () => {} } = {}) {
     if (!dir) throw new Error('updates folder missing');
     this.trust = trust || { ready: false, keys: [], feed: null };
     this.version = version;
@@ -137,12 +142,15 @@ class Updater {
     this.fetchFn = fetchFn;
     this.spawnFn = spawnFn;
     this.installs = installs;
+    this.apply = installs ? null : apply;
     this.now = now;
     this.stallMs = stallMs;
     this.timers = timers;
     this.onChange = onChange;
     this.status = this.trust.ready ? 'idle' : 'unavailable';
     this.offer = null; // the verified manifest of a newer release
+    this.envelope = null; // and the signed text it came in
+    this.offered = false; // it waits for the user's click (also while a check runs)
     this.checkedAt = 0;
     this.error = null;
     this.received = 0;
@@ -157,15 +165,26 @@ class Updater {
     try { return this.trust.feed ? new URL(this.trust.feed).host : ''; } catch (_) { return ''; }
   }
 
+  /** The release file for this system: the Windows setup or the Linux package. */
+  entryOf(m) { return this.installs ? m.file : m.deb; }
+
+  /** One click is enough to have the offered version. */
+  get oneClick() { return this.installs || Boolean(this.apply && this.offer && this.offer.deb); }
+
   snapshot() {
+    const entry = this.offer ? this.entryOf(this.offer) : null;
     return {
       available: this.available,
       status: this.status,
       current: this.version,
       version: this.offer ? this.offer.version : null,
+      offered: this.offered && this.offer ? this.offer.version : null,
+      oneClick: this.oneClick,
+      released: this.offer ? this.offer.released : null,
+      size: entry ? entry.size : null,
       checkedAt: this.checkedAt,
       error: this.error,
-      progress: this.status === 'downloading' && this.offer ? Math.min(1, this.received / this.offer.file.size) : null,
+      progress: this.status === 'downloading' && entry ? Math.min(1, this.received / entry.size) : null,
       host: this.host,
     };
   }
@@ -178,7 +197,10 @@ class Updater {
   /** The verified manifest of a downloaded newer release, or null. */
   pending() { return this.status === 'ready' ? this.offer : null; }
 
-  fileOf(manifest) { return path.join(this.dir, manifest.file.name); }
+  fileOf(manifest) { return path.join(this.dir, this.entryOf(manifest).name); }
+
+  /** What of a release may lie in the folder. */
+  filesOf(manifest) { return [PENDING, ...(this.entryOf(manifest) ? [this.entryOf(manifest).name] : [])]; }
 
   /** Removes everything in dir except the given file names; false if something is still in use. */
   cleanup(keep = []) {
@@ -215,13 +237,13 @@ class Updater {
       try {
         const m = openEnvelope(text, this.trust, { product: this.product });
         if (!this.installs && isNewer(m.version, this.version)) {
-          this.cleanup([PENDING]);
-          this.set({ offer: m, status: 'newer', error: null });
+          this.cleanup(this.filesOf(m)); // a package loaded before is looked at again with the click
+          this.set({ offer: m, envelope: text, offered: true, status: 'newer', error: null });
           return this.snapshot();
         }
         if (this.installs && isNewer(m.version, this.version) && !(await problemOf(this.fileOf(m), m.file))) {
-          this.cleanup([PENDING, m.file.name]);
-          this.set({ offer: m, status: 'ready', error: null });
+          this.cleanup(this.filesOf(m));
+          this.set({ offer: m, offered: true, status: 'ready', error: null });
           return this.snapshot();
         }
       } catch (_) { /* stale or tampered: drop it */ }
@@ -256,7 +278,7 @@ class Updater {
    * instead of after its wait.
    */
   check({ force = false } = {}) {
-    if (!this.available) return Promise.resolve(this.snapshot());
+    if (!this.available || this.status === 'installed') return Promise.resolve(this.snapshot());
     if (!this.busy) this.busy = this.run({ force }).finally(() => { this.busy = null; });
     return this.busy;
   }
@@ -265,7 +287,7 @@ class Updater {
     // An update that is already downloaded and checked stays ready when
     // this check fails (the laptop went offline): its files are untouched
     // unless a newer release starts to download.
-    let kept = ['ready', 'newer'].includes(this.status) ? { status: this.status, offer: this.offer } : null;
+    let kept = ['ready', 'newer'].includes(this.status) ? { status: this.status, offer: this.offer, offered: true } : null;
     this.set({ status: 'checking', error: null });
     try {
       let res;
@@ -286,14 +308,15 @@ class Updater {
       if (!isNewer(m.version, this.version)) {
         this.cleanup();
         this.failure = null;
-        this.set({ status: 'current', offer: null });
+        this.set({ status: 'current', offer: null, offered: false });
         return this.snapshot();
       }
       if (!this.installs) {
         // The note only saves asking again after a new start: a full disk
         // does not keep the news from the user.
         try { this.note(text); } catch (_) { /* asked again at the next start */ }
-        this.set({ status: 'newer', offer: m, error: null });
+        this.cleanup(this.filesOf(m)); // the package of an older offer
+        this.set({ status: 'newer', offer: m, envelope: text, offered: true, error: null });
         return this.snapshot();
       }
       try { fs.mkdirSync(this.dir, { recursive: true }); } catch (err) { throw codeError('write', err.message); }
@@ -304,22 +327,13 @@ class Updater {
         if (!force && this.waiting(m)) throw codeError(this.failure.code, 'next try later');
         kept = null;
         this.cleanup();
-        this.set({ status: 'downloading', offer: m, received: 0 });
-        await downloadFile({ ...m.file, path: m.file.name }, file, {
-          fetchFn: this.fetchFn,
-          stallMs: this.stallMs,
-          ...(this.timers ? { timers: this.timers } : {}),
-          onBytes: (n) => {
-            this.received += n;
-            const at = Date.now();
-            if (at - this.lastProgress >= PROGRESS_MS) { this.lastProgress = at; this.set({}); }
-          },
-        });
+        this.set({ status: 'downloading', offer: m, offered: false, received: 0 });
+        await this.fetchFile(m);
       }
       this.note(text);
-      this.cleanup([PENDING, m.file.name]);
+      this.cleanup(this.filesOf(m));
       this.failure = null;
-      this.set({ status: 'ready', offer: m, error: null });
+      this.set({ status: 'ready', offer: m, offered: true, error: null });
     } catch (err) {
       const code = (err && err.code) || 'network';
       if (kept) {
@@ -330,9 +344,72 @@ class Updater {
         this.cleanup();
         if (this.offer) this.failed(this.offer, code);
       }
-      this.set({ status: 'error', error: code, offer: null, checkedAt: this.checkedAt || 0 });
+      this.set({ status: 'error', error: code, offer: null, offered: false, checkedAt: this.checkedAt || 0 });
     }
     return this.snapshot();
+  }
+
+  /** Downloads the release file of m, checked while it arrives; throws with .code. */
+  async fetchFile(m) {
+    const entry = this.entryOf(m);
+    await downloadFile({ ...entry, path: entry.name }, this.fileOf(m), {
+      fetchFn: this.fetchFn,
+      stallMs: this.stallMs,
+      ...(this.timers ? { timers: this.timers } : {}),
+      onBytes: (n) => {
+        this.received += n;
+        const at = Date.now();
+        if (at - this.lastProgress >= PROGRESS_MS) { this.lastProgress = at; this.set({}); }
+      },
+    });
+  }
+
+  /**
+   * Linux, the user's click: the package of the offered version lies in the
+   * folder afterwards, checked against the signed manifest. One that was
+   * loaded before (the password was not given) is not fetched again. Resolves
+   * { ok } or { ok: false, code }; the offer stays either way.
+   */
+  async load() {
+    while (this.busy) await this.busy; // a check, or a second click
+    const m = this.offer;
+    if (this.status !== 'newer' || !this.oneClick) return { ok: false, code: null };
+    let result = { ok: true };
+    this.busy = (async () => {
+      try {
+        if (await problemOf(this.fileOf(m), m.deb)) {
+          this.set({ status: 'downloading', received: 0, error: null });
+          await this.fetchFile(m);
+        }
+      } catch (err) {
+        result = { ok: false, code: (err && err.code) || 'network' };
+      }
+      this.set({ status: 'newer', error: result.ok ? null : result.code });
+      return this.snapshot();
+    })().finally(() => { this.busy = null; });
+    await this.busy;
+    return result;
+  }
+
+  /**
+   * Linux: has the loaded package installed. { ok: true }: the new version is
+   * on the disk, main ends Alias and starts it again. Otherwise everything is
+   * as before, and the package stays for the next click unless it was
+   * refused.
+   */
+  async applyLoaded() {
+    const m = this.offer;
+    if (this.busy || this.status !== 'newer' || !this.oneClick || !this.envelope) return { ok: false, code: null };
+    let result;
+    this.busy = (async () => {
+      this.set({ status: 'installing', error: null });
+      try { result = await this.apply({ envelope: this.envelope, file: this.fileOf(m) }); } catch (err) { result = { ok: false, code: 'failed', detail: err.message }; }
+      if (result.ok || result.code === 'rejected') this.cleanup(result.ok ? [] : [PENDING]);
+      this.set(result.ok ? { status: 'installed' } : { status: 'newer', error: result.code });
+      return this.snapshot();
+    })().finally(() => { this.busy = null; });
+    await this.busy;
+    return result;
   }
 
   /**
@@ -348,7 +425,7 @@ class Updater {
     const file = this.fileOf(m);
     if (!matchesSync(file, m.file)) {
       this.cleanup();
-      this.set({ status: 'error', error: 'hash', offer: null });
+      this.set({ status: 'error', error: 'hash', offer: null, offered: false });
       return false;
     }
     try {

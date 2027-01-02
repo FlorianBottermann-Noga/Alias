@@ -2,7 +2,8 @@
 
 Diese Seite ist für Programme, die das Paket von Alias für Ubuntu und Debian
 selbst herunterladen und aktuell halten. Wer Alias von Hand installiert,
-braucht sie nicht. Dafür gibt es den Befehl in der [README](../README.de.md).
+braucht sie nicht: Dafür gibt es den Befehl in der [README](../README.de.md),
+und seit 0.40.0 aktualisiert sich Alias mit einem Klick selbst.
 
 Seit Version 0.36.0 steht das Paket im signierten Manifest
 `alias-update.json`, zusammen mit dem Setup für Windows. Ein Programm kann

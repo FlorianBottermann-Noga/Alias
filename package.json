@@ -128,7 +128,15 @@
         "libasound2 | libasound2t64"
       ],
       "recommends": [
-        "gnome-keyring | kwalletmanager"
+        "gnome-keyring | kwalletmanager",
+        "pkexec | policykit-1",
+        "python3",
+        "openssl"
+      ],
+      "fpm": [
+        "assets/linux/apply-update.py=/usr/lib/slowautomatics-alias/apply-update",
+        "update-trust.json=/usr/lib/slowautomatics-alias/update-trust.json",
+        "assets/linux/com.slowautomatics.alias.policy=/usr/share/polkit-1/actions/com.slowautomatics.alias.policy"
       ]
     },
     "extraResources": [

@@ -6,7 +6,7 @@
 //   node scripts/ci-update.js serve <folder> <tls folder> <work folder>
 //     https server on 8443: alias-update.json and the setup from <folder>.
 //     <work>/mode: good | forged (manifest changed after signing) | tampered
-//     (one byte of the setup changed). Finished answers go to <work>/requests.log.
+//     (one byte of the setup or the package changed). Finished answers go to <work>/requests.log.
 //   node scripts/ci-update.js keys <folder>
 //     Throwaway keys for this run: update-trust.json and throwaway.env.
 //   node scripts/ci-update.js prepare
@@ -40,7 +40,7 @@ function serve(dir, tls, work) {
       env.payload = Buffer.from(JSON.stringify(m)).toString('base64');
       body = Buffer.from(JSON.stringify(env));
     }
-    if (body && how === 'tampered' && name.endsWith('.exe')) body[body.length >> 1] ^= 1;
+    if (body && how === 'tampered' && /\.(exe|deb)$/.test(name)) body[body.length >> 1] ^= 1;
     res.on('finish', () => fs.appendFileSync(path.join(work, 'requests.log'), `${how} ${name} ${res.statusCode}\n`));
     res.writeHead(body ? 200 : 404, { 'Content-Type': type, 'Content-Length': body ? body.length : 0 });
     res.end(body);

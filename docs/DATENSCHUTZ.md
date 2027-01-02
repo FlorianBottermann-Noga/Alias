@@ -45,7 +45,7 @@ Ende dieses Abschnitts.
 | `Partitions\…` | Cookies, Anmeldungen und Speicher der Webseiten, je Dienst getrennt | Cookies mit DPAPI verschlüsselt (installierte App) |
 | `speech\` | Nur nach „Herunterladen und einrichten“ (Einstellungen › Allgemein › Diktat): das Sprachmodell (Whisper) und eine Messung der Rechenzeit dieses PCs | Jede Datei wird gegen eine SHA-256-Liste geprüft |
 | `Dictionaries\` | Wörterbücher der Rechtschreibprüfung (mitgeliefert) | – |
-| `updates\` | Nur in der installierten App: ein heruntergeladenes Update bis zur Installation (Installer und sein signiertes Manifest) | Signaturen und SHA-256 geprüft; nach der Installation gelöscht |
+| `updates\` | Nur in der installierten App: ein heruntergeladenes Update bis zur Installation (Installer oder Linux-Paket und sein signiertes Manifest) | Signaturen und SHA-256 geprüft; nach der Installation gelöscht |
 | `%TEMP%\adk-upload-*`, `adk-open-*`, `adk-sandbox-*` | Kurzlebige Kopien zum Hochladen, zum Öffnen mit Word, für die Windows-Sandbox | Beim Beenden und beim nächsten Start gelöscht. Hat ein anderes Programm eine Kopie noch geöffnet, bleibt sie bis zum nächsten Start liegen. Kann Alias eine Änderung darin weder übernehmen noch verschlüsseln, löscht es die Kopie nicht und sagt dir, wo sie liegt. Unter Linux kann nur dein Benutzerkonto diese Kopien lesen |
 | Arbeitsspeicher | Private Tabs (Sitzung, Zuordnungen), Downloads-Liste, Entwürfe der rechten Leiste, Ton beim Diktat | Nicht auf der Festplatte; weg beim Schließen bzw. Sperren |
 
@@ -81,9 +81,9 @@ berücksichtigen solltest:
   deinen eigenen Dateien ein.
 - **Updates:** Alias fragt einmal am Tag bei GitHub nach einer neuen Version,
   ohne Cookies und ohne Kennung. GitHub erfährt dabei deine IP-Adresse. Unter
-  Windows lädt Alias die neue Version und installiert sie beim Beenden, unter
-  Linux sagt es nur Bescheid. Abschalten: Einstellungen › Allgemein ›
-  Updates. Auch beim Installationsbefehl aus der README erfährt GitHub deine
+  Windows lädt Alias die neue Version gleich und installiert sie beim Beenden
+  oder mit einem Klick. Unter Linux lädt und installiert es sie erst mit
+  deinem Klick. Abschalten: Einstellungen › Allgemein › Updates. Auch beim Installationsbefehl aus der README erfährt GitHub deine
   IP-Adresse.
 - **Alias selbst** lädt sonst nur, wenn du es auslöst: das Sprachmodell
   (Hugging Face) und die Symbole der Webseiten. Namenserkennung, Diktat und

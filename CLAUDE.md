@@ -43,7 +43,7 @@ Requirement since 0.33.0: everything works on Windows **and** Linux.
 - **Texts:** German texts are written for Windows. A text that names Windows or one of its features gets a Linux version in `src/renderer/i18n/linux.js` (`TEXTS`, all four languages) or, if the feature does not exist there, goes on `NEVER_SHOWN` and its control is hidden (`data-only-system="windows"`). `test/i18n-linux.test.js` fails otherwise. Call sites stay unchanged. `ALIAS_SYSTEM=linux` shows the Linux texts on Windows.
 - **Encryption fails closed:** without a keyring Electron says "available" and uses a built-in password. `reallyProtects` in `account-crypt.js` looks at the result ("v10"/"v11"); never rely on `isAsyncEncryptionAvailable` alone.
 - **Sandbox:** never add `--no-sandbox`. Ubuntu needs `npm run setup:linux` (AppArmor rule, `scripts/linux-setup.js`).
-- **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), installing updates (the updater only tells about a newer version, `installs: false`, status `newer`). Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
+- **Does not exist there:** Windows Hello, Windows Sandbox, mark of the web, `setContentProtection`, `setOverlayIcon` (badge instead), installing an update when Alias quits (`installs: false`: a check only offers, the click in the sidebar installs, see Updates under Hardening). Screen lock and idle time: `screenlock.js` (logind and GNOME through `gdbus`; under Wayland `powerMonitor.getSystemIdleTime()` is always 0).
 - **Paths** are case-sensitive (`sameCase` in `folders.js`).
 - **Wayland** is Ubuntu's default, and Electron runs on it natively (`config.IS_WAYLAND`). What differs, measured on Weston and on GNOME 46 and 50:
   - A hidden window has no surface, so `ready-to-show` often never comes: show a window only through `whenReadyToShow` (`first-show.js`), never on that event alone (`test/first-show.test.js` looks for it).
@@ -92,6 +92,8 @@ At start (and after unlocking) every tab loads, not only the active one:
 background (`LOAD_ALL_GAP_MS`), so unread counters work without a click
 (deliberate). A folded section shows its tab count and, for unread
 messages, a red `.section-unread` counter like a tab row's.
+Above the footer stands `#update-offer` while a newer version waits
+(`renderUpdateOffer`, since 0.40): one click installs it, see Updates.
 `tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
 `sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
 …`SIDEBAR_MAX`, `#sidebar-resizer`: drag, dblclick, arrow keys; dragged
@@ -540,6 +542,7 @@ overwrites the clipboard.
 | `src/renderer/icons.js` | The one icon set (`data-icon`, `AliasIcons.svg`), UMD, `test/icons.test.js` |
 | `src/main/spelling.js`, `spell-core.js`, `winspell.js`, `src/spell-host/` | Spell checking of our own fields (panel, editor): Chromium's provider in `src/preload/ui.js` asks main (`spell:check`); languages Windows supports go to `winspell.js` (Windows ISpellChecker via a PowerShell helper, check and suggest only, never add), the others to a hidden, network-less Hunspell window (`src/spell-host`, in-memory session); names from lists, vaults and "Meine Angaben" count as correct and come first in the suggestions; the own dictionary is encrypted in `shield.bin` (`spellWords`). The bundled `.bdic` files are copied to `<data>/Dictionaries`; every session gets a dead download URL, so Chromium never fetches a dictionary. `spell-core.js` is Electron-free and unit-tested |
 | `src/main/update-trust.js`, `updater.js`, `update-trust.json` | Signed updates: the envelope format (Ed25519 ‖ ML-DSA-65 over a fixed prefix + the manifest bytes), pinned keys and the feed. The manifest names the setup (`file`) and the Linux package (`deb`, for other programs, `docs/PAKET-PRUEFEN.md`). Never change the format or `file`: released copies would accept no update any more (`test/package.test.js` asks a frozen copy of the 0.35.1 check). The updater (check, download into `<userData>/updates`, verify, install on quit). Both Electron-free, `test/updater.test.js`; smoke-shield step 26 |
+| `src/main/linux-update.js`, `assets/linux/apply-update.py`, `assets/linux/com.slowautomatics.alias.policy` | Installing an update on Linux while Alias runs. The first runs as the user: `canInstall` (only the installed package with pkexec, python3, openssl, apt-get), `applyPackage` (manifest and package through standard input to `pkexec apply-update`), `startAfterExit`. The second runs as root, trusts nothing it is given and checks everything again with the system's OpenSSL (exit codes at its top); the third is its question for the password. Both lie in the package through `build.deb.fpm` (mode 755 of the .py counts). `test/linux-update.test.js`; the real thing: `update-test.yml` |
 | `scripts/update-electron.js`, `scripts/release-keys.js`, `release-check.js`, `release-sign.js` | Keeping Electron current in one command; the release keys (GitHub secrets), their check and the signed manifest (`release-tools.js` shared, `test/release-tools.test.js`) |
 | `scripts/check-package.py` | How another program checks the Linux package: Python and openssl, no code of Alias. Run on every release and by `test/package.test.js` (Linux only) |
 | `src/main/launch-guard.js`, `reauth.js` | Start refused with remote-control switches (`--remote-debugging-*`, `--inspect`, proxies, `--no-sandbox` and the switches for parts of the Linux sandbox …; installed app, or `ADK_LAUNCH_GUARD=1`); Windows Hello (`UserConsentVerifier` via PowerShell) before real values show in Zuordnungen, valid 5 min while the settings stay open `dropKeyLog(env)` removes `SSLKEYLOGFILE` before Chromium starts, and the switches for a network log or a TLS key log are refused: Alias never writes the keys of encrypted connections to a file. `src/main/winpaths.js`: Windows' own programs are started by full path (`powershell(env)` under `%SystemRoot%`), never by a bare name that the search path could answer. |
@@ -681,11 +684,19 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   (setting `serviceLinks`: `external` default, `web`, `private`).
 - Updates (`src/main/updater.js`, `update-trust.js`, main.js "updates"):
   `createUpdater` (a dev copy, `app.isPackaged` false, never updates),
-  `checkForUpdates` (button, timer: first after 2 min, then when 24 h since
-  `updateCheckedAt`), install on `will-quit` or `restartToUpdate`
-  (`/S --updated [--force-run]`, detached). Tests use
-  `setUpdaterForTests({ trust, spawnFn, quit })` – never start a real
-  installer. Release side: the private keys are secrets of the GitHub
+  `checkForUpdates` (button, timer: first after 30 s, then when 24 h since
+  `updateCheckedAt`). What waits is offered in the sidebar and in the
+  settings (`snapshot().offered`), never in a notice. The click is
+  `installUpdate` → Windows: `restartToUpdate` (`/S --updated --force-run`,
+  detached; without a click install on `will-quit`). Linux: `updater.load()`
+  (fetch and check the package, only now), unsaved changes
+  (`holdForUnsavedEdit`), `applyUpdate` → `updater.applyLoaded()` → pkexec →
+  `startAgain` and quit. While it installs (`installing`/`installed`) the
+  renderer covers Alias with a card without buttons (`showRunning`). A package
+  whose password was not given is kept for the next click; without `oneClick`
+  the click leads to the command in the settings. Tests use
+  `setUpdaterForTests({ trust, spawnFn, apply, quit, again })` – never start a
+  real installer. Release side: the private keys are secrets of the GitHub
   environment `release`, given only to runs for a tag `v*`; there is no other
   copy (`scripts/release-keys.js`). `release.yml` tries them first
   (`release-check.js`) and signs at the end (`release-sign.js`).
@@ -1216,7 +1227,9 @@ visited URLs out; not available in Electron), extensions, sync, history, DRM.
   without version, every request that is not https cancelled, each hop of a
   redirect included); nothing is installed unless both signatures (Ed25519 ‖
   ML-DSA-65, `update-trust.js`) verify under the pinned keys and the version
-  is strictly newer; the installer is hashed again right before it starts.
+  is strictly newer; the installer is hashed again right before it starts, the
+  Linux package is checked again as root, and there nothing is loaded or
+  installed without the user's click.
   Real values only go to our own UI, never into logs.
 - **Never test against real AI services automatically.** `smoke-shield.js`
   uses a local mock server; ChatGPT, Claude and Gemini are tested by

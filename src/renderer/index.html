@@ -72,6 +72,13 @@
       </section>
     </nav>
 
+    <!-- A newer version waits (since 0.40): one click installs it
+         (renderUpdateOffer). Only there while it does. -->
+    <button type="button" id="update-offer" class="update-offer" hidden>
+      <svg data-icon="update" viewBox="0 0 24 24" aria-hidden="true"></svg>
+      <span class="update-offer-label"></span>
+    </button>
+
     <!-- One row: the gear on the left, "Dokumente" beside it (since
          0.29). In the rail they stand one above the other, the gear lowest. -->
     <footer class="sidebar-footer">
@@ -838,8 +845,9 @@
           <progress id="update-progress" max="1" value="0" aria-label="Update wird geladen" hidden></progress>
           <div class="row-buttons">
             <button type="button" id="update-check" class="btn small">Jetzt prüfen</button>
-            <button type="button" id="update-restart" class="btn small primary" hidden>Jetzt neu starten</button>
+            <button type="button" id="update-install" class="btn small primary" hidden>Jetzt installieren</button>
             <button type="button" id="update-copy" class="btn small primary" hidden>Befehl kopieren</button>
+            <button type="button" id="update-news" class="btn small subtle" hidden>Was ist neu?</button>
           </div>
         </div>
 

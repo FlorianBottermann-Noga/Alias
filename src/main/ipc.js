@@ -836,9 +836,9 @@ function registerIpc(ctx) {
     if (!out) return { ok: false, error: t('Die pseudonymisierte Fassung ist noch nicht fertig.') };
     return saveAs(title, out.name, out.data, { web: lib().fromWeb(item) });
   });
-  // Updates (main.js, src/main/updater.js): check now, install and restart.
+  // Updates (main.js, src/main/updater.js): check now, the one click on a new version.
   handle('update:check', (e) => (fromUi(e) ? ctx.checkForUpdates({ manual: true }) : null));
-  on('update:restart', [], () => ctx.restartToUpdate());
+  on('update:install', [], () => { ctx.installUpdate(); });
   handle('library:send', (e, id, tabId, instruction) => {
     if (!fromUi(e) || !isId(id) || !isId(tabId) || !(instruction === undefined || isText(2000)(instruction))) return null;
     return ctx.sendDocument(id, tabId, String(instruction || '').trim());

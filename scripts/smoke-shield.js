@@ -4060,8 +4060,10 @@ function a11yAudit(rootSelector) {
 // 26. Updates (src/main/updater.js, update-trust.js): a local feed over https
 // with keys made here. The real installer is never started: spawn and quit
 // are replaced. Covers: current version, tampered and foreign signatures, a
-// damaged download, a good one (ready, notice, restart), the switch, and that
-// the check carries no cookie and no version in its user agent.
+// damaged download, a good one (offer in the sidebar, one click), the switch,
+// and that the check carries no cookie and no version in its user agent. On
+// Linux the package manager is replaced too (apply); the real one, with a real
+// package, is in update-test.yml.
 async function updateStep() {
   if (ON_LINUX) { // a copy that runs from the source code
     dockApp.getWindow().webContents.send('command', 'settings', 'general');
@@ -4127,27 +4129,98 @@ async function updateStep() {
 
   win.webContents.send('command', 'settings', 'general');
   await waitFor(() => ui(`!document.querySelector('#page').hidden && !document.querySelector('.page-sec[data-page="general"]').hidden`), 3000);
-  check('updates: switch on by default, "Jetzt prüfen" offered', Boolean(await waitFor(() => ui(`document.querySelector('#setting-auto-update').checked && !document.querySelector('#setting-auto-update').disabled && !document.querySelector('#update-check').hidden && document.querySelector('#update-restart').hidden`), 3000))
+  check('updates: switch on by default, "Jetzt prüfen" offered', Boolean(await waitFor(() => ui(`document.querySelector('#setting-auto-update').checked && !document.querySelector('#setting-auto-update').disabled && !document.querySelector('#update-check').hidden && document.querySelector('#update-install').hidden`), 3000))
     && (await state()).settings.autoUpdate === true);
-  if (ON_LINUX) { // the package manager installs: Alias only tells
+  const offer = () => ui(`(() => { const b = document.querySelector('#update-offer'); return b.hidden ? null : { text: b.textContent.trim(), title: b.title, off: b.getAttribute('aria-disabled') === 'true' }; })()`);
+  const offers = (part) => waitFor(async () => { const o = await offer(); return o && o.text.includes(part) ? o : null; }, 5000);
+  check('updates: nothing newer, no offer in the sidebar', await offer() === null);
+  if (ON_LINUX) {
     files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), [{ alg: 'ed25519', key: foreign.privateKey }, signWith[1]]);
     const refused = await checkNow(['error', 'newer', 'ready']);
-    check('updates: on Linux a foreign key is refused too', refused && refused.error === 'signature', refused);
-    files['/alias-update.json'] = trustLib.sealEnvelope(manifest('999.0.0'), signWith);
+    check('updates: on Linux a foreign key is refused too', refused && refused.error === 'signature' && await offer() === null, refused);
+    // A release without a package for this way, or a copy that cannot install: the command.
+    const sealed = trustLib.sealEnvelope(manifest('999.0.0'), signWith);
+    files['/alias-update.json'] = sealed;
     requests.length = 0;
     const newer = await checkNow(['newer', 'ready', 'error']);
-    check('updates: on Linux a newer version is told, nothing is downloaded', newer && newer.status === 'newer' && newer.version === '999.0.0' && requests.every((r) => r.url === '/alias-update.json' && !r.cookie && r.ua === 'Alias-Update') && inDir().join() === 'pending.json', { newer, requests, dir: inDir() });
-    check('updates: on Linux a notice names the version', Boolean(await toast('Version 999.0.0 ist da.')));
-    check('updates: on Linux the switch speaks of telling, not of installing', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('sagt dir Bescheid')`));
-    check('updates: on Linux the settings offer the command', /Version 999\.0\.0 ist da\. Kopiere den Befehl/.test(await statusText()) && await ui(`!document.querySelector('#update-copy').hidden && document.querySelector('#update-restart').hidden`), await statusText());
+    check('updates: on Linux a newer version is offered, nothing is downloaded', newer && newer.status === 'newer' && newer.version === '999.0.0' && requests.every((r) => r.url === '/alias-update.json' && !r.cookie && r.ua === 'Alias-Update') && inDir().join() === 'pending.json', { newer, requests, dir: inDir() });
+    check('updates: on Linux the switch says that nothing is installed without a click', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('Installiert wird erst mit deinem Klick')`));
+    check('updates: without pkexec the settings offer the command', /Version 999\.0\.0 vom .* Kopiere den Befehl/.test(await statusText()) && await ui(`!document.querySelector('#update-copy').hidden && document.querySelector('#update-install').hidden`), await statusText());
     await ui(`document.querySelector('#update-copy').click()`);
     check('updates: the command is copied', Boolean(await waitFor(() => ui(`document.querySelector('#update-copy').textContent.includes('Kopiert')`), 3000)));
+    await closePage();
+    await ui(`document.querySelector('#update-offer').click()`);
+    await waitFor(() => ui(`document.querySelectorAll('input[name="dictation-tier"]').length`), 3000); // fills itself and grows
+    await wait(300);
+    check('updates: and the offer in the sidebar leads there', Boolean(await waitFor(() => ui(`!document.querySelector('#page').hidden && document.querySelector('#update-copy').getBoundingClientRect().bottom <= innerHeight && document.querySelector('#update-copy').getBoundingClientRect().top > 0`), 3000)));
+    await closePage();
+
+    // The installed package: one click loads, checks and installs it.
+    const body = Buffer.from('!<arch>\nsmoke package, never installed');
+    const deb = { name: 'slowautomatics-alias_999.0.0_amd64.deb', size: body.length, sha256: crypto.createHash('sha256').update(body).digest('hex'), url: `https://updates.test:${port}/v999.0.0/slowautomatics-alias_999.0.0_amd64.deb` };
+    const withDeb = trustLib.sealEnvelope({ ...manifest('999.0.0'), deb }, signWith);
+    files['/alias-update.json'] = withDeb;
+    const applied = [];
+    let answer = null; // what the system answers, when the test says so
+    let again = 0;
+    dockApp.setUpdaterForTests({
+      trust, spawnFn: () => { throw new Error('never'); }, quit: () => { quits += 1; }, again: () => { again += 1; },
+      apply: ({ envelope, file }) => new Promise((resolve) => { applied.push({ same: String(envelope) === withDeb, file, whole: fs.readFileSync(file).equals(body) }); answer = resolve; }),
+    });
+    win.webContents.send('command', 'settings', 'general');
+    await waitFor(() => ui(`!document.querySelector('#page').hidden`), 3000);
+    await checkNow(['newer', 'error']);
+    check('updates: with everything there, one button and no command', /Ein Klick lädt, prüft und installiert sie/.test(await statusText()) && await ui(`document.querySelector('#update-copy').hidden && !document.querySelector('#update-install').hidden && document.querySelector('#update-check').hidden`), await statusText());
     await ui(`document.querySelector('#updates').scrollIntoView({ block: 'start' })`);
+    await wait(400); // drawn where it was scrolled to
     await capture('shield-36-update-linux');
+    await closePage();
+    const waiting = await offers('Update 999.0.0 installieren');
+    check('updates: the offer stands in the sidebar', waiting && !waiting.off && /danach startet Alias neu/.test(waiting.title), waiting);
+    await capture('shield-36-update-offer');
+
+    const click = () => ui(`document.querySelector('#update-offer').click()`);
+    const card = () => ui(`document.querySelector('#ask').hidden ? '' : document.querySelector('#ask').innerText`);
+    await click(); // the package is not on the server
+    check('updates: a package that cannot be loaded: a notice, and the offer stays', Boolean(await toast('Alias konnte das Update nicht laden.')) && Boolean(await offers('installieren')) && applied.length === 0);
+    files['/v999.0.0/' + deb.name] = Buffer.from('!<arch>\nsmoke package, never installeD');
+    await click();
+    check('updates: a changed package is thrown away', Boolean(await toast('Das Update kam beschädigt an.')) && inDir().join() === 'pending.json' && applied.length === 0, inDir());
+
+    files['/v999.0.0/' + deb.name] = body;
+    await click();
+    await waitFor(() => applied.length, 5000);
+    check('updates: the checked package goes on with its signed manifest', applied.length === 1 && applied[0].same && applied[0].whole && applied[0].file === path.join(updatesDir, deb.name), applied);
+    check('updates: while it is installed a card covers Alias', Boolean(await waitFor(async () => /Alias 999\.0\.0 wird installiert[\s\S]*Linux fragt nach deinem Passwort/.test(await card()), 3000)) && (await offer()).off, await card());
+    await capture('shield-36-update-running');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await wait(300);
+    check('updates: Esc does not close it', Boolean(await card()));
+    answer({ ok: false, code: 'cancelled', detail: '' });
+    check('updates: without the password everything is as before', Boolean(await toast('Ohne das Passwort bleibt alles, wie es ist.')) && !(await card()) && Boolean(await offers('installieren')) && quits === 0 && again === 0);
+
+    // Unsaved changes in "Bearbeiten" first, then the system asks. The package is not loaded again.
+    const pass = win.webContents.send;
+    let asked = null;
+    win.webContents.send = (channel, ...args) => { if (channel === 'library-leave') asked = applied.length; else pass.call(win.webContents, channel, ...args); };
+    await ui('window.dock.libraryUnsaved({ text: false, edit: true })');
+    requests.length = 0;
+    await click();
+    await waitFor(() => asked !== null, 3000);
+    await wait(300);
+    delete win.webContents.send;
+    check('updates: unsaved changes are asked about before the system asks', asked === 1 && applied.length === 1 && !(await card()), { asked, applied: applied.length });
+    await ui('window.dock.libraryQuit()'); // saved or discarded
+    await waitFor(() => applied.length === 2, 3000);
+    check('updates: the package is not loaded a second time', applied.length === 2 && requests.length === 0, requests);
+    answer({ ok: true });
+    await waitFor(() => quits, 3000);
+    check('updates: installed, Alias quits and starts again', quits === 1 && again === 1 && inDir().length === 0 && Boolean(await card()), { quits, again, dir: inDir() });
     dockApp.setUpdaterForTests({ trust: trustLib.loadTrust(null), spawnFn: () => { throw new Error('never'); } });
+    check('updates: nothing is left of it', Boolean(await waitFor(async () => !(await card()) && await offer() === null, 3000)));
     fs.rmSync(updatesDir, { recursive: true, force: true });
     srv.close();
-    await closePage();
     return;
   }
   check('updates: the switch explains what goes out', await ui(`document.querySelector('#setting-auto-update').closest('label').textContent.includes('nur deine IP-Adresse')`));
@@ -4184,9 +4257,9 @@ async function updateStep() {
   const ready = await checkNow(['ready', 'error']);
   check('updates: a newer signed release is downloaded and ready', ready && ready.status === 'ready' && ready.version === '999.0.0'
     && inDir().includes(name) && inDir().includes('pending.json'), { ready, dir: inDir() });
-  check('updates: the notice says it installs on quit and offers a restart', Boolean(await toast('Version 999.0.0 ist bereit. Alias installiert sie beim Beenden.'))
-    && await ui(`[...document.querySelectorAll('#toast .toast, #notice-bar .toast')].some((n) => n.innerText.includes('Jetzt neu starten'))`));
-  check('updates: the settings show it and the restart button', /Version 999\.0\.0 ist bereit/.test(await statusText()) && !(await ui(`document.querySelector('#update-restart').hidden`)));
+  const waiting = await offers('Update 999.0.0 installieren');
+  check('updates: the offer stands in the sidebar', waiting && !waiting.off && /danach startet Alias neu/.test(waiting.title), waiting);
+  check('updates: the settings say that it is installed on quit, and offer to do it now', /Version 999\.0\.0 ist bereit\. Alias installiert sie beim Beenden oder gleich/.test(await statusText()) && !(await ui(`document.querySelector('#update-install').hidden`)), await statusText());
   check('updates: with a version ready, "Jetzt prüfen" is gone (one button, one next step)', await ui(`document.querySelector('#update-check').hidden`));
   await ui(`document.querySelector('#updates').scrollIntoView({ block: 'start' })`);
   await capture('shield-36-update-ready');
@@ -4194,18 +4267,18 @@ async function updateStep() {
   // Switched off: no install on quit, the text says so; on again.
   await ui(`(() => { const s = document.querySelector('#setting-auto-update'); s.click(); })()`);
   check('updates: switched off, the setting is kept and the text changes', Boolean(await waitFor(async () => (await state()).settings.autoUpdate === false, 3000))
-    && /Version 999\.0\.0 ist bereit\. Klicke auf „Jetzt neu starten“/.test((await statusText()).trim()), await statusText());
+    && /Version 999\.0\.0 ist bereit\. Klicke auf „Jetzt installieren“/.test((await statusText()).trim()), await statusText());
   await ui(`document.querySelector('#setting-auto-update').click()`);
   await waitFor(async () => (await state()).settings.autoUpdate === true, 3000);
 
-  // "Jetzt neu starten": the checked installer starts silently and runs the new version; Alias quits.
+  // The one click: the checked installer starts silently and runs the new version; Alias quits.
   // With unsaved changes in "Bearbeiten" nothing starts before the user answered.
   const page = win.webContents;
   const pass = page.send;
   let asked = null;
   page.send = (channel, ...args) => { if (channel === 'library-leave') asked = { spawned: spawned.length, quits }; else pass.call(page, channel, ...args); };
   await ui('window.dock.libraryUnsaved({ text: false, edit: true })');
-  await ui(`document.querySelector('#update-restart').click()`);
+  await ui(`document.querySelector('#update-offer').click()`);
   await waitFor(() => asked, 3000);
   await wait(500);
   delete page.send;
@@ -4219,7 +4292,7 @@ async function updateStep() {
   dockApp.setUpdaterForTests({ trust, spawnFn: (file, args) => { spawned.push({ file, args }); return { unref() {} }; }, quit: () => { quits += 1; } });
   await dockApp.getUpdater().restore();
   fs.writeFileSync(path.join(updatesDir, name), Buffer.alloc(installer.length, 7));
-  await ui(`document.querySelector('#update-restart').click()`);
+  await ui(`document.querySelector('#update-install').click()`);
   check('updates: a file changed on disk is not started', Boolean(await toast('Alias konnte das Update nicht starten.')) && spawned.length === 1 && quits === 1, { spawned, quits });
 
   // Done: an updater without keys, nothing left behind.

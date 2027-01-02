@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The question for the password when Alias installs its update
+     (src/main/linux-update.js, apply-update.py). Always asked, never remembered. -->
+<policyconfig>
+  <vendor>SlowAutomatics</vendor>
+  <action id="com.slowautomatics.alias.update">
+    <description>Install a new version of Alias</description>
+    <description xml:lang="de">Eine neue Version von Alias installieren</description>
+    <description xml:lang="fr">Installer une nouvelle version d’Alias</description>
+    <description xml:lang="es">Instalar una versión nueva de Alias</description>
+    <message>Alias wants to install its new version.</message>
+    <message xml:lang="de">Alias möchte die neue Version installieren.</message>
+    <message xml:lang="fr">Alias veut installer sa nouvelle version.</message>
+    <message xml:lang="es">Alias quiere instalar su versión nueva.</message>
+    <icon_name>slowautomatics-alias</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/slowautomatics-alias/apply-update</annotate>
+  </action>
+</policyconfig>

@@ -40,6 +40,16 @@ for round in 'first installation' 'installed again'; do
   stop_alias
 done
 
+# What installs the next update with one click (since 0.40): there, owned by root, and the
+# system knows its question for the password (src/main/linux-update.js).
+if dpkg --compare-versions "$(dpkg-query -W -f '${Version}' slowautomatics-alias)" ge 0.40; then
+  test "$(stat -c '%U:%G %a' /usr/lib/slowautomatics-alias/apply-update)" = 'root:root 755'
+  test "$(stat -c '%U:%G %a' /usr/lib/slowautomatics-alias/update-trust.json)" = 'root:root 644'
+  cmp update-trust.json /usr/lib/slowautomatics-alias/update-trust.json
+  if command -v pkaction >/dev/null; then pkaction --action-id com.slowautomatics.alias.update --verbose | grep -E 'implicit active: +auth_admin$'; fi
+  if /usr/lib/slowautomatics-alias/apply-update </dev/null; then echo 'apply-update runs without root.'; exit 1; fi
+fi
+
 # A single start proves nothing: under Wayland the window stayed hidden only
 # now and then (src/main/first-show.js), on 2 of 58 starts of 0.35.1 with an
 # idle computer, but on 31 of 49 with a busy one. So keep it busy.
@@ -66,4 +76,5 @@ grep -E '^(Name|Exec|StartupWMClass)=' /usr/share/applications/slowautomatics-al
 grep -qx 'Name=Alias' /usr/share/applications/slowautomatics-alias.desktop
 sudo apt-get remove -y slowautomatics-alias >/dev/null
 test ! -e "$program"
+test ! -e /usr/lib/slowautomatics-alias
 echo 'removed again'

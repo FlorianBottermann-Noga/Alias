@@ -99,7 +99,7 @@ contextBridge.exposeInMainWorld('dock', {
   transcribe: (audio) => ipcRenderer.invoke('speech:transcribe', audio),
   sendDocument: (id, tabId, instruction) => ipcRenderer.invoke('library:send', id, tabId, instruction),
   checkUpdates: () => ipcRenderer.invoke('update:check'),
-  restartToUpdate: () => ipcRenderer.send('update:restart'),
+  installUpdate: () => ipcRenderer.send('update:install'),
   onUpdateStatus: (fn) => ipcRenderer.on('update-status', (_e, st) => fn(st)),
   onSpeechStatus: (fn) => ipcRenderer.on('speech-status', (_e, st) => fn(st)),
   focusTab: () => ipcRenderer.send('tab:focus'),

@@ -24,7 +24,7 @@ Alias ist kein Ersatz für Chrome oder Firefox, sondern ein Arbeitsplatz für KI
 | Navigation, Tabs | Grundfunktion | ✅ Stopp, Tabs durchsuchen, Drucken, PDF, Ton aus |
 | DevTools | für Entwickler | ✅ `F12`, Tab-Menü |
 | Passwörter | **delegieren** | ✅ keine eigene Speicherung, kein Autofill; Passkeys/Windows Hello funktionieren; Hinweis in der Hilfe und in der README |
-| Sichere Updates | wichtig, braucht Signatur | ✅ seit 0.24: doppelt signiert (Ed25519 ‖ ML-DSA-65), täglich, Installation beim Beenden; offen: Authenticode |
+| Sichere Updates | wichtig, braucht Signatur | ✅ seit 0.24: doppelt signiert (Ed25519 ‖ ML-DSA-65), täglich, Installation beim Beenden, seit 0.40 auch mit einem Klick in der Seitenleiste (unter Linux mit dem Passwort des Systems); offen: Authenticode |
 | Fuses / Härtung der Programmdatei | Pflicht für Electron-Apps | ✅ im Installer-Build |
 | Videokonferenzen, Streaming | Grundfunktion | ✅ Kamera/Mikrofon, eigene Auswahl zum Bildschirm teilen (Tab mit Ton, Fenster, Bildschirm), Vollbild, Wake Lock, rotes Symbol in der Seitenleiste |
 | Kopiergeschützte Videos (DRM) | braucht Widevine | ❌ siehe unten |

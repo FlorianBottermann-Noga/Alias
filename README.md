@@ -37,7 +37,7 @@ wget -qO- https://raw.githubusercontent.com/FlorianBottermann-Noga/Alias/main/in
 ### Good to know
 
 - **What the command does:** it fetches the [latest release](https://github.com/FlorianBottermann-Noga/Alias/releases/latest) from GitHub, compares its SHA-256 checksum with the published one, installs it and starts Alias. You can read the scripts first: [install.ps1](install.ps1), [install.sh](install.sh).
-- **Updates:** On Windows, Alias looks for a new version once a day and installs it when you quit. On Linux it tells you when there is one: quit Alias and run the same command again. Your tabs, settings and documents stay. Versions before 0.35 do not look for updates yet, so run the command once more there.
+- **Updates:** Alias looks for a new version once a day. If there is one, “Install update …” appears at the bottom of the sidebar. One click is enough, then Alias restarts. On Linux the system asks for your password. On Windows the version otherwise installs itself when you quit. Your tabs, settings and documents stay. On Linux the click works from version 0.40 on: if yours is older, quit Alias and run the command once more. On Windows this applies before 0.35.
 - **Remove:** on Windows under *Settings › Apps*, on Linux with `sudo apt remove slowautomatics-alias`.
 - **Without the command:** download the setup or the package from the [latest release](https://github.com/FlorianBottermann-Noga/Alias/releases/latest) and compare it with `SHA256SUMS.txt`. The setup is not code-signed yet, so Windows SmartScreen warns when you download it with a browser. If *Smart App Control* is switched on in Windows, it can block Alias.
 - **Other Linux systems:** Alias also runs [from its source code](docs/DEVELOPMENT.md#run-it-from-the-source-code).

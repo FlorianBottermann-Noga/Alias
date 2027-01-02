@@ -2,7 +2,7 @@
 # version is installed with install.ps1, finds the new one by itself, checks
 # the signatures, downloads it and installs it.
 #   quit     when Alias is closed; afterwards the new version finds nothing newer
-#   restart  at once, with a click on "Restart now"
+#   restart  at once, with a click on the offer in the sidebar
 #   refuse   a changed manifest and a changed setup are never installed
 param([Parameter(Mandatory)][ValidateSet('quit', 'restart', 'refuse')][string]$Scenario, [string]$Old, [string]$New)
 $ErrorActionPreference = 'Stop'
@@ -138,14 +138,16 @@ if ($Scenario -eq 'refuse') {
     Assert-Version $New
     Start-Alias
   } else {
-    $name1 = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Restart now'
-    $button = Wait-For 'the button "Restart now"' 300 {
+    # Until 0.39 the button was in a notice and called "Restart now".
+    $named = "Install update $New", 'Restart now' | ForEach-Object { New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $_ }
+    $name1 = New-Object Windows.Automation.OrCondition $named
+    $button = Wait-For 'the button that installs the update' 300 {
       $w = Get-Window
       if ($w) { [Windows.Automation.AutomationElement]::FromHandle($w.MainWindowHandle).FindFirst([Windows.Automation.TreeScope]::Descendants, $name1) }
     }
     Save-Picture 'button'
     $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Say 'clicked "Restart now"'
+    Say "clicked '$($button.Current.Name)'"
     Wait-Installed $New
     Wait-For 'the new version opened by itself' 90 { $w = Get-Window; $w -and $w.Id -ne $running } | Out-Null
     Assert-Version $New

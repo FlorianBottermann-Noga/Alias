@@ -27,7 +27,7 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
 | **Tracker und andere Dritte, die eine Seite lädt** | Dieselbe Prüfung gilt für jede Art von Anfrage, also auch für Skripte, Bilder und Zählpixel, nicht nur für die Chat-Anfrage. | Sie sperren. Alias ist kein Werbe- oder Trackerblocker. Browser-Tabs entfernen nur Cookies von Drittanbietern. |
 | **Versehen beim Tippen** | In geschützten Tabs sieht die Seite deine Tastenanschläge nicht: Du schreibst in der rechten Leiste von Alias, siehst, was ersetzt wird, und fügst nur den geschützten Text ein. | Für dich entscheiden. Was du sendest, bestimmst du. |
 | **Andere Programme und Menschen am selben PC** | Verschlüsselt Zuordnungen, Listen und Dokumente mit Windows DPAPI, also gebunden an dein Windows-Konto, auf Wunsch ein zweites Mal unter einem App-Passwort (scrypt, AES-256-GCM). Hält sein Fenster aus Bildschirmfotos und Bildschirmteilen heraus. Echte Angaben unter *Zuordnungen* erst nach Windows Hello. Unter Linux: der Schlüsselbund statt DPAPI, das App-Passwort statt Windows Hello und kein Schutz vor Bildschirmfotos. | Vor Schadsoftware schützen, die unter deinem Konto läuft, während Alias entsperrt ist, oder vor jemandem, der dein Windows-Passwort kennt. |
-| **Manipulierte Downloads** | Der Installationsbefehl vergleicht die SHA-256-Summe der Datei mit der veröffentlichten, bevor er etwas ausführt. | Helfen, wenn jemand das GitHub-Konto des Herausgebers übernimmt: Datei und Prüfsumme kommen vom selben Ort, und auch die Schlüssel für Updates liegen dort als Secrets. Wer das Konto hat, kann also ein Update signieren lassen. Gegen alles andere schützen die beiden Signaturen (Ed25519 und ML-DSA-65), etwa gegen eine ausgetauschte Datei oder eine gefälschte Antwort im Netz. Das Setup ist noch nicht per Authenticode signiert. Unter Linux prüft Alias damit nur die Nachricht über eine neue Version, der Installationsbefehl vergleicht allein die Prüfsumme. Seit 0.36.0 gelten die Signaturen auch für das Linux-Paket. Andere Programme können es damit prüfen, bevor sie es installieren ([Anleitung](PAKET-PRUEFEN.md)). Prüft ein Programm nur Ed25519, schützt das heute vor Fälschungen, aber nicht vor einem künftigen Quantencomputer. |
+| **Manipulierte Downloads** | Der Installationsbefehl vergleicht die SHA-256-Summe der Datei mit der veröffentlichten, bevor er etwas ausführt. | Helfen, wenn jemand das GitHub-Konto des Herausgebers übernimmt: Datei und Prüfsumme kommen vom selben Ort, und auch die Schlüssel für Updates liegen dort als Secrets. Wer das Konto hat, kann also ein Update signieren lassen. Gegen alles andere schützen die beiden Signaturen (Ed25519 und ML-DSA-65), etwa gegen eine ausgetauschte Datei oder eine gefälschte Antwort im Netz. Das Setup ist noch nicht per Authenticode signiert. Seit 0.36.0 gelten die Signaturen auch für das Linux-Paket, und seit 0.40.0 installiert Alias es mit einem Klick selbst: Es prüft beide Signaturen und die SHA-256-Summe. Dann prüft ein kleines Programm mit Verwalterrechten alles noch einmal (siehe unten). Der Installationsbefehl vergleicht allein die Prüfsumme. Andere Programme können das Paket ebenso prüfen ([Anleitung](PAKET-PRUEFEN.md)). Prüft ein Programm nur Ed25519, schützt das heute vor Fälschungen, aber nicht vor einem künftigen Quantencomputer. |
 
 ## Wo der Schutz endet
 
@@ -79,6 +79,15 @@ neuen Tab aus. Du schaltest sie je Tab oder für alle Tabs ein.
   Absender und Inhalt geprüft, die installierte App startet nicht mit
   Fernsteuerungs-Schaltern, der Installer setzt die Electron-Fuses. Alias hat
   keine npm-Abhängigkeiten zur Laufzeit.
+- **Updates unter Linux brauchen Verwalterrechte, Alias selbst bekommt sie
+  nie:** Das System (`pkexec`) fragt jedes Mal nach deinem Passwort und
+  startet ein kleines Programm aus dem installierten Paket, nur mit deinem
+  Klick. Es vertraut nichts, was Alias ihm gibt: Es nimmt keinen Pfad und
+  keine Angabe an, prüft Signatur, Version, Größe und SHA-256 noch einmal und
+  installiert nur ein neueres, signiertes Alias. Schadsoftware unter deinem
+  Konto kann damit also nichts anderes installieren. OpenSSL vor 3.5 (Ubuntu
+  24.04) kennt ML-DSA-65 nicht. Dort umfasst diese zweite Prüfung nur
+  Ed25519, die erste in Alias immer beide.
 - **Keine eigene Kryptografie:** nur die Verfahren von Node, Chromium und dem System. Die
   Übersicht steht in [CRYPTO.md](CRYPTO.md) und `cbom.cdx.json`.
 

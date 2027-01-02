@@ -91,7 +91,11 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   klappt sie auf 56 px ein. Ein zugeklappter Bereich zeigt hinter dem
   Namen die Anzahl seiner Tabs und rechts für ungelesene Nachrichten den
   roten Zähler eines Tabs. Oben unter „Pseudonymisierung“ steht klein
-  „Alle Dienste und Tabs“. Unten eine Zeile: links das Zahnrad
+  „Alle Dienste und Tabs“. Wartet eine neue Version, steht über der
+  untersten Zeile **Update … installieren** (Fläche `--surface`, dünner
+  Rahmen, 36 px hoch, nur der Pfeil im Kreis in `--accent`; kein Grün, kein
+  Blinken). Derselbe Platz sagt, wie weit das Laden ist, dann grau und ohne
+  Wirkung; eingeklappt bleibt nur der Pfeil. Unten eine Zeile: links das Zahnrad
   (Einstellungen und Hilfe als Menü, 34 px), daneben immer die Downloads
   (34 px; Ring in `--accent`, solange Dateien kommen, ein Punkt in
   `--accent` für eine fertige, die du in der Liste noch nicht gesehen

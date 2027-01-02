@@ -142,8 +142,11 @@ Die installierte App fragt einmal am Tag `alias-update.json` ab (Adresse
 `feed` in `update-trust.json`) und prüft beide Signaturen (Ed25519 und
 ML-DSA-65) gegen die öffentlichen Schlüssel in `update-trust.json`. Unter
 Windows lädt sie dann den Installer, prüft Größe und SHA-256 und installiert
-ihn beim Beenden (`/S --updated`). Unter Linux sagt sie nur Bescheid;
-installiert wird mit dem Installationsbefehl. Ohne Adresse und Schlüssel
+ihn beim Beenden (`/S --updated`) oder mit einem Klick in der Seitenleiste.
+Unter Linux bietet sie die neue Version dort an. Der Klick lädt das Paket,
+prüft es und lässt es nach dem Passwort installieren
+(`src/main/linux-update.js`, `assets/linux/apply-update.py`; seit 0.40.0,
+davor nur mit dem Installationsbefehl). Ohne Adresse und Schlüssel
 bleiben Updates aus: Wer einen solchen Build hat (alles vor 0.35), holt den
 ersten Build mit Schlüsseln noch von Hand.
 

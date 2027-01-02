@@ -5,7 +5,8 @@
 #
 # If the version on this branch is higher than on main, the update goes from
 # main to this branch. Otherwise it goes from this branch to the same code
-# with the next number. Started by electron.yml, or by hand after changes to
+# with the next number: that way a change of the updater itself is tried, as
+# the old version does the work. Started by electron.yml, or by hand after changes to
 # the updater, the setup or the signing.
 name: Update
 
@@ -195,6 +196,7 @@ jobs:
         include:
           - { os: ubuntu-24.04, system: X11 }
           - { os: ubuntu-24.04, system: Wayland }
+          - { os: ubuntu-26.04, system: X11 }
           - { os: ubuntu-26.04, system: Wayland }
     name: ${{ matrix.os }}, ${{ matrix.system }}
     runs-on: ${{ matrix.os }}
@@ -219,7 +221,7 @@ jobs:
       - name: Window system and keyring
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends ${{ matrix.system == 'X11' && 'xvfb openbox xdotool imagemagick' || 'weston' }} dbus-daemon gnome-keyring libnss3-tools
+          sudo apt-get install -qy --no-install-recommends ${{ matrix.system == 'X11' && 'xvfb openbox xdotool imagemagick' || 'weston' }} dbus-daemon gnome-keyring libnss3-tools pkexec polkitd
       - name: Update
         run: ${{ matrix.system == 'X11' && 'xvfb-run -a -s "-screen 0 1600x1000x24"' || '' }} dbus-run-session -- bash scripts/ci-update.sh "$OLD" "$NEW"
         env:

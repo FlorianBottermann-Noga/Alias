@@ -27,8 +27,8 @@ in the changelog.
 ## Supported versions
 
 Only the latest release gets fixes. On Windows, Alias installs new versions by
-itself. On Linux, Alias tells you about a new version, and you run the install
-command from the README again. Your tabs and settings stay. Please update soon:
+itself. On Linux, Alias offers a new version in the sidebar, and one click with
+your password installs it. Your tabs and settings stay. Please update soon:
 new versions bring the security fixes of Chromium.
 
 ## Scope

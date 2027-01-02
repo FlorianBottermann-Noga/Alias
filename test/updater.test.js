@@ -323,6 +323,150 @@ test('installs: false (Linux): a newer release is only told, from the same signe
   assert.equal((await foreign.check()).error, 'signature');
 });
 
+// ------------------------------------------- Linux: one click installs it ---
+
+const PACKAGE = Buffer.from('!<arch>\npretend package for the tests');
+const DEB = {
+  name: 'slowautomatics-alias_0.25.0_amd64.deb',
+  size: PACKAGE.length,
+  sha256: crypto.createHash('sha256').update(PACKAGE).digest('hex'),
+  url: 'https://updates.example.org/v0.25.0/slowautomatics-alias_0.25.0_amd64.deb',
+};
+
+/** An updater as on Linux; apply answers with what `answers` holds, one after another. */
+function onLinux({ dir = tmp(), envelope = trustLib.sealEnvelope(manifest({ deb: DEB }), PRIVATE), body = PACKAGE, answers = [{ ok: true }], applied = [], calls = [], version = '0.24.0' } = {}) {
+  const states = [];
+  const u = new Updater({
+    trust: TRUST, version, product: PRODUCT, dir, installs: false,
+    fetchFn: async (url) => {
+      calls.push(url);
+      if (url === FEED) return new Response(envelope, { status: 200 });
+      return body ? new Response(body, { status: 200 }) : new Response('', { status: 503 });
+    },
+    apply: async ({ envelope: text, file }) => { applied.push({ text: String(text), file, bytes: fs.readFileSync(file) }); return answers.shift(); },
+    onChange: (s) => { if (states.at(-1) !== s.status) states.push(s.status); },
+  });
+  return { u, dir, calls, applied, states, envelope };
+}
+
+test('Linux: the click loads, checks and installs the package of the signed manifest', async () => {
+  const { u, dir, calls, applied, states, envelope } = onLinux();
+  const told = await u.check();
+  assert.deepEqual([told.status, told.offered, told.oneClick, told.size, told.released], ['newer', '0.25.0', true, DEB.size, '2026-12-09T10:00:00Z']);
+  assert.deepEqual(calls, [FEED], 'nothing is downloaded before the click');
+  assert.deepEqual(await u.load(), { ok: true });
+  assert.deepEqual(calls, [FEED, DEB.url]);
+  assert.equal(u.pending(), null, 'nothing that Alias would install when it quits');
+  assert.deepEqual(await u.applyLoaded(), { ok: true });
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].text, envelope, 'the envelope goes on byte for byte');
+  assert.deepEqual(applied[0].bytes, PACKAGE);
+  assert.deepEqual(states, ['checking', 'newer', 'downloading', 'newer', 'installing', 'installed']);
+  assert.equal(u.snapshot().offered, '0.25.0', 'the sidebar says what goes on until Alias starts again');
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal((await u.check()).status, 'installed', 'no check in between');
+});
+
+test('Linux: without the password everything stays, and the next click does not load again', async () => {
+  const { u, dir, calls, applied } = onLinux({ answers: [{ ok: false, code: 'cancelled' }, { ok: true }] });
+  await u.check();
+  await u.load();
+  assert.equal((await u.applyLoaded()).code, 'cancelled');
+  assert.deepEqual([u.snapshot().status, u.snapshot().offered, u.snapshot().error], ['newer', '0.25.0', 'cancelled']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [PENDING, DEB.name].sort());
+  // Also after the daily check and a new start.
+  assert.equal((await u.check()).offered, '0.25.0');
+  const again = onLinux({ dir, calls });
+  assert.equal((await again.u.restore()).offered, '0.25.0');
+  const before = calls.length;
+  assert.deepEqual(await again.u.load(), { ok: true });
+  assert.equal(calls.length, before);
+  assert.deepEqual(await again.u.applyLoaded(), { ok: true });
+  assert.equal(applied.length, 1);
+});
+
+test('Linux: what was not loaded whole is never handed on, and the offer stays', async () => {
+  for (const [body, code] of [[Buffer.from('!<arch>\npretend package for the test5'), 'hash'], [PACKAGE.subarray(1), 'size'], [null, 'http']]) {
+    const { u, dir, applied } = onLinux({ body });
+    await u.check();
+    assert.deepEqual(await u.load(), { ok: false, code });
+    assert.deepEqual([u.snapshot().status, u.snapshot().offered, u.snapshot().error], ['newer', '0.25.0', code]);
+    assert.deepEqual(fs.readdirSync(dir), [PENDING], code);
+    assert.equal(applied.length, 0);
+  }
+  // A package that was changed on the disk is loaded anew.
+  const { u, dir, calls } = onLinux();
+  await u.check();
+  await u.load();
+  fs.writeFileSync(path.join(dir, DEB.name), Buffer.alloc(DEB.size, 7));
+  await u.load();
+  assert.equal(calls.filter((c) => c === DEB.url).length, 2);
+  assert.deepEqual(fs.readFileSync(path.join(dir, DEB.name)), PACKAGE);
+});
+
+test('Linux: refused by the system, the package goes; not installed, it stays', async () => {
+  const refused = onLinux({ answers: [{ ok: false, code: 'rejected' }] });
+  await refused.u.check();
+  await refused.u.load();
+  await refused.u.applyLoaded();
+  assert.deepEqual(fs.readdirSync(refused.dir), [PENDING]);
+  const failed = onLinux();
+  failed.u.apply = async () => { throw new Error('spawn'); };
+  await failed.u.check();
+  await failed.u.load();
+  assert.equal((await failed.u.applyLoaded()).code, 'failed');
+  assert.equal(failed.u.snapshot().status, 'newer');
+});
+
+test('Linux: clicks and checks never run beside each other', async () => {
+  const { u, calls, applied } = onLinux();
+  await u.check();
+  const both = await Promise.all([u.load(), u.load(), u.check()]);
+  assert.deepEqual(both.slice(0, 2), [{ ok: true }, { ok: true }]);
+  assert.equal(calls.filter((c) => c === DEB.url).length, 1, 'one download for two clicks');
+  const twice = await Promise.all([u.applyLoaded(), u.applyLoaded()]);
+  assert.deepEqual(twice, [{ ok: true }, { ok: false, code: null }]);
+  assert.equal(applied.length, 1);
+});
+
+test('Linux: a newer offer replaces an older one with its package', async () => {
+  const first = onLinux();
+  await first.u.check();
+  await first.u.load();
+  const deb = { ...DEB, name: 'slowautomatics-alias_0.26.0_amd64.deb' };
+  const next = onLinux({ dir: first.dir, envelope: trustLib.sealEnvelope(manifest({ version: '0.26.0', deb }), PRIVATE) });
+  await next.u.restore();
+  assert.equal(next.u.snapshot().offered, '0.25.0');
+  assert.equal((await next.u.check()).offered, '0.26.0');
+  assert.deepEqual(fs.readdirSync(first.dir), [PENDING]);
+});
+
+test('Linux: where Alias cannot install, or the manifest names no package, it only says so', async () => {
+  const without = onLinux();
+  without.u.apply = null;
+  assert.deepEqual([(await without.u.check()).offered, without.u.snapshot().oneClick], ['0.25.0', false]);
+  assert.deepEqual(await without.u.load(), { ok: false, code: null });
+  const noPackage = onLinux({ envelope: trustLib.sealEnvelope(manifest(), PRIVATE) });
+  const snap = await noPackage.u.check();
+  assert.deepEqual([snap.offered, snap.oneClick, snap.size], ['0.25.0', false, null]);
+  assert.deepEqual(await noPackage.u.load(), { ok: false, code: null });
+  assert.deepEqual(noPackage.calls, [FEED]);
+});
+
+test('Windows: offered once it lies ready, not while it loads', async () => {
+  const u = updater(trustLib.sealEnvelope(manifest(), PRIVATE));
+  const seen = [];
+  u.onChange = (s) => seen.push([s.status, s.offered]);
+  await u.check();
+  assert.ok(seen.some(([status]) => status === 'downloading'));
+  for (const [status, offered] of seen) assert.equal(offered, status === 'ready' ? '0.25.0' : null, status);
+  assert.equal(u.snapshot().oneClick, true);
+  seen.length = 0;
+  await u.check();
+  assert.ok(seen.every(([, offered]) => offered === '0.25.0'), 'the offer does not blink while the daily check runs');
+  assert.deepEqual(await u.load(), { ok: false, code: null }, 'the way of Linux does nothing there');
+});
+
 test('a clock that was ahead does not put the daily check off', () => {
   const day = 24 * 60 * 60 * 1000;
   const now = Date.UTC(2026, 11, 30, 12);
