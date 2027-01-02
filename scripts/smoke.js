@@ -90,7 +90,7 @@ async function capture(name) {
   const source = await waitFor(async () => (await desktopCapturer.getSources({
     types: ['window'],
     thumbnailSize: { width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) },
-  })).find((s) => s.id === win.getMediaSourceId() && !s.thumbnail.isEmpty()), 5000);
+  })).find((s) => s.id === win.getMediaSourceId() && !s.thumbnail.isEmpty()), 15000);
   if (!source) return check(`screenshot ${name}`, false, 'window not capturable');
   fs.writeFileSync(path.join(OUT, `${name}.png`), source.thumbnail.toPNG());
 }

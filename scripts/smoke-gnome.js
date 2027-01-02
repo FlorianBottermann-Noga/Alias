@@ -75,7 +75,10 @@ const gnome = (expression) => new Promise((resolve, reject) => {
 const WINDOWS = 'global.get_window_actors().map((a) => a.meta_window)';
 const windows = () => gnome(`${WINDOWS}.map((w) => { const r = w.get_frame_rect(); return { title: w.get_title(), min: w.minimized, focus: w.has_focus(), max: w.maximized_horizontally && w.maximized_vertically, x: r.x, y: r.y, w: r.width, h: r.height }; })`);
 const each = (own, what) => gnome(`${WINDOWS}.filter((w) => (w.get_title() !== '${OTHER}') === ${own}).map((w) => { ${what}; return 1; }).length`);
-const activate = (own) => each(own, 'w.unminimize(); w.activate(global.get_current_time())');
+// A window can have the keyboard and still lie under another one: raise() too.
+const activate = (own) => each(own, 'w.unminimize(); w.activate(global.get_current_time()); w.raise()');
+/** Puts the other program's window somewhere (it lies over ours otherwise, and takes the clicks). */
+const placeOther = (x, y, w, h) => each(false, `w.move_resize_frame(true, ${x}, ${y}, ${w}, ${h})`);
 const alias = async () => (await windows()).find((w) => w.title === app.getName() || /Alias/.test(w.title));
 // GNOME's own dialogs, once they are drawn: a window has no size before.
 const portal = async () => (await windows()).filter((w) => !/Alias/.test(w.title) && w.title !== OTHER && w.w > 0);
@@ -242,7 +245,10 @@ async function keys(win) {
   const findOpen = () => ui(`!document.querySelector('#findbar').hidden`);
   const good = (name, test, detail) => waitFor(test, 3000).then(async (ok) => check(`keys: ${name}`, ok, detail ? await detail() : undefined));
   await type(); // GNOME has no keyboard before the first key, and that one is lost
-  // The other window is new and may still come to the front by itself.
+  // The other window lies over ours and may still come to the front by itself:
+  // beside ours for this step, so that every click is one in Alias.
+  const spot = (await windows()).find((w) => w.title === OTHER);
+  await placeOther(0, 40, 200, 120);
   const inFront = await waitFor(async () => {
     await activate(true);
     for (let i = 0; i < 4; i++) { await wait(250); if (!(await alias()).focus) return false; }
@@ -322,6 +328,7 @@ async function keys(win) {
   await good('F11 ends it', () => !win.isFullScreen());
   // Out of the way: a hint under the pointer is a window too.
   await gnome(`(${device('POINTER')}.notify_absolute_motion(${NOW}, 1595, 995), 1)`);
+  await placeOther(spot.x, spot.y, spot.w, spot.h);
   server.close();
 }
 
