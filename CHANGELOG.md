@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.40.0 – 2027-01-02
+
+**Updates mit einem Klick**
+
+- **Gibt es eine neue Version, steht unten in der Seitenleiste „Update … installieren“.** Ein Klick genügt. Alias lädt, prüft und installiert die Version und startet danach von selbst neu. Deine Tabs bleiben.
+- **Ubuntu und andere Linux-Systeme:** Du brauchst das Terminal dafür nicht mehr und musst Alias auch nicht vorher beenden. Das System fragt dich nur nach deinem Passwort. Brichst du ab, bleibt alles, wie es ist.
+- **Auf Version 0.40.0 kommst du unter Linux noch einmal mit dem Installationsbefehl.** Ab dann reicht der Klick.
+- **Windows:** Derselbe Knopf installiert die neue Version sofort. Klickst du nicht, installiert sie sich wie bisher beim Beenden.
+- Ungespeicherte Änderungen unter *Dokumente › Bearbeiten* spricht Alias vorher an.
+- Die Einstellungen zeigen jetzt Datum und Größe der neuen Version und führen mit „Was ist neu?“ zu den Neuerungen.
+- Nach dem Start sucht Alias schon nach 30 Sekunden statt nach 2 Minuten, und weiterhin nur einmal am Tag.
+- **Sicherheit:** Alias selbst bekommt nie Verwalterrechte. Die neue Version installiert ein kleines Programm aus dem Paket. Es prüft die digitalen Unterschriften und die Datei noch einmal selbst und nimmt nur ein neueres, echtes Alias an.
+
 ## 0.39.1 – 2027-01-02
 
 - **Der Lesemodus hat oben jetzt einen richtigen Knopf:** mit Rahmen und Text wie „Tab ungeschützt“ daneben. Dort steht „Lesemodus aus“ oder „Lesemodus an“, und jeder Klick wechselt zwischen beidem. `F9` geht weiter.
