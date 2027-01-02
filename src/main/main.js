@@ -1647,6 +1647,18 @@ function command(name, arg) {
   w.webContents.send('command', name, arg);
 }
 
+/**
+ * A question of Alias gets the keyboard, which may be inside a page right
+ * now. Only while our window has it: focus() would take it from another
+ * program (createWindow does it once the user is back).
+ */
+function keyboardToUi() {
+  const w = getWindow();
+  if (!w || !w.isFocused()) return;
+  if (tabs) tabs.wantFocus = null;
+  if (!w.webContents.isFocused()) w.webContents.focus();
+}
+
 // The native window buttons are not part of our page, so they are dimmed
 // by hand while the popover's backdrop covers everything else.
 function updateTitleBar() {
@@ -1924,7 +1936,13 @@ function createWindow() {
   // Questions (ask.js) go to our UI only while it is loaded and listening.
   uiLoaded = false;
   let lastCrash = 0;
-  asker.attach({ getWindow, send: (channel, payload) => send(channel, payload), ready: () => uiLoaded && termsAccepted() });
+  asker.attach({
+    getWindow,
+    send: (channel, payload) => { if (channel === 'ask') keyboardToUi(); return send(channel, payload); },
+    ready: () => uiLoaded && termsAccepted(),
+  });
+  // Back from another program while something of ours lies over the page.
+  win.on('focus', () => { if (tabs && tabs.overlayOpen) keyboardToUi(); });
   uiAlive = () => uiLoaded && !wc.isDestroyed() && !wc.isCrashed();
   wc.on('did-finish-load', () => { uiLoaded = true; applyUiZoom(); });
   // Only our page itself loading again counts: did-navigate fires for the

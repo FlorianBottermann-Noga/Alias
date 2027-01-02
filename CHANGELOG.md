@@ -26,6 +26,7 @@ Alias bedient sich jetzt in vielen Kleinigkeiten so, wie du es aus Chrome kennst
 - Tabs wechseln schon beim Drücken der Maustaste. Beim Ziehen springt die Liste nicht mehr.
 - Neu im Menü eines Browser-Tabs: duplizieren, die anderen schließen, alle darunter schließen.
 - Meldet eine Seite nicht gespeicherte Eingaben, fragt Alias auch vor dem Schließen.
+- Fragt Alias dich etwas, während du in einer Seite bist, gehört die Tastatur sofort der Frage. Bisher musstest du erst hineinklicken.
 
 **Seiten**
 

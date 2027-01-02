@@ -1280,8 +1280,8 @@ async function run() {
   const trk = await ui(`window.dock.addTab({ kind: 'web', url: 'https://site-a.test:${tls}/3p' })`);
   const trkId = trk.id;
   check('tracker page loads over https', Boolean(await waitFor(async () => thirdParty.length >= 1 && (await status(trkId)).ready, 10000)), { thirdParty, st: await status(trkId) });
-  check('https page shows the lock', (await status(trkId)).security === 'secure'
-    && await ui(`getComputedStyle(document.querySelector('#site-security .lock')).display !== 'none'`));
+  check('https page shows the lock', Boolean(await waitFor(async () => (await status(trkId)).security === 'secure'
+    && await ui(`getComputedStyle(document.querySelector('#site-security .lock')).display !== 'none'`), 3000)), await status(trkId));
   check('requests carry Global Privacy Control', thirdParty[0] && thirdParty[0].gpc === '1', thirdParty[0]);
   check('third-party cookie not stored', (await browserSes.cookies.get({ domain: 'tracker.test' })).length === 0);
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://tracker.test:${tls}/firstparty')`);

@@ -226,6 +226,7 @@ async function sharing(win) {
 async function keys(win) {
   const server = http.createServer((req, res) => {
     res.setHeader('content-type', 'text/html; charset=utf-8');
+    if (req.url === '/router') { res.writeHead(401, { 'www-authenticate': 'Basic realm="Testseite"' }); res.end('Kein Zugang'); return; }
     res.end(`<!doctype html><title>${req.url.slice(1)}</title><p>${'Ein Satz mit Wort. '.repeat(400)}</p>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -240,15 +241,21 @@ async function keys(win) {
   };
   const findOpen = () => ui(`!document.querySelector('#findbar').hidden`);
   const good = (name, test, detail) => waitFor(test, 3000).then(async (ok) => check(`keys: ${name}`, ok, detail ? await detail() : undefined));
-  await activate(true);
-  await type(); await wait(500); // GNOME has no keyboard before the first key, and that one is lost
+  await type(); // GNOME has no keyboard before the first key, and that one is lost
+  // The other window is new and may still come to the front by itself.
+  const inFront = await waitFor(async () => {
+    await activate(true);
+    for (let i = 0; i < 4; i++) { await wait(250); if (!(await alias()).focus) return false; }
+    return true;
+  }, 10000);
+  check('keys: our window is in front (test setup)', inFront, await windows());
   await open('eins');
   await open('zwei');
   const box = win.getContentBounds();
   const frame = await alias();
   const inPage = (button) => click(frame.x + tabs.viewport.x + Math.round(tabs.viewport.width / 2), frame.y + tabs.viewport.y + Math.round(tabs.viewport.height / 2) + Math.max(0, frame.h - box.height), button);
   await inPage();
-  await good('a click gives the page the keyboard', () => active().wc.isFocused());
+  await good('a click gives the page the keyboard', () => active().wc.isFocused(), windows);
   await press('Control_L', 'f');
   await good('Ctrl+F in a page opens the search', findOpen);
   await press('Escape');
@@ -295,10 +302,26 @@ async function keys(win) {
   await good('Ctrl+, from our own window opens the settings', () => ui(`!document.querySelector('#page').hidden`));
   await press('Escape');
   await good('Esc leads back', () => ui(`document.querySelector('#page').hidden`));
+  // A question of Alias while the keyboard is in a page: typing goes into it, and back to the page afterwards.
+  await inPage();
+  await ui(`window.dock.navigate('${dockApp.getStore().activeId}', '${base}/router')`);
+  const typed = () => ui(`[...document.querySelectorAll('#ask-fields input')].map((n) => n.value).join('|')`);
+  await waitFor(() => ui(`!document.querySelector('#ask').hidden`), 8000);
+  await wait(600);
+  await press('a'); await press('Tab'); await press('b');
+  await good('a question of Alias has the keyboard', async () => await typed() === 'a|b', typed);
+  await activate(false); await wait(500);
+  await activate(true); await wait(500);
+  await press('c');
+  await good('also after another program', async () => /^a\|b?c$/.test(await typed()), typed);
+  await press('Escape');
+  await good('afterwards the page has it', async () => await ui(`document.querySelector('#ask').hidden`) && active().wc.isFocused());
   await press('F11');
   await good('F11: full screen', () => win.isFullScreen());
   await press('F11');
   await good('F11 ends it', () => !win.isFullScreen());
+  // Out of the way: a hint under the pointer is a window too.
+  await gnome(`(${device('POINTER')}.notify_absolute_motion(${NOW}, 1595, 995), 1)`);
   server.close();
 }
 

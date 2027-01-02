@@ -248,7 +248,8 @@ too) and locking end open ones as cancel with `canceled: true` and send
 remembers an answer must check `canceled` first); before the UI is loaded
 or the terms are accepted it falls
 back to the native box (without `tone`/`icon`). Button indexes are the
-caller's: an empty label keeps its place, no button. The renderer's `#ask`
+caller's: an empty label keeps its place, no button. A question takes the
+keyboard from the page (`keyboardToUi` in main.js, never from another program). The renderer's `#ask`
 (`showNextAsk`, `askUser(options)` for its own questions, never
 `window.confirm`; `dropAsks` on lock) shows one at a time above
 everything (z-index 200, `cover('ask', …)`, `gateInert()` afterwards)
