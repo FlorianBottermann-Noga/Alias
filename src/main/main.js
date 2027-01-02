@@ -22,7 +22,7 @@
 // tabs, one shared browsing session; private browser tabs get an in-memory
 // session of their own). Any tab can be pseudonymised (the "shield").
 
-const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, screen, session, safeStorage, desktopCapturer, webContents, powerMonitor, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, screen, session, safeStorage, desktopCapturer, webContents, powerMonitor, clipboard, net } = require('electron');
 const launchGuard = require('./launch-guard');
 // Never a file with the keys of encrypted connections (also in development).
 launchGuard.dropKeyLog(process.env);
@@ -44,15 +44,16 @@ if (app.isPackaged || process.env.ADK_LAUNCH_GUARD === '1') {
 }
 
 const config = require('./config');
-const { Store, sidebarOrder } = require('./store');
+const { Store, sidebarOrder, sectionOf } = require('./store');
 const { TabManager } = require('./tabs');
+const { TabFlow, moved } = require('./tabflow');
+const { commandFor, MENU_KEYS, KeyRoute } = require('./shortcuts');
 const { createPermissions } = require('./permissions');
 const account = require('./account'); // via the module object: tests replace lookupAccount
 const { createDownloads, markOfTheWeb } = require('./downloads');
 const { createFileOpener } = require('./file-open');
 const reader = require('./reader');
 const { createWebSecurity } = require('./websecurity');
-const { ConnectionInfo } = require('./connection-info');
 const { createSandbox } = require('./sandbox');
 const { createScreenShare } = require('./screenshare');
 const { userAgentFor, needsOriginalUserAgent } = require('./useragent');
@@ -89,7 +90,7 @@ const { createClientCerts } = require('./client-cert');
 const { readCapped } = require('./net');
 const i18n = require('./i18n');
 const { t, tk } = i18n;
-const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine, safeFileName } = require('./urls');
+const { hostOf, isExternalSafe, addressToUrl, resolveSearchEngine, safeFileName, isBlankUrl } = require('./urls');
 const { kindOf } = require('../protect/files');
 const { KINDS, KIND_IDS } = require('../protect/kinds');
 const { presetList, presetEntries: namesOf, PRESET_IDS } = require('../protect/names');
@@ -411,6 +412,9 @@ function configureServiceUserAgent(ses, tab) {
   });
 }
 
+// Which tab was opened from which, and the tabs closed last (src/main/tabflow.js).
+const flow = new TabFlow();
+const closing = new Set(); // tabs whose page is asked right now whether it may close
 const newPrivateKey = () => crypto.randomBytes(6).toString('hex');
 
 // Where links from service/AI/artifact tabs open (setting serviceLinks).
@@ -464,18 +468,79 @@ const actions = {
     // What comes from a protected tab stays protected: the new tab gets the
     // same switch (the global one covers both anyway).
     const protect = wanted || Boolean(source && source.protect);
+    const opener = source ? source.id : after;
+    const before = store.activeId;
     const tab = store.add({
-      url, kind: 'web', activate: !background, after: source ? source.id : after,
+      // Behind the tab it was opened from and those opened from there before.
+      url, kind: 'web', activate: !background, after: opener && flow.placeAfter(opener, store.tabs),
       protect,
       unsettled: Boolean(input) && protectOf({ kind: 'web', protect }),
       // Links from a private tab stay in its private session.
       private: privateKey || (source && source.private) || null,
     });
+    actions.tabOpened(tab.id, { opener, before, shown: !background });
     // typed: the user's own words (a search), sent now: the full check
     // and preview once the tab is protected, as in the address bar.
     if (typed && input && protectOf(tab)) shield.onSubmit(tab.id, String(input).slice(0, 200000));
-    if (background) { tabs.ensureView(tab); broadcast(); } else tabs.activate(tab.id, { focus: false });
+    if (background) { tabs.ensureView(tab); broadcast(); } else tabs.activate(tab.id, { focus: Boolean(input) });
     if (!input && !background) command('focus-address');
+  },
+
+  /** Notes where a new tab came from: closing it leads back there. before: the tab that was on screen. */
+  tabOpened(id, { opener = null, before = null, shown = true } = {}) {
+    if (opener) flow.opened(id, opener);
+    else if (shown) flow.opened(id, before, { passing: true });
+    if (shown) flow.switched(id);
+  },
+
+  /** A link dropped on the sidebar: from the page on screen, so its protection goes along. */
+  openDropped(url) {
+    if (/^https?:/i.test(url)) actions.openWebTab(url, { from: store.activeId });
+  },
+
+  /** Ctrl+Shift+T: the browser tab or artifact closed last, where it was, with its pages before and after. */
+  reopenTab() {
+    const last = flow.takeClosed();
+    if (!last) return;
+    const { kind, url, title, customTitle, hue, icon, pinned, protect } = last.tab;
+    const guarded = protectOf({ kind, protect });
+    const tab = store.add({ url, kind, title: customTitle ? title : '', hue, protect, unsettled: guarded });
+    store.update(tab.id, { ...(customTitle ? {} : { title }), icon, pinned }, { unsettled: guarded, soon: true });
+    const ids = store.tabs.map((x) => x.id).filter((x) => x !== tab.id);
+    ids.splice(Math.min(last.index, ids.length), 0, tab.id);
+    store.reorder(ids);
+    tabs.ensureView(tab, { history: last.history });
+    tabs.activate(tab.id);
+  },
+
+  /** The same page once more, right behind it. */
+  duplicateTab(id) {
+    const tab = store.find(id);
+    if (!tab || tab.kind !== 'web') return;
+    const copy = store.add({ url: tab.url, kind: 'web', after: flow.placeAfter(id, store.tabs), protect: tab.protect, private: tab.private || null, unsettled: protectOf(tab) });
+    actions.tabOpened(copy.id, { opener: id });
+    tabs.ensureView(copy, { history: tabs.historyOf(id) });
+    tabs.activate(copy.id);
+  },
+
+  /** Closes browser tabs: all others, or only those below (`below`). Pinned ones stay. */
+  async closeOthers(id, { below = false } = {}) {
+    const list = sidebarOrder(store.tabs).filter((x) => sectionOf(x) === 'web');
+    const at = list.findIndex((x) => x.id === id);
+    for (const tab of list.filter((x, i) => x.id !== id && (!below || i > at))) await actions.removeTab(tab.id);
+  },
+
+  /** Ctrl+Shift+PageUp / PageDown: the tab one place up or down. */
+  moveTab(id, step) {
+    const ids = moved(sidebarOrder(store.tabs), id, step, sectionOf);
+    if (!ids) return;
+    store.reorder(ids);
+    broadcast();
+  },
+
+  toggleFullScreen() {
+    const w = getWindow();
+    if (w) w.setFullScreen(!w.isFullScreen());
   },
 
   /** Private browser tab: own in-memory session, nothing is saved. from: the tab a link comes from. */
@@ -494,6 +559,8 @@ const actions = {
   },
 
   setMuted(id, muted) { tabs.setMuted(id, muted); },
+
+  setMicMuted(id, muted) { tabs.setMicMuted(id, muted); },
 
   print(id) { tabs.print(id); },
 
@@ -639,9 +706,11 @@ const actions = {
     else tabs.openOutside(fromId, url);
   },
 
-  async removeTab(id) {
+  /** focus: the page shown next gets the keyboard (not when a row was closed from the sidebar by key). */
+  async removeTab(id, { focus = true } = {}) {
     const tab = store.find(id);
-    if (!tab) return;
+    if (!tab || closing.has(id)) return;
+    let history = null;
     const partition = TabManager.partitionOf(tab);
     const ownsSession = !partitionInUse(partition, id) && partition !== ARTIFACT_PARTITION;
     if (tab.kind !== 'web') {
@@ -658,15 +727,29 @@ const actions = {
           ? t('Alias löscht die Anmeldung und alle gespeicherten Daten dieses Tabs von diesem PC. Alias löscht auch die Zuordnungen der Pseudonymisierung. Alte Chats zeigen danach nur noch Platzhalter. Dein Konto beim Anbieter bleibt unverändert.')
           : t('Das Artefakt selbst bleibt unverändert. Alias entfernt nur den Tab.'),
       });
-      if (response !== 0) return;
+      if (response !== 0 || !store.find(id)) return;
+    } else {
+      // A page with something unsaved asks first, as in a browser.
+      history = tabs.historyOf(id);
+      closing.add(id);
+      const may = await tabs.mayClose(id).finally(() => closing.delete(id));
+      if (!may || !store.find(id)) return;
     }
+    // Ctrl+Shift+T opens it again. Not a private tab (nothing of it is kept)
+    // and not a service: its sign-in is deleted now, as the question said.
+    if (!tab.private && tab.kind !== 'service' && !isBlankUrl(tab.url)) {
+      flow.remember({ tab: { ...tab }, history, index: store.tabs.indexOf(tab) });
+    }
+    const wasActive = store.activeId === id;
+    const next = flow.nextAfter(id, sidebarOrder(store.tabs));
+    flow.gone(id);
     // The session's data is deleted once the page is gone: a page still
     // unloading could write some of it again.
     const gone = tabs.destroy(id);
     tabs.forget(id);
     if (ctx.onTabRemoved) ctx.onTabRemoved(id);
     const clear = () => gone.then(() => TabManager.clearPartition(partition)).catch(() => {});
-    store.remove(id);
+    store.remove(id, { next });
     uploadsAllowed.delete(id);
     // The last tab of a private session closes it: cookies, cache, storage,
     // permission decisions and placeholders are thrown away.
@@ -684,8 +767,8 @@ const actions = {
       const name = partition.slice('persist:'.length);
       store.setSetting('sessionsToDelete', [...new Set([...leftSessions(), name])]);
     }
-    if (store.activeId) tabs.activate(store.activeId, { focus: false });
-    else { tabs.applyVisibility(); broadcast(); }
+    if (store.activeId && wasActive) tabs.activate(store.activeId, { focus });
+    else { tabs.applyVisibility(); broadcast(); if (focus) tabs.focusActive(); }
   },
 
   async signOutTab(id) {
@@ -722,6 +805,7 @@ const actions = {
     if (response !== 0) return;
     const partitions = new Set([ARTIFACT_PARTITION, config.BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, ...store.tabs.map(TabManager.partitionOf)]);
     for (const partition of partitions) await TabManager.clearPartition(partition).catch(() => {});
+    flow.forgetClosed();
     tabs.reloadAll();
   },
 
@@ -1005,6 +1089,7 @@ function lockNow() {
   appLock.lock();
   reauth.reset();
   menus.closeOpen(); // it may show a selected name, above the lock screen
+  flow.forgetClosed(); // the addresses of closed tabs
   for (const tab of store.tabs.filter((x) => x.private)) closePrivateTab(tab);
   tabs.destroyAll();
   if (speech) speech.suspend();
@@ -1089,6 +1174,7 @@ function closePrivateTab(tab) {
   tabs.destroy(tab.id);
   tabs.forget(tab.id);
   store.remove(tab.id);
+  flow.gone(tab.id);
   uploadsAllowed.delete(tab.id);
   if (!partitionInUse(partition, tab.id)) {
     TabManager.clearPartition(partition).catch(() => {});
@@ -1531,7 +1617,7 @@ function broadcast() {
   if (tabs) tabs.field.update(); // the protection or the composer may have changed
 }
 function broadcastSoon() {
-  if (!broadcastTimer) broadcastTimer = setTimeout(broadcast, 120);
+  if (!broadcastTimer) broadcastTimer = setTimeout(broadcast, 60);
 }
 
 // Our page is loaded and listening (set in createWindow).
@@ -1556,6 +1642,7 @@ function command(name, arg) {
   }
   // Commands open something in our UI (find bar, preview, …): give it the
   // keyboard focus, which may be inside a page view right now.
+  if (tabs) tabs.wantFocus = null;
   w.webContents.focus();
   w.webContents.send('command', name, arg);
 }
@@ -1650,56 +1737,111 @@ function askUpload(tabId, info) {
 }
 
 // ------------------------------------------------------------- shortcuts ---
+// What each key means and which ones the page gets first: src/main/shortcuts.js.
+
+const keyRoute = new KeyRoute();
+// Held down, these go on; all others act once per press.
+const REPEATING = new Set(['cycle', 'tab', 'zoom', 'find-next', 'back', 'forward', 'move']);
 
 // source: the webContents the keys went to (event.sender is not set on
 // these events). Our window passes its own, tabs pass theirs (tabs.js).
 function handleShortcut(event, input, source = null) {
   if (input.type !== 'keyDown' || tabs.overlayOpen || !termsAccepted() || isLocked()) return;
   const inPage = Boolean(source) && source !== (win && win.webContents);
-  const mod = IS_MAC ? input.meta : input.control;
-  const key = input.key.length === 1 ? input.key.toLowerCase() : input.key;
+  // Typing in our own window: the page on its way no longer takes the keyboard.
+  if (!inPage) tabs.wantFocus = null;
+  keyRoute.clear();
+  // Esc stops a page that is still loading, and the page gets it all the same.
+  if (input.key === 'Escape' && inPage && store.activeId && tabs.isLoading(store.activeId)) { tabs.stop(store.activeId); return; }
+  const found = commandFor(input, { mac: IS_MAC });
+  if (!found || (found.name === 'lock' && !(appLock && appLock.enabled))) return;
+  if (!found.reserved && !IS_MAC) { if (!input.isAutoRepeat || REPEATING.has(found.name)) keyRoute.offered(found, source); return; }
+  event.preventDefault();
+  if (!input.isAutoRepeat || REPEATING.has(found.name)) runShortcut(found, source);
+}
+
+/** The invisible menu: the page (or our own) did nothing with the key. */
+function keyUnused() {
+  const key = keyRoute.unused();
+  if (!key || tabs.overlayOpen || !termsAccepted() || isLocked()) return;
+  if (key.source && key.source.isDestroyed()) return;
+  runShortcut(key.command, key.source);
+}
+
+const keyMenu = () => Menu.buildFromTemplate([{
+  label: APP_NAME, visible: false, submenu: MENU_KEYS.map((accelerator) => ({ label: accelerator, accelerator, visible: false, click: keyUnused })),
+}]);
+
+function runShortcut({ name, arg }, source) {
   const active = store.activeId;
-  let handled = true;
-
-  if (mod && !input.shift && key === 'n') command('add');
-  else if (mod && input.shift && key === 'n') actions.openPrivateTab();
-  else if (mod && input.shift && key === 'a') command('tab-search');
-  else if (mod && !input.shift && key === 'p') { if (active) actions.print(active); }
-  else if (mod && input.shift && key === 'j') command('downloads');
-  else if (mod && !input.shift && key === 't') actions.openWebTab('');
-  else if (mod && key === 'w') { if (active) actions.removeTab(active); }
-  else if ((mod && key === 'r') || key === 'F5') { if (active) tabs.reload(active); }
-  else if (key === 'Escape' && active && inPage && tabs.isLoading(active)) { tabs.stop(active); handled = true; }
-  else if (mod && key === 'Tab') tabs.cycle(input.shift ? -1 : 1);
-  // Without Shift: Ctrl+Shift+7 and 8 make a list, on French keyboards that is a digit, too.
-  else if (mod && !input.shift && /^[1-9]$/.test(key)) tabs.activateIndex(Number(key) - 1);
-  else if (mod && key === 'f') command('find');
-  else if (mod && !input.shift && key === 'l') command('focus-address');
-  else if (mod && key === ',') command('settings');
-  else if (mod && input.shift && key === 'b') actions.toggleSidebar();
-  else if (mod && (key === '+' || key === '=')) { if (active) tabs.zoom(active, 1); }
-  else if (mod && key === '-') { if (active) tabs.zoom(active, -1); }
-  else if (mod && key === '0') { if (active) tabs.zoom(active, 0); }
-  else if (input.alt && key === 'ArrowLeft') { if (active) tabs.goBack(active); }
-  else if (input.alt && key === 'ArrowRight') { if (active) tabs.goForward(active); }
-  else if (key === 'F12' && store.getSetting('devTools', false) === true) { if (source) source.toggleDevTools(); }
-  else if (key === 'F1') command('help');
-  else if (key === 'F9' && !mod && !input.alt) command('reader');
-  else if (mod && input.shift && key === 'l' && appLock && appLock.enabled) lockApp();
-  // F6 / Shift+F6: to the next / previous part of the window (sidebar, top
-  // bar, page, right panel), also out of a tab's page.
-  else if (key === 'F6' && !mod && !input.alt) command('region', { back: Boolean(input.shift), fromTab: inPage });
-  // The number row by its place: without Shift, French keyboards give
-  // "&", "é" … instead of digits. Last, so a key that means something above
-  // ("-" is on the 6 there) keeps that meaning.
-  else if (mod && !input.shift && !input.alt && /^Digit\d$/.test(input.code || '')) {
-    const n = Number(input.code.slice(-1));
-    if (n) tabs.activateIndex(n - 1);
-    else if (active) tabs.zoom(active, 0);
+  const inPage = Boolean(source) && source !== (win && win.webContents);
+  switch (name) {
+    case 'add': command('add'); break;
+    case 'new-tab': actions.openWebTab(''); break;
+    case 'new-private': actions.openPrivateTab(); break;
+    case 'reopen': actions.reopenTab(); break;
+    case 'close': if (active) actions.removeTab(active); break;
+    case 'cycle': tabs.cycle(arg); break;
+    case 'tab': tabs.activateIndex(arg); break;
+    case 'move': if (active) actions.moveTab(active, arg); break;
+    case 'lock': lockApp(); break;
+    // To the next / previous part of the window (sidebar, top bar, page,
+    // right panel), also out of a tab's page.
+    case 'region': command('region', { back: arg < 0, fromTab: inPage }); break;
+    case 'address': command('focus-address'); break;
+    case 'tab-search': command('tab-search'); break;
+    case 'sidebar': actions.toggleSidebar(); break;
+    case 'downloads': command('downloads'); break;
+    case 'settings': command('settings'); break;
+    case 'help': command('help'); break;
+    case 'reader': command('reader'); break;
+    case 'print': if (active) actions.print(active); break;
+    // What is selected in the page stands in the search field at once.
+    case 'find': (inPage ? tabs.selectedText(active) : Promise.resolve('')).then((text) => command('find', text)); break;
+    case 'find-next': command('find-next', arg); break;
+    case 'reload': if (active) tabs.reload(active); break;
+    case 'reload-hard': if (active) tabs.reload(active, { fresh: true }); break;
+    case 'zoom': if (active) tabs.zoom(active, arg); break;
+    case 'back': if (active) tabs.goBack(active); break;
+    case 'forward': if (active) tabs.goForward(active); break;
+    case 'fullscreen': actions.toggleFullScreen(); break;
+    case 'devtools': if (source && store.getSetting('devTools', false) === true) source.toggleDevTools(); break;
+    default:
   }
-  else handled = false;
+}
 
-  if (handled) event.preventDefault();
+// ------------------------------------------------------ name and password ---
+
+/**
+ * A page wants a name and a password in a box of the browser (HTTP sign-in:
+ * routers, network storage, some intranets). Alias asks in its own dialog and
+ * hands the answer to this one server; nothing is stored beyond what
+ * Chromium remembers until Alias quits. Only for the page of a tab itself:
+ * parts of a page that ask for a password are refused.
+ */
+function onLogin(event, wc, details, info, callback) {
+  const id = tabs && wc ? tabs.idForWebContents(wc) : null;
+  if (!id || !details.isMainFrame || !details.isRequestForNavigation) return;
+  event.preventDefault();
+  let open = true;
+  const finish = (...answer) => { if (open) { open = false; callback(...answer); } };
+  tabs.askLogin(id, {
+    cancel: () => finish(),
+    ask: () => messageBox({
+      type: 'question',
+      icon: 'user',
+      buttons: [t('Anmelden'), t('Abbrechen')],
+      defaultId: 0,
+      cancelId: 1,
+      title: t('Anmelden'),
+      message: info.isProxy ? t('Der Proxy „{host}“ verlangt eine Anmeldung', { host: info.host }) : t('„{host}“ verlangt eine Anmeldung', { host: info.host }),
+      detail: [
+        details.firstAuthAttempt === false ? t('Name oder Passwort stimmen nicht. Versuche es noch einmal.') : '',
+        !info.isProxy && /^http:/i.test(details.url) ? t('Die Verbindung ist nicht verschlüsselt. Andere im selben Netzwerk können Name und Passwort mitlesen.') : '',
+      ].filter(Boolean).join('\n\n'),
+      fields: [{ label: t('Name') }, { label: t('Passwort'), secret: true }],
+    }).then(({ response, values }) => (response === 0 && values ? finish(values[0], values[1]) : finish()), () => finish()),
+  });
 }
 
 // ---------------------------------------------------------------- window ---
@@ -1761,7 +1903,10 @@ function createWindow() {
   wc.on('context-menu', (_e, params) => {
     if (params.isEditable) menus.showPageMenu(ctx, null, wc, params);
   });
+  // A click in our own window: the page on its way no longer takes the keyboard.
+  wc.on('input-event', (_e, input) => { if (input.type === 'mouseDown') tabs.wantFocus = null; });
   win.on('page-title-updated', (e) => e.preventDefault());
+  if (!IS_MAC) win.setMenuBarVisibility(false); // the menu only hands on keys (keyMenu)
   applyCaptureProtection();
 
   whenReadyToShow(win, () => {
@@ -1819,6 +1964,7 @@ function createWindow() {
     tabs.destroyAll();
     recognizer.stop();
     if (pdf) pdf.stop();
+    store.flush();
     shieldStore.flush();
     win = null;
   });
@@ -1828,7 +1974,7 @@ function createWindow() {
   // Start loading the last open tab right away; it is shown as soon as the
   // UI has reported where the content area is. Not before the terms of
   // use are accepted.
-  if (started && store.activeId) tabs.activate(store.activeId, { focus: false });
+  if (started && store.activeId) tabs.activate(store.activeId);
 }
 
 // ------------------------------------------------------------- lifecycle ---
@@ -1886,6 +2032,9 @@ const ctx = {
   searchEngine,
   protectOf,
   actions,
+  flow,
+  /** A page's title for our UI: placeholders of a protected tab as their real values. */
+  restoreTitle: (tab, title) => (protectOf(tab) ? shield.restore(TabManager.partitionOf(tab), title) : title),
   termsAccepted,
   acceptTerms,
   declineTerms,
@@ -1930,7 +2079,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
     Menu.setApplicationMenu(IS_MAC
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
-      : null);
+      : keyMenu());
 
     // The only wait before the window: the key of the Windows account.
     const dataDir = app.getPath('userData');
@@ -2135,7 +2284,8 @@ if (!app.requestSingleInstanceLock()) {
       shield,
       configureSession,
       getWindow,
-      onChange: broadcastSoon,
+      // now: the user did something and waits for it to show.
+      onChange: (now) => (now === true ? broadcast() : broadcastSoon()),
       onInput: handleShortcut,
       onContextMenu: (id, wc, params, from) => menus.showPageMenu(ctx, id, wc, params, from),
       openExternal,
@@ -2144,8 +2294,16 @@ if (!app.requestSingleInstanceLock()) {
       onShieldError: (_id, reason) => toast(t('Die Pseudonymisierung konnte für einen Tab nicht starten. Zur Sicherheit lädt Alias die Seite dort nicht. Grund: {reason}', { reason }), 'error'),
       onNotice: (text, level) => toast(text, level),
       // A browser tab whose page closed itself, or that a link opened only for a download.
-      onPageClosed: (id) => { actions.removeTab(id); },
+      onPageClosed: (id) => { if (!closing.has(id)) actions.removeTab(id); },
       onLeaveQuestion: askLeave,
+      onSwitched: (id) => flow.switched(id),
+      onMicStillMuted: (id) => {
+        const tab = store.find(id);
+        if (!tab) return;
+        toast(t('„{name}“ verwendet wieder dein Mikrofon. Du hast es für diesen Tab stummgeschaltet, niemand hört dich.', { name: shownTitle(tab) || hostOf(tab.url) }), 'warning',
+          noticeAction(t('Mikrofon einschalten'), () => tabs.setMicMuted(id, false)));
+      },
+      isOnline: () => net.isOnline(),
       onHung: (id) => {
         const tab = store.find(id);
         if (!tab) return;
@@ -2162,7 +2320,6 @@ if (!app.requestSingleInstanceLock()) {
       unlocked: () => termsAccepted() && !isLocked(),
       httpsFallback: (webContentsId, url, code) => websec.fallbackFor(webContentsId, url, code),
       onNavigated: (webContentsId) => websec.forget(webContentsId),
-      connections: new ConnectionInfo({ onChange: () => broadcastSoon() }),
       onProgramMissing: programMissing,
       // The mark at the page's field was clicked: into Alias's input, or
       // (sign-in and password fields) back into the page.
@@ -2208,6 +2365,7 @@ if (!app.requestSingleInstanceLock()) {
     if (opener) opener.stopAll(); // hands over what was just saved in Word: before the library stops
     if (library) library.stop();
     if (screenLock) screenLock.stop();
+    if (store) store.flush();
     if (shieldStore) shieldStore.flush();
     if (guard) guard.cleanTemp(true);
   });
@@ -2220,6 +2378,8 @@ if (!app.requestSingleInstanceLock()) {
       updater.install();
     }
   });
+
+  app.on('login', onLogin);
 
   app.on('window-all-closed', () => {
     if (!IS_MAC) app.quit();

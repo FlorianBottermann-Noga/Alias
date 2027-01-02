@@ -9,6 +9,8 @@
 // (the first) looks: 'primary' (blue), 'danger' (red: it deletes something)
 // or 'plain' (no button stands out, e.g. permissions in a protected tab);
 // `icon` names an icon of src/renderer/icons.js (else one for the type).
+// `fields` ([{ label, secret? }], at most two) asks for something to type, a
+// name and a password; the answer has them as `values`.
 //
 // Our UI shows one question at a time and answers over IPC (`ask:answer`).
 // Until it is loaded, after the terms are declined or without a visible
@@ -23,6 +25,7 @@ const { dialog } = require('electron');
 const TYPES = new Set(['none', 'info', 'question', 'warning', 'error']);
 const TONES = new Set(['primary', 'danger', 'plain']);
 const MAX_BUTTONS = 4;
+const MAX_FIELDS = 2;
 
 let ui = null; // { getWindow, send, ready }
 let seq = 0;
@@ -58,22 +61,28 @@ function payloadOf(id, options) {
     cancelId,
     checkboxLabel: text(options.checkboxLabel, 300),
     checkboxChecked: Boolean(options.checkboxChecked),
+    fields: (Array.isArray(options.fields) ? options.fields : []).slice(0, MAX_FIELDS)
+      .map((f) => ({ label: text(f && f.label, 80), secret: Boolean(f && f.secret) })),
   };
 }
 
-/** Like dialog.showMessageBox(window, options): resolves { response, checkboxChecked, canceled? }. */
+/** Like dialog.showMessageBox(window, options): resolves { response, checkboxChecked, values?, canceled? }. */
 function ask(options = {}) {
   if (answerForTests) return Promise.resolve(answerForTests(options));
   const win = ui ? ui.getWindow() : null;
   if (!win || win.isDestroyed() || !win.isVisible() || !ui.ready()) {
+    // The box of the system has nothing to type into.
+    if (Array.isArray(options.fields) && options.fields.length) {
+      return Promise.resolve({ response: payloadOf(0, options).cancelId, checkboxChecked: false, canceled: true });
+    }
     // Our additions mean nothing to Windows (icon would be read as a path).
-    const { tone, icon, ...native } = options;
+    const { tone, icon, fields, ...native } = options;
     return win && !win.isDestroyed() ? dialog.showMessageBox(win, native) : dialog.showMessageBox(native);
   }
   const id = ++seq;
   const payload = payloadOf(id, options);
   return new Promise((resolve) => {
-    pending.set(id, { resolve, cancelId: payload.cancelId, count: payload.buttons.length });
+    pending.set(id, { resolve, cancelId: payload.cancelId, count: payload.buttons.length, fields: payload.fields.length });
     // Asked while the user is in another program: the taskbar button blinks.
     if (!win.isFocused()) win.flashFrame(true);
     ui.send('ask', payload);
@@ -81,12 +90,13 @@ function ask(options = {}) {
 }
 
 /** Our UI's answer. A wrong or missing button counts as the cancel button. */
-function answer(id, response, checked) {
+function answer(id, response, checked, values = null) {
   const open = pending.get(id);
   if (!open) return false;
   pending.delete(id);
   const n = Number.isInteger(response) && response >= 0 && response < open.count ? response : open.cancelId;
-  open.resolve({ response: n, checkboxChecked: Boolean(checked) });
+  const typed = open.fields ? { values: Array.from({ length: open.fields }, (_, i) => text(Array.isArray(values) ? values[i] : '', 1000)) } : {};
+  open.resolve({ response: n, checkboxChecked: Boolean(checked), ...typed });
   return true;
 }
 

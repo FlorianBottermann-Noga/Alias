@@ -118,20 +118,22 @@
       <div class="page-title" id="title-area">
         <span id="active-title"></span>
         <span id="active-host"></span>
-        <span id="title-security" class="title-security" data-state="none" hidden>
+        <span id="title-security" class="title-security" hidden>
           <svg class="title-lock" data-icon="lock" viewBox="0 0 24 24" aria-hidden="true"></svg>
-          <span class="pq-label">PQ</span>
         </span>
       </div>
       <form id="address-form" class="address no-drag" autocomplete="off" hidden>
         <span id="site-security" class="site-security" data-state="none">
           <svg class="address-icon search" data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <svg class="address-icon lock" data-icon="lock" viewBox="0 0 24 24" aria-hidden="true"></svg>
-          <span class="pq-label">PQ</span>
           <span class="insecure-label">Nicht sicher</span>
           <svg class="address-icon private" data-icon="private" viewBox="0 0 24 24" aria-hidden="true"></svg>
         </span>
-        <input id="address-input" type="text" spellcheck="false" aria-label="Adresse oder Suchbegriff">
+        <span class="address-field">
+          <input id="address-input" type="text" spellcheck="false" aria-label="Adresse oder Suchbegriff">
+          <!-- The same address as people read it, while the field is not in use. -->
+          <span id="address-shown" aria-hidden="true" translate="no"></span>
+        </span>
       </form>
 
       <div class="actions no-drag">
@@ -197,6 +199,15 @@
         <div class="row">
           <button id="empty-web-btn" class="btn subtle">Nur surfen: Browser-Tab öffnen</button>
         </div>
+      </div>
+
+      <!-- An empty browser tab. The field above is the real one; this one leads there. -->
+      <div id="newtab-state" class="state" hidden>
+        <svg class="state-logo" data-icon="logo" viewBox="0 0 24 24" aria-hidden="true"></svg>
+        <button id="newtab-box" class="newtab-box" type="button">
+          <svg data-icon="search" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <span id="newtab-label"></span>
+        </button>
       </div>
 
       <div id="loading-state" class="state" hidden>
@@ -1244,7 +1255,6 @@
           <h2>Verschlüsselung</h2>
           <ul class="plain-list">
             <li><strong>Schloss:</strong> Steht oben neben der Adresse ein Schloss, ist die Verbindung verschlüsselt und das Zertifikat gültig.</li>
-            <li><strong>PQ:</strong> Steht „PQ“ neben dem Schloss, ist die Verbindung zusätzlich quantensicher. Das heißt: Wer die Verbindung heute mitschneidet, kann sie auch später mit einem Quantencomputer nicht entschlüsseln. Quantencomputer sind künftige Rechner, die heutige Verschlüsselung brechen könnten. Die Verbindung nutzt dafür zwei Verfahren zugleich: das neue ML-KEM und das bewährte X25519. So empfiehlt es das Bundesamt für Sicherheit in der Informationstechnik (BSI).</li>
             <li><strong>Nicht sicher:</strong> Die Verbindung ist unverschlüsselt. Gib auf einer solchen Seite keine Passwörter oder persönlichen Angaben ein.</li>
             <li><strong>Nur sichere Verbindungen:</strong> Browser-Tabs laden Seiten über eine verschlüsselte Verbindung. Bietet eine Seite das nicht an, fragt Alias vorher. Ausgenommen sind Geräte in deinem eigenen Netzwerk, zum Beispiel dein Router oder ein Netzwerkspeicher. Du schaltest das unter Einstellungen › Sicherheit und Datenschutz ein und aus.</li>
             <li><strong>Updates:</strong> Jede neue Version trägt zwei digitale Unterschriften: eine klassische nach dem Verfahren Ed25519 und eine quantensichere nach dem Verfahren ML-DSA-65. Alias installiert eine Version nur, wenn beide stimmen und sie neuer ist als die installierte. Automatische Updates stellst du unter Einstellungen › Allgemein › Updates ein.</li>
@@ -1254,14 +1264,15 @@
           <ul class="plain-list">
             <li><strong>Kamera und Mikrofon:</strong> Fragt eine Seite danach, merkt sich Alias deine Antwort für diese Seite. In geschützten Tabs fragt Alias jedes Mal neu. Der Grund: Ton und Bild werden nicht pseudonymisiert.</li>
             <li><strong>Bildschirm teilen:</strong> Alias zeigt dir, was du teilen kannst: einen Tab, ein Fenster oder einen ganzen Bildschirm. Ohne deine Auswahl wird nichts geteilt. Bei einem Tab kannst du seinen Ton mitschicken, bei einem Bildschirm den Ton des PCs.</li>
-            <li><strong>Rotes Symbol in der Seitenleiste:</strong> Der Tab mit dem Symbol nutzt gerade Kamera oder Mikrofon oder teilt den Bildschirm. Das Symbol erscheint auch, wenn du in einem anderen Tab bist.</li>
+            <li><strong>Mikrofon in der Seitenleiste:</strong> Verwendet eine Seite dein Mikrofon, steht neben ihrem Tab ein graues Mikrofon. Ein Klick darauf schaltet dich stumm, es wird dann rot und durchgestrichen. Ein zweiter Klick schaltet das Mikrofon wieder ein. Das geht auch, wenn du in einem anderen Tab bist. Die Seite selbst bemerkt davon nichts und zeigt dich weiter als eingeschaltet an.</li>
+            <li><strong>Kamera und Bildschirm:</strong> Ein Symbol neben dem Tab zeigt, dass die Seite deine Kamera verwendet oder du dort deinen Bildschirm teilst.</li>
             <li><strong>Vollbild:</strong> Videos und geteilte Bildschirme füllen das ganze Fenster. Esc beendet das Vollbild. Auch der Wechsel in einen anderen Tab beendet es.</li>
           </ul>
           <h3>Was nicht geht</h3>
           <ul class="plain-list">
             <li><strong>Netflix, Disney+, Prime Video und Spotify</strong> laufen nicht in Alias. Diese Dienste verlangen einen Kopierschutz namens Widevine. Alias enthält diesen Kopierschutz nicht. Alias könnte ihn nur über einen fremden Anbieter und mit einer Freischaltung durch Google bekommen und wäre dann von beiden abhängig. Öffne solche Seiten deshalb in deinem gewohnten Browser: Klicke ganz rechts in der oberen Leiste auf den Knopf „Im Standardbrowser öffnen“. Denselben Eintrag findest du im Menü des Tabs. YouTube, Twitch, Vimeo und die Mediatheken laufen in Alias.</li>
             <li><strong>Microsoft Teams</strong> funktioniert in einem Browser-Tab vielleicht nicht. Der Grund: Browser-Tabs geben sich gegenüber Webseiten als „Electron“ zu erkennen, und Teams kann das ablehnen. Füge Teams deshalb als Dienst hinzu. Dienst-Tabs geben sich als Browser Chrome zu erkennen. Ob Teams damit läuft, ist noch nicht geprüft.</li>
-            <li><strong>Das rote Symbol</strong> erscheint nur, wenn die Seite selbst Kamera, Mikrofon oder Bildschirm nutzt. Eingebettete fremde Seiten, sogenannte iframes, erkennt es nicht.</li>
+            <li><strong>Die Symbole für Mikrofon, Kamera und Bildschirm</strong> erscheinen nur, wenn die Seite selbst sie nutzt. Eingebettete fremde Seiten, sogenannte iframes, erkennt Alias nicht. Schalte dich dort in der Seite selbst stumm.</li>
           </ul>
 
           <h2>Das Tab-Menü</h2>
@@ -1513,6 +1524,7 @@
       <span class="ask-icon" id="ask-icon" aria-hidden="true"></span>
       <h2 id="ask-message"></h2>
       <p id="ask-detail"></p>
+      <div class="ask-fields" id="ask-fields" hidden></div>
       <label class="ask-check" id="ask-check-row" hidden><input type="checkbox" id="ask-check"><span id="ask-check-label"></span></label>
       <div class="ask-buttons" id="ask-buttons"></div>
     </div>

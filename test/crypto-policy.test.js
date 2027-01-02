@@ -4,33 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { classifyKeyExchange, INVENTORY, ALGORITHMS, buildCbom } = require('../src/main/crypto-policy');
-
-test('hybrid ML-KEM groups count as quantum-safe', () => {
-  for (const g of ['X25519MLKEM768', 'x25519_mlkem768', 'SecP256r1MLKEM768', 'SecP384r1MLKEM1024']) {
-    const c = classifyKeyExchange(g);
-    assert.equal(c.level, 'hybrid', g);
-    assert.equal(c.quantumSafe, true, g);
-  }
-  assert.equal(classifyKeyExchange('X25519MLKEM768').pq, 'ML-KEM-768');
-  assert.equal(classifyKeyExchange('X25519MLKEM768').classic, 'X25519');
-});
-
-test('pure ML-KEM is safe but not hybrid; Kyber drafts are not counted as safe', () => {
-  assert.deepEqual([classifyKeyExchange('MLKEM1024').level, classifyKeyExchange('MLKEM1024').quantumSafe], ['pq-only', true]);
-  assert.deepEqual([classifyKeyExchange('X25519Kyber768Draft00').level, classifyKeyExchange('X25519Kyber768Draft00').quantumSafe], ['draft', false]);
-});
-
-test('classical and unknown groups are never called safe', () => {
-  for (const g of ['X25519', 'P-256', 'P-384', 'secp521r1', 'RSA']) {
-    assert.equal(classifyKeyExchange(g).level, 'classic', g);
-    assert.equal(classifyKeyExchange(g).quantumSafe, false, g);
-  }
-  for (const g of ['', null, 'FancyNewGroup']) {
-    assert.equal(classifyKeyExchange(g).level, 'unknown');
-    assert.equal(classifyKeyExchange(g).quantumSafe, null);
-  }
-});
+const { INVENTORY, ALGORITHMS, buildCbom } = require('../src/main/crypto-policy');
 
 test('every inventory entry is complete and every algorithm is described', () => {
   const ids = new Set();

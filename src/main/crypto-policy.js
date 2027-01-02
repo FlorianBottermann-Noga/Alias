@@ -1,49 +1,12 @@
 'use strict';
 
-// Cryptography in one place (crypto agility, BSI TR-02102-1, 2026-01):
-//
-//   - how TLS key-exchange groups are rated (shown per tab),
-//   - the inventory of every cryptographic mechanism Alias relies on.
+// Cryptography in one place (crypto agility, BSI TR-02102-1, 2026-01): the
+// inventory of every cryptographic mechanism Alias relies on.
 //
 // docs/CRYPTO.md describes the inventory for people, docs/cbom.cdx.json is
 // generated from INVENTORY (`npm run cbom`); test/crypto-policy.test.js keeps
 // both in step. Electron-free. The inventory is not shown in the UI: its
 // German texts are documentation and marked "i18n-ignore".
-
-// ------------------------------------------------- TLS key exchange ---
-
-// Names as Chromium reports them (CDP securityDetails.keyExchangeGroup).
-// level: 'hybrid'  quantum-safe KEM combined with a classical one – what the
-//                  BSI recommends (TR-02102-1, 2.1/2.2; ML-KEM-768/1024: Tab. 2.7)
-//        'pq-only' quantum-safe KEM alone (safe, but not hybrid)
-//        'draft'   pre-standard Kyber (not ML-KEM, no longer recommended)
-//        'classic' only classical (EC)DH – "store now, decrypt later" applies
-const GROUPS = {
-  x25519mlkem768: { level: 'hybrid', pq: 'ML-KEM-768', classic: 'X25519' },
-  secp256r1mlkem768: { level: 'hybrid', pq: 'ML-KEM-768', classic: 'P-256' },
-  secp384r1mlkem1024: { level: 'hybrid', pq: 'ML-KEM-1024', classic: 'P-384' },
-  mlkem768: { level: 'pq-only', pq: 'ML-KEM-768', classic: '' },
-  mlkem1024: { level: 'pq-only', pq: 'ML-KEM-1024', classic: '' },
-  x25519kyber768draft00: { level: 'draft', pq: 'Kyber768 (Vorabversion)', classic: 'X25519' },
-  x25519kyber768: { level: 'draft', pq: 'Kyber768 (Vorabversion)', classic: 'X25519' },
-};
-const CLASSIC = new Set(['x25519', 'x448', 'p256', 'p384', 'p521', 'secp256r1', 'secp384r1', 'secp521r1', 'ecdhe', 'dhe', 'rsa', 'ffdhe2048', 'ffdhe3072', 'ffdhe4096']);
-
-const keyOf = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/**
- * How a TLS key exchange protects against later decryption by a quantum
- * computer. Unknown names count as 'unknown', never as safe.
- */
-function classifyKeyExchange(group) {
-  const name = String(group || '').trim();
-  const key = keyOf(name);
-  if (!key) return { group: '', level: 'unknown', quantumSafe: null, pq: '', classic: '' };
-  const known = GROUPS[key];
-  if (known) return { group: name, ...known, quantumSafe: known.level === 'hybrid' || known.level === 'pq-only' };
-  if (CLASSIC.has(key)) return { group: name, level: 'classic', quantumSafe: false, pq: '', classic: name };
-  return { group: name, level: 'unknown', quantumSafe: null, pq: '', classic: '' };
-}
 
 // ---------------------------------------------------------- inventory ---
 
@@ -57,7 +20,7 @@ const INVENTORY = [
     algorithms: ['TLS 1.3', 'X25519MLKEM768', 'X25519', 'P-256', 'AES-256-GCM', 'AES-128-GCM', 'ChaCha20-Poly1305'],
     purpose: 'Vertraulichkeit und Integrität zu Diensten und Webseiten', // i18n-ignore
     quantum: 'medium',
-    note: 'Hybrid mit ML-KEM-768, wenn der Server es anbietet; sonst klassisch. Anzeige pro Tab.', // i18n-ignore
+    note: 'Hybrid mit ML-KEM-768, wenn der Server es anbietet; sonst klassisch.', // i18n-ignore
   },
   {
     id: 'webpki',
@@ -222,4 +185,4 @@ function buildCbom(version) {
   };
 }
 
-module.exports = { classifyKeyExchange, INVENTORY, ALGORITHMS, buildCbom };
+module.exports = { INVENTORY, ALGORITHMS, buildCbom };

@@ -102,6 +102,15 @@ Kontrast: Text auf Hintergrund ≥ 7:1, Erklärtext ≥ 4,5:1, in beiden Designs
   waren unklar, die Aufgaben stehen beschriftet in Dokumente. Keine Farbe,
   kein Leuchten. In der eingeklappten Leiste stehen die drei übereinander,
   das Zahnrad unten.
+- **Zeile eines Tabs** – höchstens ein Symbol je Aufgabe. Das Mikrofon
+  (`mic`) steht nur da, solange eine Seite zuhört: grau in `--muted`, nach
+  einem Klick rot und durchgestrichen (`mic-off`, `--danger`), denn dann
+  ist man stumm. Der Lautsprecher schaltet den Ton des Tabs aus und
+  erscheint nie neben dem Mikrofon. Browser-Tabs enden mit einem ×, die
+  anderen mit „…“. Beim Ziehen bewegt sich keine Zeile, bevor losgelassen
+  wird; der leere Bereich „Angeheftet“ legt sich als Karte darüber.
+- **Schloss** – sagt nur „Verschlüsselt“. Keine Kürzel für Verfahren
+  daneben: Sie führten zu Rückfragen.
 - **Leiste rechts „Pseudonymisierung“** – nur bei geschützten Tabs;
   380 px, Hintergrund wie die Seitenleiste; oben Titel mit Schild und
   Einklapp-Symbol, darunter ein großes Eingabefeld. „Wird ersetzt“ zeigt

@@ -3,8 +3,8 @@
 // Helper of scripts/ci-install.* for the published release: does the installed
 // Alias ask GitHub for updates, and does it accept the signed answer?
 //
-//   node scripts/ci-asks.js accept   Alias is closed: terms accepted, check due
-//   node scripts/ci-asks.js wait     Alias runs: it asks two minutes after its start
+//   node scripts/ci-asks.js accept <program>   Alias is closed: terms accepted, check due
+//   node scripts/ci-asks.js wait               Alias runs: it asks two minutes after its start
 
 const fs = require('fs');
 const path = require('path');
@@ -15,15 +15,24 @@ const data = path.join(process.platform === 'win32' ? process.env.APPDATA : path
 const file = path.join(data, FILE_NAME);
 const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
 
+// The terms the installed Alias asks for: main may be ahead of the release.
+function termsVersion() {
+  const app = path.join(path.dirname(process.argv[3]), 'resources', 'app.asar');
+  const found = /TERMS_VERSION: '(\d{4}-\d\d-\d\d)'/.exec(fs.readFileSync(app, 'latin1'));
+  if (!found) throw new Error(`No date of the terms in ${app}.`);
+  return found[1];
+}
+
 function accept() {
   // Alias's own store: the file may be missing when Alias was stopped before
   // it had anything to save.
   fs.mkdirSync(data, { recursive: true });
   const store = new Store(data);
   delete store.data.settings.updateCheckedAt;
-  store.setSetting('termsAccepted', { version: config.TERMS_VERSION, at: new Date().toISOString() });
+  const version = termsVersion();
+  store.setSetting('termsAccepted', { version, at: new Date().toISOString() });
   const { settings } = read();
-  if (settings.termsAccepted.version !== config.TERMS_VERSION || settings.updateCheckedAt) throw new Error('The settings were not saved.');
+  if (settings.termsAccepted.version !== version || settings.updateCheckedAt) throw new Error('The settings were not saved.');
 }
 
 async function wait() {

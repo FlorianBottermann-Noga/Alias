@@ -210,6 +210,12 @@ self.addEventListener('message', (e) => {
 });`);
       return;
     }
+    // A page behind the browser's own sign-in window (name "gast", made up).
+    if (url.pathname === '/anmeldung') {
+      const given = Buffer.from(String(req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString('utf8');
+      if (given !== 'gast:geheim-1') { res.writeHead(401, { 'www-authenticate': 'Basic realm="Testgerät"', 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>401</title><p>Kein Zugang</p>'); return; }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Testgerät</title><p>Angemeldet</p>'); return;
+    }
     if (url.pathname === '/lokal') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Lokale KI</title><p>Lokale KI</p>'); return; }
     if (url.pathname === '/dienst') { userAgents.push(String(req.headers['user-agent'] || '')); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Web-App</title><p>Web-App</p>'); return; }
     // Workers of a protected page (smoke step 22d).
@@ -351,15 +357,13 @@ const tlsServer = https.createServer({
   cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.crt')),
 }, handler);
 
-// Two more https servers for the post-quantum display: one accepts only the
-// hybrid key exchange X25519MLKEM768, the other only classical X25519.
-const tlsWith = (ecdhCurve) => https.createServer({
+// One more https server: it accepts only the quantum-safe (hybrid) key
+// exchange X25519MLKEM768. A page from it loads only if Chromium offers that.
+const pqServer = https.createServer({
   key: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.key')),
   cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'test-tls.crt')),
-  ecdhCurve,
+  ecdhCurve: 'X25519MLKEM768',
 }, handler);
-const pqServer = tlsWith('X25519MLKEM768');
-const classicServer = tlsWith('X25519');
 
 // Plain http on port 80, for HTTPS-First (only if the port is free here).
 const insecureServer = http.createServer((_req, res) => {
@@ -529,6 +533,10 @@ async function run() {
   }
   if (process.env.SMOKE_ONLY === 'browser') { // quick run of the browser step alone
     await browserStep(base);
+    await handlingStep(base);
+    await new Promise((resolve) => tlsServer.listen(0, '127.0.0.1', resolve));
+    require('electron').session.fromPartition('persist:browser').setCertificateVerifyProc((req, cb) => cb(/\.test$/.test(req.hostname) ? 0 : -3)); // only our *.test names
+    await micStep(tlsServer.address().port);
     return;
   }
   if (process.env.SMOKE_ONLY === 'update') { // quick run of the update step alone
@@ -1277,7 +1285,9 @@ async function run() {
   await readerStep(trkId, tls);
   await crashStep(trkId, tls);
   await browserStep(base);
-  // The browser step ends in another tab: what follows looks at this one again.
+  await handlingStep(base);
+  await micStep(tls);
+  // These steps end in another tab: what follows looks at this one again.
   await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
   await waitFor(async () => (await state()).activeId === trkId && viewOf(trkId).visible, 3000);
 
@@ -1431,48 +1441,29 @@ async function run() {
   // 13i. Hardening: every renderer sandboxed, no <webview>.
   check('tab renderers are sandboxed', await viewOf(trkId).view.webContents.executeJavaScript('typeof require === "undefined" && typeof process === "undefined"', true));
 
-  // 14. Post-quantum display: the key exchange of the page's own host. If
-  // this fails after an Electron update, the update changed TLS.
+  // 14. Quantum-safe encryption: pages load from a server that accepts nothing
+  // but the hybrid key exchange. If this fails after an Electron update, the
+  // update changed TLS. Our UI only says "Verschlüsselt", without a label.
   await new Promise((resolve) => pqServer.listen(0, '127.0.0.1', resolve));
-  await new Promise((resolve) => classicServer.listen(0, '127.0.0.1', resolve));
   const pqPort = pqServer.address().port;
-  const classicPort = classicServer.address().port;
-  const connAt = (tabId, host) => waitFor(async () => {
-    const c = (await status(tabId)).connection;
-    return c && c.host === host ? c : null;
-  }, 10000);
-  const siteState = () => ui(`document.querySelector('#site-security').dataset.state.split(' ')`);
+  const lockOnly = (box) => ui(`(() => { const n = document.querySelector('${box}'); return !n.hidden && n.title === 'Verschlüsselt' && n.textContent.trim() === ''; })()`);
   await ui(`window.dock.activateTab(${JSON.stringify(trkId)})`);
   await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://pq.test:${pqPort}/page3')`);
-  const pqConn = await connAt(trkId, 'pq.test');
-  check('hybrid key exchange recognised (X25519MLKEM768)', pqConn && pqConn.level === 'hybrid' && pqConn.quantumSafe === true && /x25519mlkem768/i.test(pqConn.group.replace(/[^a-z0-9]/gi, '')), { pqConn, st: await status(trkId) });
-  check('address bar shows the PQ lock', await waitFor(async () => (await siteState()).includes('pq')
-    && await ui(`getComputedStyle(document.querySelector('#site-security .pq-label')).display !== 'none'`), 3000), await siteState());
-  check('the lock says only "Verschlüsselt"', await ui(`document.querySelector('#site-security').title === 'Verschlüsselt'`));
-  await capture('shield-16-pq');
-  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://classic.test:${classicPort}/page3')`);
-  const classicConn = await connAt(trkId, 'classic.test');
-  check('classical key exchange recognised (X25519 only)', classicConn && classicConn.level === 'classic' && classicConn.quantumSafe === false, { classicConn, st: await status(trkId) });
-  check('classical connection: no PQ mark', await waitFor(async () => !(await siteState()).includes('pq') && (await siteState()).includes('secure'), 3000)
-    && await ui(`document.querySelector('#site-security').title === 'Verschlüsselt'`), await siteState());
-  await capture('shield-17-classic');
-  await ui(`window.dock.navigate(${JSON.stringify(trkId)}, 'https://pq.test:${pqPort}/')`);
-  check('detected again after changing hosts', Boolean(await waitFor(async () => {
-    const c = (await status(trkId)).connection;
-    return c && c.host === 'pq.test' && c.level === 'hybrid';
-  }, 10000)), await status(trkId));
+  check('page loads over the quantum-safe key exchange (X25519MLKEM768 only)', await waitFor(async () => {
+    const s = await status(trkId);
+    return s.url.startsWith('https://pq.test:') && !s.loading && !s.error && s.security === 'secure';
+  }, 10000), await status(trkId));
+  check('the lock says only "Verschlüsselt"', await waitFor(() => lockOnly('#site-security'), 3000));
+  await capture('shield-16-lock');
 
-  // 14a. A protected service tab over https: the shield owns the debugger,
-  // the display only listens; the lock sits next to the title.
+  // 14a. The same for a protected service tab; the lock sits next to the title.
   const trustNew = (ses) => ses.setCertificateVerifyProc(trustTest);
   app.on('session-created', trustNew);
   const pqSvc = await ui(`window.dock.addTab({ url: 'https://pq-dienst.test:${pqPort}/', title: 'PQ-Dienst', protect: true })`);
   const pqSvcId = pqSvc.id;
   check('protected https service tab loads', pqSvc.ok && Boolean(await waitFor(async () => (await status(pqSvcId)).ready && !(await status(pqSvcId)).error, 15000)), await status(pqSvcId));
-  const svcConn = await connAt(pqSvcId, 'pq-dienst.test');
-  check('protected tab: key exchange read alongside the shield', svcConn && svcConn.level === 'hybrid' && Boolean((await status(pqSvcId)).shield), { svcConn, st: await status(pqSvcId) });
-  check('title area shows the PQ lock for services', await waitFor(() => ui(`!document.querySelector('#title-security').hidden && document.querySelector('#title-security').dataset.state === 'pq'`), 3000));
-  await capture('shield-18-service-pq');
+  check('title area: a lock without a label', await waitFor(() => lockOnly('#title-security'), 3000));
+  await capture('shield-18-service-lock');
   await ui(`window.dock.removeTab(${JSON.stringify(pqSvcId)})`);
   await waitFor(async () => !(await state()).tabs.some((t) => t.id === pqSvcId), 3000);
   app.removeListener('session-created', trustNew);
@@ -1873,7 +1864,7 @@ async function run() {
   const tracks = await within(confWc.executeJavaScript('window.__share', true), 8000);
   check('the page gets the shared tab with its sound', tracks === 'audio,video', tracks);
   check('the tab shows that it shares the screen', Boolean(await waitFor(async () => { const m = (await status(confId)).media; return m && m.screen; }, 3000)), await status(confId));
-  check('red mark in the sidebar row', Boolean(await waitFor(() => ui(`Boolean(document.querySelector('.tab.live .live-mark'))`), 3000)));
+  check('mark in the sidebar row, no microphone beside it', Boolean(await waitFor(() => ui(`Boolean(document.querySelector('.tab.live .live-mark')) && !document.querySelector('.tab.live .mic-btn')`), 3000)));
   await capture('shield-28-live-mark');
   await confWc.executeJavaScript(`window.__stream.getTracks().forEach((t) => t.stop()); true`, true);
   check('the mark goes when sharing stops', Boolean(await waitFor(async () => !(await status(confId)).media, 3000)));
@@ -2502,7 +2493,7 @@ async function browserStep(base) {
   await waitFor(async () => { const st = await status(id); return st.ready && !st.loading; }, 15000);
   const page = () => viewOf(id).view.webContents;
   // A page may only ask after the user did something in it.
-  const touch = () => page().executeJavaScript('window.kept = 1', true);
+  const touch = () => { tabs.noteGesture(id); return page().executeJavaScript('window.kept = 1', true); };
   const kept = () => page().executeJavaScript('window.kept === 1');
   const asked = [];
   let answer = 1; // 0 = "Seite verlassen", 1 = "Auf der Seite bleiben"
@@ -2597,6 +2588,167 @@ async function browserStep(base) {
   check('a page that closes itself: its tab closes, another tab is shown', Boolean(closed) && Boolean((await state()).activeId), await state().then((s) => ({ active: s.activeId, tabs: s.tabs.length })));
 }
 
+/**
+ * The microphone in the sidebar: one icon, grey while the page hears the
+ * user, red while it is muted. Muted means silence for the page, measured in
+ * the page itself (the fake microphone beeps once a second).
+ */
+async function micStep(tls) {
+  const perms = dockApp.getPermissions();
+  perms.setPromptForTests(async () => ({ response: 0 }));
+  const { id } = await ui(`window.dock.addTab({ kind: 'web', url: 'https://site-a.test:${tls}/konferenz' })`);
+  await waitFor(async () => { const st = await status(id); return st.ready && !st.loading; }, 15000);
+  await ui(`window.dock.activateTab(${JSON.stringify(id)})`);
+  const wc = viewOf(id).view.webContents;
+  const opened = await within(wc.executeJavaScript(`navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+    window.mic = s;
+    const context = new AudioContext();
+    const meter = context.createAnalyser();
+    meter.fftSize = 32768; // the last two thirds of a second
+    context.createMediaStreamSource(s).connect(meter);
+    window.level = () => { const d = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); };
+    return s.getAudioTracks().length;
+  }, (e) => 'ERR ' + e.name)`, true), 10000);
+  check('microphone: the page gets it', opened === 1, opened);
+  // The loudest moment within a second and a half.
+  const loudest = async () => { let max = 0; for (let i = 0; i < 6; i++) { max = Math.max(max, await wc.executeJavaScript('window.level()')); await wait(250); } return max; };
+  const row = `.tab[data-id="${id}"]`;
+  const icon = () => ui(`(() => { const b = [...document.querySelectorAll('${row} .mic-btn, ${row} .audio-btn, ${row} .live-mark')]; const n = b[0]; return { n: b.length, mic: Boolean(n && n.matches('.mic-btn')), muted: Boolean(n && n.matches('.muted')), color: n && getComputedStyle(n).color, title: n && n.title }; })()`);
+  const danger = await ui(`(() => { const n = document.createElement('i'); n.style.color = 'var(--danger)'; document.body.append(n); const c = getComputedStyle(n).color; n.remove(); return c; })()`);
+  const on = await waitFor(async () => { const i = await icon(); return i.mic ? i : null; }, 5000);
+  check('microphone: one icon in the row, not red', on && on.n === 1 && !on.muted && on.color !== danger, on);
+  const loud = await loudest();
+  check('microphone: the page hears the user', loud > 0.01, loud);
+  await capture('shield-16b-mic-on');
+  await ui(`document.querySelector('${row} .mic-btn').click()`);
+  const off = await waitFor(async () => { const i = await icon(); return i.muted ? i : null; }, 3000);
+  check('microphone: a click mutes it, the icon turns red', off && off.n === 1 && off.color === danger && /stummgeschaltet/.test(off.title), off);
+  await wait(900); // what was recorded before the click is out of the meter
+  const silent = await loudest();
+  check('microphone: muted means silence for the page', silent === 0, silent);
+  check('microphone: the page is not told, its own switch stays as it set it', await wc.executeJavaScript('window.mic.getAudioTracks()[0].enabled && window.mic.active') === true);
+  // A page cannot get round it: its own switch, a copy, the microphone opened anew.
+  await wc.executeJavaScript(`window.mic.getAudioTracks()[0].enabled = false; window.mic.getAudioTracks()[0].enabled = true;
+    (async () => {
+      const streams = [window.mic.clone(), new MediaStream([window.mic.getAudioTracks()[0].clone()]), await navigator.mediaDevices.getUserMedia({ audio: true })];
+      const context = new AudioContext();
+      const meters = streams.map((s) => { const m = context.createAnalyser(); m.fftSize = 32768; context.createMediaStreamSource(s).connect(m); return m; });
+      window.level = () => Math.max(...meters.map((m) => { const d = new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)); }));
+      window.more = streams;
+    })()`, true);
+  const round = await loudest();
+  check('microphone: a copy or a second recording is silent too', round === 0, round);
+  await capture('shield-16c-mic-muted');
+  await ui(`document.querySelector('${row} .mic-btn').click()`);
+  await waitFor(async () => !(await icon()).muted, 3000);
+  const back = await loudest();
+  check('microphone: a second click turns it on again, everywhere', back > 0.01, back);
+  await wc.executeJavaScript('[window.mic, ...window.more].forEach((s) => s.getTracks().forEach((x) => x.stop())); true', true);
+  check('microphone: the icon goes when the page stops recording', Boolean(await waitFor(async () => (await icon()).n === 0, 4000)), await icon());
+  perms.setPromptForTests(null);
+  await ui(`window.dock.removeTab(${JSON.stringify(id)})`);
+  await waitFor(async () => !(await state()).tabs.some((x) => x.id === id), 5000);
+}
+
+/** What people know from Chrome: where tabs open and close, keys, the address bar. */
+async function handlingStep(base) {
+  const list = async () => (await state()).tabs.filter((x) => x.kind === 'web').map((x) => x.id);
+  const active = async () => (await state()).activeId;
+  const open = async (url, options = {}) => {
+    const { id } = await ui(`window.dock.addTab(${JSON.stringify({ kind: 'web', url, ...options })})`);
+    await waitFor(async () => { const st = await status(id); return st.ready && !st.loading; }, 15000);
+    return id;
+  };
+  const uiWc = dockApp.getWindow().webContents;
+  const key = (wc, keyCode, modifiers = []) => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+  };
+  const first = await open(`${base}/page2`);
+  const last = await open(`${base}/page3?letzter`);
+  await ui(`window.dock.activateTab(${JSON.stringify(first)}, true)`);
+  await waitFor(() => viewOf(first).visible, 3000);
+
+  // Links open right behind their page, closing them leads back to it.
+  dockApp.actions.openWebTab(`${base}/page3?eins`, { from: first, background: true });
+  dockApp.actions.openWebTab(`${base}/page3?zwei`, { from: first, background: true });
+  const order = (await list()).map((id) => dockApp.getStore().find(id).url.replace(/^.*\//, ''));
+  check('tabs: links open right behind their page, in order', order.join(' ').includes('page2 page3?eins page3?zwei page3?letzter'), order);
+  const [one, two] = (await list()).slice((await list()).indexOf(first) + 1);
+  await ui(`window.dock.activateTab(${JSON.stringify(two)}, true)`);
+  await waitFor(async () => (await status(two)).ready, 10000);
+  key(viewOf(two).view.webContents, 'W', ['control']);
+  check('tabs: Ctrl+W in the page closes it, its neighbour from the same page follows', Boolean(await waitFor(async () => !(await list()).includes(two) && await active() === one, 5000)), { active: await active(), one, first });
+  await ui(`window.dock.removeTab(${JSON.stringify(one)})`);
+  check('tabs: then the page they came from', Boolean(await waitFor(async () => await active() === first, 5000)), { active: await active(), first });
+
+  // Reopened where it was, with its pages.
+  await ui(`window.dock.activateTab(${JSON.stringify(last)})`);
+  await ui(`window.dock.navigate(${JSON.stringify(last)}, ${JSON.stringify(`${base}/page2?weiter`)})`);
+  await waitFor(async () => /weiter$/.test((await status(last)).url || '') && (await status(last)).canGoBack, 8000);
+  const place = (await list()).indexOf(last);
+  await ui(`document.querySelector('.tab[data-id="${last}"] .close').click()`);
+  await waitFor(async () => !(await list()).includes(last), 5000);
+  key(uiWc, 'T', ['control', 'shift']);
+  const again = await waitFor(async () => { const id = (await list())[place]; const st = id && await status(id); return id && st && /weiter$/.test(st.url || '') && st.canGoBack ? id : null; }, 10000);
+  check('tabs: Ctrl+Shift+T brings a closed tab back to its place, with its history', Boolean(again) && await active() === again, { list: await list(), place });
+
+  // A new tab: the keyboard is in the address bar, a page gets it after Enter.
+  key(uiWc, 'T', ['control']);
+  const fresh = await waitFor(async () => { const st = await status(await active()); return st && st.blank ? active() : null; }, 5000);
+  check('tabs: a new tab has the keyboard in the address bar and a box to search in', Boolean(fresh) && Boolean(await waitFor(() => ui(`document.activeElement === document.querySelector('#address-input') && !document.querySelector('#newtab-state').hidden`), 3000)));
+  await capture('shield-41f-new-tab');
+  await ui(`(() => { const i = document.querySelector('#address-input'); i.value = ${JSON.stringify(`${base}/page2?adresse`)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); document.querySelector('#address-form').requestSubmit(); })()`);
+  check('address bar: after Enter the page has the keyboard', Boolean(await waitFor(async () => /adresse$/.test((await status(fresh)).url || '') && viewOf(fresh).view.webContents.isFocused(), 8000)), await status(fresh));
+  check('address bar: shows the address without "https://", the host apart', await waitFor(() => ui(`document.querySelector('#address-form').classList.contains('resting') && /page2\\?adresse$/.test(document.querySelector('#address-shown').textContent)`), 3000));
+
+  // Ctrl+F belongs to the page first, if it has a search of its own.
+  const page = viewOf(fresh).view.webContents;
+  await page.executeJavaScript(`window.own = 0; window.takes = true; addEventListener('keydown', (e) => { if (window.takes && e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); window.own += 1; } }); true`);
+  key(page, 'F', ['control']);
+  await wait(600);
+  check('keys: a page with its own search keeps Ctrl+F', await page.executeJavaScript('window.own') === 1 && await ui(`document.querySelector('#findbar').hidden`));
+  await page.executeJavaScript('window.takes = false');
+  key(page, 'F', ['control']);
+  check('keys: otherwise Alias searches', Boolean(await waitFor(() => ui(`!document.querySelector('#findbar').hidden`), 3000)));
+  await ui(`document.querySelector('#find-close').click()`);
+
+  // Where a link leads, at the lower edge.
+  await page.executeJavaScript(`document.body.innerHTML = '<a id="l" href="https://www.zeitung.test/politik" style="display:block;font-size:40px">Politik</a>'; true`);
+  const { links } = dockApp.getTabs();
+  page.emit('update-target-url', {}, 'https://www.zeitung.test/politik');
+  const bubble = await waitFor(() => links.state(), 3000);
+  check('links: the address shows at the lower edge of the page', Boolean(bubble) && bubble.text === 'www.zeitung.test/politik', bubble);
+  page.emit('update-target-url', {}, '');
+  check('links: and goes again', Boolean(await waitFor(() => !links.state(), 3000)));
+
+  // The sign-in window of the browser itself (401): name and password in Alias's dialog.
+  const asked = [];
+  const words = [['gast', 'falsch'], ['gast', 'geheim-1']];
+  asker.setAnswerForTests((options) => { asked.push(options); return { response: 0, checkboxChecked: false, values: words.shift() || [] }; });
+  await ui(`window.dock.navigate(${JSON.stringify(fresh)}, ${JSON.stringify(`${base}/anmeldung`)})`);
+  const inside = await waitFor(async () => page.getTitle() === 'Testgerät', 8000);
+  check('sign-in window: asks for name and password, again after a wrong one, then the page shows', Boolean(inside) && asked.length === 2 && asked.every((o) => o.fields.length === 2 && o.fields[1].secret && !o.fields[0].secret), { asked: asked.length, title: page.getTitle() });
+  // Closing a page with something typed in it asks first.
+  asked.length = 0;
+  let close = 1;
+  asker.setAnswerForTests((options) => { asked.push(options); return { response: close, checkboxChecked: false }; });
+  await ui(`window.dock.navigate(${JSON.stringify(fresh)}, ${JSON.stringify(`${base}/meldet`)})`);
+  await waitFor(async () => { const st = await status(fresh); return st.ready && !st.loading && /\/meldet$/.test(st.url || ''); }, 8000);
+  dockApp.getTabs().noteGesture(fresh);
+  await page.executeJavaScript('window.kept = 1', true);
+  await ui(`document.querySelector('.tab[data-id="${fresh}"] .close').click()`);
+  await waitFor(() => asked.length === 1, 5000);
+  await wait(500);
+  check('closing: a page with something typed in it asks first, and can stay', asked.length === 1 && (await list()).includes(fresh) && await page.executeJavaScript('window.kept') === 1, { asked: asked.length });
+  close = 0;
+  await ui(`document.querySelector('.tab[data-id="${fresh}"] .close').click()`);
+  check('closing: after the yes it closes', Boolean(await waitFor(async () => !(await list()).includes(fresh), 5000)) && asked.length === 2, asked.length);
+  asker.setAnswerForTests(answerAll);
+  for (const id of [again, first]) await ui(`window.dock.removeTab(${JSON.stringify(id)})`);
+  await waitFor(async () => !(await list()).includes(first), 5000);
+}
+
 /** A protected page whose process ends comes back in a new view, protected from the start. */
 async function protectedCrashStep(id) {
   const tabs = dockApp.getTabs();
@@ -2621,7 +2773,7 @@ async function readerStep(id, tls) {
   const ownRequests = pictureRequests.length;
   await ui(`document.querySelector('#reader-btn').click()`);
   check('reader: opens over the tab, the view hidden', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden && document.body.classList.contains('reader-open')`), 5000))
-    && dockApp.getTabs().pageOpen === true && !viewOf(id).visible);
+    && dockApp.getTabs().pageOpen === true && !viewOf(id).visible, { shown: (await state()).activeId === id, article: Boolean(await dockApp.actions.readArticle(id)), notices: await ui(`${NOTICES}.map((n) => n.textContent)`) });
   const shown = await q(`{ title: $('#reader-title').textContent, meta: $('#reader-meta').textContent, site: $('#reader-site').textContent, body: $('#reader-body').innerText, pressed: $('#reader-btn').getAttribute('aria-pressed'), focus: document.activeElement && document.activeElement.id,
     lead: ($('#reader-body p.lead') || {}).textContent || '', first: $('#reader-body p.first') ? getComputedStyle($('#reader-body p.first')).textIndent : '', next: getComputedStyle($('#reader-body p.first + p') || $('#reader-body p:last-of-type')).textIndent }`);
   check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && !/Von /.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta) && shown.site === 'site-a.test', shown);
@@ -3491,7 +3643,7 @@ async function docsStep() {
   await clipboard.writeText(savedClipboard || '');
 
   // Settings › Dateien und Ordner: protected folders and restoring, and the way here.
-  await ui(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, metaKey: true, bubbles: true }))`);
+  dockApp.getWindow().webContents.send('command', 'settings');
   await ui(`document.querySelector('.page-nav-item[data-page="files"]') && document.querySelector('.page-nav-item[data-page="files"]').click()`);
   const fromSettings = await waitFor(() => ui(`!document.querySelector('#page').hidden && document.body.classList.contains('page-open') && !document.body.classList.contains('docs-open')`), 3000);
   check('settings replace "Dokumente" (the tab stays hidden)', Boolean(fromSettings) && dockApp.getTabs().pageOpen === true);
@@ -4125,7 +4277,6 @@ run()
     insecureServer.close();
     tlsServer.close();
     pqServer.close();
-    classicServer.close();
     try { dockApp.getShieldStore().flush(); } catch (_) { /* ignore */ }
     setTimeout(() => {
       try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (_) { /* ignore */ }

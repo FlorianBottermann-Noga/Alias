@@ -16,17 +16,21 @@ const {
   ARTIFACT_PARTITION, BROWSER_PARTITION, PROTECTED_BROWSER_PARTITION, BLANK_URL, servicePartition, privatePartition, PATHS,
 } = require('./config');
 const {
-  cleanPageTitle, unreadFrom, isAuthUrl, popupSize, isExternalSafe, isBlankUrl, securityOf, hostOf, shouldRetryCrash,
+  cleanPageTitle, unreadFrom, isAuthUrl, popupSize, isExternalSafe, isBlankUrl, securityOf, hostOf, shouldRetryCrash, loadRetryDelay,
 } = require('./urls');
 const { sidebarOrder } = require('./store');
 const { needsOriginalUserAgent } = require('./useragent');
 const { authKind } = require('../protect/providers');
 const { FieldOverlay } = require('./field-overlay');
+const { LinkBubble } = require('./link-bubble');
 const { readCapped } = require('./net');
 const { t } = require('./i18n');
 
 const MAX_ICON_BYTES = 40000;
-const ZOOM_STEPS = [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3];
+// The steps people know from Chrome, in percent; Chromium counts in levels
+// (each 20 % larger than the one before).
+const ZOOM_PERCENT = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+const ZOOM_STEPS = ZOOM_PERCENT.map((p) => (p === 100 ? 0 : Math.log(p / 100) / Math.log(1.2)));
 // Isolated world for the one thing Alias does in a page on its own: leaving
 // fullscreen when the user goes to another tab.
 const UI_WORLD = 1001;
@@ -48,6 +52,13 @@ const PAGE_CLOSE_GAP_MS = 60 * 1000;
 // belongs to it, and how long the user's yes holds for the second try.
 const LEAVE_REDO_MS = 5000;
 const LEAVE_PROBE_MS = 2000;
+// A page that is asked whether it may close answers at once, or hangs.
+const CLOSE_ANSWER_MS = 1500;
+// The microphone starts again after a pause this long: the user may have
+// forgotten that they muted it (onMicStillMuted).
+const MIC_PAUSE_MS = 10 * 1000;
+// A page that reloads itself after a form was sent would lose the form.
+const SUBMIT_MS = 30 * 1000;
 
 // Pages on Google always see Electron's original user agent, also in a
 // service tab that otherwise sends the plain Chrome one (useragent.js):
@@ -72,7 +83,7 @@ class TabManager {
    * @param {(partition: string) => void} deps.configureSession  permissions, downloads
    * @param {import('./shield').Shield} deps.shield
    * @param {() => Electron.BrowserWindow|null} deps.getWindow
-   * @param {() => void} deps.onChange           state changed, UI must re-render
+   * @param {(now?: boolean) => void} deps.onChange  state changed, UI must re-render (now: the user is waiting for it)
    * @param {(event, input) => void} deps.onInput keyboard shortcuts
    * @param {(id, wc, params) => void} deps.onContextMenu
    * @param {(url: string) => void} deps.openExternal
@@ -83,12 +94,14 @@ class TabManager {
    * @param {() => boolean} deps.unlocked  the terms of use are accepted; until then no view is made
    * @param {(wcId, url, code) => string|null} deps.httpsFallback  http address after a failed HTTPS-First try
    * @param {(wcId) => void} deps.onNavigated   a page finished loading in a tab
-   * @param {import('./connection-info').ConnectionInfo} [deps.connections]  TLS key exchange per tab
    * @param {() => void} [deps.onProgramMissing]  Alias's program files are gone: no page process can start
    * @param {(id: string) => void} [deps.onPageClosed]  the page of a browser tab closed itself, or was only a download
    * @param {(id: string) => Promise<boolean>} [deps.onLeaveQuestion]  a page asks before it is left: true = leave
    * @param {(id: string) => void} [deps.onHung]  a page no longer answers
    * @param {(id: string, url: string, open: () => void) => void} [deps.onBlockedPopup]  a window the user did not ask for
+   * @param {(id: string) => void} [deps.onSwitched]  another tab is on screen now
+   * @param {(id: string) => void} [deps.onMicStillMuted]  a page uses the microphone again, and the user had muted it before
+   * @param {() => boolean} [deps.isOnline]  whether this PC has a network connection
    */
   constructor(deps) {
     Object.assign(this, deps);
@@ -97,7 +110,11 @@ class TabManager {
     this.views = new Map(); // id -> { view, partition, visible, status }
     // Last automatic reload after a crash, per tab (kept across rebuilt views).
     this.crashRetries = new Map();
-    this.muted = new Set(); // ids the user muted (kept across rebuilt views)
+    this.muted = new Set(); // ids whose sound the user switched off (kept across rebuilt views)
+    this.micMuted = new Set(); // ids whose microphone the user muted (the same)
+    this.micEnded = new Map(); // id -> when its page last stopped using the microphone
+    this.wantFocus = null; // the tab that gets the keyboard as soon as its page is on screen
+    this.logins = new Map(); // id -> a question for name and password that waits until the tab is on screen
     this.pageCloses = new Map(); // id -> when its page last closed itself
     this.popups = new Map(); // sign-in window -> id of the tab it belongs to (or null)
     this.opening = false; // a link is being opened as a new tab right now
@@ -107,6 +124,8 @@ class TabManager {
     this.tip = null; // { view, ready, shown, seq } hover tip over placeholders
     // Alias's mark at the page's text field (src/main/field-overlay.js).
     this.field = new FieldOverlay(this, (id, mode) => { if (this.onFieldClick) this.onFieldClick(id, mode); });
+    // Where a link leads, at the lower edge of the page (src/main/link-bubble.js).
+    this.links = new LinkBubble(this);
   }
 
   /**
@@ -132,7 +151,6 @@ class TabManager {
       ...e.status,
       security: e.status.blank ? 'none' : securityOf(e.status.url),
       shield: this.shield.status(id),
-      connection: this.connections ? this.connections.of(id) : null,
     }]));
   }
 
@@ -154,10 +172,12 @@ class TabManager {
 
   /**
    * @param {object} tab
-   * @param {{ url?: string }} [opts]  url: what this view loads first instead
-   *   of the tab's saved address (the page a crashed view was on)
+   * @param {{ url?: string, history?: { entries: object[], index: number } }} [opts]
+   *   url: what this view loads first instead of the tab's saved address (the
+   *   page a crashed view was on); history: the pages of a tab that is opened
+   *   again (never for a protected tab: its addresses go through the shield)
    */
-  ensureView(tab, { url = '' } = {}) {
+  ensureView(tab, { url = '', history = null } = {}) {
     const existing = this.views.get(tab.id);
     if (existing) return existing;
     const win = this.getWindow();
@@ -182,6 +202,9 @@ class TabManager {
         // Protected tabs: the preload also runs in the page's frames (chat
         // widgets, editors in iframes), for the protected input and uploads.
         nodeIntegrationInSubFrames: protect,
+        // While browsing no page starts with sound by itself, as in Chrome:
+        // only after a click in it. Services keep their ring tones.
+        autoplayPolicy: tab.kind === 'web' ? 'document-user-activation-required' : 'no-user-gesture-required',
       },
     });
     view.setBackgroundColor('#ffffff');
@@ -200,6 +223,7 @@ class TabManager {
       status: {
         ready: false, loading: !isBlankUrl(start), error: null, canGoBack: false, canGoForward: false,
         pageTitle: '', unread: 0, url: start, zoom: 0, find: null, audible: false, muted: this.muted.has(tab.id),
+        micMuted: this.micMuted.has(tab.id), pending: isBlankUrl(start) ? '' : start,
         // An empty browser tab: nothing is loaded until the user types.
         blank: isBlankUrl(start),
       },
@@ -210,6 +234,10 @@ class TabManager {
 
     const load = () => {
       if (isBlankUrl(start) || e.wc.isDestroyed()) return;
+      if (history && !protect && history.entries.length > 1) {
+        e.wc.navigationHistory.restore({ entries: history.entries, index: history.index }).catch(() => { /* did-fail-load */ });
+        return;
+      }
       e.wc.loadURL(start).catch(() => { /* did-fail-load */ });
     };
     e.protect = protect; // what this view was built with
@@ -235,11 +263,9 @@ class TabManager {
         })
         .then(() => {
           if (!current()) return;
-          if (this.connections) this.connections.watch(tab.id, e.wc, { shared: true });
           e.booting = false; e.clearHistory = true; load();
         }, fail);
     } else {
-      if (this.connections) this.connections.watch(tab.id, e.wc);
       load();
     }
     return e;
@@ -288,10 +314,13 @@ class TabManager {
     wc.on('dom-ready', () => {
       if (booting()) return;
       this.shield.sendMapTo(id);
+      // Two fingers on the touch pad enlarge the page. Not where Alias
+      // draws its marks over the page: they would stand beside their words.
+      if (!this.shield.isProtected(id)) wc.setVisualZoomLevelLimits(1, 5).catch(() => { /* the page is gone */ });
       update({ ready: true, ...history() });
     });
     wc.on('did-stop-loading', () => {
-      update({ loading: false, ...history() });
+      update({ loading: false, pending: '', ...history() });
       // The load ended without ever showing a page: the address was a
       // download, or a link another program opens.
       const e = current();
@@ -306,18 +335,22 @@ class TabManager {
         e.committed = true;
         e.attempt = '';
         e.redo = null;
+        e.touched = false;
+        e.gestureAt = 0; // a click on the page before gives this one no right to open windows
       }
+      this.links.hide(id);
       if (e && e.clearHistory && !e.booting) {
         // Drop the empty start page, so "Zurück" does not lead to it.
         e.clearHistory = false;
         wc.navigationHistory.clear();
       }
-      update({ ...history(), find: null, media: null });
+      // The zoom belongs to the site: another one brings its own.
+      update({ ...history(), pending: '', find: null, media: null, zoom: wc.getZoomLevel() });
       // Browser tabs reopen where the user last was.
       const tab = tabOf();
       const url = wc.getURL();
       if (tab && tab.kind === 'web' && e && !e.booting && /^https?:/i.test(url) && (tab.url !== url || this.store.unsettled.has(id))) {
-        this.store.update(id, { url });
+        this.store.update(id, { url }, { soon: true });
       }
     });
     // A video or a shared screen in fullscreen covers the whole window.
@@ -348,17 +381,23 @@ class TabManager {
     });
     // Only a successful load ends an HTTPS-First attempt (error pages count
     // as navigations too, but end in did-fail-load instead).
-    wc.on('did-finish-load', () => { if (this.onNavigated && !booting()) this.onNavigated(wc.id); });
+    wc.on('did-finish-load', () => {
+      if (booting()) return;
+      const e = current();
+      if (e) this.stopRetries(e);
+      if (this.onNavigated) this.onNavigated(wc.id);
+    });
     wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return; // -3 = aborted, e.g. by a redirect
       // HTTPS-First could not reach the page securely: ask before using http.
       const insecure = this.httpsFallback ? this.httpsFallback(wc.id, url, code) : null;
       if (insecure) {
-        update({ loading: false, blank: false, url, error: { code: 'https-only', description: `${code} ${description}`, url: insecure, retry: url } });
+        update({ loading: false, blank: false, pending: '', url, error: { code: 'https-only', description: `${code} ${description}`, url: insecure, retry: url } });
         return;
       }
       // -20 = blocked by the shield; the page explains itself via a toast.
-      update({ loading: false, blank: false, url, error: { code, description, url, retry: url } });
+      update({ loading: false, blank: false, pending: '', url, error: { code, description, url, retry: url } });
+      this.retryLater(id, code);
     });
     wc.on('render-process-gone', (_e, details) => {
       if (details.reason === 'clean-exit') return;
@@ -398,7 +437,7 @@ class TabManager {
       const leaks = protect && this.shield.titleLeaks(id, rawTitle);
       const stored = leaks ? '' : protect ? cleanPageTitle(rawTitle, { stripUnread: isService }) : name;
       e.storedTitle = stored;
-      if (!tab.customTitle && stored && tab.title !== stored) this.store.update(id, { title: stored });
+      if (!tab.customTitle && stored && tab.title !== stored) this.store.update(id, { title: stored }, { soon: true });
       update({ pageTitle: name, unread: tab.kind === 'service' ? unreadFrom(title) : 0 });
     });
     wc.on('page-favicon-updated', (_e, favicons) => this.loadIcon(id, wc, favicons));
@@ -422,7 +461,9 @@ class TabManager {
       const e = current();
       if (!e) return;
       const now = Date.now();
-      if (!e.visible || !this.onLeaveQuestion || now < (e.leaveUntil || 0)) {
+      // Nothing clicked or typed in this page yet: nothing of the user's can
+      // be lost, and the question would only hold them up (as in Chrome).
+      if (!e.visible || !e.touched || !this.onLeaveQuestion || now < (e.leaveUntil || 0)) {
         e.leaveUntil = 0;
         e.redo = null;
         event.preventDefault();
@@ -430,6 +471,8 @@ class TabManager {
       }
       const redo = e.redo && now - e.redo.at < LEAVE_REDO_MS ? e.redo.run : null;
       e.redo = null;
+      // The tab is being closed (mayClose): that one asks.
+      if (e.closeAsked) { e.closeAsked(); return; }
       if (redo) { this.askLeave(id, e, redo); return; }
       // A form being sent is never stopped: loading its address again
       // later would lose what it sends (noteSubmit, from the tab preload).
@@ -458,8 +501,9 @@ class TabManager {
     wc.on('input-event', (_e, input) => {
       if (!input || !GESTURE_EVENTS.has(input.type)) return;
       const e = current();
-      if (e) e.gestureAt = Date.now();
+      if (e) { e.gestureAt = Date.now(); e.touched = true; }
     });
+    wc.on('update-target-url', (_e, url) => { if (current()) this.links.show(id, url); });
     wc.on('found-in-page', (_e, result) => {
       if (result.finalUpdate) update({ find: { matches: result.matches, active: result.activeMatchOrdinal } });
     });
@@ -496,7 +540,7 @@ class TabManager {
       if (!buf || !buf.length) return;
       const icon = `data:${type};base64,${buf.toString('base64')}`;
       if (this.store.find(id) && this.store.find(id).icon !== icon) {
-        this.store.update(id, { icon });
+        this.store.update(id, { icon }, { soon: true });
         this.onChange();
       }
     } catch (_) { /* keep the letter badge */ } finally {
@@ -546,6 +590,8 @@ class TabManager {
   forget(id) {
     this.crashRetries.delete(id);
     this.muted.delete(id);
+    this.micMuted.delete(id);
+    this.micEnded.delete(id);
   }
 
   /**
@@ -567,7 +613,7 @@ class TabManager {
   /** The user clicked or typed in this tab's page just now (also for tests). */
   noteGesture(id) {
     const e = this.views.get(id);
-    if (e) e.gestureAt = Date.now();
+    if (e) { e.gestureAt = Date.now(); e.touched = true; }
   }
 
   /** An address from a tab goes to the normal browser or another program, checked first. */
@@ -706,6 +752,8 @@ class TabManager {
     // The tip shows a real value of its page and lies above everything of
     // ours, the lock screen too.
     this.hideTip();
+    this.links.hide(id);
+    this.dropLogin(id);
     // Its sign-in windows go with it (also when Alias locks: destroyAll).
     for (const [child, owner] of [...this.popups]) {
       if (owner === id && !child.isDestroyed()) child.destroy();
@@ -714,7 +762,7 @@ class TabManager {
     if (!e) return Promise.resolve();
     if (this.fullscreenId === id) this.setFullscreen(id, false);
     this.views.delete(id);
-    if (this.connections) this.connections.forget(id);
+    this.stopRetries(e);
     this.field.forget(id);
     const win = this.getWindow();
     if (win) win.contentView.removeChildView(e.view);
@@ -741,19 +789,118 @@ class TabManager {
   }
 
   /**
+   * May this tab close? The page on screen can hold something unsaved and
+   * then asks first, as in a browser. Resolves to true when the tab may go
+   * (the page may be gone by then) and to false when the user stays.
+   */
+  mayClose(id) {
+    const e = this.entry(id);
+    if (!e || !e.visible || !e.touched || e.booting || e.wc.isDestroyed()) return Promise.resolve(true);
+    if (e.closing) return e.closing;
+    e.closing = new Promise((resolve) => {
+      let timer = null;
+      const done = (may) => { clearTimeout(timer); e.closeAsked = null; e.closing = null; resolve(may); };
+      // No answer: the page hangs. The user wanted it closed.
+      timer = setTimeout(() => done(true), CLOSE_ANSWER_MS);
+      e.closeAsked = () => {
+        clearTimeout(timer);
+        Promise.resolve(this.onLeaveQuestion(id)).then((leave) => done(leave === true), () => done(false));
+      };
+      // Gone without a question: dropped() closes the tab, or this does.
+      e.wc.once('destroyed', () => done(true));
+      e.wc.close({ waitForBeforeUnload: true });
+    });
+    return e.closing;
+  }
+
+  /** The pages this tab has shown, to open it again after it was closed (kept in memory only). */
+  historyOf(id) {
+    const e = this.entry(id);
+    if (!e || e.protect || e.wc.isDestroyed()) return null;
+    const entries = e.wc.navigationHistory.getAllEntries();
+    return entries.length ? { entries, index: e.wc.navigationHistory.getActiveIndex() } : null;
+  }
+
+  /** The pages before (-1) or after (1) this one, the nearest first: [{ index, title, url }]. */
+  pagesFrom(id, direction, max = 12) {
+    const e = this.entry(id);
+    if (!e || e.wc.isDestroyed()) return [];
+    const list = e.wc.navigationHistory.getAllEntries().map((x, index) => ({ index, title: x.title, url: x.url }));
+    const at = e.wc.navigationHistory.getActiveIndex();
+    return (direction < 0 ? list.slice(0, at).reverse() : list.slice(at + 1)).filter((x) => !isBlankUrl(x.url)).slice(0, max);
+  }
+
+  goTo(id, index) {
+    const e = this.entry(id);
+    if (!e || e.wc.isDestroyed() || !e.wc.navigationHistory.canGoToOffset(index - e.wc.navigationHistory.getActiveIndex())) return;
+    this.willLeave(e, () => this.goTo(id, index));
+    e.wc.navigationHistory.goToIndex(index);
+    this.focusActive();
+  }
+
+  // ---------------------------------------------------- without network ---
+
+  /** A page that could not be reached is tried again, in growing steps. */
+  retryLater(id, code) {
+    const e = this.entry(id);
+    if (!e) return;
+    clearTimeout(e.retryTimer);
+    // What the page was sent with a form is not sent a second time.
+    if (Date.now() - (e.submitAt || 0) < SUBMIT_MS) return;
+    const delay = loadRetryDelay(code, e.retries || 0);
+    if (delay === null) return;
+    const again = () => {
+      if (this.views.get(id) !== e || e.wc.isDestroyed() || !e.status.error || e.status.error.code !== code) return;
+      if (this.isOnline && !this.isOnline()) { wait(5000); return; } // the network first
+      e.retries = (e.retries || 0) + 1;
+      this.reload(id);
+    };
+    const wait = (ms) => {
+      e.retryTimer = setTimeout(again, ms);
+      if (e.retryTimer.unref) e.retryTimer.unref();
+    };
+    wait(this.isOnline && !this.isOnline() ? 5000 : delay);
+  }
+
+  stopRetries(e) {
+    clearTimeout(e.retryTimer);
+    e.retries = 0;
+  }
+
+  // ------------------------------------------------ name and password ---
+  // A site or a device (router, network storage) asks for them in a box of
+  // the browser. Alias asks in its own dialog, only for the tab on screen.
+
+  /** ask(): shows the question; cancel(): ends it without an answer. */
+  askLogin(id, { ask, cancel }) {
+    this.dropLogin(id);
+    const e = this.entry(id);
+    if (e && id === this.store.activeId) { ask(); return; }
+    this.logins.set(id, { ask, cancel });
+  }
+
+  dropLogin(id) {
+    const login = this.logins.get(id);
+    this.logins.delete(id);
+    if (login) login.cancel();
+  }
+
+  /**
    * The page closed itself and Electron destroyed the view's contents
    * (never called for a view Alias closes). A browser tab closes, as in a
    * browser; a service keeps its place and starts again.
    */
   dropped(id, e) {
     this.views.delete(id);
+    this.links.hide(id);
+    this.dropLogin(id);
+    this.stopRetries(e);
     const win = this.getWindow();
     const alive = Boolean(win && !win.isDestroyed());
     if (this.fullscreenId === id) {
       this.fullscreenId = null;
       if (alive && !this.windowWasFull && win.isFullScreen()) win.setFullScreen(false);
     }
-    if (this.connections) this.connections.forget(id);
     this.field.forget(id);
     this.shield.detach(id);
     if (!alive) return; // the window itself is closing
@@ -902,8 +1049,29 @@ class TabManager {
     const next = media && (media.camera || media.mic || media.screen)
       ? { camera: Boolean(media.camera), mic: Boolean(media.mic), screen: Boolean(media.screen) } : null;
     if (JSON.stringify(e.status.media || null) === JSON.stringify(next)) return;
+    const had = Boolean(e.status.media && e.status.media.mic);
     e.status.media = next;
-    this.onChange();
+    if (next && next.mic && !had) {
+      const pause = Date.now() - (this.micEnded.get(id) || 0);
+      if (this.micMuted.has(id) && this.micEnded.has(id) && pause > MIC_PAUSE_MS && this.onMicStillMuted) this.onMicStillMuted(id);
+    } else if (had && !(next && next.mic)) this.micEnded.set(id, Date.now());
+    this.onChange(true);
+  }
+
+  /**
+   * Mutes the microphone for a tab: the page goes on recording, but gets
+   * silence (src/preload/tab.js). Stays until the user lifts it, also when
+   * the page loads again.
+   */
+  setMicMuted(id, muted) {
+    if (!this.store.find(id)) return;
+    if (muted) this.micMuted.add(id); else this.micMuted.delete(id);
+    const e = this.entry(id);
+    if (e) {
+      e.status.micMuted = Boolean(muted);
+      if (!e.wc.isDestroyed()) e.wc.send('tab:mic', Boolean(muted));
+    }
+    this.onChange(true);
   }
 
   /** Tabs whose page can be shared in a video conference (screenshare.js). */
@@ -947,9 +1115,11 @@ class TabManager {
       if (visible !== e.visible) {
         e.view.setVisible(visible);
         e.visible = visible;
+        if (!visible) this.links.hide(id);
       }
     }
     this.field.update();
+    if (this.wantFocus) this.focusActive({ waiting: true });
   }
 
   // --------------------------------------------------------- hover tip ---
@@ -1009,9 +1179,16 @@ class TabManager {
   /** For tests: the text of the tip on screen, or null. */
   tipText() { return this.tip && this.tip.shown ? this.tip.text : null; }
 
-  focusActive() {
+  /**
+   * The page on screen gets the keyboard. One that is still loading gets it
+   * as soon as it shows, unless the user has clicked or typed elsewhere by
+   * then (main.js ends wantFocus).
+   */
+  focusActive({ waiting = false } = {}) {
+    const id = this.store.activeId;
     const e = this.activeEntry();
-    if (e && e.visible) e.view.webContents.focus();
+    if (waiting && this.wantFocus !== id) { this.wantFocus = null; return; }
+    if (e && e.visible) { this.wantFocus = null; e.view.webContents.focus(); } else if (!waiting) this.wantFocus = id;
   }
 
   /** JPEG data URL of the visible tab, used as backdrop under the popover. */
@@ -1031,17 +1208,23 @@ class TabManager {
   activate(id, { focus = true } = {}) {
     const tab = this.store.find(id);
     if (!tab) return;
+    const other = this.store.activeId !== id;
     this.store.setActive(id);
+    if (other && this.onSwitched) this.onSwitched(id);
+    this.wantFocus = null;
     this.ensureView(tab);
     // A page that crashed in the background loads again when it is opened.
     this.retryCrashed(id);
     this.applyVisibility();
-    this.onChange();
+    this.onChange(true);
     if (focus) this.focusActive();
+    const login = this.logins.get(id);
+    if (login) { this.logins.delete(id); login.ask(); }
   }
 
+  /** index: 0 = the first tab, -1 = the last one. */
   activateIndex(index) {
-    const tab = sidebarOrder(this.store.tabs)[index];
+    const tab = sidebarOrder(this.store.tabs).at(index);
     if (tab) this.activate(tab.id);
   }
 
@@ -1052,7 +1235,8 @@ class TabManager {
     this.activate(list[(index + step + list.length) % list.length].id);
   }
 
-  reload(id) {
+  /** fresh: also what the browser kept of the page (Ctrl+Shift+R). */
+  reload(id, { fresh = false } = {}) {
     const tab = this.store.find(id);
     if (!tab) return;
     const e = this.entry(id);
@@ -1061,8 +1245,11 @@ class TabManager {
     if (e.status.blank && !error) return; // an empty tab has nothing to reload
     if (error && error.code === 'shield') { this.recreate(id); return; }
     const wc = e.view.webContents;
-    this.willLeave(e, () => this.reload(id));
-    if (!error && wc.getURL() !== '') { wc.reload(); return; }
+    this.willLeave(e, () => this.reload(id, { fresh }));
+    if (!error && wc.getURL() !== '') {
+      if (fresh) wc.reloadIgnoringCache(); else wc.reload();
+      return;
+    }
     // After an error or a crash, try again what failed, else the saved link.
     const target = (error && error.retry) || tab.url;
     const blank = isBlankUrl(target);
@@ -1120,7 +1307,11 @@ class TabManager {
     }
     if (e) {
       e.attempt = url;
+      this.stopRetries(e);
       this.willLeave(e, () => this.load(id, url));
+      // The address bar shows at once where the tab is going.
+      e.status.pending = url;
+      this.onChange(true);
       e.view.webContents.loadURL(url).catch(() => {});
       return;
     }
@@ -1139,6 +1330,7 @@ class TabManager {
     const e = this.entry(id);
     if (!e || e.view.webContents.isDestroyed()) return;
     e.stopped = true; // the load ends on purpose (did-stop-loading)
+    this.stopRetries(e);
     e.view.webContents.stop();
   }
 
@@ -1183,7 +1375,23 @@ class TabManager {
     else if (step < 0) next = [...ZOOM_STEPS].reverse().find((z) => z < current - 0.01) ?? current;
     wc.setZoomLevel(next);
     e.status.zoom = next;
-    this.onChange();
+    // Other tabs with the same site follow: Chromium keeps one zoom per site.
+    for (const other of this.views.values()) {
+      if (other !== e && other.partition === e.partition && !other.wc.isDestroyed()) other.status.zoom = other.wc.getZoomLevel();
+    }
+    this.onChange(true);
+  }
+
+  /** What is selected in the page, for the search field: one short line, or ''. */
+  async selectedText(id) {
+    const e = this.entry(id);
+    if (!e || !e.visible) return '';
+    const text = await Promise.race([
+      e.wc.executeJavaScriptInIsolatedWorld(UI_WORLD, [{ code: 'String(getSelection())' }]).catch(() => ''),
+      new Promise((resolve) => { setTimeout(resolve, 150, ''); }), // a page that hangs holds nobody up
+    ]);
+    const line = String(text || '').trim();
+    return line.length <= 100 && !/[\r\n]/.test(line) ? line : '';
   }
 
   find(id, text, { forward = true, findNext = false } = {}) {
@@ -1195,7 +1403,8 @@ class TabManager {
   stopFind(id) {
     const e = this.entry(id);
     if (!e) return;
-    e.view.webContents.stopFindInPage('clearSelection');
+    // The place found stays selected, so reading goes on from there.
+    e.view.webContents.stopFindInPage('keepSelection');
     e.status.find = null;
     this.onChange();
   }

@@ -45,7 +45,7 @@ foreach ($round in 'first installation', 'installed again') {
 
 $exe = ((Get-Installed).DisplayIcon -replace ',\d+$', '').Trim('"')
 if (-not $env:ALIAS_INSTALL_FROM) {
-  node scripts/ci-asks.js accept
+  node scripts/ci-asks.js accept $exe
   if ($LASTEXITCODE) { throw 'The settings could not be prepared.' }
   Start-Process -FilePath $exe
   Wait-Window | Out-Null

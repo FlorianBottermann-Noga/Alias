@@ -55,7 +55,7 @@ echo "The window appeared on $shown of $starts starts ($XDG_SESSION_TYPE)."
 test "$shown" = "$starts"
 
 if [ -z "${ALIAS_INSTALL_FROM:-}" ]; then
-  node scripts/ci-asks.js accept
+  node scripts/ci-asks.js accept "$program"
   "$program" >/dev/null 2>&1 &
   node scripts/ci-asks.js wait
   stop_alias

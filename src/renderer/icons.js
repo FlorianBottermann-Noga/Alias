@@ -83,6 +83,7 @@
 
     // Media in a tab
     mic: rect(9, 3.5, 6, 10.5, 3) + p('M6 11a6 6 0 0 0 12 0', 'M12 17v3.5'),
+    'mic-off': rect(9, 3.5, 6, 10.5, 3) + p('M6 11a6 6 0 0 0 12 0', 'M12 17v3.5', 'M4.5 4.5l15 15'),
     camera: rect(3.5, 6.5, 12, 11, 2.5) + p('m15.5 10.5 5-3v9l-5-3'),
     screen: rect(3.5, 4.5, 17, 12, 2.5) + p('M8.5 20h7M12 16.5V20'),
     // .wave and .cross are switched by the sidebar (sound on / muted).

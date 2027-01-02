@@ -52,7 +52,7 @@ function registrations() {
 
 // What the preload of a tab may send (src/preload/tab.js and its kin). These
 // look up the tab the message comes from, and only ever act on that one.
-const FROM_PAGES = ['tab:notification-click', 'tab:submitting', 'tab:media', 'shield:typed', 'shield:submit', 'shield:tip',
+const FROM_PAGES = ['tab:notification-click', 'tab:submitting', 'tab:media', 'tab:mic-muted', 'shield:typed', 'shield:submit', 'shield:tip',
   'shield:compose-open', 'shield:field', 'shield:login-typed', 'shield:composer-state', 'shield:compose-inserted',
   'shield:copy', 'shield:copied', 'shield:files-in'];
 

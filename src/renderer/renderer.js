@@ -39,6 +39,8 @@ const SHIELD_SVG = icon('shield');
 const MORE_SVG = icon('more');
 const PRIVATE_SVG = icon('private');
 const SPEAKER_SVG = icon('speaker');
+const MIC_OFF_SVG = icon('mic-off');
+const CLOSE_SVG = icon('close');
 // In use by a tab: camera, microphone, screen sharing (sidebar mark).
 const CAMERA_SVG = icon('camera');
 const MIC_SVG = icon('mic');
@@ -435,6 +437,7 @@ new ResizeObserver(() => {
 function render() {
   document.documentElement.style.setProperty('--ui-zoom', String(state.settings.uiZoom || 1));
   forgetClosedTabs();
+  noteHosts();
   renderTabs();
   renderMain();
   renderTaskbarBadge();
@@ -469,7 +472,7 @@ function forgetClosedTabs() {
 
 function renderTabs() {
   renderSidebarFrame();
-  if (dragId || renamingId) return; // a re-render would cancel the drag or the rename
+  if (dragId || renamingId) return; // moving rows would cancel the drag or the rename
   const focused = document.activeElement && document.activeElement.closest
     ? document.activeElement.closest('.tab') : null;
   const focusedId = focused ? focused.dataset.id : null;
@@ -479,7 +482,7 @@ function renderTabs() {
     const box = els.sections[key];
     const tabs = state.tabs.filter((tab) => sectionOf(tab) === key);
     const isFolded = Boolean(folded[key]) && !document.body.classList.contains('sidebar-collapsed');
-    box.querySelector('.section-tabs').replaceChildren(...(isFolded ? [] : tabs.map(createTabElement)));
+    placeRows(box.querySelector('.section-tabs'), isFolded ? [] : tabs.map(tabRow));
     box.classList.toggle('empty', !tabs.length);
     box.classList.toggle('folded', isFolded);
     box.querySelector('.section-toggle').setAttribute('aria-expanded', String(!isFolded));
@@ -501,9 +504,17 @@ function renderTabs() {
     const first = els.tabList.querySelector('.tab');
     if (first) first.tabIndex = 0;
   }
-  if (focusedId) {
-    const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(focusedId)}"]`);
+  for (const id of [...tabRows.keys()]) if (!tabById(id)) tabRows.delete(id);
+  if (focusedId && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('.tab'))) {
+    // Its row was closed: the keyboard goes on in the list.
+    const node = els.tabList.querySelector(`.tab[data-id="${CSS.escape(focusedId)}"]`) || els.tabList.querySelector('.tab[tabindex="0"]');
     if (node) node.focus();
+  }
+  // Another tab is on screen (Ctrl+Tab, a new one): its row comes into view.
+  if (shownRow !== state.activeId) {
+    shownRow = state.activeId;
+    const row = tabRows.get(shownRow);
+    if (row && row.node.isConnected) row.node.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -533,110 +544,173 @@ function renderSidebarFrame() {
   document.body.classList.toggle('pseudo-all', pseudoAll());
 }
 
-function createTabElement(tab) {
+// One row per tab. It stays as long as the tab does, and only the parts that
+// changed are made anew: a click, a drag or a double click is never lost
+// because something in another tab moved on.
+const tabRows = new Map(); // tab id -> { node, parts, keys, order, closable }
+let shownRow = null; // the tab whose row was brought into view last
+
+/** The rows of a section in their order; nodes that are right stay untouched. */
+function placeRows(box, nodes) {
+  for (const child of [...box.children]) if (!nodes.includes(child)) child.remove();
+  nodes.forEach((node, i) => {
+    const at = box.children[i];
+    if (at === node) return;
+    if (at) at.before(node); else box.append(node);
+  });
+}
+
+/** One part of a row: made anew when its key changed, gone with the key ''. */
+function rowPart(row, name, key, build) {
+  if (row.keys[name] === key) return;
+  row.keys[name] = key;
+  const old = row.parts[name];
+  const next = key === '' ? null : build();
+  row.parts[name] = next;
+  if (old && next) old.replaceWith(next);
+  else if (old) old.remove();
+  else if (next) {
+    const after = row.order.slice(row.order.indexOf(name) + 1).map((x) => row.parts[x]).find(Boolean);
+    if (after) after.before(next); else row.node.append(next);
+  }
+}
+
+/** A button of a row: no Tab stop of its own (the row has keys for it). */
+function rowButton(className, svg, title, label) {
+  const button = el('button', `icon-btn ${className}`);
+  button.type = 'button';
+  button.tabIndex = -1;
+  button.innerHTML = svg;
+  button.title = title;
+  button.setAttribute('aria-label', label);
+  return button;
+}
+
+function tabRow(tab) {
   const status = statusOf(tab.id);
   const title = displayTitle(tab);
   const isActive = tab.id === state.activeId;
   const on = isProtected(tab);
+  const error = Boolean(shownError(status));
+  const media = status.media || {};
+  const mic = Boolean(media.mic);
+  const micMuted = Boolean(status.micMuted);
 
-  const node = el('div', 'tab');
+  // A browser tab closes with the × at its end, as in any browser; its menu
+  // comes up beside the name. All others have the menu there.
+  const closable = tab.kind === 'web' && !tab.pinned;
+  let row = tabRows.get(tab.id);
+  if (!row || row.closable !== closable) {
+    row = {
+      node: el('div', 'tab'), parts: {}, keys: {}, closable,
+      order: closable
+        ? ['badge', 'name', 'more', 'indicator', 'live', 'mic', 'audio', 'toggle', 'close']
+        : ['badge', 'name', 'indicator', 'live', 'mic', 'audio', 'toggle', 'more'],
+    };
+    row.node.dataset.id = tab.id;
+    row.node.setAttribute('role', 'tab');
+    tabRows.set(tab.id, row);
+  }
+  const { node } = row;
   node.classList.toggle('active', isActive);
-  node.classList.toggle('loading', Boolean(status.loading || (status.error && status.error.retrying)) && !shownError(status));
-  node.classList.toggle('error', Boolean(shownError(status)));
+  node.classList.toggle('closable', closable);
+  node.classList.toggle('loading', Boolean(status.loading || (status.error && status.error.retrying)) && !error);
+  node.classList.toggle('error', error);
   node.classList.toggle('protected', on);
   node.classList.toggle('private', Boolean(tab.private));
-  node.dataset.id = tab.id;
+  node.classList.toggle('live', Boolean(status.media));
+  node.classList.toggle('mic-muted', mic && micMuted);
+  node.classList.remove('renaming', 'dragging');
   node.tabIndex = isActive ? 0 : -1;
   node.draggable = true;
-  node.setAttribute('role', 'tab');
   node.setAttribute('aria-selected', String(isActive));
+  const using = [media.camera && t('Kamera'), mic && t('Mikrofon'), media.screen && t('Bildschirm geteilt')].filter(Boolean).join(', ');
   node.title = [
     title,
     status.url || tab.url,
     on ? (pseudoAll() && !tab.protect ? t('Pseudonymisierung für alle Tabs an') : t('Pseudonymisierung an')) : t('Pseudonymisierung aus'),
     tab.pinned ? t('Angeheftet') : '',
     tab.private ? t('Privater Tab. Beim Schließen sind Verlauf und Anmeldungen weg.') : '',
+    status.unread > 0 && !error ? t('{n} ungelesen', { n: status.unread }) : '',
+    using ? t('In Verwendung: {what}', { what: using }) : '',
+    mic && micMuted ? t('Mikrofon stummgeschaltet') : '',
   ].filter(Boolean).join('\n');
 
-  const badge = el('span', 'badge');
-  if (tab.private) {
-    badge.classList.add('private');
-    badge.innerHTML = PRIVATE_SVG;
-  } else if (tab.icon) {
-    badge.classList.add('has-icon');
-    const img = el('img');
-    img.src = tab.icon;
-    img.alt = '';
-    img.addEventListener('error', () => { badge.classList.remove('has-icon'); img.remove(); badge.prepend(initialOf(title)); });
-    badge.append(img);
-  } else if (tab.kind === 'web' && !tab.title) {
-    badge.innerHTML = icon('globe');
-  } else {
-    badge.textContent = initialOf(title);
-  }
-  if (on) {
-    const mark = el('span', 'shield-mark');
-    mark.innerHTML = SHIELD_SVG;
-    badge.append(mark);
-  }
+  const plain = tab.kind === 'web' && !tab.title;
+  rowPart(row, 'badge', [tab.private ? 'private' : tab.icon || (plain ? 'globe' : initialOf(title)), on].join('|'), () => {
+    const badge = el('span', 'badge');
+    if (tab.private) {
+      badge.classList.add('private');
+      badge.innerHTML = PRIVATE_SVG;
+    } else if (tab.icon) {
+      badge.classList.add('has-icon');
+      const img = el('img');
+      img.src = tab.icon;
+      img.alt = '';
+      img.addEventListener('error', () => { badge.classList.remove('has-icon'); img.remove(); badge.prepend(initialOf(title)); });
+      badge.append(img);
+    } else if (plain) badge.innerHTML = icon('globe');
+    else badge.textContent = initialOf(title);
+    if (on) {
+      const mark = el('span', 'shield-mark');
+      mark.innerHTML = SHIELD_SVG;
+      badge.append(mark);
+    }
+    return badge;
+  });
 
-  const name = el('span', 'name', title);
+  rowPart(row, 'name', `=${title}`, () => el('span', 'name', title));
 
-  // Small status dot (loading / error) or the unread counter.
-  const indicator = el('span', 'dot');
-  if (status.unread > 0 && !shownError(status)) {
-    indicator.className = 'count';
-    indicator.textContent = status.unread > 99 ? '99+' : String(status.unread);
-    node.title += `\n${t('{n} ungelesen', { n: status.unread })}`;
-  }
+  // The unread counter, or a small dot for an error.
+  const unread = status.unread > 0 && !error ? (status.unread > 99 ? '99+' : String(status.unread)) : '';
+  rowPart(row, 'indicator', unread ? `n${unread}` : 'dot', () => (unread ? el('span', 'count', unread) : el('span', 'dot')));
 
-  // Camera, microphone or screen sharing in use: a red mark, like the
-  // recording dot of a browser tab.
-  let live = null;
-  if (status.media) {
-    const m = status.media;
-    live = el('span', 'live-mark');
-    live.innerHTML = m.screen ? SCREEN_SVG : m.camera ? CAMERA_SVG : MIC_SVG;
-    const what = [m.camera && t('Kamera'), m.mic && t('Mikrofon'), m.screen && t('Bildschirm geteilt')].filter(Boolean).join(', ');
-    live.title = t('In Verwendung: {what}', { what });
-    live.setAttribute('role', 'img');
-    live.setAttribute('aria-label', live.title);
-    node.title += `\n${live.title}`;
-    node.classList.add('live');
-  }
+  // Camera or screen sharing in use.
+  rowPart(row, 'live', media.screen ? 'screen' : media.camera ? 'camera' : '', () => {
+    const mark = el('span', 'live-mark');
+    mark.innerHTML = media.screen ? SCREEN_SVG : CAMERA_SVG;
+    mark.title = t('In Verwendung: {what}', { what: media.screen ? t('Bildschirm geteilt') : t('Kamera') });
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', mark.title);
+    return mark;
+  });
 
-  // Speaker while the tab plays sound (or is muted): click to mute.
-  let audio = null;
-  if (status.audible || status.muted) {
-    audio = el('button', `icon-btn audio-btn${status.muted ? ' muted' : ''}`);
-    audio.type = 'button';
-    audio.tabIndex = -1;
-    audio.innerHTML = SPEAKER_SVG;
-    audio.title = status.muted ? t('Stummgeschaltet. Klicke, um den Ton einzuschalten.') : t('Spielt Ton ab. Klicke, um den Tab stummzuschalten.');
-    audio.setAttribute('aria-label', status.muted ? t('Ton für {title} einschalten', { title }) : t('{title} stummschalten', { title }));
-  }
+  // The microphone in use: grey while the page hears the user, red and
+  // crossed out while it is muted. A click switches it.
+  rowPart(row, 'mic', mic ? `${micMuted}|${title}` : '', () => {
+    const button = rowButton(`mic-btn${micMuted ? ' muted' : ''}`, micMuted ? MIC_OFF_SVG : MIC_SVG,
+      micMuted ? t('Mikrofon stummgeschaltet. Klicke, um es einzuschalten.') : t('Mikrofon an. Klicke, um es stummzuschalten.'),
+      micMuted ? t('Mikrofon für {title} einschalten', { title }) : t('Mikrofon für {title} stummschalten', { title }));
+    button.setAttribute('aria-keyshortcuts', 'M');
+    return button;
+  });
+
+  // The speaker while the tab plays sound (or is silenced): click to silence
+  // it. Not beside the microphone: in a call the two looked alike.
+  rowPart(row, 'audio', status.muted || (status.audible && !mic) ? `${Boolean(status.muted)}|${title}` : '', () => rowButton(
+    `audio-btn${status.muted ? ' muted' : ''}`, SPEAKER_SVG,
+    status.muted ? t('Ton ist aus. Klicke, um ihn einzuschalten.') : t('Spielt Ton ab. Klicke, um den Ton auszuschalten.'),
+    status.muted ? t('Ton für {title} einschalten', { title }) : t('Ton für {title} ausschalten', { title })));
 
   // The tab's own pseudonymisation switch; locked while the global one is on.
-  const toggle = el('button', 'row-switch');
-  toggle.type = 'button';
-  toggle.tabIndex = -1;
-  toggle.setAttribute('role', 'switch');
-  toggle.setAttribute('aria-checked', String(on));
-  toggle.setAttribute('aria-label', t('Pseudonymisierung für {title}', { title }));
-  toggle.setAttribute('aria-keyshortcuts', 'P');
-  toggle.classList.toggle('locked', pseudoAll());
-  toggle.setAttribute('aria-disabled', String(pseudoAll()));
-  toggle.title = pseudoAll()
-    ? t('Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.')
-    : on ? t('Pseudonymisierung an. Klicke oder drücke P, um sie auszuschalten. Der Tab lädt dann neu.') : t('Pseudonymisierung aus. Klicke oder drücke P, um sie einzuschalten. Der Tab lädt dann neu.');
+  rowPart(row, 'toggle', `${on}|${pseudoAll()}|${title}`, () => {
+    const toggle = el('button', 'row-switch');
+    toggle.type = 'button';
+    toggle.tabIndex = -1;
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(on));
+    toggle.setAttribute('aria-label', t('Pseudonymisierung für {title}', { title }));
+    toggle.setAttribute('aria-keyshortcuts', 'P');
+    toggle.classList.toggle('locked', pseudoAll());
+    toggle.setAttribute('aria-disabled', String(pseudoAll()));
+    toggle.title = pseudoAll()
+      ? t('Die Pseudonymisierung ist für alle Tabs an. Schalte sie oben links aus, um diesen Tab einzeln einzustellen.')
+      : on ? t('Pseudonymisierung an. Klicke oder drücke P, um sie auszuschalten. Der Tab lädt dann neu.') : t('Pseudonymisierung aus. Klicke oder drücke P, um sie einzuschalten. Der Tab lädt dann neu.');
+    return toggle;
+  });
 
-  const more = el('button', 'icon-btn more');
-  more.tabIndex = -1;
-  more.title = t('Menü');
-  more.setAttribute('aria-label', t('Menü für {title}', { title }));
-  more.innerHTML = MORE_SVG;
-
-  node.append(badge, name, indicator, ...(live ? [live] : []), ...(audio ? [audio] : []), toggle, more);
+  rowPart(row, 'more', `=${title}`, () => rowButton('more', MORE_SVG, t('Menü'), t('Menü für {title}', { title })));
+  if (closable) rowPart(row, 'close', `=${title}`, () => rowButton('close', CLOSE_SVG, t('Tab schließen ({key})', { key: `${MOD}W` }), t('{title} schließen', { title })));
   return node;
 }
 
@@ -655,11 +729,17 @@ function renderMain() {
   // switch: otherwise the new tab would show the old tab's address.
   const tabChanged = Boolean(tab) && addressTabId !== tab.id;
   if (tab) addressTabId = tab.id;
-  if (isWeb && (tabChanged || document.activeElement !== els.address)) {
-    els.address.value = status.url && !/^about:/.test(status.url) ? status.url : '';
+  if (isWeb) {
+    // Where the tab is going shows at once, not only when the page answers.
+    const address = status.pending || (status.url && !/^about:/.test(status.url) ? status.url : '');
+    // The click went into the page while something typed still stood here:
+    // it stays until the page moves on.
+    const typing = document.activeElement === els.address && (document.hasFocus() || (addressEdited() && address === addressText));
+    if (tabChanged || !typing) setAddress(address);
     els.address.placeholder = state.settings.searchName
       ? t('Mit {name} suchen oder Adresse eingeben', { name: state.settings.searchName })
       : t('Mit der Suchmaschine suchen oder Adresse eingeben');
+    renderAddress();
   }
   if (isWeb && wantAddressFocus) {
     wantAddressFocus = false;
@@ -696,6 +776,10 @@ function renderMain() {
   renderFind(tab, status);
 
   $('#empty-state').hidden = state.tabs.length > 0;
+  // An empty browser tab: one big field to start from, as on a new tab elsewhere.
+  const fresh = Boolean(tab && isBlankTab(tab, status) && !status.error);
+  $('#newtab-state').hidden = !fresh;
+  if (fresh) $('#newtab-label').textContent = tab.private ? t('Privat suchen oder Adresse eingeben') : els.address.placeholder;
   const error = tab ? shownError(status) : null;
   const retrying = Boolean(tab && status.error && status.error.retrying);
   $('#error-state').hidden = !error;
@@ -710,26 +794,12 @@ function renderMain() {
   $('#loading-host').textContent = tab ? tab.host : '';
 }
 
-/**
- * A tab's TLS key exchange (status.connection from
- * src/main/connection-info.js). token: 'pq' | 'classic' | 'draft' | ''.
- * What "PQ" means is explained on the help page.
- */
-function connectionText(conn) {
-  if (!conn) return { token: '', short: t('Verschlüsselt') };
-  if (conn.level === 'hybrid' || conn.level === 'pq-only') return { token: 'pq', short: t('Quantensicher verschlüsselt') };
-  if (conn.level === 'draft') return { token: 'draft', short: t('Verschlüsselt') };
-  if (conn.level === 'classic') return { token: 'classic', short: t('Verschlüsselt') };
-  return { token: '', short: t('Verschlüsselt') };
-}
-
 /** Lock in the title area of service, AI and artifact tabs. */
 function renderTitleSecurity(tab, status) {
   const box = $('#title-security');
   const show = Boolean(tab && tab.kind !== 'web' && status.security === 'secure');
   box.hidden = !show;
   if (!show) return;
-  box.dataset.state = connectionText(status.connection).token || 'secure';
   box.title = t('Verschlüsselt');
 }
 
@@ -737,12 +807,12 @@ function renderTitleSecurity(tab, status) {
 function renderSecurity(tab, status) {
   const box = $('#site-security');
   if (!tab || tab.kind !== 'web') return;
-  const security = status.security || 'none';
-  const conn = security === 'secure' ? connectionText(status.connection) : null;
-  box.dataset.state = [tab.private ? 'private' : '', security, conn && conn.token === 'pq' ? 'pq' : ''].filter(Boolean).join(' ');
+  // On the way to another page the lock of this one says nothing.
+  const security = status.pending ? 'none' : status.security || 'none';
+  box.dataset.state = [tab.private ? 'private' : '', security].filter(Boolean).join(' ');
   box.title = [
     tab.private ? t('Privater Tab') : '',
-    conn ? t('Verschlüsselt') : '',
+    security === 'secure' ? t('Verschlüsselt') : '',
     security === 'insecure' ? t('Unverschlüsselt und nicht sicher') : '',
     security === 'local' ? t('Gerät im eigenen Netzwerk') : '',
   ].filter(Boolean).join('\n');
@@ -820,28 +890,123 @@ window.addEventListener('resize', reportViewport);
 
 // ------------------------------------------------------------ address bar ---
 
-els.addressForm.addEventListener('submit', async (event) => {
+// Without the focus the field shows the address as people read it: without
+// "https://", the host standing out. The field itself always holds the whole
+// address, so copying and editing work on that.
+let addressText = ''; // the address the field was given last
+let addressClick = false; // a click is just giving the field the focus
+let completion = null; // { text, host }: what the field completed to
+const addressShown = $('#address-shown');
+const addressEdited = () => els.address.value !== addressText;
+
+function setAddress(text) {
+  addressText = text;
+  if (els.address.value !== text) els.address.value = text;
+}
+
+/** An address in three parts: what stands before the host, the host, the rest. */
+function addressParts(text) {
+  let u;
+  try { u = new URL(text); } catch (_) { return ['', '', text]; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return ['', '', text];
+  let rest = u.pathname + u.search + u.hash;
+  if (rest === '/') rest = '';
+  // Its own letters instead of %-signs; what could hide something stays written out.
+  try { rest = decodeURI(rest).replace(/[\s\p{C}]/gu, (c) => encodeURIComponent(c)); } catch (_) { /* as it is */ }
+  return [u.protocol === 'http:' ? 'http://' : '', u.host, rest];
+}
+
+function renderAddress() {
+  const focused = document.activeElement === els.address && document.hasFocus();
+  const resting = !focused && Boolean(addressText) && !addressEdited();
+  els.addressForm.classList.toggle('resting', resting);
+  if (!resting) return;
+  const [before, host, rest] = addressParts(addressText);
+  if (addressShown.textContent !== before + host + rest) addressShown.replaceChildren(el('span', '', before), el('span', 'host', host), el('span', '', rest));
+}
+
+els.addressForm.addEventListener('submit', (event) => {
   event.preventDefault();
+  goToAddress();
+});
+
+/** newTab: Alt+Enter. com: Ctrl+Enter makes "example" www.example.com. */
+async function goToAddress({ newTab = false, com = false } = {}) {
   const tab = activeTab();
-  const value = els.address.value.trim();
+  let value = els.address.value.trim();
   if (!tab || !value) return;
-  const result = await api.navigate(tab.id, value);
+  if (completion && completion.text === value) value = completion.host;
+  else if (com && /^[\p{L}\p{N}-]+$/u.test(value)) value = `www.${value}.com`;
+  const result = newTab ? await api.addTab({ kind: 'web', url: value, from: tab.id }) : await api.navigate(tab.id, value);
   if (!result.ok && result.error) { showToast({ text: result.error, level: 'error' }); return; }
   // Like a browser: the page takes over, the field shows the real address
   // (after redirects and the HTTPS-First upgrade).
   els.address.blur();
-});
+}
 
-els.address.addEventListener('focus', () => els.address.select());
+// A click selects the whole address, drawing with the mouse only a part of it.
+els.address.addEventListener('mousedown', () => { addressClick = document.activeElement !== els.address || !document.hasFocus(); });
+els.address.addEventListener('mouseup', () => {
+  if (addressClick && els.address.selectionStart === els.address.selectionEnd) els.address.select();
+  addressClick = false;
+});
+els.address.addEventListener('focus', () => {
+  renderAddress();
+  if (!addressClick) els.address.select();
+});
 els.address.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
+  if (event.key === 'Enter' && (event.altKey || event.ctrlKey) && !event.isComposing) {
     event.preventDefault();
-    const tab = activeTab();
-    els.address.value = tab ? statusOf(tab.id).url || '' : '';
+    goToAddress({ newTab: event.altKey, com: event.ctrlKey });
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    // First back to the address of the page, then back to the page.
+    if (addressEdited()) { els.address.value = addressText; els.address.select(); return; }
     els.address.blur();
+    if (addressText) focusPage();
   }
 });
 els.address.addEventListener('blur', () => renderMain());
+window.addEventListener('blur', renderAddress);
+window.addEventListener('focus', renderAddress);
+
+// The host of a page that is open, or was since Alias started, completes by
+// itself while the user types. Only in memory: Alias keeps no history.
+const knownHosts = new Map(); // host -> how often
+const lastHosts = new Map(); // tab -> its host
+function noteHosts() {
+  if (state.lock && state.lock.locked) return;
+  for (const tab of state.tabs) {
+    const status = statusOf(tab.id);
+    if (tab.kind !== 'web' || tab.private || status.loading || status.error) continue;
+    let host = '';
+    try { const u = new URL(status.url); if (/^https?:$/.test(u.protocol)) host = u.host; } catch (_) { /* an empty tab */ }
+    if (!host || lastHosts.get(tab.id) === host) continue;
+    lastHosts.set(tab.id, host);
+    knownHosts.set(host, (knownHosts.get(host) || 0) + 1);
+  }
+  for (const id of [...lastHosts.keys()]) if (!tabById(id)) lastHosts.delete(id);
+}
+els.address.addEventListener('input', (event) => {
+  completion = null;
+  const typed = els.address.value;
+  if (event.inputType !== 'insertText' || event.isComposing || els.address.selectionStart !== typed.length || !/^[a-z0-9][a-z0-9.-]+$/i.test(typed)) return;
+  const start = typed.toLowerCase();
+  let best = null;
+  for (const [host, n] of knownHosts) {
+    const text = host.startsWith(start) ? host : host.replace(/^www\./, '');
+    if (text.startsWith(start) && text !== start && (!best || n > best.n)) best = { text, host, n };
+  }
+  if (!best) return;
+  completion = { text: typed + best.text.slice(typed.length), host: best.host };
+  els.address.value = completion.text;
+  els.address.setSelectionRange(typed.length, completion.text.length);
+});
+
+/** The page on screen gets the keyboard. */
+function focusPage() {
+  if (state.activeId && !viewsHidden()) api.activateTab(state.activeId, true);
+}
 
 function focusAddress() {
   const tab = activeTab();
@@ -865,11 +1030,13 @@ async function newWebTab() {
 
 // --------------------------------------------------------------- find bar ---
 
-function openFind() {
+/** text: what is selected in the page. */
+function openFind(text = '') {
   const tab = activeTab();
   if (!tab) return;
   findOpenFor = tab.id;
   els.findbar.hidden = false;
+  if (text) els.findInput.value = text;
   els.findInput.focus();
   els.findInput.select();
   if (els.findInput.value) api.find(tab.id, els.findInput.value, { findNext: false });
@@ -880,7 +1047,7 @@ function closeFind({ refocus = true } = {}) {
   api.stopFind(findOpenFor);
   findOpenFor = null;
   els.findbar.hidden = true;
-  if (refocus) api.activateTab(state.activeId); // gives the focus back to the page
+  if (refocus) focusPage();
 }
 
 function renderFind(tab, status) {
@@ -1037,6 +1204,7 @@ function askUser(options) {
     cancelId: index(options.cancelId, buttons.length - 1),
     checkboxLabel: options.checkboxLabel || '',
     checkboxChecked: Boolean(options.checkboxChecked),
+    fields: [],
   };
   return new Promise((resolve) => {
     askQueue.push({ q, own: true, done: (response, checked) => resolve({ response, checkboxChecked: checked }) });
@@ -1046,7 +1214,7 @@ function askUser(options) {
 
 api.onAsk((q) => {
   if (!q || !Array.isArray(q.buttons)) return;
-  askQueue.push({ q, own: false, done: (response, checked) => api.answerAsk(q.id, response, checked) });
+  askQueue.push({ q, own: false, done: (response, checked, values) => api.answerAsk(q.id, response, checked, values) });
   if (!askOpen) showNextAsk();
 });
 
@@ -1095,6 +1263,20 @@ function showNextAsk() {
   $('#ask-check-label').textContent = q.checkboxLabel;
   check.checked = q.checkboxChecked;
 
+  // Something to type in (a name and a password for a site).
+  const fields = (q.fields || []).map((f) => {
+    const row = el('label', 'ask-field');
+    const input = el('input');
+    input.type = f.secret ? 'password' : 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.maxLength = 1000;
+    row.append(el('span', '', f.label), input);
+    return row;
+  });
+  $('#ask-fields').hidden = !fields.length;
+  $('#ask-fields').replaceChildren(...fields);
+
   // The cancel button first, then the others from the last to the first.
   const order = [q.cancelId, ...q.buttons.map((_, i) => i).filter((i) => i !== q.cancelId).reverse()]
     .filter((i) => q.buttons[i]);
@@ -1135,13 +1317,14 @@ function showNextAsk() {
       });
     }
   }
-  const focus = box.querySelector(`[data-response="${q.defaultId}"]`) || box.lastElementChild;
+  const focus = $('#ask-fields input') || box.querySelector(`[data-response="${q.defaultId}"]`) || box.lastElementChild;
   focus.focus({ preventScroll: true });
 }
 
 function finishAsk(response) {
   if (!askOpen) return;
-  askOpen.done(response, $('#ask-check').checked);
+  const fields = [...$('#ask-fields').querySelectorAll('input')];
+  askOpen.done(response, $('#ask-check').checked, fields.length ? fields.map((f) => f.value) : null);
   nextOrCloseAsk();
 }
 
@@ -1152,6 +1335,7 @@ function nextOrCloseAsk() {
   askOpen = null;
   askLayer.hidden = true;
   $('#ask-buttons').replaceChildren();
+  $('#ask-fields').replaceChildren();
   uncover('ask');
   gateInert(); // the lock or terms screen keeps everything else out of reach
   // Whoever entered the overlay (this dialog, or a sheet closed meanwhile,
@@ -1191,6 +1375,15 @@ askLayer.addEventListener('keydown', (event) => {
     event.preventDefault();
     event.stopPropagation();
     finishAsk(askOpen.q.cancelId);
+    return;
+  }
+  // Enter in a field: to the next one, in the last it answers.
+  if (event.key === 'Enter' && !event.isComposing && event.target.closest('#ask-fields')) {
+    event.preventDefault();
+    event.stopPropagation();
+    const fields = [...$('#ask-fields').querySelectorAll('input')];
+    const next = fields[fields.indexOf(event.target) + 1];
+    if (next) next.focus(); else finishAsk(askOpen.q.defaultId);
     return;
   }
   // Tab stays inside the dialog (everything else is inert anyway).
@@ -2286,8 +2479,6 @@ function renderPanel({ fill }) {
     [t('Namenserkennung'), model.state === 'error' && model.detail ? model.detail : MODEL_TEXT[model.state] || model.state],
     [t('Zuordnungen'), panel.persistent ? t('verschlüsselt gespeichert, geschützt durch dein Windows-Konto') : t('nur bis zum Beenden gespeichert, weil keine Verschlüsselung verfügbar ist')],
   ];
-  const live = tab ? statusOf(tab.id) : null;
-  if (live && live.security === 'secure') rows.push([t('Verbindung'), connectionText(live.connection).short]);
   if (tab && tab.protect && tab.status) {
     const replaced = tn(tab.status.replaced, tk('1 Angabe ersetzt'), tk('{n} Angaben ersetzt'));
     rows.push([t('Dieser Tab'), tab.status.blocked ? replaced + ' · ' + t('blockierte Anfragen: {n}', { n: tab.status.blocked }) : replaced]);
@@ -3081,7 +3272,8 @@ $('#preset-list').addEventListener('change', (event) => {
 
 const TAB_MENU_HELP = [
   [t('Neu laden'), t('Lädt die Seite neu.')],
-  [t('Stummschalten, Ton wieder einschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
+  [t('Ton ausschalten, Ton wieder einschalten'), t('Schaltet den Ton dieses Tabs aus und wieder an.')],
+  [t('Mikrofon stummschalten, Mikrofon einschalten'), t('Nur solange die Seite dein Mikrofon verwendet: Stummgeschaltet hört dich dort niemand.')],
   [t('Drucken, Als PDF speichern'), t('Druckt die Seite oder speichert sie als PDF-Datei.')],
   [t('Im Standardbrowser öffnen'), t('Öffnet die Seite in deinem normalen Browser. Das hilft etwa bei Netflix, Disney+, Prime Video oder Spotify. Diese Dienste laufen in Alias wegen ihres Kopierschutzes nicht.')],
   [t('Adresse der Seite kopieren'), t('Kopiert die Adresse der Seite.')],
@@ -3092,36 +3284,50 @@ const TAB_MENU_HELP = [
   [t('Freigaben zurücksetzen'), t('Vergisst, ob die Seite Kamera, Mikrofon, Benachrichtigungen oder Ähnliches nutzen darf. Beim nächsten Mal fragt sie wieder.')],
   [t('Abmelden'), t('Nur bei Diensten: meldet dich ab und löscht die Daten dieses Tabs.')],
   [t('Entwicklerwerkzeuge'), t('Werkzeuge für Webentwickler. Der Eintrag erscheint nur, wenn du die Entwicklerwerkzeuge unter Einstellungen › Tabs einschaltest.')],
+  [t('Tab duplizieren'), t('Nur bei Browser-Tabs: öffnet dieselbe Seite noch einmal.')],
   [t('Tab schließen'), t('Schließt den Tab und nimmt ihn aus der Seitenleiste. Bei Diensten und Artefakten fragt Alias vorher.')],
+  [t('Andere Browser-Tabs schließen, Browser-Tabs darunter schließen'), t('Schließt mehrere Browser-Tabs auf einmal. Angeheftete Tabs bleiben offen.')],
+  [t('Geschlossenen Tab wieder öffnen'), t('Öffnet den zuletzt geschlossenen Browser-Tab oder das zuletzt geschlossene Artefakt. Dienste und private Tabs lassen sich nicht wieder öffnen, denn Alias hat ihre Daten gelöscht.')],
 ];
+const PAGE_DOWN = t('Bild ab');
+const PAGE_UP = t('Bild auf');
 const SHORTCUTS = [
-  [`${MOD}N`, t('Dienst hinzufügen')],
   [`${MOD}T`, t('Neuer Browser-Tab')],
+  [`${MOD}W, ${MOD}F4`, t('Tab schließen')],
+  [`${MOD}${SHIFT}T`, t('Geschlossenen Tab wieder öffnen')],
   [`${MOD}${SHIFT}N`, t('Neuer privater Tab')],
-  [`${MOD}1 … 9`, t('Zu einem Tab wechseln')],
+  [`${MOD}N`, t('Dienst hinzufügen')],
+  [`${MOD}1 … 8, ${MOD}9`, t('Zum ersten bis achten Tab, zum letzten Tab')],
   [`${MOD}Tab, ${MOD}${SHIFT}Tab`, t('Nächster oder voriger Tab')],
-  [`${MOD}W`, t('Tab schließen')],
+  [`${MOD}${PAGE_DOWN}, ${MOD}${PAGE_UP}`, t('Nächster oder voriger Tab')],
+  [`${MOD}${SHIFT}${PAGE_DOWN}, ${MOD}${SHIFT}${PAGE_UP}`, t('Den Tab in der Seitenleiste nach unten oder oben schieben')],
+  [`${MOD}L, ${MOD}K, ${MOD}E, Alt+D`, t('Zur Adressleiste')],
+  ['Alt+Enter', t('In der Adressleiste: in einem neuen Tab öffnen')],
+  [`${MOD}Enter`, t('In der Adressleiste: „www.“ und „.com“ ergänzen')],
   [`${MOD}F`, t('Auf der Seite suchen')],
-  [`${MOD}P`, t('Drucken')],
-  [`${MOD}L`, t('Zur Adressleiste')],
-  [`${MOD}${SHIFT}A`, t('Tabs durchsuchen')],
-  [`${MOD}${SHIFT}B`, t('Seitenleiste ein- oder ausklappen')],
-  [`${MOD}${SHIFT}J`, t('Downloads')],
+  [`F3, ${MOD}G`, t('Nächster Treffer, mit der Umschalttaste der vorige')],
   [`${MOD}R, F5`, t('Neu laden')],
+  [`${MOD}${SHIFT}R, ${MOD}F5, ${SHIFT}F5`, t('Neu laden und dabei auch alles Zwischengespeicherte neu holen')],
   ['Alt+←, Alt+→', t('Eine Seite zurück oder vor')],
   [`${MOD}+, ${MOD}−, ${MOD}0`, t('Zoom')],
+  ['F11', t('Vollbild')],
+  [`${MOD}P`, t('Drucken')],
+  [`${MOD}${SHIFT}A`, t('Tabs durchsuchen')],
+  [`${MOD}${SHIFT}B`, t('Seitenleiste ein- oder ausklappen')],
+  [`${MOD}J`, t('Downloads')],
   [`${MOD},`, t('Einstellungen')],
   ['F6, ' + SHIFT + 'F6', t('Zum nächsten oder vorigen Bereich: Seitenleiste, Adressleiste, Seite, rechte Leiste')],
   [`${MOD}${SHIFT}L`, t('Alias sperren, wenn die App-Sperre eingerichtet ist')],
   ['F9', t('Lesemodus ein- oder ausschalten, nur in Browser-Tabs')],
   ['P', t('Die Pseudonymisierung des gewählten Tabs ein- oder ausschalten, nur in der Seitenleiste')],
+  ['M', t('Das Mikrofon des gewählten Tabs stummschalten oder einschalten, nur in der Seitenleiste')],
   ['↑, ↓', t('In der Seitenleiste zum vorigen oder nächsten Tab')],
   ['←, →', t('In „Dokumente“ den gewählten Ordner zuklappen oder aufklappen')],
   ['F2', t('Umbenennen, was gewählt ist: einen Tab, ein Dokument oder einen Ordner')],
   [t('Entf'), t('Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen')],
   [`${SHIFT}F10`, t('Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick')],
   ['F1', t('Hilfe')],
-  ['F12', t('Entwicklerwerkzeuge, wenn du sie unter Einstellungen › Tabs einschaltest')],
+  [`F12, ${MOD}${SHIFT}I`, t('Entwicklerwerkzeuge, wenn du sie unter Einstellungen › Tabs einschaltest')],
   ['Esc', t('Aus den Einstellungen, der Hilfe, „Dokumente“ oder dem Lesemodus zurück zum Tab')],
   ['Esc', t('Das Diktat beenden oder das Laden einer Seite stoppen')],
 ];
@@ -3571,7 +3777,7 @@ async function openTabSearch() {
 
 function pickSearchResult(id) {
   hideSheet({ keepSnapshot: false });
-  if (id) api.activateTab(id);
+  if (id) api.activateTab(id, true);
 }
 
 els.tabSearchInput = $('#tab-search-input');
@@ -3758,26 +3964,52 @@ function toggleRowSwitch(id) {
   api.setProtect(id, !tab.protect);
 }
 
+/** The microphone of a tab, muted or not; only while it is in use or still muted. */
+function toggleMic(id) {
+  const status = statusOf(id);
+  if (status.micMuted || (status.media && status.media.mic)) api.setMicMuted(id, !status.micMuted);
+}
+
+// A tab opens with the press of the button, not only when it is let go.
+els.tabList.addEventListener('mousedown', (event) => {
+  const node = tabFromEvent(event);
+  if (!node || event.target.closest('.rename-input')) return;
+  // Middle button: closes (auxclick). Without this Linux would paste or scroll.
+  if (event.button === 1) { event.preventDefault(); return; }
+  if (event.button !== 0 || event.detail > 1 || event.target.closest('button') || viewsHidden()) return;
+  if (node.dataset.id !== state.activeId) api.activateTab(node.dataset.id);
+});
+
+els.tabList.addEventListener('auxclick', (event) => {
+  const node = tabFromEvent(event);
+  if (!node || event.button !== 1 || event.target.closest('.rename-input')) return;
+  event.preventDefault();
+  api.removeTab(node.dataset.id);
+});
+
 els.tabList.addEventListener('click', (event) => {
   const toggle = event.target.closest('.section-toggle');
   if (toggle) { toggleSection(toggle.closest('.tab-section').dataset.section); return; }
   const node = tabFromEvent(event);
   if (!node || event.target.closest('.rename-input')) return;
-  if (event.target.closest('.row-switch')) toggleRowSwitch(node.dataset.id);
-  else if (event.target.closest('.audio-btn')) api.setMuted(node.dataset.id, !statusOf(node.dataset.id).muted);
-  else if (event.target.closest('.more')) api.showTabMenu(node.dataset.id);
-  else {
+  const { id } = node.dataset;
+  if (event.target.closest('.row-switch')) toggleRowSwitch(id);
+  else if (event.target.closest('.mic-btn')) { toggleMic(id); focusPage(); }
+  else if (event.target.closest('.audio-btn')) { api.setMuted(id, !statusOf(id).muted); focusPage(); }
+  else if (event.target.closest('.more')) api.showTabMenu(id);
+  else if (event.target.closest('.close')) api.removeTab(id);
+  else if (!(event.detail > 1)) {
     // From settings, help or "Dokumente": a click on a tab (also the one we came from) goes back.
     closePage();
     closeDocs();
     closeReader();
-    api.activateTab(node.dataset.id);
+    api.activateTab(id, true);
   }
 });
 
 els.tabList.addEventListener('dblclick', (event) => {
   const node = tabFromEvent(event);
-  if (node && !event.target.closest('.more, .row-switch, .audio-btn, .rename-input')) startRename(node.dataset.id);
+  if (node && !event.target.closest('button, .rename-input')) startRename(node.dataset.id);
 });
 
 els.tabList.addEventListener('contextmenu', (event) => {
@@ -3804,7 +4036,7 @@ els.tabList.addEventListener('keydown', (event) => {
     api.activateTab(node.dataset.id);
   } else if (event.key === 'Delete') {
     event.preventDefault();
-    api.removeTab(node.dataset.id);
+    api.removeTab(node.dataset.id, false);
   } else if (event.key === 'F2') {
     event.preventDefault();
     startRename(node.dataset.id);
@@ -3812,6 +4044,9 @@ els.tabList.addEventListener('keydown', (event) => {
     // The row's own switch, which is no Tab stop of its own.
     event.preventDefault();
     toggleRowSwitch(node.dataset.id);
+  } else if ((event.key === 'm' || event.key === 'M') && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    event.preventDefault();
+    toggleMic(node.dataset.id);
   }
 });
 
@@ -3940,7 +4175,10 @@ function startRename(id) {
   input.placeholder = statusOf(id).pageTitle || fallbackTitle(tab);
   input.setAttribute('aria-label', t('Neuer Name'));
   input.title = t('Enter übernimmt den Namen, Esc bricht ab. Lässt du das Feld leer, zeigt der Tab den Titel der Seite.');
-  node.querySelector('.name').replaceWith(input);
+  const row = tabRows.get(id);
+  row.parts.name.replaceWith(input);
+  row.parts.name = input; // the name comes back with the next renderTabs
+  row.keys.name = null;
   input.addEventListener('keydown', (event) => {
     event.stopPropagation();
     if (event.key === 'Enter') { event.preventDefault(); finishRename(true, { refocus: true }); }
@@ -4007,7 +4245,10 @@ els.tabList.addEventListener('dragstart', (event) => {
   requestAnimationFrame(() => { if (dragId) document.body.classList.add('tab-dragging'); });
 });
 
+// A link from a page (or another program) dropped on the sidebar opens as a tab.
+const linkIn = (event) => !dragId && [...event.dataTransfer.types].includes('text/uri-list') && ![...event.dataTransfer.types].includes('Files');
 els.tabList.addEventListener('dragover', (event) => {
+  if (linkIn(event)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; return; }
   if (!dragId) return;
   const section = event.target.closest('.tab-section');
   if (!section || !canDropInto(section.dataset.section)) { clearDropMarks(); return; }
@@ -4026,6 +4267,11 @@ els.tabList.addEventListener('dragover', (event) => {
 
 els.tabList.addEventListener('drop', (event) => {
   event.preventDefault();
+  if (linkIn(event)) {
+    const url = event.dataTransfer.getData('text/uri-list').split(/\r?\n/).find((line) => line && line[0] !== '#') || '';
+    if (/^https?:/i.test(url)) api.dropLink(url.slice(0, 4000));
+    return;
+  }
   const id = dragId;
   const target = els.tabList.querySelector('.drop-before, .drop-after');
   const into = els.tabList.querySelector('.tab-section.drop-into');
@@ -4069,8 +4315,32 @@ $('#empty-add-btn').addEventListener('click', () => openDialog('add'));
 $('#empty-web-btn').addEventListener('click', newWebTab);
 $('#empty-profile-btn').addEventListener('click', () => openPage('profile'));
 $('#menu-btn').addEventListener('click', () => api.showAppMenu());
-$('#back-btn').addEventListener('click', withActive(api.goBack));
-$('#forward-btn').addEventListener('click', withActive(api.goForward));
+$('#newtab-box').addEventListener('click', focusAddress);
+// Back and forward: a click goes one page, a right click or holding the
+// button down shows the pages to choose from.
+for (const [id, direction, go] of [['#back-btn', -1, api.goBack], ['#forward-btn', 1, api.goForward]]) {
+  const button = $(id);
+  let timer = null;
+  let held = false;
+  const choose = () => {
+    const r = button.getBoundingClientRect();
+    if (state.activeId && !button.disabled) api.showHistory(state.activeId, direction, { x: r.left, y: r.bottom });
+  };
+  button.addEventListener('pointerdown', (event) => {
+    held = false;
+    clearTimeout(timer);
+    if (event.button === 0) timer = setTimeout(() => { held = true; choose(); }, 450);
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(type, () => clearTimeout(timer));
+  button.addEventListener('contextmenu', (event) => { event.preventDefault(); clearTimeout(timer); choose(); });
+  button.addEventListener('click', () => { if (held) held = false; else if (state.activeId) go(state.activeId); });
+}
+// The back and forward buttons of a mouse, over our own window too.
+document.addEventListener('mouseup', (event) => {
+  if (!state.activeId || viewsHidden() || askOpen) return;
+  if (event.button === 3) api.goBack(state.activeId);
+  else if (event.button === 4) api.goForward(state.activeId);
+});
 $('#reload-btn').addEventListener('click', withActive((id) => {
   if ($('#reload-btn').classList.contains('stopping')) api.stopTab(id);
   else api.reloadTab(id);
@@ -4109,19 +4379,6 @@ els.pseudoAll.addEventListener('change', () => {
   // Switched off: the notice that it is on for all tabs is no longer true.
   if (!els.pseudoAll.checked) hideToast(noticeNodes().find((n) => n.dataset.text === pseudoAllNotice()));
   render();
-});
-
-// Ctrl+F / Ctrl+L while the focus is in our own UI (in a page, the main
-// process catches them and sends a command).
-document.addEventListener('keydown', (event) => {
-  const mod = api.platform === 'darwin' ? event.metaKey : event.ctrlKey;
-  if (!mod || openSheet) return;
-  const key = event.key.toLowerCase();
-  if (key === 'f' && docsOpen) { event.preventDefault(); if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); $('#lib-search').select(); }
-  else if (key === 'f') { event.preventDefault(); if (!pageOpen) openFind(); } // settings and help stay open (the help has its jump list)
-  else if (key === 'l') { event.preventDefault(); closePage(); closeDocs(); focusAddress(); }
-  else if (key === ',') { event.preventDefault(); openPage('general'); }
-  else if (key === 'b' && event.shiftKey) { event.preventDefault(); setCollapsed(!state.settings.sidebarCollapsed); }
 });
 
 // ------------------------------------- right sidebar "Pseudonymisierung" ---
@@ -7758,6 +8015,12 @@ api.onLocked(() => {
   els.snapshot.hidden = true;
   els.snapshot.removeAttribute('src');
   if (findOpenFor) closeFind({ refocus: false });
+  els.findInput.value = '';
+  // The address bar: what was typed in it, and the hosts it completes.
+  setAddress('');
+  completion = null;
+  knownHosts.clear();
+  lastHosts.clear();
   // The right panel: the text, what was marked or switched off in it, the
   // chips under "Wird ersetzt", "So kommt es an", and "Zurückholen". Answers
   // still on their way are dropped (seq), then the panel works itself out anew.
@@ -8369,7 +8632,13 @@ api.onCommand((name, arg) => {
   if (name === 'add') openDialog('add');
   else if (name === 'edit') openDialog('edit', arg);
   else if (name === 'find' && docsOpen) { if (lib.view !== 'list') showLibView('list'); $('#lib-search').focus(); }
-  else if (name === 'find') { if (!pageOpen) { closeReader(); openFind(); } }
+  else if (name === 'find') { if (!pageOpen) { closeReader(); openFind(typeof arg === 'string' ? arg : ''); } }
+  else if (name === 'find-next') {
+    if (pageOpen || docsOpen) return;
+    closeReader();
+    if (!findOpenFor) openFind();
+    findStep(arg !== -1);
+  }
   else if (name === 'reader') toggleReader();
   else if (name === 'focus-address') { closePage(); closeDocs(); focusAddress(); }
   else if (name === 'review') startReview(arg);

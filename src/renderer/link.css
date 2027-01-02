@@ -1,0 +1,29 @@
+/* The address of a link at the lower edge of the page. Colours follow
+   docs/DESIGN.md and the system's light or dark theme, like tip.css. */
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff;
+  --border: #d9d6ce;
+  --muted: #5c5a55;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #30302e;
+    --border: #4a4945;
+    --muted: #b8b5ad;
+  }
+}
+
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+#link {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 3px 10px 4px;
+  overflow: hidden;
+  font: 12px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

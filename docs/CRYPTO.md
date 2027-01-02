@@ -1,6 +1,6 @@
 # Kryptografie in Alias – Inventar und Bewertung
 
-Stand 0.37.0 (Dezember 2026). Maßstab: BSI TR-02102-1 (Version 2026-01) und die *Leitlinie zur Umstellung auf PQC* (BMDS/BMI/BSI, September 2026). Dieses Dokument ist das Krypto-Inventar im Sinne der Leitlinie (Abschnitt 4.3): Welche kryptografischen Verfahren nutzt Alias, wofür, wie stark sind sie durch Quantencomputer bedroht, und was folgt daraus.
+Stand 0.39.0 (Januar 2027). Maßstab: BSI TR-02102-1 (Version 2026-01) und die *Leitlinie zur Umstellung auf PQC* (BMDS/BMI/BSI, September 2026). Dieses Dokument ist das Krypto-Inventar im Sinne der Leitlinie (Abschnitt 4.3): Welche kryptografischen Verfahren nutzt Alias, wofür, wie stark sind sie durch Quantencomputer bedroht, und was folgt daraus.
 
 Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6, „Cryptographic Bill of Materials“). Beide entstehen aus derselben Quelle, `src/main/crypto-policy.js` (`INVENTORY`); `npm run cbom` schreibt die JSON-Datei neu, und `npm test` schlägt fehl, wenn eine der beiden nicht mehr zur Quelle passt.
 
@@ -31,7 +31,7 @@ Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6
 
 ### Begründungen
 
-- **`tls-tabs` – mittel.** Electron 45 bietet in jedem Tab den hybriden Schlüsselaustausch **X25519MLKEM768** an: ML-KEM-768 (TR-02102-1, Tab. 2.7, empfohlen) kombiniert mit X25519, so wie das BSI es verlangt (hybrid, 2.1/2.2). Ob er zustande kommt, entscheidet der Server. Bieten Anbieter nur klassisches (EC)DH an, könnten mitgeschnittene Chats mit einem künftigen Quantencomputer entschlüsselt werden. Das ist nicht in Alias’ Hand; deshalb **zeigt** Alias es seit 0.7.0 pro Tab an (grünes Schloss mit „PQ“, Zeile „Verbindung“ in der Pseudonymisierung). Die TLS-spezifische Bewertung steht in TR-02102-2 und sollte dort gegengeprüft werden.
+- **`tls-tabs` – mittel.** Electron 45 bietet in jedem Tab den hybriden Schlüsselaustausch **X25519MLKEM768** an: ML-KEM-768 (TR-02102-1, Tab. 2.7, empfohlen) kombiniert mit X25519, so wie das BSI es verlangt (hybrid, 2.1/2.2). Ob er zustande kommt, entscheidet der Server. Bieten Anbieter nur klassisches (EC)DH an, könnten mitgeschnittene Chats mit einem künftigen Quantencomputer entschlüsselt werden. Das ist nicht in Alias’ Hand. Von 0.7.0 bis 0.38 zeigte Alias es mit „PQ“ am Schloss an. Seit 0.39.0 steht dort nur noch „Verschlüsselt“, weil das Kürzel mehr Fragen aufwarf als beantwortete; am Schlüsselaustausch hat sich nichts geändert. Die TLS-spezifische Bewertung steht in TR-02102-2 und sollte dort gegengeprüft werden.
 - **`webpki` – niedrig.** Klassische Signaturen sind erst angreifbar, wenn ein Quantencomputer existiert; Mitschneiden hilft hier nicht. Die Umstellung (laut TR bis 2035) liegt bei Browser-Herstellern und Zertifizierungsstellen; Alias hält Electron aktuell.
 - **`vault`, `cookies` – niedrig.** Symmetrische Verfahren mit 256-Bit-Schlüsseln gelten auch gegen Quantencomputer als ausreichend (Grover halbiert die Schlüssellänge nur). Die eigentliche Grenze ist das Windows-Konto: Wer als du angemeldet ist, kann entschlüsseln. Seit 0.32.0 fragt Alias Windows (DPAPI, über Electron `safeStorage`) nur noch einmal beim Start: Es öffnet damit einen zufälligen 256-Bit-Schlüssel (`account.bin`) und verschlüsselt seine Dateien selbst mit AES-256-GCM (`src/main/account-crypt.js`). Dateien der früheren Versionen stellt Alias beim ersten Start um und liest jede zur Kontrolle zurück. Der Grund: Electron 46 entfernt die bisherigen synchronen Aufrufe.
 - **`library` – niedrig.** Die Bibliothek speichert Originale – deshalb AES-256-GCM (Vertraulichkeit und Unverändertheit) mit einem eigenen Schlüssel, der nur DPAPI-verschlüsselt auf der Platte liegt. Wie bei `vault` ist die Grenze das Windows-Konto. Kann das Konto den Schlüssel nicht öffnen, wird nichts überschrieben: Die alte Bibliothek bleibt liegen, eine neue kann eine Sicherung laden.
@@ -43,7 +43,7 @@ Die maschinenlesbare Fassung ist [`cbom.cdx.json`](cbom.cdx.json) (CycloneDX 1.6
 
 ## Messungen (offline, reproduzierbar)
 
-- `npm run smoke:shield` startet einen lokalen TLS-Server, der **nur** X25519MLKEM768 akzeptiert, und einen, der nur X25519 kann, und prüft, dass Alias beide richtig erkennt und anzeigt. Schlägt das fehl, hat ein Electron-Update etwas am Schlüsselaustausch geändert.
+- `npm run smoke:shield` startet einen lokalen TLS-Server, der **nur** X25519MLKEM768 akzeptiert, und lädt von dort eine Seite in einem Browser-Tab und eine in einem pseudonymisierten Dienst. Schlägt das fehl, hat ein Electron-Update etwas am Schlüsselaustausch geändert.
 - Electron 45.6.2 (Node 24.23): Ed25519, ML-DSA-65, ML-DSA-87 und ML-KEM-768 verfügbar; SLH-DSA nicht. Node 26 (OpenSSL 3.5): zusätzlich SLH-DSA.
 - `npm run smoke:shield` (Schritt 26) prüft die Updates gegen einen lokalen Server mit eigens erzeugten Schlüsseln: verändertes Manifest, fremder Schlüssel, beschädigter Download, gültiges Update, Start des Installers; `test/updater.test.js` dasselbe ohne Electron.
 

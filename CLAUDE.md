@@ -94,8 +94,14 @@ messages, a red `.section-unread` counter like a tab row's.
 `tab.pinned`, own names via `customTitle`, settings `sidebarCollapsed`,
 `sidebarSections` (folded sections) and `sidebarWidth` (`config.SIDEBAR_MIN`
 …`SIDEBAR_MAX`, `#sidebar-resizer`: drag, dblclick, arrow keys; dragged
-far left it collapses). Ctrl+1–9 and Ctrl+Tab follow `sidebarOrder`, and
-so does the tab shown after the active one closes (`store.remove`).
+far left it collapses). Ctrl+1–8 (Ctrl+9: the last) and Ctrl+Tab follow
+`sidebarOrder`. Where tabs open and which one follows a closed one is as in
+Chrome (`tabflow.js`): behind the page they came from and back to it, else
+the neighbour (`store.remove`). Ctrl+Shift+T reopens closed browser tabs
+(`TabFlow.remember`: memory only, never private ones, forgotten on lock).
+A press of the mouse switches tabs, the middle button closes browser tabs,
+unpinned browser tabs have a × (`.close`). Rows are kept and updated, never
+all rebuilt, and nothing in the list may move while a tab is dragged.
 While the sidebar is dragged the views are hidden behind a *quiet* overlay
 (`enterOverlay(true)`: snapshot, title bar unchanged) so the pointer never
 lands in a page; the drag listens on `window`, not via pointer capture.
@@ -279,8 +285,21 @@ Leiste" (panel "Pseudonymisierung"); "privater Tab" (never "Wegwerf-Tab";
 "Wegwerf-VM" is the Windows Sandbox); "zurückholen" for placeholders →
 real values (never "zurückverwandeln"); "Dienst hinzufügen" (Ctrl+N, + button,
 dialog, first steps, shortcut list), "Dienst bearbeiten" for a service and
-"Tab bearbeiten" for a browser tab; "Tab schließen" (Ctrl+W, tab menu;
+"Tab bearbeiten" for a browser tab; "Tab schließen" (×, Ctrl+W, tab menu;
 services/artifacts ask first).
+
+Shortcuts (`src/main/shortcuts.js`): `commandFor` says what a key means and
+whether it is `reserved` (new tab, close, switch, lock, F6: Alias acts at
+once). All others go to the page first, as in Chrome: an invisible menu with
+`MENU_KEYS` tells main that the page left the key alone (`KeyRoute`). A new
+shortcut goes there, in `SHORTCUTS` (help) and in both manuals. Never act on
+such a key in our renderer as well.
+
+Address bar: at rest `#address-shown` shows the address in short, the host
+brought out, over the real field (`#address-input`), which has the whole
+address as soon as it has the focus. Completion knows only the hosts open
+since the start (`knownHosts`, memory only, never of private tabs). An empty
+tab shows `#newtab-state`, whose box only leads to the address bar.
 
 Keyboard and focus (renderer.js): `cover(reason, nodes)` / `uncover` make
 parts `inert` – sheets cover `#sidebar` + `#main` (`showSheet` remembers
@@ -473,6 +492,9 @@ overwrites the clipboard.
 | Path | Role |
 | --- | --- |
 | `src/main/main.js` | Lifecycle, window, shortcuts, `actions.*`, state broadcast, preview requests |
+| `src/main/shortcuts.js` | What a key means (`commandFor`) and who gets it first, the page or Alias (`MENU_KEYS`, `KeyRoute`); Electron-free, unit-tested |
+| `src/main/tabflow.js` | Where a new tab goes, which one follows a closed one, tabs closed last (`TabFlow`, memory only); Electron-free, unit-tested |
+| `src/main/link-bubble.js` | The address of the link under the pointer, in a small `WebContentsView` of our own at the lower edge of the page (`src/renderer/link.*`); in protected tabs as the page has it, with placeholders |
 | `src/main/first-show.js` | `whenReadyToShow`: shows a window created with `show: false`, also where `ready-to-show` never comes (Wayland); Electron-free, unit-tested |
 | `src/main/bring-forward.js` | `bringForward`: window to the front with the keyboard (second start, notification click, question before quitting), also under Wayland; Electron-free, unit-tested |
 | `src/main/config.js` | Constants (paths, hosts, partitions, search engines, theme) |
@@ -503,8 +525,7 @@ overwrites the clipboard.
 | `src/main/file-open.js` | Opening a file with its program or showing it in Explorer, for every place in Alias (checked path, error notice); Electron-free, unit-tested |
 | `src/main/downloads.js` | Downloads (in-memory list, progress, pause/resume), risky files held until confirmed, Mark-of-the-Web, "open in sandbox" |
 | `src/main/sandbox.js` | Windows Sandbox: copies a file to `%TEMP%\adk-sandbox-*`, writes a `.wsb` (no network/clipboard, read-only folder), launches `WindowsSandbox.exe`; `launch` is replaceable for tests |
-| `src/main/connection-info.js` | TLS key-exchange group per tab via CDP `Network.responseReceived` → `securityDetails`; shown as "PQ" |
-| `src/main/crypto-policy.js` | Electron-free: `classifyKeyExchange`, crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
+| `src/main/crypto-policy.js` | Electron-free: crypto `INVENTORY`, `buildCbom` (source of `docs/CRYPTO.md` / `docs/cbom.cdx.json`) |
 | `src/main/integrity.js` | Electron-free: SHA-256 check of model files against `model-assets.json` (used by `recognizer.js` on every served asset) |
 | `src/main/permissions.js`, `menus.js`, `ipc.js` | Permission prompts, native menus, all IPC |
 | `src/main/ask.js` | Questions in Alias's own dialog (`#ask` in our UI) instead of Windows message boxes |
@@ -522,7 +543,7 @@ overwrites the clipboard.
 | `scripts/eval.js`, `eval-core.js`, `test/corpus/` | Detection measured against an annotated corpus (main corpus `de*.txt`: `de.txt` grows with the rules, `de-chat.txt`/`de-dokumente.txt` are realistic prompts and documents; `kontrolle.txt` and the blind `kontrolle2.txt` are never tuned on; English: `en.txt` grows with the rules, `en-chat.txt`/`en-documents.txt`, the blind `kontrolle-en.txt` is never tuned on; French and Spanish the same way: `fr.txt`/`es.txt`, `fr-chat.txt`/`fr-documents.txt`, `es-chat.txt`/`es-documents.txt`, the blind `kontrolle-fr.txt`/`kontrolle-es.txt`); `test/eval.test.js` holds the floors |
 | `src/model-host/` | Hidden page that runs Transformers.js + ONNX Runtime Web (WASM) |
 | `src/preload/ui.js` | `window.dock` API for our own UI only |
-| `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
+| `src/preload/tab.js` | Tabs: notification click hook, camera/mic/screen live mark (`tab:media`) and muting the microphone (`tab:mic`); with `--adk-shield` also on-screen restore, typed/submit signals, copy (main frame), composer and file drop/paste (all frames) |
 | `src/renderer/` | Our UI: sidebar (global switch in the header, sections, pin, rename, row switches, rail, resizer), top bar with breadcrumb, find bar, right panel `#composer` (rail when folded), settings/help page `#page`, the page "Dokumente" `#docs` (the library), the Lesemodus `#reader`, popover, preview. Strict CSP. `test/renderer.test.js` runs index.html, renderer.js and editor.js in a stand-in for the page (`test/helpers/page.js`: no layout, no real typing) |
 | `model-assets.json`, `pdfjs-assets.json`, `dictionaries-assets.json` | Sources, sizes and SHA-256 of the model files, of pdf.js and of the spell-check dictionaries (`vendor/` is not in git) |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `third_party/licenses/` | Alias' own license (GPL-3.0-only, unchanged text) and every shipped third-party component with its license |
@@ -563,6 +584,12 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
     there, asked about and loaded after a yes; a form being sent is never
     stopped (the tab preload reports `tab:submitting`), its data would be
     lost. Tabs in the background are not asked.
+  - **Closing a page that asks** (`mayClose`): the same question before the
+    tab goes, only for the tab on screen.
+  - **Name and password for a page** (HTTP 401/407, `app.on('login')` →
+    `onLogin`): `ask` with two `fields`, the answer goes to Chromium only.
+  - **No network:** a page that did not load for that reason is tried again
+    (`retries`, growing pauses; not while the user stopped it).
   - **A page that hangs** (`unresponsive`) → `onHung`: a notice with
     "Seite neu starten" (`tabs.restart`).
   - **Client certificates**: `client-cert.js`, see the table above.
@@ -630,10 +657,9 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
   (preview `reviews`, upload sheets, screen picker) end as "cancel" when
   the UI crashes or reloads (`cancelWaiting` in main.js, smoke checks it);
   after a crash the UI reloads once.
-- PQ display (`connection-info.js`): in protected tabs it only listens to
-  the shield's debugger. In other tabs it attaches the debugger itself and
-  enables `Network` only until the page host's response is seen. Nothing
-  else may use the debugger of an unprotected tab (one client per tab).
+- Quantum-safe key exchange (X25519MLKEM768) is Chromium's own default and
+  is not shown anywhere: the "PQ" label led to questions only and went with
+  0.39.0. Smoke step 14 loads a page from a server that accepts nothing else.
 - Crashes (`render-process-gone` in tabs.js): the address that failed or
   was loading (`e.attempt`, `error.retry`) stays in the address bar and
   is what `reload` tries; Alias reloads once by itself (`retryCrashed`,
@@ -682,9 +708,9 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 - Offline tests for https use `scripts/fixtures/test-tls.*` (self-signed,
   trusted only via `setCertificateVerifyProc` inside the smoke test) and
   `host-resolver-rules` mapping `*.test` to 127.0.0.1;
-  `websec.treatPortAsHttpForTests(port)` stands in for port 80. Two more
-  servers (`ecdhCurve: 'X25519MLKEM768'` / `'X25519'`) test the PQ display;
-  if it fails after an Electron update, TLS changed.
+  `websec.treatPortAsHttpForTests(port)` stands in for port 80. One more
+  server (`ecdhCurve: 'X25519MLKEM768'` only) tests the quantum-safe key
+  exchange; if that step fails after an Electron update, TLS changed.
 
 ## Video conferences and media
 
@@ -711,8 +737,18 @@ While a sheet (popover, preview, panel) is open, the views are hidden and a
 - Live mark: the tab preload (main frame, every tab with a preload)
   wraps `getUserMedia`/`getDisplayMedia` in the main world, counts live
   tracks per kind and reports `tab:media` (three booleans) →
-  `tabs.setMedia` → `status.media` → red `.live-mark` in the sidebar row.
-  Plain artifact tabs have no preload and no mark.
+  `tabs.setMedia` → `status.media` → in the sidebar row `.mic-btn` for the
+  microphone, the neutral `.live-mark` for camera and screen. Plain artifact
+  tabs have no preload and no mark.
+- Muting the microphone (`.mic-btn`, key M; grey = the page hears you, red and
+  crossed out = muted): `tabs.setMicMuted` → `tab:mic` → the wrapper switches
+  the native `enabled` of every microphone track off, copies and later
+  recordings included; the page reads back what it set itself. A stream
+  reaches the page only once `tab:mic-muted` has answered. The state is per
+  tab, kept over reloads. This is the user's own microphone: the one thing
+  besides the shield that changes what a page gets. Smoke `micStep` measures
+  the silence in the page. The speaker (`.audio-btn`, the tab's sound) never
+  stands beside the microphone: two icons were taken for one.
 - No Widevine/DRM (Electron has no CDM; would need the castLabs fork and
   VMP signing). Users open such sites with "Im Standardbrowser öffnen".
 
@@ -1335,8 +1371,6 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
   With the composer on, the page never has the real text to send there.
   WebRTC data channels are neither rewritten nor watched (video calls need
   WebRTC); `WebTransport` is removed from protected tabs' pages.
-- HTTP authentication (401/407 with the browser's own sign-in window) has
-  no dialog in Alias yet: Electron cancels it, the page shows its 401.
 - The question "Diese Seite verlassen?" for a navigation the page starts
   itself loads the new address afresh after a yes (GET, with the Referer):
   a form is recognised by its submit event; one sent by script
@@ -1347,8 +1381,8 @@ could choose) and uses those of its language (`AliasDicts[lang]`).
 - Prompt endpoints in `src/protect/providers.js` are unofficial and may change;
   the generic typed/submit detection still applies then.
 - Notifications shown by a service worker are not covered by the click hook.
-- The live mark only sees media the main frame asks for, not cross-origin
-  iframes. Google refusing embedded browsers (sign-in) stays as it is:
+- The live mark and the microphone button only see media the main frame asks
+  for, not cross-origin iframes: there the microphone cannot be muted in Alias. Google refusing embedded browsers (sign-in) stays as it is:
   Google always gets Electron's own user agent. Browser tabs keep it too,
   so a site there that checks it (sometimes Teams) may refuse; open it as
   a service.

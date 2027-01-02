@@ -145,6 +145,11 @@ class Store {
     if (this.retry.unref) this.retry.unref();
   }
 
+  /** What saveSoon() still holds back is written now (Alias quits). */
+  flush() {
+    if (this.retry) this.save();
+  }
+
   write() {
     fs.mkdirSync(this.dir, { recursive: true });
     // Private tabs live in memory only: nothing about them reaches the disk.
@@ -220,10 +225,12 @@ class Store {
     return tab;
   }
 
-  remove(id) {
+  /** next: the tab to show instead if it was the one on screen (else its neighbour). */
+  remove(id, { next: wanted = null } = {}) {
     const tab = this.find(id);
     if (!tab) return;
-    if (this.data.activeId === id) {
+    if (this.data.activeId === id && wanted !== id && this.find(wanted)) this.data.activeId = wanted;
+    else if (this.data.activeId === id) {
       // The neighbour as the sidebar shows it, first within its section.
       const order = sidebarOrder(this.data.tabs);
       const section = order.filter((x) => sectionOf(x) === sectionOf(tab));
@@ -247,7 +254,8 @@ class Store {
   setActive(id) {
     if (this.data.activeId === id || !this.find(id)) return;
     this.data.activeId = id;
-    this.save();
+    // Not at once: waiting for the disk would hold up every switch of tabs.
+    this.saveSoon();
   }
 
   // --------------------------------------------------------- permissions ---

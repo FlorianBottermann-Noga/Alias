@@ -24,6 +24,7 @@ module.exports = {
     ui: path.join(ROOT, 'src', 'renderer', 'index.html'),
     tip: path.join(ROOT, 'src', 'renderer', 'tip.html'),
     field: path.join(ROOT, 'src', 'renderer', 'field.html'),
+    link: path.join(ROOT, 'src', 'renderer', 'link.html'),
     uiPreload: path.join(ROOT, 'src', 'preload', 'ui.js'),
     tabPreload: path.join(ROOT, 'src', 'preload', 'tab.js'),
   },

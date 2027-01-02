@@ -277,3 +277,29 @@ test('a readable file loads as before and is written in one step', () => {
   assert.equal(again.blocked, false);
   assert.equal(again.tabs.length, 1);
 });
+
+test('which tab is shown is written a moment later, at the latest when Alias quits', () => {
+  const dir = tempDir();
+  const store = new Store(dir);
+  const a = store.add({ url: 'https://example.org/a' });
+  store.add({ url: 'https://example.org/b' });
+  store.setActive(a.id);
+  assert.notEqual(read(dir).activeId, a.id);
+  store.flush();
+  assert.equal(read(dir).activeId, a.id);
+  let writes = 0;
+  store.write = () => { writes += 1; };
+  store.flush();
+  assert.equal(writes, 0, 'nothing waits');
+});
+
+test('the tab shown after one closes: the one asked for, else the neighbour', () => {
+  const store = new Store(tempDir());
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => store.add({ url: `https://example.org/${x}` }));
+  store.setActive(c.id);
+  store.remove(c.id, { next: a.id });
+  assert.equal(store.activeId, a.id);
+  store.remove(a.id, { next: 'gone' });
+  assert.equal(store.activeId, b.id);
+  store.flush();
+});

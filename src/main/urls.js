@@ -298,7 +298,19 @@ function shouldRetryCrash(reason, lastRetryAt, now) {
   return !lastRetryAt || now - lastRetryAt >= CRASH_RETRY_GAP_MS;
 }
 
+// Errors of a page load that pass by themselves: no network, a name that
+// cannot be looked up, a server that does not answer. Not among them: refused
+// certificates, a request the shield blocked, an address that does not exist.
+const PASSING_ERRORS = new Set([-7, -21, -100, -101, -102, -104, -105, -106, -109, -118, -130, -137, -324]);
+const RETRY_STEPS_MS = [5, 15, 30, 60, 300].map((n) => n * 1000);
+
+/** How long to wait before a page that failed to load is tried again, or null for not at all. */
+function loadRetryDelay(code, tries) {
+  return PASSING_ERRORS.has(code) ? RETRY_STEPS_MS[Math.min(tries, RETRY_STEPS_MS.length - 1)] : null;
+}
+
 module.exports = {
+  loadRetryDelay,
   CRASH_RETRY_GAP_MS,
   shouldRetryCrash,
   isLocalHost,

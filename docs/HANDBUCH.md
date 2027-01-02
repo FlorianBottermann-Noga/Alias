@@ -9,9 +9,17 @@ Alles, was Alias kann, ausführlich. Die kurze Fassung steht in der [README](../
 - **KI-Assistenten:** Schnellauswahl für ChatGPT, Claude, Gemini, Le Chat (Mistral), Perplexity und DeepL. Die Pseudonymisierung ist bei jedem neuen Tab zunächst aus; du schaltest sie beim Hinzufügen oder später in der Seitenleiste ein.
 - **Dienste:** WhatsApp, Gmail, Outlook, Google Kalender, Google Drive, Google Docs, LinkedIn, Telegram, Teams, Slack oder jede andere Web-Adresse. Jeder Dienst-Tab hat seine eigene, abgeschottete Anmeldung; derselbe Dienst lässt sich für ein zweites Konto noch einmal hinzufügen („WhatsApp 2“).
 - **Dienste melden sich als Chrome:** Manche Web-Apps (z. B. WhatsApp Web) starten nur, wenn sie Chrome erkennen. Dienst-Tabs schicken deshalb die Kennung von Chrome: mit der Version des Chromium, das in Alias steckt, und ohne den Zusatz „Electron“. Google und KI-Dienste bekommen die unveränderte Kennung.
-- **Browser-Tabs** mit Adressleiste: Ein neuer Tab ist leer und lädt nichts, bis du eine Adresse oder einen Suchbegriff eingibst. Browser-Tabs merken sich die zuletzt geöffnete Adresse. Links, die ein neues Fenster öffnen, werden zu neuen Tabs. Auch Browser-Tabs lassen sich pseudonymisieren.
+- **Browser-Tabs** mit Adressleiste: Ein neuer Tab ist leer und lädt nichts, bis du eine Adresse oder einen Suchbegriff eingibst. Browser-Tabs merken sich die zuletzt geöffnete Adresse. Links, die ein neues Fenster öffnen, werden zu neuen Tabs. Auch Browser-Tabs lassen sich pseudonymisieren. Die Bedienung kennst du aus Chrome:
+  - **Schließen:** mit dem **×** am Tab, mit der mittleren Maustaste oder mit `Strg+W`. Danach erscheint der Tab, aus dem er geöffnet wurde, sonst sein Nachbar. Meldet eine Seite nicht gespeicherte Eingaben, fragt Alias vorher.
+  - **Wieder öffnen:** `Strg+Umschalt+T` holt geschlossene Browser-Tabs zurück, mit ihren früheren Seiten und an ihren alten Platz (bis zu 15, bis zum Beenden; geschützte Tabs nur mit ihrer letzten Seite, private gar nicht).
+  - **Links in neuen Tabs** erscheinen direkt unter der Seite, aus der sie kommen: `Strg`+Klick oder die mittlere Maustaste im Hintergrund, mit `Strg+Umschalt`+Klick gleich im Vordergrund. Du kannst einen Link auch auf die Seitenleiste ziehen.
+  - **Link-Ziel:** Zeigst du auf einen Link, steht seine Adresse unten links.
+  - **Adressleiste:** Sie zeigt die Adresse kurz und hebt den Namen der Seite hervor. Beim Hineinklicken siehst du sie ganz. Beim Tippen ergänzt Alias Seiten, die du seit dem Start offen hattest. Gespeichert wird davon nichts. `Alt+Enter` öffnet in einem neuen Tab, `Esc` stellt die Adresse wieder her.
+  - **Zurück und Vor:** Ein Rechtsklick oder langes Drücken auf die Pfeile zeigt die früheren Seiten des Tabs zur Auswahl.
+  - **Mehrere Tabs:** Das Menü eines Browser-Tabs (Rechtsklick) kann ihn duplizieren, die anderen schließen oder alle darunter.
+  - **Kein Internet:** Kommt eine Seite deshalb nicht, versucht Alias es von selbst noch einmal.
 - **Seitenleiste in Bereichen:** **Angeheftet** (erscheint, sobald du etwas anheftest), **Dienste** (Dienste, KI-Assistenten, Claude-Artefakte; `+` fügt einen hinzu, solange er leer ist, steht dort „Klicke auf +, um einen Dienst hinzuzufügen.“) und **Browser-Tabs** (`+` öffnet einen neuen). Jeder Bereich lässt sich zuklappen.
-  - **Anheften:** Tab in den Bereich „Angeheftet“ ziehen oder Rechtsklick → *Anheften*. Zurückziehen oder *Nicht mehr anheften* hebt es auf. `Strg+1` … `Strg+9` zählen in der Reihenfolge der Seitenleiste.
+  - **Anheften:** Tab in den Bereich „Angeheftet“ ziehen oder Rechtsklick → *Anheften*. Zurückziehen oder *Nicht mehr anheften* hebt es auf. `Strg+1` … `Strg+8` zählen in der Reihenfolge der Seitenleiste, `Strg+9` ist der letzte Tab.
   - **Umbenennen:** Doppelklick auf den Namen, `F2` oder Rechtsklick → *Umbenennen*. Enter übernimmt, Esc bricht ab; ein leerer Name nimmt wieder den Titel der Seite.
   - **Schalter pro Eintrag:** Jeder Tab hat in der Seitenleiste einen eigenen Schalter für die Pseudonymisierung (der Tab lädt beim Umschalten neu).
   - **Breite:** Den rechten Rand der Seitenleiste mit der Maus ziehen (200–460 Pixel). Doppelklick auf den Rand stellt die Standardbreite wieder her; mit der Tastatur: Rand mit Tab ansteuern, dann ←/→. Die Breite wird gespeichert.
@@ -31,7 +39,7 @@ Alles, was Alias kann, ausführlich. Die kurze Fassung steht in der [README](../
 - **Lesemodus** für Browser-Tabs (Buch-Symbol oben rechts oder `F9`): zeigt einen Artikel wie eine Buchseite. Du siehst nur den Text und die Bilder des Artikels, ohne Werbung, Navigation, Seitenleisten und Skripte. Unter **Aa** stellst du Schriftgröße, Schrift (Buchschrift oder schlicht) und Farben (hell, warm, dunkel) ein und schaltest die Bilder aus. **Inhalt** springt zu einer Zwischenüberschrift. Alias liest die Seite erst bei deinem Klick und verändert sie nicht. Bilder lädt Alias erst, wenn du in ihre Nähe blätterst, ohne Cookies und ohne Absenderangabe. Links im Text öffnen im selben Tab, `Esc` führt zurück zur Seite.
 - Beim Start laden alle Tabs nacheinander im Hintergrund, damit die Ungelesen-Zähler sofort stimmen.
 - Suchen auf der Seite (`Strg+F`), Zoom, Vor/Zurück, Laden stoppen (`Esc`), Drucken (`Strg+P`), **Als PDF speichern**, Ton aus/an pro Tab (Lautsprecher-Symbol erscheint, sobald ein Tab Ton abspielt), Entwicklerwerkzeuge (`F12`, erst nach Einschalten unter *Einstellungen → Tabs*), Site-Icons in der Seitenleiste.
-- **Downloads** mit Fortschritt (Symbol unten in der Seitenleiste neben dem Zahnrad, immer da, oder `Strg+Umschalt+J`): anhalten, fortsetzen, abbrechen, öffnen, im Ordner zeigen, den Ordner „Downloads“ öffnen. Ein Punkt am Symbol zeigt eine fertige Datei. Die Liste gilt nur bis zum Beenden.
+- **Downloads** mit Fortschritt (Symbol unten in der Seitenleiste neben dem Zahnrad, immer da, oder `Strg+J`): anhalten, fortsetzen, abbrechen, öffnen, im Ordner zeigen, den Ordner „Downloads“ öffnen. Ein Punkt am Symbol zeigt eine fertige Datei. Die Liste gilt nur bis zum Beenden.
 - Benachrichtigungen anklicken öffnet den passenden Tab; Ungelesen-Zähler in der Seitenleiste und auf dem Taskleisten-Symbol.
 - Berechtigungen wie im Browser: einmal fragen, Entscheidung pro Seite merken. *Freigaben zurücksetzen* im Tab-Menü vergisst diese Entscheidungen für den Tab. Die Seite fragt dann wieder. Welche Freigaben gemerkt sind, steht unter *Einstellungen → Tabs*.
 - Helles und dunkles Design, folgt dem System; das Logo wechselt mit (im hellen Design schwarz-grau, im dunklen weiß-grau, auch in der Taskleiste). Gestaltungsregeln: [docs/DESIGN.md](DESIGN.md).
@@ -42,7 +50,7 @@ Browser-Tabs sind für beliebige Seiten gedacht und deshalb zusätzlich abgesich
 
 - **HTTPS zuerst:** Eine `http://`-Adresse wird zuerst verschlüsselt (`https://`) versucht. Klappt das nicht, warnt der Tab („Keine sichere Verbindung“) und lädt die unverschlüsselte Seite erst, wenn du **Trotzdem unsicher laden** wählst. Das gilt für diese Adresse bis zum Beenden. Geräte im eigenen Netz (Router, NAS, `localhost`, `192.168.…`) bleiben bei http.
 - **Anzeige in der Adressleiste:** Schloss bei verschlüsselten Seiten, rotes **Nicht sicher** bei unverschlüsselten Seiten im Internet.
-- **Quantensicher verschlüsselt:** Ein grünes **PQ** am Schloss heißt, die Seite nutzt den hybriden Schlüsselaustausch X25519MLKEM768, so wie das BSI es empfiehlt. Am Schloss selbst steht nur „Verschlüsselt“; was dahinter steckt, erklärt die Hilfe. Ohne PQ ist die Verbindung klassisch verschlüsselt: heute sicher, aber mitgeschnittene Daten könnten mit einem künftigen Quantencomputer lesbar werden („Store now, decrypt later“). Ob eine Seite das anbietet, entscheidet ihr Server. Bei Diensten, KI und Artefakten steht das Schloss neben dem Titel; die Pseudonymisierung zeigt die Verbindung auch an.
+- **Quantensicher verschlüsselt:** Alias nutzt von selbst den hybriden Schlüsselaustausch X25519MLKEM768, wo eine Seite ihn anbietet, so wie das BSI es empfiehlt. Du musst dafür nichts tun, und Alias zeigt es nicht eigens an: Am Schloss steht nur „Verschlüsselt“. Bietet eine Seite ihn nicht an, ist die Verbindung klassisch verschlüsselt: heute sicher, aber mitgeschnittene Daten könnten mit einem künftigen Quantencomputer lesbar werden („Store now, decrypt later“). Bei Diensten, KI und Artefakten steht das Schloss neben dem Titel.
 - **Ungültige Zertifikate** (abgelaufen, falscher Name, selbst ausgestellt) werden blockiert. Ein „Trotzdem fortfahren“ gibt es nicht.
 - **Fenster, die eine Seite von selbst öffnet,** blockiert Alias und sagt es dir. Mit **Trotzdem öffnen** holst du so ein Fenster als Tab nach. Fenster, die du mit einem Klick selbst öffnest, kommen wie gewohnt.
 - **Seite verlassen?** Meldet eine Seite, dass Eingaben verloren gehen können, fragt Alias nach, bevor es die Seite neu lädt oder verlässt.
@@ -69,7 +77,8 @@ Webbasierte Konferenzen (Jitsi, Zoom im Browser, Webex, Google Meet, BigBlueButt
 
 - **Kamera und Mikrofon:** Die Seite fragt einmal, Alias merkt sich deine Antwort je Seite (zurücksetzen: Tab-Menü → *Freigaben zurücksetzen*). In Tabs mit Pseudonymisierung fragt Alias jedes Mal, mit dem Hinweis, dass Ton und Bild nicht pseudonymisiert werden.
 - **Bildschirm teilen:** Alias zeigt eine eigene Auswahl: einen **Tab** (auch einen anderen als den der Konferenz, mit seinem Ton), ein **Fenster** oder einen **ganzen Bildschirm** (wahlweise mit dem Ton des Computers). Ohne deine Auswahl wird nichts geteilt; Alias selbst steht nicht in der Liste. Teilen geht nur auf `https://`-Seiten. In Tabs mit Pseudonymisierung warnt die Auswahl: Was zu sehen ist, wird nicht pseudonymisiert.
-- **Rotes Symbol in der Seitenleiste:** Der Tab nutzt gerade Kamera, Mikrofon oder teilt den Bildschirm, auch wenn du in einem anderen Tab bist. Bei eingeklappter Leiste bekommt sein Symbol einen roten Ring.
+- **Mikrofon stummschalten:** Hört eine Seite dein Mikrofon, steht neben ihrem Tab ein graues Mikrofon. Ein Klick schaltet dich stumm: Es wird rot und durchgestrichen, und die Seite bekommt nur noch Stille. Ein zweiter Klick schaltet es wieder ein. Das geht auch, wenn du in einem anderen Tab bist, und mit der Taste `M` in der Seitenleiste. Die Seite bemerkt davon nichts: Ihre eigene Anzeige sagt weiter „eingeschaltet“. Hast du dich in der Seite selbst stummgeschaltet, bleibt das Symbol grau, denn es zeigt nur, was du in Alias eingestellt hast.
+- **Kamera und Bildschirm:** Ein Symbol neben dem Tab zeigt, dass die Seite deine Kamera nutzt oder du dort deinen Bildschirm teilst.
 - **Vollbild:** Videos und geteilte Bildschirme füllen das ganze Fenster. `Esc` beendet es; ein Wechsel in einen anderen Tab, die Einstellungen oder ein Dialog auch.
 - **Bildschirm bleibt an:** Seiten dürfen verhindern, dass der Bildschirm während eines Anrufs oder Films ausgeht (Wake Lock).
 - **Bild im Bild** sollte wie im Browser funktionieren (nicht eigens getestet).
@@ -78,7 +87,7 @@ Webbasierte Konferenzen (Jitsi, Zoom im Browser, Webex, Google Meet, BigBlueButt
 
 - **Netflix, Disney+, Prime Video und Spotify** brauchen Widevine (Kopierschutz), und das hat Electron nicht. Möglich wäre es nur mit einer anderen Electron-Ausgabe (von castLabs) plus einer Freischaltung über Google. Das würde Alias an einen fremden Anbieter binden. Öffne solche Seiten per Rechtsklick auf den Tab → *Im Standardbrowser öffnen*. YouTube, Twitch, Vimeo und die Mediatheken laufen in Alias.
 - **Microsoft Teams in einem Browser-Tab** kann ablehnen: Browser-Tabs senden die unveränderte Kennung mit „Electron“ darin. Füge Teams als Dienst hinzu. Dienst-Tabs melden sich als Chrome. Mit Teams selbst ist das nicht geprüft.
-- **Das rote Symbol** sieht nur, was die Seite selbst anfordert, nicht eingebettete Rahmen fremder Seiten (iframes).
+- **Die Symbole für Mikrofon, Kamera und Bildschirm** sehen nur, was die Seite selbst anfordert, nicht eingebettete Rahmen fremder Seiten (iframes). Schalte dich dort in der Seite selbst stumm.
 
 ## Die Pseudonymisierung
 
@@ -228,42 +237,53 @@ Alias ist mit Tastatur, Screenreader, Vergrößerung und den Kontrastdesigns von
 | Kürzel | Aktion |
 | --- | --- |
 | `Strg+T` | Neuer Browser-Tab |
+| `Strg+W` oder `Strg+F4` | Tab schließen |
+| `Strg+Umschalt+T` | Geschlossenen Tab wieder öffnen |
 | `Strg+Umschalt+N` | Neuer privater Tab |
 | `Strg+N` | Dienst hinzufügen |
 | `Strg+Umschalt+A` | Tabs durchsuchen |
-| `Strg+Umschalt+J` | Downloads |
+| `Strg+J` | Downloads |
 | `Strg+P` | Drucken |
 | `Esc` (auf der Seite) | Laden stoppen |
 | `F1` | Hilfe |
 | `F9` | Lesemodus ein/aus (Browser-Tab) |
-| `F12` | Entwicklerwerkzeuge, wenn du sie unter *Einstellungen › Tabs* einschaltest |
+| `F11` | Vollbild |
+| `F12` oder `Strg+Umschalt+I` | Entwicklerwerkzeuge, wenn du sie unter *Einstellungen › Tabs* einschaltest |
 | `Strg+,` | Einstellungen |
-| `Strg+W` | Tab schließen |
-| `Strg+L` | Adressleiste (Browser-Tab) |
+| `Strg+L`, `Strg+K`, `Strg+E` oder `Alt+D` | Adressleiste (Browser-Tab) |
+| `Alt+Enter` (in der Adressleiste) | In einem neuen Tab öffnen |
+| `Strg+Enter` (in der Adressleiste) | „www.“ und „.com“ ergänzen |
 | `F6` / `Umschalt+F6` | Zum nächsten / vorigen Bereich (Seitenleiste, Adressleiste, Seite, rechte Leiste) |
 | `Strg+Umschalt+L` | Alias sperren (mit App-Sperre) |
 | `Esc` (beim Diktat) | Diktat beenden |
 | `Strg+F` | Auf der Seite suchen |
-| `Strg+1` … `Strg+9` | Zum 1. bis 9. Tab (Reihenfolge der Seitenleiste), auch auf französischen Tastaturen ohne Umschalttaste; dort verkleinert `Strg+6` die Seite |
+| `F3` oder `Strg+G` | Nächster Treffer, mit `Umschalt` der vorige |
+| `Strg+1` … `Strg+8`, `Strg+9` | Zum 1. bis 8. Tab (Reihenfolge der Seitenleiste), zum letzten Tab, auch auf französischen Tastaturen ohne Umschalttaste; dort verkleinert `Strg+6` die Seite |
 | `Strg+Umschalt+B` | Seitenleiste ein-/ausklappen |
 | `F2` | Umbenennen, was gewählt ist: einen Tab, ein Dokument oder einen Ordner |
 | `Entf` | Den gewählten Tab schließen, das gewählte Dokument oder den gewählten Ordner löschen |
 | `Umschalt+F10` | Das Menü der gewählten Zeile öffnen, wie mit einem Rechtsklick |
 | `P` (in der Seitenleiste) | Pseudonymisierung des ausgewählten Tabs ein/aus |
+| `M` (in der Seitenleiste) | Mikrofon des ausgewählten Tabs stumm/ein |
 | `↑` / `↓` (in der Seitenleiste) | Zum vorigen / nächsten Tab |
 | `←` / `→` (in einer Auswahl wie der Schutzstufe) | Andere Möglichkeit wählen |
 | `←` / `→` (auf einem Ordner in *Dokumente*) | Ordner zuklappen / aufklappen |
-| `Strg+Tab` / `Strg+Umschalt+Tab` | Nächster / vorheriger Tab |
+| `Strg+Tab` / `Strg+Umschalt+Tab` oder `Strg+Bild↓` / `Strg+Bild↑` | Nächster / vorheriger Tab |
+| `Strg+Umschalt+Bild↓` / `Strg+Umschalt+Bild↑` | Tab in der Seitenleiste nach unten / oben schieben |
 | `Strg+R` oder `F5` | Neu laden |
+| `Strg+Umschalt+R`, `Strg+F5` oder `Umschalt+F5` | Neu laden, auch alles Zwischengespeicherte |
 | `Alt+←` / `Alt+→` | Zurück / Vor |
 | `Strg +` / `Strg -` / `Strg+0` | Zoom |
 | `Enter` / `Esc` (in der Vorschau) | Geschützt senden / Abbrechen |
+
+Belegt eine Seite ein Kürzel selbst, etwa `Strg+F` oder `Strg+K` in einer Web-App, bekommt sie es wie in Chrome. Neuer Tab, Schließen, Wieder öffnen und der Wechsel zwischen den Tabs gehören immer Alias.
 
 ## Anmeldung
 
 Du meldest dich selbst an, direkt beim Anbieter. Alias gibt nie Zugangsdaten für dich ein.
 
 - „Mit Google / Apple / Microsoft fortfahren“ öffnet ein kleines Anmeldefenster in Alias (der Anbieter gibt das Ergebnis an die Seite zurück, die es geöffnet hat). Alle anderen Fenster-Links gehen in Dienst-Tabs in deinen normalen Browser.
+- Fragt eine Seite Name und Passwort über ein Fenster des Browsers ab (HTTP-Authentifizierung, zum Beispiel manche Router und Netzlaufwerke), zeigt Alias dafür ein eigenes Fenster. Es nennt die Adresse und warnt, wenn die Verbindung nicht verschlüsselt ist. Alias speichert diese Angaben nicht.
 - Abmelden pro Tab: Rechtsklick → **Abmelden…**. Überall: **Einstellungen › Sicherheit und Datenschutz › Anmeldedaten löschen**
 
 ## Nutzungsbedingungen der Dienste
@@ -319,9 +339,8 @@ Die installierte Programmdatei ist gehärtet (Electron-Fuses): Sie lässt sich n
 - Der Tracking-Schutz sperrt Cookies, die Drittanbieter über Anfragen senden und setzen. Skripte in eingebetteten Seiten (`document.cookie`, lokaler Speicher) erfasst er nicht vollständig, und Werbung selbst wird nicht ausgeblendet. Für Artikel gibt es den Lesemodus. Für mehr Schutz: privater Tab.
 - Es gibt keine Prüfung gegen Listen gefährlicher Seiten (Safe Browsing), weil dafür besuchte Adressen an einen Dienst gehen müssten. Unter Windows prüft SmartScreen Downloads beim Öffnen.
 - Keine Erweiterungen, kein Verlauf, keine Synchronisierung. Das Setup für Windows ist noch nicht per Authenticode signiert. Deshalb warnt SmartScreen, wenn du es mit einem Browser herunterlädst.
-- Die PQ-Anzeige gilt für die Verbindung zur Seite selbst (ihre Adresse), nicht für jeden eingebetteten Inhalt. Erzwingen lässt sich quantensichere Verschlüsselung nicht: Electron bietet keine Auswahl der Verfahren, und viele Seiten wären sonst nicht erreichbar.
+- Erzwingen lässt sich quantensichere Verschlüsselung nicht: Electron bietet keine Auswahl der Verfahren, und viele Seiten wären sonst nicht erreichbar.
 - Benachrichtigungen, die ein Dienst über einen Service Worker anzeigt, öffnen beim Anklicken nicht automatisch den Tab.
-- Videokonferenzen und Streaming: kein Kopierschutz (Netflix & Co.), Teams besser als Dienst, rotes Symbol nur für die Seite selbst. Siehe *Videokonferenzen und Streaming → Was nicht geht*.
+- Videokonferenzen und Streaming: kein Kopierschutz (Netflix & Co.), Teams besser als Dienst, Mikrofon-Symbol nur für die Seite selbst. Siehe *Videokonferenzen und Streaming → Was nicht geht*.
 - Google lässt eingebettete Browser bei der Anmeldung teils nicht zu. Alias umgeht diese Prüfung absichtlich nicht: Google bekommt immer die unveränderte Kennung; dann hilft *Im Standardbrowser öffnen*.
 - Der Lesemodus zeigt Text, Bilder und Tabellen eines Artikels, aber keine Videos und keine eingebetteten Inhalte anderer Seiten. Seiten, die ihren Text erst beim Scrollen nachladen, zeigt er so weit, wie sie geladen sind. Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, zeigt auch der Lesemodus nur den Anfang. Bei sehr langen Seiten kann ein Teil des Textes fehlen. Alias weist dich dann unter dem Artikel darauf hin.
-- Seiten, die Name und Passwort über ein Fenster des Browsers abfragen (HTTP-Authentifizierung, zum Beispiel manche Router und Netzlaufwerke), lassen sich in Alias nicht öffnen: Dieses Fenster gibt es in Alias noch nicht.

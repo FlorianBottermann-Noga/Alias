@@ -1,5 +1,52 @@
 # Änderungen
 
+## 0.39.0 – 2027-01-02
+
+Alias bedient sich jetzt in vielen Kleinigkeiten so, wie du es aus Chrome kennst.
+
+**Mikrofon**
+
+- **Nur noch ein Symbol:** Hört eine Seite dein Mikrofon, steht neben ihrem Tab ein graues Mikrofon. Ein Klick schaltet dich stumm, dann ist es rot und durchgestrichen. Ein zweiter Klick schaltet es wieder ein.
+- **Stumm heißt jetzt stumm:** Das bisherige graue Symbol war ein Lautsprecher. Es schaltete nur den Ton des Tabs aus, dein Mikrofon lief weiter. Jetzt bekommt die Seite wirklich nur noch Stille. Ihre eigene Anzeige sagt dabei weiter „eingeschaltet“.
+- **Merkst du es nicht, erinnert dich Alias:** Nimmt eine Seite später wieder auf, während du noch stummgeschaltet bist, sagt Alias dir das.
+
+**Adressleiste**
+
+- **Das Kürzel „PQ“ neben dem Schloss ist weg.** Die quantensichere Verschlüsselung selbst bleibt: Alias nutzt sie weiter überall, wo eine Seite sie anbietet.
+- Die Adresse steht kurz da, mit hervorgehobenem Namen der Seite. Beim Hineinklicken siehst du sie ganz.
+- Beim Tippen ergänzt Alias Seiten, die du seit dem Start offen hattest. Gespeichert wird davon nichts.
+- `Alt+Enter` öffnet in einem neuen Tab, `Esc` stellt die Adresse wieder her.
+- Ein neuer Tab zeigt ein Suchfeld in der Mitte.
+
+**Tabs**
+
+- **Schließen:** mit dem × am Browser-Tab oder mit der mittleren Maustaste. Das Menü „…“ erscheint, wenn du auf den Tab zeigst, und wie bisher mit einem Rechtsklick.
+- **Wieder öffnen:** `Strg+Umschalt+T` holt geschlossene Browser-Tabs zurück. Private Tabs bleiben vergessen.
+- Links öffnen sich direkt unter der Seite, aus der sie kommen. Schließt du sie, bist du wieder dort.
+- Tabs wechseln schon beim Drücken der Maustaste. Beim Ziehen springt die Liste nicht mehr.
+- Neu im Menü eines Browser-Tabs: duplizieren, die anderen schließen, alle darunter schließen.
+- Meldet eine Seite nicht gespeicherte Eingaben, fragt Alias auch vor dem Schließen.
+
+**Seiten**
+
+- Zeigst du auf einen Link, steht seine Adresse unten links.
+- Ein Rechtsklick oder langes Drücken auf die Pfeile zeigt die früheren Seiten des Tabs.
+- Der Zoom hat dieselben Stufen wie in Chrome, auch mit zwei Fingern auf dem Touchpad.
+- Das Menü bei einem Rechtsklick kann mehr: Text ohne Formatierung einfügen, Links und Bilder speichern, Bilder kopieren.
+- Kommt eine Seite nicht, weil das Internet fehlt, versucht Alias es von selbst noch einmal.
+- Fragt eine Seite Name und Passwort über ein Fenster des Browsers ab, etwa ein Router, zeigt Alias dieses Fenster jetzt. Bisher blieb die Seite gesperrt.
+- Ton und Videos starten in Browser-Tabs erst, wenn du auf der Seite etwas angeklickt oder getippt hast.
+
+**Tastenkürzel**
+
+- Web-Apps mit eigenen Kürzeln, etwa `Strg+F` oder `Strg+K`, bekommen sie jetzt zuerst.
+- Neu sind unter anderem `F11` (Vollbild), `F3` (nächster Treffer), `Strg+Umschalt+R` (alles neu laden), `Strg+Bild↓` und `Strg+Bild↑` (Tab wechseln) und `M` in der Seitenleiste (Mikrofon).
+- **Geändert:** `Strg+9` springt zum letzten Tab. Die ganze Liste steht in der Hilfe.
+
+**Außerdem**
+
+- **Nutzungsbedingungen:** Die Berichtigung aus 0.38.2 kommt erst mit dieser Version zu dir. Alias fragt deshalb beim nächsten Start noch einmal nach deiner Zustimmung.
+
 ## 0.38.2 – 2027-01-01
 
 - **Nutzungsbedingungen berichtigt:** Dort stand noch, dass Alias den Inhalt von PDFs nicht prüft. Seit 0.22.0 pseudonymisiert Alias aber PDFs mit Text. Nicht prüfen kann es nur gescannte PDFs ohne Text. Alias fragt deshalb beim nächsten Start noch einmal nach deiner Zustimmung. An der Pseudonymisierung selbst ändert sich nichts.

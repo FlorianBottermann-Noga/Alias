@@ -9,6 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const { addressToUrl } = require('../src/main/urls');
 const { createScreenShare } = require('../src/main/screenshare');
+const { commandFor, KeyRoute } = require('../src/main/shortcuts');
+const { TabFlow } = require('../src/main/tabflow');
 
 const main = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -26,24 +28,35 @@ function run(source, result, deps) {
 
 // ------------------------------------------------------------- shortcuts ---
 
-function press(input) {
+/**
+ * A key press in a tab's page. used: the page does something with the key
+ * itself. The result: what Alias does; `done.first` when it did so before the
+ * page saw the key.
+ */
+function press(input, { used = false } = {}) {
+  const source = { isDestroyed: () => false, toggleDevTools() {} };
   const done = [];
   const say = (name) => (...args) => { done.push([name, ...args]); };
-  const handle = run(part('function handleShortcut(', '\n}\n'), 'handleShortcut', {
-    tabs: { overlayOpen: false, activateIndex: say('tab'), zoom: say('zoom'), isLoading: () => false },
-    termsAccepted: () => true, isLocked: () => false, IS_MAC: false, win: null,
-    store: { activeId: 't1', getSetting: () => false }, command: say('command'), actions: {}, appLock: null,
-  });
+  const act = (names) => Object.fromEntries(names.map((name) => [name, say(name)]));
+  const { handle, unused } = run(part('const keyRoute', 'function runShortcut(') + part('{ name, arg }, source) {', '\n}\n'),
+    '{ handle: handleShortcut, unused: keyUnused }', {
+      tabs: { overlayOpen: false, activateIndex: say('tab'), zoom: say('zoom'), isLoading: () => false, ...act(['cycle', 'reload', 'goBack']) },
+      commandFor, KeyRoute, MENU_KEYS: [], Menu: {}, APP_NAME: 'Alias',
+      termsAccepted: () => true, isLocked: () => false, IS_MAC: false, win: null, lockApp: say('lock'),
+      store: { activeId: 't1', getSetting: () => false }, command: say('command'), actions: act(['openWebTab', 'removeTab', 'reopenTab']), appLock: null,
+    });
   let handled = false;
-  handle({ preventDefault: () => { handled = true; } }, { type: 'keyDown', control: true, shift: false, alt: false, meta: false, ...input });
-  assert.equal(handled, done.length > 0);
+  handle({ preventDefault: () => { handled = true; } }, { type: 'keyDown', control: true, shift: false, alt: false, meta: false, ...input }, source);
+  if (!input.isAutoRepeat) assert.equal(handled, done.length > 0, 'what Alias takes at once, the page never sees');
+  if (done.length) done.first = true;
+  else if (!handled && !used) unused();
   return done;
 }
 
 test('Ctrl+1 to 9 and Ctrl+0 work on keyboards whose number row needs Shift (French)', () => {
   const row = ['&', 'é', '"', "'", '(', null, 'è', '_', 'ç'];
   row.forEach((key, i) => {
-    if (key) assert.deepEqual(press({ key, code: `Digit${i + 1}` }), [['tab', i]], key);
+    if (key) assert.deepEqual(press({ key, code: `Digit${i + 1}` }), [['tab', i === 8 ? -1 : i]], key);
   });
   assert.deepEqual(press({ key: 'à', code: 'Digit0' }), [['zoom', 't1', 0]]);
   // With Shift the same keys give digits there: Ctrl+Shift+8 is a list in the editor and on many pages, not a tab.
@@ -62,13 +75,32 @@ test('the place of a key never gives a second meaning to one that has a meaning'
   assert.deepEqual(press({ key: 'é' }), [], 'no code: nothing');
 });
 
+test('most keys reach the page first, and only what it leaves alone does something in Alias', () => {
+  assert.deepEqual(press({ key: 'f5' }, { used: true }), []);
+  assert.deepEqual(press({ key: 'F5', control: false }), [['reload', 't1']]);
+  assert.deepEqual(press({ key: 'F5', control: false }, { used: true }), [], 'an online editor with a use for it');
+  // No page can keep a tab open, or the user in it.
+  for (const [input, does] of [[{ key: 'w' }, 'removeTab'], [{ key: 't' }, 'openWebTab'], [{ key: 'T', shift: true }, 'reopenTab'], [{ key: 'Tab' }, 'cycle']]) {
+    const done = press(input, { used: true });
+    assert.equal(done[0][0], does);
+    assert.equal(done.first, true);
+  }
+});
+
+test('a key held down closes one tab, not all of them; zoom and switching go on', () => {
+  assert.deepEqual(press({ key: 'w', isAutoRepeat: true }).map((x) => x[0]), []);
+  assert.deepEqual(press({ key: 'Tab', isAutoRepeat: true }).map((x) => x[0]), ['cycle']);
+  assert.deepEqual(press({ key: '+', isAutoRepeat: true }).map((x) => x[0]), ['zoom']);
+});
+
 // ---------------------------------------------------------------- tabs ---
 
 function opener(tabsInStore) {
   const added = [];
-  const actions = run(`const actions = {\n${part('  openWebTab(', '\n  },\n')}${part('  openPrivateTab(', '\n  },\n')}};`, 'actions', {
+  const actions = run(`const actions = {\n${part('  openWebTab(', '\n  },\n')}${part('  tabOpened(', '\n  },\n')}${part('  openPrivateTab(', '\n  },\n')}};`, 'actions', {
     addressToUrl, searchEngine: () => ({ search: 'https://suche.example/?q=%s' }), BLANK_URL: 'about:blank',
-    store: { find: (id) => tabsInStore.find((x) => x.id === id), add: (o) => { added.push(o); return { id: 'new', ...o }; } },
+    flow: new TabFlow(),
+    store: { tabs: tabsInStore, activeId: null, find: (id) => tabsInStore.find((x) => x.id === id), add: (o) => { added.push(o); return { id: 'new', ...o }; } },
     protectOf: (tab) => Boolean(tab.protect), shield: { onSubmit() {} }, tabs: { activate() {}, ensureView() {} },
     broadcast() {}, command() {}, newPrivateKey: () => 'new-key',
     toast: (text) => added.push({ toast: text }),
@@ -108,7 +140,7 @@ test('a closed private tab leaves nothing behind in the tab manager', () => {
   const close = run(part('function closePrivateTab(', '\n}\n'), 'closePrivateTab', {
     TabManager: { partitionOf: () => 'private-1', clearPartition: async () => {} },
     tabs: { destroy: say('destroy'), forget: say('forget') }, store: { remove: say('remove') },
-    uploadsAllowed: new Set(), partitionInUse: () => false, shieldStore: { deleteVault() {} }, permissions: { forget() {} },
+    uploadsAllowed: new Set(), partitionInUse: () => false, shieldStore: { deleteVault() {} }, permissions: { forget() {} }, flow: new TabFlow(),
   });
   close({ id: 'p1' });
   assert.deepEqual(done, [['destroy', 'p1'], ['forget', 'p1'], ['remove', 'p1']]);
@@ -125,7 +157,7 @@ test('Alias locks while screen sharing is being prepared: the request ends, and 
   const shown = [];
   const command = run(part('const WAITING_SHEETS', '\n}\n'), 'command', {
     getWindow: () => ({ webContents: { focus() {}, send: (_channel, name, arg) => shown.push({ name, arg }) } }),
-    termsAccepted: () => true, isLocked: () => locked, uiLoaded: true,
+    termsAccepted: () => true, isLocked: () => locked, uiLoaded: true, tabs: null,
     cancelWaiting: () => share.cancelAll(),
   });
   let listed;

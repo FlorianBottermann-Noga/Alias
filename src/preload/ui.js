@@ -32,8 +32,13 @@ contextBridge.exposeInMainWorld('dock', {
   readArticle: (id) => ipcRenderer.invoke('tab:reader', id),
   readerPicture: (id, index) => ipcRenderer.invoke('tab:reader-picture', id, index),
   setReader: (data) => ipcRenderer.send('settings:reader', data),
-  removeTab: (id) => ipcRenderer.send('tab:remove', id),
-  activateTab: (id) => ipcRenderer.send('tab:activate', id),
+  removeTab: (id, focus) => ipcRenderer.send('tab:remove', id, focus !== false),
+  reopenTab: () => ipcRenderer.send('tab:reopen'),
+  dropLink: (url) => ipcRenderer.send('tab:drop', url),
+  // The pages before (-1) or after (1) the one on screen, as a menu.
+  showHistory: (id, direction, at) => ipcRenderer.send('tab:history', id, direction, at),
+  // focus: the page gets the keyboard too
+  activateTab: (id, focus) => ipcRenderer.send('tab:activate', id, Boolean(focus)),
   reorderTabs: (ids) => ipcRenderer.send('tab:reorder', ids),
   reloadTab: (id) => ipcRenderer.send('tab:reload', id),
   goBack: (id) => ipcRenderer.send('tab:back', id),
@@ -46,13 +51,14 @@ contextBridge.exposeInMainWorld('dock', {
   chooseFromMenu: (items, at) => ipcRenderer.invoke('menu:choose', items, at || null),
   // Questions in Alias's own dialog (src/main/ask.js).
   onAsk: (fn) => ipcRenderer.on('ask', (_e, q) => fn(q)),
-  answerAsk: (id, response, checked) => ipcRenderer.send('ask:answer', id, response, Boolean(checked)),
+  answerAsk: (id, response, checked, values) => ipcRenderer.send('ask:answer', id, response, Boolean(checked), values || null),
   onAskCancel: (fn) => ipcRenderer.on('ask:cancel', (_e, ids) => fn(Array.isArray(ids) ? ids.filter((x) => Number.isInteger(x)) : [])),
   setProtect: (id, on) => ipcRenderer.send('tab:set-protect', id, on),
   setPinned: (id, on) => ipcRenderer.send('tab:set-pinned', id, on),
   renameTab: (id, name) => ipcRenderer.send('tab:rename', id, name),
   stopTab: (id) => ipcRenderer.send('tab:stop', id),
   setMuted: (id, muted) => ipcRenderer.send('tab:mute', id, muted),
+  setMicMuted: (id, muted) => ipcRenderer.send('tab:mute-mic', id, muted),
   loadInsecure: (id) => ipcRenderer.send('tab:load-insecure', id),
 
   // Downloads

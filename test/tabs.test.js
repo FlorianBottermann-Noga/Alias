@@ -15,7 +15,12 @@ const Module = require('node:module');
 class FakeContents extends EventEmitter {
   constructor() {
     super();
-    this.navigationHistory = { canGoBack: () => false, canGoForward: () => false, clear() {} };
+    this.zoom = 0;
+    this.navigationHistory = {
+      canGoBack: () => false, canGoForward: () => false, clear() {}, canGoToOffset: () => true,
+      getAllEntries: () => this.entries || (this.url ? [{ url: this.url, title: '' }] : []), getActiveIndex: () => this.at || 0,
+      goToIndex: (index) => { this.at = index; }, restore: async (history) => { this.restored = history; },
+    };
     this.debugger = new EventEmitter();
     this.session = { getUserAgent: () => 'UA' };
     this.url = '';
@@ -27,7 +32,27 @@ class FakeContents extends EventEmitter {
 
   isDestroyed() { return Boolean(this.dead); }
 
-  close() { this.dead = true; this.emit('destroyed'); }
+  // waitForBeforeUnload: a page with something unsaved (this.unsaved) says so and stays.
+  close({ waitForBeforeUnload = false } = {}) {
+    if (waitForBeforeUnload && this.hangs) return;
+    if (waitForBeforeUnload && this.unsaved) { this.emit('will-prevent-unload', { preventDefault() {} }); return; }
+    this.dead = true;
+    this.emit('destroyed');
+  }
+
+  setZoomLevel(level) { this.zoom = level; }
+
+  getZoomLevel() { return this.zoom; }
+
+  async setVisualZoomLevelLimits(...limits) { this.pinch = limits; }
+
+  async executeJavaScriptInIsolatedWorld() { return this.selected || ''; }
+
+  reload() { this.loads.push('reload'); }
+
+  reloadIgnoringCache() { this.loads.push('reload, fresh'); }
+
+  stopFindInPage(how) { this.findEnded = how; }
 
   async loadURL(url) { this.loads.push(url); this.url = url; }
 
@@ -49,7 +74,7 @@ class FakeContents extends EventEmitter {
 
   isFocused() { return false; }
 }
-for (const name of ['setUserAgent', 'setWindowOpenHandler', 'setZoomFactor', 'setZoomLevel', 'getZoomLevel', 'stop', 'focus', 'setIgnoreMenuShortcuts']) {
+for (const name of ['setUserAgent', 'setWindowOpenHandler', 'setZoomFactor', 'stop', 'focus', 'setIgnoreMenuShortcuts']) {
   FakeContents.prototype[name] = () => 0;
 }
 
@@ -358,6 +383,7 @@ test('in-page addresses: a private tab keeps none, a service keeps its start pag
   for (const tab of [priv, service]) {
     const before = tab.url;
     const e = await opened(kit, tab);
+    kit.store.flush(); // which tab is shown
     e.wc.emit('did-navigate-in-page', {}, `${before}neu`, true);
     await wait();
     assert.equal(kit.store.find(tab.id).url, before);
@@ -409,4 +435,125 @@ test('a muted tab stays muted when its view is built anew', async (t) => {
   kit.tabs.setMuted(tab.id, true);
   kit.tabs.forget(tab.id);
   assert.equal(kit.tabs.muted.size, 0, 'closed for good: forgotten');
+});
+
+// ------------------------------------------------- as in other browsers ---
+
+test('the microphone is muted for the tab, stays so when the page loads again, and the user is reminded', async (t) => {
+  const reminded = [];
+  const kit = setup(t, { deps: { onMicStillMuted: (id) => reminded.push(id) } });
+  const tab = kit.store.add({ url: 'https://meet.example/', kind: 'service' });
+  const e = await opened(kit, tab);
+  kit.tabs.setMedia(tab.id, { mic: true });
+  kit.tabs.setMicMuted(tab.id, true);
+  assert.deepEqual(e.wc.sent.filter(([c]) => c === 'tab:mic'), [['tab:mic', true]]);
+  assert.equal(kit.tabs.statuses()[tab.id].micMuted, true);
+  assert.equal(e.wc.muted, false, 'the sound of the tab is another matter');
+  // A page that opens the microphone anew at once (another device, say) is no reason for a notice.
+  kit.tabs.setMedia(tab.id, null);
+  kit.tabs.setMedia(tab.id, { mic: true });
+  assert.deepEqual(reminded, []);
+  kit.tabs.setMedia(tab.id, null);
+  kit.tabs.micEnded.set(tab.id, Date.now() - 60 * 1000);
+  kit.tabs.setMedia(tab.id, { mic: true });
+  assert.deepEqual(reminded, [tab.id]);
+  await kit.tabs.recreate(tab.id);
+  assert.equal(kit.tabs.statuses()[tab.id].micMuted, true, 'a view built anew');
+  kit.tabs.setMicMuted(tab.id, false);
+  assert.equal(kit.tabs.statuses()[tab.id].micMuted, false);
+  kit.tabs.setMicMuted(tab.id, true);
+  kit.tabs.forget(tab.id);
+  assert.equal(kit.tabs.micMuted.size, 0);
+});
+
+test('closing a tab asks when something in the page would be lost, and only then', async (t) => {
+  let answer = false;
+  const asked = [];
+  const kit = setup(t, { deps: { onLeaveQuestion: async (id) => { asked.push(id); return answer; } } });
+  const tab = kit.store.add({ url: 'https://formular.example/', kind: 'web' });
+  const e = await opened(kit, tab);
+  e.wc.unsaved = true;
+  assert.equal(await kit.tabs.mayClose(tab.id), true, 'nobody typed or clicked there');
+  kit.tabs.noteGesture(tab.id);
+  const both = [kit.tabs.mayClose(tab.id), kit.tabs.mayClose(tab.id)];
+  assert.deepEqual(await Promise.all(both), [false, false]);
+  assert.deepEqual(asked, [tab.id], 'one question');
+  answer = true;
+  assert.equal(await kit.tabs.mayClose(tab.id), true);
+  e.wc.unsaved = false;
+  e.wc.hangs = true;
+  assert.equal(await kit.tabs.mayClose(tab.id), true, 'a page that hangs closes without an answer');
+  assert.equal(asked.length, 2);
+  assert.equal(await kit.tabs.mayClose('gone'), true);
+});
+
+test('without a network a page comes back by itself; a form is never sent twice', async (t) => {
+  let online = true;
+  const kit = setup(t, { deps: { isOnline: () => online } });
+  const tab = kit.store.add({ url: 'https://zeitung.example/', kind: 'web' });
+  const e = await opened(kit, tab);
+  const fail = (code) => e.wc.emit('did-fail-load', {}, code, 'x', tab.url, true);
+  fail(-106);
+  assert.ok(e.retryTimer);
+  kit.tabs.stopRetries(e);
+  e.retryTimer = null;
+  fail(-201);
+  assert.equal(e.retryTimer, null, 'a wrong certificate stays wrong');
+  kit.tabs.noteSubmit(tab.id);
+  fail(-106);
+  assert.equal(e.retryTimer, null);
+  online = false;
+  e.submitAt = 0;
+  fail(-106);
+  assert.ok(e.retryTimer);
+  kit.tabs.stopRetries(e);
+});
+
+test('name and password: asked only for the tab on screen, others wait or end', async (t) => {
+  const kit = setup(t);
+  const [a, b] = ['a', 'b'].map((x) => kit.store.add({ url: `https://${x}.example/`, kind: 'web' }));
+  await opened(kit, b);
+  await opened(kit, a);
+  const done = [];
+  const login = (name) => ({ ask: () => done.push(`ask ${name}`), cancel: () => done.push(`cancel ${name}`) });
+  kit.tabs.askLogin(a.id, login('a'));
+  kit.tabs.askLogin(b.id, login('b1'));
+  kit.tabs.askLogin(b.id, login('b2'));
+  assert.deepEqual(done, ['ask a', 'cancel b1']);
+  kit.tabs.activate(b.id);
+  await wait();
+  assert.deepEqual(done.slice(2), ['ask b2']);
+  kit.tabs.askLogin(a.id, login('a2'));
+  kit.tabs.destroy(a.id);
+  assert.deepEqual(done.slice(3), ['cancel a2']);
+});
+
+test('the pages before and after this one, the nearest first, without the empty one', async (t) => {
+  const kit = setup(t);
+  const tab = kit.store.add({ url: 'https://a.example/', kind: 'web' });
+  const e = await opened(kit, tab);
+  e.wc.entries = [{ url: 'about:blank', title: '' }, { url: 'https://a.example/', title: 'A' }, { url: 'https://b.example/', title: 'B' }, { url: 'https://c.example/', title: 'C' }];
+  e.wc.at = 2;
+  assert.deepEqual(kit.tabs.pagesFrom(tab.id, -1).map((x) => x.title), ['A']);
+  assert.deepEqual(kit.tabs.pagesFrom(tab.id, 1).map((x) => x.title), ['C']);
+  kit.tabs.goTo(tab.id, 1);
+  assert.equal(e.wc.at, 1);
+  assert.equal(kit.tabs.historyOf(tab.id).entries.length, 4);
+  // A protected tab's pages are not kept: their addresses were checked one by one.
+  e.protect = true;
+  assert.equal(kit.tabs.historyOf(tab.id), null);
+});
+
+test('zoom goes in the steps of Chrome', async (t) => {
+  const kit = setup(t);
+  const tab = kit.store.add({ url: 'https://a.example/', kind: 'web' });
+  const e = await opened(kit, tab);
+  const percent = () => Math.round(1.2 ** e.wc.zoom * 100);
+  const steps = [];
+  for (let i = 0; i < 12; i++) { kit.tabs.zoom(tab.id, 1); steps.push(percent()); }
+  assert.deepEqual(steps, [110, 125, 150, 175, 200, 250, 300, 400, 500, 500, 500, 500]);
+  kit.tabs.zoom(tab.id, 0);
+  assert.equal(percent(), 100);
+  for (let i = 0; i < 9; i++) kit.tabs.zoom(tab.id, -1);
+  assert.equal(percent(), 25);
 });

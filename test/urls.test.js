@@ -231,3 +231,10 @@ test('a full link to a device in the own network is opened, never searched for',
   assert.throws(() => urls.addressToUrl('ftp://intern.example/akte?schluessel=1', s), /http:\/\/ oder https:\/\//);
   assert.throws(() => urls.addressToUrl('file:///C:/Akten/brief.txt', s), /http:\/\/ oder https:\/\//);
 });
+
+test('a page that failed is tried again only when that can help, in growing steps', () => {
+  const { loadRetryDelay } = urls;
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map((n) => loadRetryDelay(-106, n)), [5000, 15000, 30000, 60000, 300000, 300000]); // no network
+  assert.equal(loadRetryDelay(-105, 0), 5000); // name not found
+  for (const code of [-200, -201, -202, -3, -20, -310, 'crashed', 'stopped', undefined]) assert.equal(loadRetryDelay(code, 0), null, String(code));
+});

@@ -9,9 +9,17 @@ Everything Alias can do, in detail. The short version is in the [README](../READ
 - **AI assistants:** quick picks for ChatGPT, Claude, Gemini, Le Chat (Mistral), Perplexity and DeepL. Pseudonymisation starts off for every new tab; you switch it on when you add the tab or later in the sidebar.
 - **Services:** WhatsApp, Gmail, Outlook, Google Calendar, Google Drive, Google Docs, LinkedIn, Telegram, Teams, Slack or any other web address. Every service tab has its own isolated sign-in; you can add the same service again for a second account ("WhatsApp 2").
 - **Services identify themselves as Chrome:** some web apps (for example WhatsApp Web) only start if they detect Chrome. So service tabs send Chrome's identifier, with the version of the Chromium built into Alias and without the "Electron" token. Google and AI services get the unchanged identifier.
-- **Browser tabs** with an address bar: a new tab is blank and loads nothing until you enter an address or a search term. Browser tabs remember the address last opened. Links that open a new window become new tabs. Browser tabs can be pseudonymised too.
+- **Browser tabs** with an address bar: a new tab is blank and loads nothing until you enter an address or a search term. Browser tabs remember the address last opened. Links that open a new window become new tabs. Browser tabs can be pseudonymised too. They work as you know it from Chrome:
+  - **Closing:** with the **×** on the tab, the middle mouse button or `Ctrl+W`. The tab it was opened from appears next, otherwise its neighbour. If a page reports unsaved input, Alias asks first.
+  - **Reopening:** `Ctrl+Shift+T` brings closed browser tabs back, with their earlier pages and in their old place (up to 15, until you quit; protected tabs only with their last page, private ones not at all).
+  - **Links in new tabs** appear right below the page they come from: `Ctrl`+click or the middle mouse button in the background, `Ctrl+Shift`+click straight in front. You can also drag a link onto the sidebar.
+  - **Where a link leads:** point at a link and its address shows at the bottom left.
+  - **Address bar:** it shows the address in short and brings out the name of the site. Click into it to see all of it. While you type, Alias completes sites you have had open since it started. None of this is stored. `Alt+Enter` opens in a new tab, `Esc` restores the address.
+  - **Back and forward:** right-click or hold the arrows to choose from the tab's earlier pages.
+  - **Several tabs:** the menu of a browser tab (right-click) can duplicate it, close the others or all those below.
+  - **No internet:** if that is why a page does not load, Alias tries again by itself.
 - **Sidebar in sections:** **Pinned** (appears as soon as you pin something), **Services** (services, AI assistants, Claude artifacts; `+` adds one; while the section is empty it says "Click + to add a service.") and **Browser tabs** (`+` opens a new one). Each section can be folded.
-  - **Pinning:** drag a tab into the "Pinned" section or right-click → *Pin*. Dragging it back or *Unpin* undoes this. `Ctrl+1` … `Ctrl+9` count in the sidebar's order.
+  - **Pinning:** drag a tab into the "Pinned" section or right-click → *Pin*. Dragging it back or *Unpin* undoes this. `Ctrl+1` … `Ctrl+8` count in the sidebar's order, `Ctrl+9` is the last tab.
   - **Renaming:** double-click the name, press `F2` or right-click → *Rename*. Enter applies, Esc cancels; an empty name takes the page's title again.
   - **A switch per entry:** every tab has its own pseudonymisation switch in the sidebar (the tab reloads when you switch).
   - **Width:** drag the right edge of the sidebar with the mouse (200 to 460 pixels). Double-clicking the edge restores the default width; with the keyboard, move to the edge with Tab, then use ←/→. The width is saved.
@@ -31,7 +39,7 @@ Everything Alias can do, in detail. The short version is in the [README](../READ
 - **Reading mode** for browser tabs (book icon at the top right or `F9`): shows an article like a page in a book. You see only the article's text and pictures, without ads, navigation, sidebars and scripts. Under **Aa** you set the text size, the typeface (book type or plain) and the colours (light, warm, dark), and switch the pictures off. **Contents** jumps to a subheading. Alias reads the page only when you click and does not change it. It loads a picture only when you scroll near it, without cookies and without a referrer. Links in the text open in the same tab, and `Esc` takes you back to the page.
 - At start, all tabs load one after another in the background so that the unread counters are right straight away.
 - Find on page (`Ctrl+F`), zoom, back/forward, stop loading (`Esc`), print (`Ctrl+P`), **Save as PDF**, sound off/on per tab (a speaker icon appears as soon as a tab plays sound), developer tools (`F12`, only after switching them on under *Settings → Tabs*), site icons in the sidebar.
-- **Downloads** with progress (icon at the bottom of the sidebar next to the gear, always there, or `Ctrl+Shift+J`): pause, resume, cancel, open, show in folder, open the Downloads folder. A dot on the icon shows a finished file. The list only lasts until you quit.
+- **Downloads** with progress (icon at the bottom of the sidebar next to the gear, always there, or `Ctrl+J`): pause, resume, cancel, open, show in folder, open the Downloads folder. A dot on the icon shows a finished file. The list only lasts until you quit.
 - Clicking a notification opens the matching tab; unread counters in the sidebar and on the taskbar icon.
 - Permissions as in a browser: ask once, remember the decision per site. *Reset permissions* in the tab menu forgets these decisions for the tab, and the site then asks again. Which permissions are remembered is shown under *Settings → Tabs*.
 - Light and dark theme, following the system; the logo changes with it (black and grey in the light theme, white and grey in the dark one, also in the taskbar). Design rules: [docs/DESIGN.md](DESIGN.md).
@@ -42,7 +50,7 @@ Browser tabs are meant for any site and are therefore secured further. Service, 
 
 - **HTTPS first:** an `http://` address is first tried encrypted (`https://`). If that fails, the tab warns you ("No secure connection") and only loads the unencrypted page when you choose **Load insecurely anyway**, for that address until you quit. Devices in your own network (router, NAS, `localhost`, `192.168.…`) stay on http.
 - **Address bar indicator:** a padlock for encrypted pages, a red **Not secure** for unencrypted pages on the internet.
-- **Quantum-safe encryption:** a green **PQ** at the padlock means the site uses the hybrid key exchange X25519MLKEM768, as the BSI recommends. The padlock itself only says "Encrypted"; the help explains what is behind it. Without PQ the connection uses classical encryption: secure today, but recorded data could become readable with a future quantum computer ("store now, decrypt later"). Whether a site offers it is up to its server. For services, AI and artifacts the padlock sits next to the title; the pseudonymisation also shows the connection.
+- **Quantum-safe encryption:** Alias uses the hybrid key exchange X25519MLKEM768 by itself wherever a site offers it, as the BSI recommends. You do not have to do anything, and nothing is shown: the padlock says "Encrypted", no more. Where a site does not offer it, the connection uses classical encryption: secure today, but recorded data could become readable with a future quantum computer ("store now, decrypt later"). For services, AI and artifacts the padlock sits next to the title.
 - **Invalid certificates** (expired, wrong name, self-signed) are blocked, without "Continue anyway".
 - **Windows a page opens by itself** are blocked, and Alias tells you. **Open anyway** brings such a window back as a tab. Windows you open yourself with a click arrive as usual.
 - **Leave this page?** When a page says that input may be lost, Alias asks before it reloads or leaves the page.
@@ -69,7 +77,8 @@ Web-based conferences (Jitsi, Zoom in the browser, Webex, Google Meet, BigBlueBu
 
 - **Camera and microphone:** the site asks once, and Alias remembers your answer per site (to reset it: tab menu → *Reset permissions*). In tabs with pseudonymisation, Alias asks every time, with a note that sound and picture are not pseudonymised.
 - **Screen sharing:** Alias shows its own picker: a **tab** (also one other than the conference's, with its sound), a **window** or a **whole screen** (optionally with the computer's sound). Nothing is shared without your choice; Alias itself is not in the list. Sharing only works on `https://` sites. In tabs with pseudonymisation the picker warns you: what can be seen is not pseudonymised.
-- **Red icon in the sidebar:** the tab is using the camera or microphone or sharing the screen right now, even if you are in another tab. With the sidebar collapsed, its icon gets a red ring.
+- **Muting the microphone:** while a site hears your microphone, a grey microphone stands next to its tab. A click mutes you: it turns red and crossed out, and the site only gets silence. A second click turns it on again. This also works from another tab, and with the `M` key in the sidebar. The site does not notice: its own display still says "on". If you muted yourself in the site, the icon stays grey, because it only shows what you set in Alias.
+- **Camera and screen:** an icon next to the tab shows that the site is using your camera or that you are sharing your screen there.
 - **Full screen:** videos and shared screens fill the whole window. `Esc` ends it; so does switching to another tab, the settings or a dialog.
 - **Screen stays on:** sites may stop the screen from turning off during a call or a film (Wake Lock).
 - **Picture in picture** should work as in a browser (not specifically tested).
@@ -78,7 +87,7 @@ Web-based conferences (Jitsi, Zoom in the browser, Webex, Google Meet, BigBlueBu
 
 - **Netflix, Disney+, Prime Video and Spotify** need Widevine (copy protection), and Electron doesn't have it. It would only be possible with a different Electron build (from castLabs) plus approval through Google, which would tie Alias to a third-party provider. Open such sites by right-clicking the tab → *Open in default browser*. YouTube, Twitch, Vimeo and the broadcasters' media libraries run in Alias.
 - **Microsoft Teams in a browser tab** may refuse: browser tabs send the unchanged identifier with "Electron" in it. Add Teams as a service instead, because service tabs identify themselves as Chrome. This has not been tested with Teams itself.
-- **The red icon** only sees what the site itself requests, not embedded frames from other sites (iframes).
+- **The icons for microphone, camera and screen** only see what the site itself requests, not embedded frames from other sites (iframes). There, mute yourself in the site.
 
 ## Pseudonymisation
 
@@ -228,42 +237,53 @@ Alias can be used with a keyboard, a screen reader, magnification and the Window
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+T` | New browser tab |
+| `Ctrl+W` or `Ctrl+F4` | Close tab |
+| `Ctrl+Shift+T` | Reopen closed tab |
 | `Ctrl+Shift+N` | New private tab |
 | `Ctrl+N` | Add service |
 | `Ctrl+Shift+A` | Search tabs |
-| `Ctrl+Shift+J` | Downloads |
+| `Ctrl+J` | Downloads |
 | `Ctrl+P` | Print |
 | `Esc` (on the page) | Stop loading |
 | `F1` | Help |
 | `F9` | Reading mode on/off (browser tab) |
-| `F12` | Developer tools, if you turn them on under *Settings › Tabs* |
+| `F11` | Full screen |
+| `F12` or `Ctrl+Shift+I` | Developer tools, if you turn them on under *Settings › Tabs* |
 | `Ctrl+,` | Settings |
-| `Ctrl+W` | Close tab |
-| `Ctrl+L` | Address bar (browser tab) |
+| `Ctrl+L`, `Ctrl+K`, `Ctrl+E` or `Alt+D` | Address bar (browser tab) |
+| `Alt+Enter` (in the address bar) | Open in a new tab |
+| `Ctrl+Enter` (in the address bar) | Add "www." and ".com" |
 | `F6` / `Shift+F6` | Next / previous area (sidebar, address bar, page, right panel) |
 | `Ctrl+Shift+L` | Lock Alias (with app lock) |
 | `Esc` (while dictating) | Stop dictation |
 | `Ctrl+F` | Find on page |
-| `Ctrl+1` … `Ctrl+9` | Go to the 1st to 9th tab (sidebar order), also on French keyboards without Shift; there `Ctrl+6` makes the page smaller |
+| `F3` or `Ctrl+G` | Next match, with `Shift` the previous one |
+| `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | Go to the 1st to 8th tab (sidebar order), to the last tab, also on French keyboards without Shift; there `Ctrl+6` makes the page smaller |
 | `Ctrl+Shift+B` | Collapse/expand sidebar |
 | `F2` | Rename what is selected: a tab, a document or a folder |
 | `Del` | Close the selected tab, delete the selected document or folder |
 | `Shift+F10` | Open the menu of the selected row, like a right click |
 | `P` (in the sidebar) | Pseudonymisation of the selected tab on/off |
+| `M` (in the sidebar) | Microphone of the selected tab muted/on |
 | `↑` / `↓` (in the sidebar) | Previous / next tab |
 | `←` / `→` (in a choice such as the protection level) | Choose another option |
 | `←` / `→` (on a folder in *Documents*) | Collapse / expand the folder |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` or `Ctrl+PgDn` / `Ctrl+PgUp` | Next / previous tab |
+| `Ctrl+Shift+PgDn` / `Ctrl+Shift+PgUp` | Move the tab down / up in the sidebar |
 | `Ctrl+R` or `F5` | Reload |
+| `Ctrl+Shift+R`, `Ctrl+F5` or `Shift+F5` | Reload, including everything cached |
 | `Alt+←` / `Alt+→` | Back / Forward |
 | `Ctrl +` / `Ctrl -` / `Ctrl+0` | Zoom |
 | `Enter` / `Esc` (in the preview) | Send protected / Cancel |
+
+If a page uses a shortcut itself, such as `Ctrl+F` or `Ctrl+K` in a web app, it gets it, as in Chrome. New tab, closing, reopening and moving between tabs always belong to Alias.
 
 ## Signing in
 
 You sign in yourself, directly with the provider. Alias never enters credentials for you.
 
 - "Continue with Google / Apple / Microsoft" opens a small sign-in window in Alias (the provider returns the result to the page that opened it). In service tabs, all other links that open a window go to your normal browser.
+- If a page asks for a name and password in a window of the browser (HTTP authentication, for example some routers and network drives), Alias shows a window of its own. It names the address and warns you if the connection is not encrypted. Alias does not store what you enter.
 - Sign out per tab: right-click → **Sign out…**. Everywhere: **Settings › Security and privacy › Delete sign-in data**
 
 ## The services' terms of use
@@ -319,9 +339,8 @@ The installed program file is hardened (Electron fuses): it cannot be misused as
 - Tracking protection blocks cookies that third parties send and set through requests. It does not fully cover scripts in embedded pages (`document.cookie`, local storage), and ads themselves are not hidden; for articles there is reading mode. For more protection: a private tab.
 - There is no check against lists of dangerous sites (Safe Browsing), because that would mean sending visited addresses to a service. On Windows, SmartScreen checks downloads when they are opened.
 - No extensions, no history, no sync. The Windows setup is not yet signed with Authenticode, so SmartScreen warns when you download it with a browser.
-- The PQ indicator applies to the connection to the site itself (its address), not to every piece of embedded content. Quantum-safe encryption cannot be enforced: Electron offers no choice of algorithms, and many sites would otherwise be unreachable.
+- Quantum-safe encryption cannot be enforced: Electron offers no choice of algorithms, and many sites would otherwise be unreachable.
 - Notifications that a service shows through a service worker do not open the tab automatically when clicked.
-- Video conferences and streaming: no copy protection (Netflix and others), Teams better as a service, the red icon only for the site itself. See *Video conferences and streaming → What doesn't work*.
+- Video conferences and streaming: no copy protection (Netflix and others), Teams better as a service, the microphone icon only for the site itself. See *Video conferences and streaming → What doesn't work*.
 - Google sometimes refuses embedded browsers when you sign in. Alias deliberately does not get around this check: Google always gets the unchanged identifier; in that case *Open in default browser* helps.
 - Reading mode shows an article's text, pictures and tables, but no videos and no content embedded from other sites. Pages that load their text only while you scroll are shown as far as they have loaded. When a page shows only the beginning of an article because the rest needs a subscription, reading mode shows only that beginning too. On very long pages part of the text may be missing. Alias then says so below the article.
-- Pages that ask for a name and password through a window of the browser (HTTP authentication, for example some routers and network drives) cannot be opened in Alias: it has no such window yet.

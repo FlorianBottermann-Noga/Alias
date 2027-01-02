@@ -62,16 +62,42 @@ if (TOP) {
 
 // ------------------------------------------- camera, microphone, screen ---
 // Which of them the page has in use right now, for the sidebar (like the
-// recording dot of a browser tab). Only watched: the page gets its streams
-// exactly as before. Main frame only.
+// recording dot of a browser tab), and the button there that mutes the
+// microphone: the page keeps its stream, but there is silence in it. What the
+// page itself switches meanwhile is remembered and holds again afterwards,
+// and it reads back what it set. Main frame only.
 
 if (TOP) {
   try {
     contextBridge.executeInMainWorld({
-      func: (report) => {
+      func: (report, register) => {
         const md = navigator.mediaDevices;
         if (!md || typeof MediaStreamTrack !== 'function') return;
         const kinds = new Map(); // live track -> 'camera' | 'mic' | 'screen'
+        const proto = MediaStreamTrack.prototype;
+        const enabled = Object.getOwnPropertyDescriptor(proto, 'enabled');
+        const wanted = new WeakMap(); // muted track -> what the page wants it to be
+        let muted = false;
+        const mute = (t) => {
+          if (wanted.has(t)) return;
+          wanted.set(t, enabled.get.call(t));
+          enabled.set.call(t, false);
+        };
+        const unmute = (t) => {
+          if (!wanted.has(t)) return;
+          const value = wanted.get(t);
+          wanted.delete(t);
+          enabled.set.call(t, value);
+        };
+        Object.defineProperty(proto, 'enabled', {
+          configurable: true,
+          enumerable: true,
+          get: function () { return wanted.has(this) ? wanted.get(this) : enabled.get.call(this); },
+          set: function (value) {
+            if (wanted.has(this)) wanted.set(this, Boolean(value));
+            else enabled.set.call(this, value);
+          },
+        });
         let last = '';
         const update = () => {
           const s = { camera: false, mic: false, screen: false };
@@ -82,28 +108,56 @@ if (TOP) {
           const key = `${s.camera}${s.mic}${s.screen}`;
           if (key !== last) { last = key; report(s.camera, s.mic, s.screen); }
         };
+        const note = (t, kind) => {
+          kinds.set(t, kind);
+          if (kind === 'mic' && muted) mute(t);
+          t.addEventListener('ended', update);
+        };
+        // A copy starts as the page sees its original.
+        const noteCopy = (copy, from) => {
+          if (!kinds.has(from)) return;
+          if (wanted.has(from)) enabled.set.call(copy, wanted.get(from));
+          note(copy, kinds.get(from));
+        };
         const watch = (stream, screen) => {
           try {
-            for (const t of stream.getTracks()) {
-              kinds.set(t, screen ? 'screen' : t.kind === 'video' ? 'camera' : 'mic');
-              t.addEventListener('ended', update);
-            }
+            for (const t of stream.getTracks()) note(t, screen ? 'screen' : t.kind === 'video' ? 'camera' : 'mic');
             update();
           } catch (_) { /* not a stream */ }
           return stream;
         };
+        // No stream reaches the page before it is known whether the
+        // microphone is muted for this tab.
+        let know;
+        const known = new Promise((resolve) => { know = resolve; });
+        register((value) => {
+          muted = value === true;
+          for (const [t, k] of kinds) if (k === 'mic') { if (muted) mute(t); else unmute(t); }
+          know();
+        });
         const wrap = (name, screen) => {
           const native = md[name];
           if (typeof native !== 'function') return;
           Object.defineProperty(md, name, {
             configurable: true,
             writable: true,
-            value: function (...args) { return native.apply(this, args).then((s) => watch(s, screen)); },
+            value: function (...args) { return native.apply(this, args).then((s) => known.then(() => watch(s, screen))); },
           });
         };
         wrap('getUserMedia', false);
         wrap('getDisplayMedia', true);
-        const proto = MediaStreamTrack.prototype;
+        // The old call, still in use in places.
+        for (const name of ['getUserMedia', 'webkitGetUserMedia']) {
+          const native = navigator[name];
+          if (typeof native !== 'function') continue;
+          Object.defineProperty(navigator, name, {
+            configurable: true,
+            writable: true,
+            value: function (constraints, done, failed) {
+              return native.call(this, constraints, (s) => known.then(() => done(watch(s, false))), failed);
+            },
+          });
+        }
         const stop = proto.stop;
         const clone = proto.clone;
         Object.defineProperty(proto, 'stop', {
@@ -116,12 +170,35 @@ if (TOP) {
           writable: true,
           value: function () {
             const c = clone.call(this);
-            if (kinds.has(this)) { kinds.set(c, kinds.get(this)); c.addEventListener('ended', update); }
+            noteCopy(c, this);
             return c;
           },
         });
+        const streamClone = MediaStream.prototype.clone;
+        Object.defineProperty(MediaStream.prototype, 'clone', {
+          configurable: true,
+          writable: true,
+          value: function () {
+            const from = this.getTracks();
+            const copy = streamClone.call(this);
+            const tracks = copy.getTracks();
+            for (const t of from) {
+              const c = tracks.find((x) => x.kind === t.kind && x.label === t.label && !kinds.has(x));
+              if (c) noteCopy(c, t);
+            }
+            return copy;
+          },
+        });
       },
-      args: [(camera, mic, screen) => ipcRenderer.send('tab:media', Boolean(camera), Boolean(mic), Boolean(screen))],
+      args: [
+        (camera, mic, screen) => ipcRenderer.send('tab:media', Boolean(camera), Boolean(mic), Boolean(screen)),
+        (setMuted) => {
+          let told = false;
+          ipcRenderer.on('tab:mic', (_e, muted) => { told = true; setMuted(Boolean(muted)); });
+          const first = (muted) => { if (!told) setMuted(Boolean(muted)); };
+          ipcRenderer.invoke('tab:mic-muted').then(first, () => first(false));
+        },
+      ],
     });
   } catch (_) { /* no indicator then; the page keeps working */ }
 }

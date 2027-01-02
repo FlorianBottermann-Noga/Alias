@@ -72,12 +72,13 @@ test('the terms screen covers the window from the start (fails closed)', () => {
 
 test('main process: no tab, shortcut, command or UI channel before acceptance', () => {
   const tabs = read('src/main/tabs.js');
-  assert.match(tabs, /ensureView\(tab, \{ url = '' \} = \{\}\) \{[\s\S]{0,300}if \(!this\.unlocked \|\| !this\.unlocked\(\)\) return null;/);
+  assert.match(tabs, /ensureView\(tab, \{ url = '', history = null \} = \{\}\) \{[\s\S]{0,300}if \(!this\.unlocked \|\| !this\.unlocked\(\)\) return null;/);
   const main = read('src/main/main.js');
   assert.match(main, /t\.version === config\.TERMS_VERSION/);
   // The app lock (src/main/applock.js) closes the same doors.
   assert.match(main, /unlocked: \(\) => termsAccepted\(\) && !isLocked\(\),/);
   assert.match(main, /function handleShortcut\(event, input, source = null\) \{\n[^\n]*!termsAccepted\(\) \|\| isLocked\(\)\) return;/);
+  assert.match(main, /function keyUnused\(\) \{\n[^\n]*\n[^\n]*!termsAccepted\(\) \|\| isLocked\(\)\) return;/);
   assert.match(main, /function command\(name, arg\) \{\n[^\n]*\n {2}if \(!w \|\| !termsAccepted\(\) \|\| isLocked\(\)\) \{[^}]*\n {4}return;/);
   assert.match(main, /if \(started && store\.activeId\) tabs\.activate/);
   // Account lookup and watched folders wait for acceptance too.

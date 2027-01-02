@@ -74,6 +74,12 @@ function registerIpc(ctx) {
       ctx.actions.openPrivateTab(typeof data.url === 'string' ? data.url : '', { typed: true });
       return store.activeId !== before ? { ok: true, id: store.activeId } : { ok: false };
     }
+    // Alt+Enter in the address bar: the same place in a new tab beside this one.
+    if (data.kind === 'web' && isId(data.from) && data.url) {
+      const before = store.activeId;
+      ctx.actions.openWebTab(data.url, { from: data.from, typed: true });
+      return { ok: store.activeId !== before, id: store.activeId };
+    }
     if (data.kind === 'web') {
       let url;
       try { url = data.url ? addressToUrl(data.url, ctx.searchEngine().search) : BLANK_URL; } catch (err) {
@@ -81,11 +87,13 @@ function registerIpc(ctx) {
       }
       const protect = Boolean(data.protect);
       const guarded = Boolean(data.url) && ctx.protectOf({ kind: 'web', protect });
+      const before = store.activeId;
       const tab = store.add({ url, kind: 'web', title: cleanInputTitle(data.title), protect, unsettled: guarded });
+      ctx.actions.tabOpened(tab.id, { before });
       // A search typed here is the user's own text, sent now (as in the
       // address bar): full check and preview once the tab is protected.
       if (guarded && typeof data.url === 'string') shield.onSubmit(tab.id, data.url.slice(0, MAX_TEXT));
-      tabs.activate(tab.id, { focus: false });
+      tabs.activate(tab.id, { focus: Boolean(data.url) });
       return { ok: true, id: tab.id };
     }
 
@@ -113,7 +121,7 @@ function registerIpc(ctx) {
     if (title) title = store.uniqueTitle(title);
     const hue = Number.isFinite(data.hue) ? data.hue : existing && Number.isFinite(existing.hue) ? existing.hue : null;
     const tab = store.add({ url, title, kind, hue, protect: Boolean(data.protect) });
-    tabs.activate(tab.id, { focus: false });
+    tabs.activate(tab.id);
     return { ok: true, id: tab.id };
   });
 
@@ -173,6 +181,8 @@ function registerIpc(ctx) {
     // A search typed into our address bar is the user's own text, sent now:
     // full check and preview, as if typed into the page.
     if (ctx.protectOf(tab) && typeof input === 'string') shield.onSubmit(id, input.slice(0, MAX_TEXT));
+    // The user leaves for another place: tabs opened from here before go their own way.
+    ctx.flow.moved(id);
     tabs.load(id, url);
     tabs.focusActive();
     return { ok: true, url };
@@ -188,8 +198,15 @@ function registerIpc(ctx) {
     handler(...args);
   });
 
-  on('tab:activate', [isId], (id) => tabs.activate(id, { focus: false }));
-  on('tab:remove', [isId], (id) => ctx.actions.removeTab(id));
+  // focus: the page gets the keyboard (a click on its tab), else it stays in our UI.
+  on('tab:activate', [isId, opt(isBool)], (id, focus) => tabs.activate(id, { focus: focus === true }));
+  on('tab:remove', [isId, opt(isBool)], (id, focus) => ctx.actions.removeTab(id, { focus: focus !== false }));
+  on('tab:drop', [isText(MAX_URL)], (url) => ctx.actions.openDropped(url));
+  on('tab:reopen', [], () => ctx.actions.reopenTab());
+  on('tab:history', [isId, (d) => d === -1 || d === 1, (p) => isObj(p) && isNum(p.x) && isNum(p.y)], (id, direction, at) => {
+    const z = ctx.uiZoom ? ctx.uiZoom() : 1;
+    menus.showHistoryMenu(ctx, id, direction, { x: at.x * z, y: at.y * z });
+  });
   on('tab:reorder', [Array.isArray], (ids) => {
     store.reorder(ids.filter(isId).slice(0, 1000));
     ctx.broadcast();
@@ -202,6 +219,7 @@ function registerIpc(ctx) {
   on('tab:menu', [isId], (id) => menus.showTabMenu(ctx, id));
   on('tab:stop', [isId], (id) => tabs.stop(id));
   on('tab:mute', [isId, isBool], (id, muted) => ctx.actions.setMuted(id, muted));
+  on('tab:mute-mic', [isId, isBool], (id, muted) => ctx.actions.setMicMuted(id, muted));
   on('tab:load-insecure', [isId], (id) => ctx.actions.loadInsecure(id));
   on('downloads:act', [isId, (a) => ['pause', 'resume', 'cancel', 'open', 'show', 'remove', 'sandbox'].includes(a)],
     (id, action) => ctx.downloads.act(id, action));
@@ -220,8 +238,9 @@ function registerIpc(ctx) {
         && (item.submenu !== undefined ? isMenuItems(item.submenu, depth + 1, count) : (typeof item.id === 'string' && /^[\w:.-]{1,100}$/.test(item.id))))));
   const isPoint = (p) => p === null || (isObj(p) && isNum(p.x) && isNum(p.y) && Math.abs(p.x) < 1e5 && Math.abs(p.y) < 1e5);
   // The answer to a question of ask.js (the button's index, the checkbox).
-  on('ask:answer', [(id) => Number.isInteger(id) && id > 0, (n) => Number.isInteger(n) && n >= -1 && n < 8, (c) => typeof c === 'boolean'],
-    (id, response, checked) => asker.answer(id, response, checked));
+  on('ask:answer', [(id) => Number.isInteger(id) && id > 0, (n) => Number.isInteger(n) && n >= -1 && n < 8, (c) => typeof c === 'boolean',
+    opt((v) => Array.isArray(v) && v.length <= 2 && v.every(isText(1000)))],
+  (id, response, checked, values) => asker.answer(id, response, checked, values));
 
   handle('menu:choose', (e, items, at) => {
     if (!fromUi(e) || !isMenuItems(items) || !isPoint(at === undefined ? null : at)) return null;
@@ -260,6 +279,11 @@ function registerIpc(ctx) {
     if (!id || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return;
     if (![camera, mic, screen].every((v) => typeof v === 'boolean')) return;
     tabs.setMedia(id, { camera, mic, screen });
+  });
+  // A page that starts asks whether the user muted the microphone for its tab.
+  handle('tab:mic-muted', (e) => {
+    const id = tabs.idForWebContents(e.sender);
+    return Boolean(id && e.senderFrame && e.senderFrame === e.sender.mainFrame && tabs.micMuted.has(id));
   });
 
   // ------------------------------------------------------------ shield ---

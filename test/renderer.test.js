@@ -9,6 +9,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openPage, Event, textDoc } = require('./helpers/page');
+const { commandFor } = require('../src/main/shortcuts');
 
 const SRC = path.join(__dirname, '..', 'src');
 const toasts = (page) => page.$$('.toast').map((n) => n.textContent).join(' | ');
@@ -119,7 +120,7 @@ test('Dokumente: a new title counts when a key leaves the document (Ctrl+F)', as
   const page = await openPage({ setup: (p) => p.library.add('Alt', 'Text') });
   await openText(page, 'd1');
   page.$('#lib-item-title').type_('Neu');
-  page.$('#lib-item-title').key_('f', { ctrlKey: true });
+  page.fire('onCommand', 'find'); // what main sends for Ctrl+F
   await page.tick(300);
   assert.equal(page.run('lib.view'), 'list');
   assert.equal(page.library.get('d1').title, 'Neu');
@@ -666,30 +667,15 @@ test('editor: with the cursor in a link, all of it gets the new address or loses
 });
 
 /**
- * Which keys the browser takes for itself: handleShortcut of main.js, run with
- * stand-ins. key as the German keyboard gives it: Shift+8 is "(".
+ * What the browser does with a key (src/main/shortcuts.js). key as the German
+ * keyboard gives it: Shift+8 is "(".
  */
-function mainTakes() {
-  const source = /function handleShortcut\([\s\S]*?\n\}\r?\n/.exec(fs.readFileSync(path.join(SRC, 'main', 'main.js'), 'utf8'))[0];
-  const nothing = new Proxy(() => nothing, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : nothing) });
-  const known = {
-    tabs: new Proxy({}, { get: (_, k) => (k === 'overlayOpen' ? false : () => false) }),
-    termsAccepted: () => true, isLocked: () => false, win: null, IS_MAC: false,
-    store: { activeId: 't1', getSetting: () => true }, appLock: { enabled: true },
-  };
-  // Whatever else it calls does nothing here.
-  const scope = new Proxy(known, { has: (_, k) => k in known || !(k in globalThis), get: (_, k) => (k === Symbol.unscopables ? undefined : k in known ? known[k] : nothing) });
-  const run = new Function('scope', `with (scope) { return (${source}); }`)(scope);
-  return ({ ctrl = false, shift = false, alt = false, key, code = /^\d$/.test(key) ? `Digit${key}` : '' }) => {
-    let taken = false;
-    run({ preventDefault: () => { taken = true; } }, { type: 'keyDown', key, code, control: ctrl, shift, alt, meta: false });
-    return taken;
-  };
-}
+const commandOf = ({ ctrl = false, shift = false, alt = false, key, code = /^\d$/.test(key) ? `Digit${key}` : '' }) => commandFor({ key, code, control: ctrl, shift, alt, meta: false });
 
 test('editor: no button names a shortcut that the browser takes for itself', async () => {
-  const takes = mainTakes();
-  assert.ok(takes({ ctrl: true, key: 'l' }) && takes({ ctrl: true, key: 'r' }) && !takes({ ctrl: true, key: 'b' }));
+  // All others reach the editor first, and it keeps what it uses.
+  const takes = (input) => Boolean((commandOf(input) || {}).reserved);
+  assert.ok(takes({ ctrl: true, key: 't' }) && takes({ ctrl: true, key: 'w' }) && !takes({ ctrl: true, key: 'k' }));
   const page = await openPage();
   const named = page.$$('#lib-rt-bar [title]').map((n) => [n.title, /\(((?:Strg|Umschalt|Alt)\+[^)]+)\)/.exec(n.title)]).filter(([, m]) => m);
   assert.ok(named.length >= 10);
@@ -703,19 +689,17 @@ test('editor: no button names a shortcut that the browser takes for itself', asy
 });
 
 test('help: the list of shortcuts names every key the browser takes, and P, the arrows and Esc', async () => {
-  const takes = mainTakes();
   const page = await openPage();
   page.run("openPage('help')");
   await page.tick(50);
   const listed = new Set(page.$$('#shortcut-help dt').flatMap((n) => (n.textContent === 'Strg+,' ? [n.textContent] : n.textContent.split(', '))));
-  for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) if (listed.has('Strg+1 … 9')) listed.add(`Strg+${n}`);
-  if (listed.has('Strg+1 … 9')) listed.add('Strg+1');
-  const shown = { ArrowLeft: '←', ArrowRight: '→', '-': '−', '=': '+' };
+  if (listed.has('Strg+1 … 8')) for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) listed.add(`Strg+${n}`);
+  const shown = { ArrowLeft: '←', ArrowRight: '→', '-': '−', '=': '+', PageUp: 'Bild auf', PageDown: 'Bild ab' };
   const missing = [];
-  const keys = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', ...'0123456789+-=,.', 'Tab', 'ArrowLeft', 'ArrowRight', ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)];
+  const keys = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', ...'0123456789+-=,.', 'Tab', 'PageUp', 'PageDown', 'ArrowLeft', 'ArrowRight', ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)];
   for (const key of keys) {
     for (const [ctrl, shift, alt] of [[false, false, false], [true, false, false], [false, true, false], [true, true, false], [false, false, true]]) {
-      if (!takes({ ctrl, shift, alt, key })) continue;
+      if (!commandOf({ ctrl, shift, alt, key })) continue;
       const word = shown[key] || (key.length === 1 ? key.toUpperCase() : key);
       const name = (s) => `${ctrl ? 'Strg+' : ''}${s ? 'Umschalt+' : ''}${alt ? 'Alt+' : ''}${word}`;
       // Shift, Ctrl or Alt that change nothing need no line of their own.
@@ -724,5 +708,5 @@ test('help: the list of shortcuts names every key the browser takes, and P, the 
     }
   }
   assert.deepEqual(missing, []);
-  for (const key of ['F12', 'P', 'Strg+Umschalt+Tab', 'Alt+←', 'Alt+→', '←', '→', '↑', '↓', 'F2', 'F6', 'Umschalt+F6', 'F9', 'Esc', 'Entf']) assert.ok(listed.has(key), key);
+  for (const key of ['F12', 'P', 'M', 'Strg+Umschalt+Tab', 'Alt+←', 'Alt+→', '←', '→', '↑', '↓', 'F2', 'F6', 'Umschalt+F6', 'F9', 'Esc', 'Entf']) assert.ok(listed.has(key), key);
 });

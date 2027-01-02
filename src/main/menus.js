@@ -3,7 +3,8 @@
 // Native menus (they are drawn above the tab views, unlike HTML menus).
 
 const { Menu, clipboard } = require('electron');
-const { originOf } = require('./urls');
+const { originOf, hostOf } = require('./urls');
+const { sidebarOrder, sectionOf } = require('./store');
 const { t } = require('./i18n');
 
 function compact(items) {
@@ -43,9 +44,13 @@ function popup(ctx, items) {
 function editItems(params) {
   if (!params.isEditable) return [];
   return [
+    { label: t('Rückgängig'), role: 'undo', enabled: params.editFlags.canUndo },
+    { label: t('Wiederholen'), role: 'redo', enabled: params.editFlags.canRedo },
+    { type: 'separator' },
     { label: t('Ausschneiden'), role: 'cut', enabled: params.editFlags.canCut },
     { label: t('Kopieren'), role: 'copy', enabled: params.editFlags.canCopy },
     { label: t('Einfügen'), role: 'paste', enabled: params.editFlags.canPaste },
+    { label: t('Als reinen Text einfügen'), role: 'pasteAndMatchStyle', enabled: params.editFlags.canPaste },
     { type: 'separator' },
     { label: t('Alles auswählen'), role: 'selectAll' },
     { type: 'separator' },
@@ -89,12 +94,28 @@ function showPageMenu(ctx, id, wc, params, from = id) {
     if (!suggestions.length) items.push({ label: t('Keine Vorschläge'), enabled: false });
     items.push({ type: 'separator' });
   }
+  // Saving goes past the page and its shield: not with a protected value in the address.
+  const save = (url) => { if (!/^https?:/i.test(url) || ctx.tabs.leavesClean(from, url)) wc.downloadURL(url); };
   if (params.linkURL && /^https?:/i.test(params.linkURL)) {
+    const source = from && ctx.store.find(from);
     items.push(
-      { label: t('Link in neuem Browser-Tab öffnen'), click: () => ctx.actions.openWebTab(params.linkURL, { from }) },
+      // While browsing the page stays on screen, as in every browser; from a
+      // service the new tab is shown.
+      { label: t('Link in neuem Browser-Tab öffnen'), click: () => ctx.actions.openWebTab(params.linkURL, { from, background: Boolean(source && source.kind === 'web') }) },
       { label: t('Link in privatem Tab öffnen'), click: () => ctx.actions.openPrivateTab(params.linkURL, { from }) },
       { label: t('Link im Standardbrowser öffnen'), click: () => ctx.tabs.openOutside(from, params.linkURL) },
+      ...(id ? [{ label: t('Link speichern'), click: () => save(params.linkURL) }] : []),
       { label: t('Link-Adresse kopieren'), click: () => clipboard.writeText(params.linkURL) },
+      { type: 'separator' },
+    );
+  }
+  if (id && params.mediaType === 'image' && params.srcURL) {
+    const web = /^https?:/i.test(params.srcURL);
+    items.push(
+      ...(web ? [{ label: t('Bild in neuem Browser-Tab öffnen'), click: () => ctx.actions.openWebTab(params.srcURL, { from }) }] : []),
+      ...(web || /^data:image\//i.test(params.srcURL) ? [{ label: t('Bild speichern'), click: () => save(params.srcURL) }] : []),
+      { label: t('Bild kopieren'), click: () => wc.copyImageAt(params.x, params.y) },
+      ...(web ? [{ label: t('Bildadresse kopieren'), click: () => clipboard.writeText(params.srcURL) }] : []),
       { type: 'separator' },
     );
   }
@@ -114,6 +135,9 @@ function showPageMenu(ctx, id, wc, params, from = id) {
       { type: 'separator' },
       { label: t('Drucken…'), accelerator: 'CmdOrCtrl+P', click: () => ctx.actions.print(id) },
       { label: t('Als PDF speichern…'), click: () => ctx.actions.savePdf(id) },
+      { type: 'separator' },
+      // Only when switched on in Einstellungen › Tabs.
+      ...(ctx.store.getSetting('devTools', false) === true ? [{ label: t('Untersuchen'), click: () => wc.inspectElement(params.x, params.y) }] : []),
     );
   }
   popup(ctx, items);
@@ -126,12 +150,19 @@ function showTabMenu(ctx, id) {
   const origin = originOf(ctx.tabs.currentUrl(id));
   const entry = ctx.tabs.entry(id);
   const status = entry ? entry.status : {};
+  const web = tab.kind === 'web';
+  const others = web && !tab.pinned ? sidebarOrder(ctx.store.tabs).filter((x) => sectionOf(x) === 'web') : [];
   popup(ctx, [
     { label: t('Neu laden'), click: () => ctx.tabs.reload(id) },
     {
-      label: status.muted ? t('Ton wieder einschalten') : t('Stummschalten'),
+      label: status.muted ? t('Ton wieder einschalten') : t('Ton ausschalten'),
       click: () => ctx.actions.setMuted(id, !status.muted),
     },
+    // While the page listens, and as long as it is muted.
+    ...((status.media && status.media.mic) || status.micMuted ? [{
+      label: status.micMuted ? t('Mikrofon einschalten') : t('Mikrofon stummschalten'),
+      click: () => ctx.actions.setMicMuted(id, !status.micMuted),
+    }] : []),
     { label: t('Drucken…'), click: () => ctx.actions.print(id) },
     { label: t('Als PDF speichern…'), click: () => ctx.actions.savePdf(id) },
     { label: t('Im Standardbrowser öffnen'), click: () => ctx.tabs.openOutside(id, ctx.tabs.currentUrl(id)) },
@@ -163,9 +194,32 @@ function showTabMenu(ctx, id) {
       click: () => { if (entry) entry.view.webContents.openDevTools({ mode: 'detach' }); },
     }] : []),
     { type: 'separator' },
+    ...(web ? [{ label: t('Tab duplizieren'), click: () => ctx.actions.duplicateTab(id) }] : []),
     // Same word as Ctrl+W; services and artifacts ask first (the dots).
-    { label: tab.kind === 'web' ? t('Tab schließen') : t('Tab schließen…'), accelerator: 'CmdOrCtrl+W', click: () => ctx.actions.removeTab(id) },
+    { label: web ? t('Tab schließen') : t('Tab schließen…'), accelerator: 'CmdOrCtrl+W', click: () => ctx.actions.removeTab(id) },
+    ...(others.length > 1 ? [
+      { label: t('Andere Browser-Tabs schließen'), click: () => ctx.actions.closeOthers(id) },
+      { label: t('Browser-Tabs darunter schließen'), enabled: others[others.length - 1].id !== id, click: () => ctx.actions.closeOthers(id, { below: true }) },
+    ] : []),
+    { label: t('Geschlossenen Tab wieder öffnen'), accelerator: 'CmdOrCtrl+Shift+T', enabled: ctx.flow.canReopen, click: () => ctx.actions.reopenTab() },
   ]);
+}
+
+/**
+ * The pages before (-1) or after (1) the one on screen: right-click on the
+ * arrows at the top, or hold them down. at: window coordinates (DIP).
+ */
+function showHistoryMenu(ctx, id, direction, at) {
+  const tab = ctx.store.find(id);
+  const win = ctx.getWindow();
+  if (!tab || !win) return;
+  const items = ctx.tabs.pagesFrom(id, direction).map((page) => {
+    const title = ctx.restoreTitle(tab, page.title) || hostOf(page.url) || page.url;
+    // "&" would underline the next letter.
+    const label = (title.length > 60 ? `${title.slice(0, 60)}…` : title).replace(/&/g, '&&');
+    return { label, click: () => ctx.tabs.goTo(id, page.index) };
+  });
+  if (items.length) show(Menu.buildFromTemplate(items), { window: win, x: Math.round(at.x), y: Math.round(at.y) });
 }
 
 // Keys a menu entry from our UI may show (shown only: the UI handles the key).
@@ -224,4 +278,4 @@ function showAppMenu(ctx) {
   ]);
 }
 
-module.exports = { showPageMenu, showTabMenu, showAppMenu, chooseFromMenu, closeOpen, setChooserForTests };
+module.exports = { showPageMenu, showTabMenu, showAppMenu, showHistoryMenu, chooseFromMenu, closeOpen, setChooserForTests };

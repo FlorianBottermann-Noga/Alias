@@ -100,6 +100,23 @@ test('the taskbar button blinks when Alias is not in front', async () => {
   await q;
 });
 
+test('name and password: two fields at most, their answer as plain text, never in a system box', async () => {
+  const { sent } = fakeUi();
+  const fields = [{ label: 'Name' }, { label: 'Passwort', secret: true }, { label: 'Drei' }];
+  const q = asker.ask({ message: '„router.example“ verlangt eine Anmeldung', buttons: ['Anmelden', 'Abbrechen'], cancelId: 1, fields });
+  const { payload } = sent[0];
+  assert.deepEqual(payload.fields, [{ label: 'Name', secret: false }, { label: 'Passwort', secret: true }]);
+  asker.answer(payload.id, 0, false, ['max', { evil: true }, 'mehr']);
+  const answer = await q;
+  assert.equal(answer.response, 0);
+  assert.equal(answer.values.length, 2);
+  assert.equal(answer.values[0], 'max');
+  assert.ok(answer.values.every((x) => typeof x === 'string'));
+  // Without our own dialog there is nowhere to type: cancelled.
+  asker.attach({ getWindow: () => null, send() {}, ready: () => false });
+  assert.deepEqual(await asker.ask({ message: '?', buttons: ['Anmelden', 'Abbrechen'], cancelId: 1, fields }), { response: 1, checkboxChecked: false, canceled: true });
+});
+
 test('tests answer without showing anything', async () => {
   asker.setAnswerForTests((options) => ({ response: options.buttons.length - 1, checkboxChecked: false }));
   try {
@@ -126,5 +143,5 @@ test('no Windows message box is left in the app (only ask.js falls back to one)'
   // A sheet sent while our page loads again is cancelled, not left waiting.
   assert.match(main, /if \(!uiLoaded\) \{[^}]*if \(WAITING_SHEETS\.has\(name\)\) setImmediate\(cancelWaiting\);\n {4}return;/);
   // The Windows fallback never gets our own options (icon would be read as a path).
-  assert.match(read('src/main/ask.js'), /const \{ tone, icon, \.\.\.native \} = options;/);
+  assert.match(read('src/main/ask.js'), /const \{ tone, icon, fields, \.\.\.native \} = options;/);
 });

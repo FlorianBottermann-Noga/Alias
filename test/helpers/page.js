@@ -251,12 +251,17 @@ class Element extends Node {
 
   requestSubmit() { this.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
 
+  // A picture drawn here (the badge at the taskbar button) has no content.
+  getContext() { return new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 0 }) : () => {}), set: () => true }); }
+
+  toDataURL() { return 'data:image/png;base64,'; }
+
   /** The user types: the field holds text now. */
   type_(text) {
     this.focus();
     this.typed = text;
     this.selectionStart = this.selectionEnd = text.length;
-    this.dispatchEvent(new Event('input', { bubbles: true }));
+    this.dispatchEvent(new Event('input', { bubbles: true, inputType: 'insertText' }));
   }
 
   /** The user presses a key. Returns the event. */
@@ -524,6 +529,7 @@ async function openPage(options = {}) {
     },
   });
   document.selection = { selectAllChildren(node) { page.commands.push(['select', node.textContent]); }, collapseToEnd() { page.commands.push(['collapse', null]); }, rangeCount: 0, isCollapsed: true, anchorNode: null, anchorOffset: 0, removeAllRanges() { this.rangeCount = 0; }, addRange(r) { this.rangeCount = 1; this.anchorNode = r.node; }, getRangeAt() { const range = { startContainer: this.anchorNode, collapsed: true, node: this.anchorNode, cloneRange: () => range }; return range; }, toString: () => '' };
+  document.hasFocus = () => true;
   Object.defineProperty(document, 'activeElement', { get: () => document.active || document.body });
   Object.defineProperty(document, 'view', { get: () => window });
   document.append(...parse(document, read('index.html')));

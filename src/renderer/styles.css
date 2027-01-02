@@ -128,7 +128,7 @@ button, select, textarea { font: inherit; color: inherit; }
 .custom-engine input,
 .list-add input, .preset-view input, .cat-new input, .entries-tools input,
 .profile input, .profile textarea,
-.lock-box input, .field-row input,
+.lock-box input, .field-row input, .ask-field input,
 .entry-edit input, .entry-edit select,
 .select-row select {
   height: 32px;
@@ -149,7 +149,7 @@ button, select, textarea { font: inherit; color: inherit; }
 .custom-engine input:focus,
 .list-add input:focus, .preset-view input:focus, .cat-new input:focus, .entries-tools input:focus,
 .profile input:focus, .profile textarea:focus,
-.lock-box input:focus, .field-row input:focus,
+.lock-box input:focus, .field-row input:focus, .ask-field input:focus,
 .entry-edit input:focus, .entry-edit select:focus,
 .select-row select:focus { border-color: var(--accent); }
 .popover input::placeholder, .custom-engine input::placeholder, .list-add input::placeholder,
@@ -265,9 +265,10 @@ svg .fill { fill: currentColor; stroke: none; }
 .tab-section[data-section="pinned"].empty { display: none; }
 .tab-section[data-section="pinned"].empty + .tab-section { margin-top: 0; padding-top: 0; }
 .tab-section[data-section="pinned"].empty + .tab-section::before { display: none; }
-body.tab-dragging .tab-section[data-section="pinned"].empty { display: block; }
-body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section { margin-top: 6px; padding-top: 6px; }
-body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section::before { display: block; }
+/* While a tab is dragged the empty "Angeheftet" shows as a place to drop it:
+   a card above the list, so that no row moves away from under the pointer. */
+body.tab-dragging .tab-section[data-section="pinned"].empty { display: block; position: sticky; top: 0; z-index: 3; height: 0; }
+body.tab-dragging .tab-section[data-section="pinned"].empty .section-head { display: none; }
 .tab-section.drop-into::before { display: none; }
 .tab-section.drop-into { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 
@@ -342,6 +343,9 @@ body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section::befo
   border-radius: 8px;
   text-align: center;
 }
+body.tab-dragging .tab-section[data-section="pinned"].empty .section-empty { display: block; position: absolute; top: -6px; right: 0; left: 0; margin: 0; padding: 3px 8px; background-color: var(--sidebar-bg); }
+body.tab-dragging .tab-section[data-section="pinned"].empty.drop-into { background: none; box-shadow: none; }
+.tab-section[data-section="pinned"].drop-into .section-empty { border-color: var(--accent); background-image: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent) 0 0); color: var(--text); }
 #tab-list::-webkit-scrollbar { width: 8px; }
 #tab-list::-webkit-scrollbar-thumb { background: var(--hover); border-radius: 4px; }
 
@@ -384,14 +388,28 @@ body.tab-dragging .tab-section[data-section="pinned"].empty + .tab-section::befo
 .tab.private .name { font-style: italic; }
 .section-add.private svg { width: 17px; height: 17px; }
 
-/* Speaker of a tab that plays sound. */
-.tab .audio-btn { width: 22px; height: 22px; flex: none; }
-.tab .audio-btn svg { width: 15px; height: 15px; }
+/* The speaker of a tab that plays sound, the microphone of one that listens. */
+.tab .audio-btn, .tab .mic-btn { width: 24px; height: 24px; flex: none; margin: 0 -3px; }
+.tab .audio-btn svg, .tab .mic-btn svg { width: 16px; height: 16px; }
+.tab .mic-btn.muted { color: var(--danger); }
 .tab .audio-btn .cross { display: none; }
 .tab .audio-btn.muted .wave { display: none; }
 .tab .audio-btn.muted .cross { display: inline; }
 .tab .audio-btn.muted { color: var(--danger); }
 body.sidebar-collapsed .tab .audio-btn { display: none; }
+/* In the rail the microphone only shows; the key M and the menu switch it. */
+body.sidebar-collapsed .tab .mic-btn {
+  position: absolute;
+  left: 2px;
+  bottom: 1px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--sidebar-bg);
+  pointer-events: none;
+}
+body.sidebar-collapsed .tab .mic-btn svg { width: 12px; height: 12px; }
 .tab .badge img { width: 18px; height: 18px; border-radius: 3px; object-fit: contain; }
 .tab .shield-mark {
   display: none;
@@ -452,7 +470,7 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   outline: none;
   user-select: text;
 }
-.tab.renaming .more, .tab.renaming .row-switch, .tab.renaming .count, .tab.renaming .dot { display: none; }
+.tab.renaming .more, .tab.renaming .close, .tab.renaming .mic-btn, .tab.renaming .audio-btn, .tab.renaming .row-switch, .tab.renaming .count, .tab.renaming .dot { display: none; }
 
 .tab .name {
   flex: 1;
@@ -471,7 +489,19 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
   flex: none;
   display: none;
 }
-.tab.loading .dot { display: block; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+/* While a page loads, a ring runs around its icon. */
+.tab.loading .badge::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.tab.loading .badge { border-radius: 50%; }
+.tab.loading .badge img { width: 14px; height: 14px; }
+.tab.loading .badge > svg { width: 13px; height: 13px; }
 .tab.error .dot { display: block; background: var(--danger); }
 
 .tab .count {
@@ -491,6 +521,12 @@ body.sidebar-collapsed .tab .audio-btn { display: none; }
 .tab .more { width: 24px; height: 24px; margin-left: -6px; opacity: 0; }
 .tab .more svg { width: 16px; height: 16px; }
 .tab:hover .more, .tab:focus-within .more { opacity: 1; }
+/* A browser tab: the × stands at the end, its menu comes up over the end of the name. */
+.tab .close { width: 24px; height: 24px; margin-left: -6px; opacity: 0; }
+.tab .close svg { width: 15px; height: 15px; }
+.tab:hover .close, .tab:focus-within .close, .tab.active .close { opacity: 1; }
+.tab.closable .more { margin-left: -34px; }
+.tab.closable:hover .name, .tab.closable:focus-within .name { mask-image: linear-gradient(to left, transparent 22px, #000 36px); }
 
 .tab.drop-before::before,
 .tab.drop-after::after {
@@ -720,6 +756,7 @@ body.sidebar-collapsed .section-empty,
 body.sidebar-collapsed .tab .name,
 body.sidebar-collapsed .tab .dot,
 body.sidebar-collapsed .tab .row-switch,
+body.sidebar-collapsed .tab .close,
 body.sidebar-collapsed .tab .more { display: none; }
 body.sidebar-collapsed #tab-list { padding: 0 6px 8px; scrollbar-width: none; }
 body.sidebar-collapsed #tab-list::-webkit-scrollbar { display: none; }
@@ -740,7 +777,6 @@ body.sidebar-collapsed .tab .count {
   font-size: 9.5px;
   box-shadow: 0 0 0 2px var(--sidebar-bg);
 }
-body.sidebar-collapsed .tab.loading::after,
 body.sidebar-collapsed .tab.error::after {
   content: "";
   position: absolute;
@@ -750,9 +786,8 @@ body.sidebar-collapsed .tab.error::after {
   height: 4px;
   margin-left: -2px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--danger);
 }
-body.sidebar-collapsed .tab.error::after { background: var(--danger); }
 body.sidebar-collapsed .tab.drop-before::before,
 body.sidebar-collapsed .tab.drop-after::after { left: 4px; right: 4px; width: auto; height: 2px; margin: 0; bottom: auto; }
 body.sidebar-collapsed .tab.drop-after::after { bottom: -2px; top: auto; background: var(--accent); }
@@ -902,6 +937,43 @@ body.page-open #topbar .actions { display: none; }
   outline: none;
 }
 .address input::placeholder { color: var(--muted); }
+.address-field { position: relative; display: flex; flex: 1; min-width: 0; height: 100%; }
+/* Not in use: the address as people read it, the host standing out. */
+#address-shown {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 28px;
+  color: var(--muted);
+  white-space: pre;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+#address-shown .host { color: var(--text); }
+.address.resting #address-shown { display: block; }
+.address.resting input { color: transparent; }
+
+/* An empty browser tab. */
+.newtab-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, 90%);
+  height: 46px;
+  margin-top: 22px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 23px;
+  background: var(--input-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: text;
+}
+.newtab-box:hover { border-color: var(--border-strong); }
+.newtab-box svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.newtab-box span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #reload-btn .stop-icon { display: none; }
 #reload-btn.stopping .reload-icon { display: none; }
@@ -916,27 +988,10 @@ body.page-open #topbar .actions { display: none; }
 .site-security[data-state~="private"] .private { display: block; }
 .site-security[data-state~="private"] .search { display: none; }
 .site-security[data-state~="private"] .private { color: var(--private); }
-/* Quantum-safe key exchange (hybrid ML-KEM): green lock and a small "PQ". */
-.site-security[data-state~="pq"] .lock { color: var(--safe); }
-.site-security[data-state~="pq"] .pq-label { display: inline; }
-.pq-label {
-  padding: 0 5px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--safe) 14%, transparent);
-  color: var(--safe);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 15px;
-}
-
 /* The same for service, AI and artifact tabs, next to the host name. */
 .title-security { display: inline-flex; align-items: center; gap: 3px; flex: none; align-self: center; color: var(--faint); }
 .title-security[hidden] { display: none; }
 .title-security .title-lock { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke-small); stroke-linecap: round; stroke-linejoin: round; }
-.title-security .pq-label { display: none; }
-.title-security[data-state="pq"] { color: var(--safe); }
-.title-security[data-state="pq"] .pq-label { display: inline; }
 
 .site-security[data-state~="insecure"] .insecure-label {
   display: inline;
@@ -1616,7 +1671,6 @@ table.entries .masked { letter-spacing: 1px; color: var(--muted); }
 /* --------------------------------------------------------- animations -- */
 
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pulse { 50% { opacity: 0.3; } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: translateX(-4px) scale(0.98); } }
 
@@ -2668,11 +2722,12 @@ textarea.lib-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .share-item.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .share-audio { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 
-/* A tab uses the camera, microphone or shares the screen */
-.tab .live-mark { display: grid; place-items: center; width: 22px; height: 22px; flex: none; color: var(--danger); }
+/* A tab uses the camera or shares the screen. Red only says "muted". */
+.tab .live-mark { display: grid; place-items: center; width: 22px; height: 22px; flex: none; color: var(--muted); }
 .tab .live-mark svg { width: 15px; height: 15px; }
 body.sidebar-collapsed .tab .live-mark { display: none; }
-body.sidebar-collapsed .tab.live .badge { box-shadow: 0 0 0 2px var(--danger); }
+body.sidebar-collapsed .tab.live .badge { box-shadow: 0 0 0 2px var(--border-strong); }
+body.sidebar-collapsed .tab.live.mic-muted .badge { box-shadow: 0 0 0 2px var(--danger); }
 
 /* Allgemein › Rechtschreibung */
 #spell-languages { margin: 10px 0 4px; }
@@ -2716,18 +2771,21 @@ body.sidebar-collapsed .tab.live .badge { box-shadow: 0 0 0 2px var(--danger); }
   .row-switch[aria-checked="true"]::after, input[role="switch"]:checked::after { background: HighlightText; }
   /* forced-color-adjust is inherited: texts inside a row that is Highlight
      would keep their own (dark) colours. */
-  .tab.active .name, .tab.active .badge, .tab.active .more,
+  .tab.active .name, .tab.active .badge, .tab.active .more, .tab.active .close, .tab.active .mic-btn, .tab.active .audio-btn,
   .search-row.selected *, .engine.selected *, .share-item.selected * { color: HighlightText; }
   .tab.active .badge { background: transparent; box-shadow: none; }
   .tab.active .count { background: HighlightText; color: Highlight; }
   /* Shown by a background only: the loading or error dot, where a dragged tab lands. */
-  .tab.loading .dot, .tab.error .dot,
+  .tab.error .dot,
   .tab.drop-before::before, .tab.drop-after::after { forced-color-adjust: none; background: Highlight; }
-  .tab.active.loading .dot, .tab.active.error .dot { background: HighlightText; }
+  .tab.active.error .dot { background: HighlightText; }
+  .tab.loading .badge::after { forced-color-adjust: none; border-color: Canvas; border-top-color: CanvasText; }
+  .address.resting #address-shown { display: none; }
+  .address.resting input { color: CanvasText; }
   .tab-section.drop-into { forced-color-adjust: none; outline: 2px solid Highlight; outline-offset: -2px; }
   /* On the active row (itself Highlight) a switch that is on needs its own edge. */
   .tab.active .row-switch { border-color: HighlightText; }
-  .tab .shield-mark, .live-mark { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .tab .shield-mark { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .real-mark, .token-mark, mark.pii {
     forced-color-adjust: none;
     background: Mark;
@@ -2793,6 +2851,9 @@ body.sidebar-collapsed .tab.live .badge { box-shadow: 0 0 0 2px var(--danger); }
 #ask-message { grid-column: 2; margin: 1px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 #ask-detail { grid-column: 2; margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 #ask-detail[hidden] { display: none; }
+.ask-fields { grid-column: 2; display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.ask-fields[hidden] { display: none; }
+.ask-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
 .ask-check { grid-column: 2; display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; line-height: 1.4; cursor: pointer; }
 .ask-check[hidden] { display: none; }
 .ask-check input { flex: none; margin: 2px 0 0; }

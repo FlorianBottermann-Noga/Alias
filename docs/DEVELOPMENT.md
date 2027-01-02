@@ -42,7 +42,7 @@ npm start                       # start the app
 npm test                        # unit tests without Electron (with minimum recognition scores)
 npm run eval                    # measure recognition: test corpus, P/R/F1 per kind (rules only)
 npm run eval:model              # the same with the local model (Electron, offline)
-npm run smoke:shield            # end-to-end test (pseudonymisation, sidebar, browser security, PQ indicator, downloads, sandbox) against local test servers (offline)
+npm run smoke:shield            # end-to-end test (pseudonymisation, sidebar, browser security, quantum-safe TLS, downloads, sandbox) against local test servers (offline)
 npm run cbom                    # rewrite docs\cbom.cdx.json from the crypto inventory
 npm run smoke                   # end-to-end test of the app (needs internet)
 npm run smoke:start             # offline: starts Alias ten times, its window must appear each time
@@ -82,7 +82,10 @@ On your own Windows PC `smoke:shield` needs an unlocked screen, a closed Alias a
 ```
 src/main/          Main process
   main.js          Start, window, keyboard shortcuts, actions, preview requests
-  tabs.js          One WebContentsView per tab, pop-ups, find, zoom, site icons
+  tabs.js          One WebContentsView per tab, pop-ups, find, zoom, site icons, microphone mute
+  tabflow.js       Where a new tab opens, which one follows a closed one, reopening closed tabs
+  shortcuts.js     Which key does what, and which ones a page gets first
+  link-bubble.js   Where a link leads, at the lower edge of the page
   shield.js        Pseudonymisation: intercepts requests through the DevTools protocol
   account-crypt.js  Key of the Windows account (safeStorage), encryption of our own files
   shield-store.js  Settings and mappings, encrypted (account-crypt.js)
@@ -90,7 +93,6 @@ src/main/          Main process
   websecurity.js   Browser tabs: HTTPS first, tracking protection
   downloads.js     Downloads with progress, confirmation for program files, Windows mark
   sandbox.js       Open a file in Windows Sandbox (.wsb configuration)
-  connection-info.js  Which TLS key exchange was negotiated per tab
   files.js         Pseudonymise files (with name recognition) and restore them, hand-over files
   folders.js       Protected folders: copies in the background, encrypted index (folders.bin)
   uploads.js       File uploads of protected tabs (own file dialog, drag/paste, hand-over to the page)
