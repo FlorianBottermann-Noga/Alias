@@ -94,6 +94,7 @@ async function click(x, y, button = 'imports.gi.Clutter.BUTTON_PRIMARY') {
     await wait(80);
   }
 }
+const mouseAway = () => gnome(`(${device('POINTER')}.notify_absolute_motion(${NOW}, 1595, 995), 1)`);
 /** Someone types in the window in front. GNOME then guards its keyboard more closely. */
 async function type() {
   for (const state of ['PRESSED', 'RELEASED']) {
@@ -326,8 +327,7 @@ async function keys(win) {
   await good('F11: full screen', () => win.isFullScreen());
   await press('F11');
   await good('F11 ends it', () => !win.isFullScreen());
-  // Out of the way: a hint under the pointer is a window too.
-  await gnome(`(${device('POINTER')}.notify_absolute_motion(${NOW}, 1595, 995), 1)`);
+  await mouseAway(); // a hint under it is a window too
   await placeOther(spot.x, spot.y, spot.w, spot.h);
   server.close();
 }
@@ -336,7 +336,11 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   await app.whenReady();
   // GNOME starts with its overview of all windows, where none has the keyboard.
+  // Our mouse begins in the top left corner, and there GNOME 50 opens it again:
+  // the mouse moves first, then the overview goes.
+  await mouseAway(); await wait(800);
   await gnome('(Main.overview.hide(), 1)');
+  check('GNOME shows the desktop (test setup)', await waitFor(() => gnome('!Main.overview.visible && Main.modalCount === 0'), 5000));
   const win = await waitFor(() => dockApp.getWindow(), 15000);
   check('GNOME shows the window', await waitFor(alias, 15000), await windows());
   await sizeKept(win, 'after a new start');
