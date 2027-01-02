@@ -760,7 +760,9 @@ function renderMain() {
   const readerBtn = $('#reader-btn');
   readerBtn.hidden = !isWeb;
   readerBtn.disabled = !tab || isBlankTab(tab, status);
-  readerBtn.setAttribute('aria-pressed', String(readerOpen));
+  // Its words ("Lesemodus aus"/"an") say what is, the hint what a click does.
+  readerBtn.classList.toggle('on', readerOpen);
+  readerBtn.title = readerOpen ? t('Zurück zur Seite (F9)') : t('Zeigt einen Artikel wie eine Buchseite, ohne Werbung und Menüs (F9)');
 
   const zoom = Number(status.zoom) || 0;
   const zoomBadge = $('#zoom-badge');

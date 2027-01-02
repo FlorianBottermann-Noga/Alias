@@ -709,6 +709,8 @@
   'Zurückholen': 'Restaurar',
   '{n} Min. Lesezeit': '{n} min de lectura',
   'Auf dieser Seite hat Alias keinen Artikel gefunden. Der Lesemodus ist für einzelne Artikel gedacht, nicht für Startseiten und Übersichten.': 'Alias no ha encontrado ningún artículo en esta página. El modo lectura está pensado para artículos sueltos, no para portadas ni páginas de resumen.',
+  'Zurück zur Seite (F9)': 'Volver a la página (F9)',
+  'Zeigt einen Artikel wie eine Buchseite, ohne Werbung und Menüs (F9)': 'Muestra un artículo como la página de un libro, sin publicidad ni menús (F9)',
   'Lesemodus ein- oder ausschalten, nur in Browser-Tabs': 'Activar o desactivar el modo lectura, solo en pestañas del navegador',
   'Aus den Einstellungen, der Hilfe, „Dokumente“ oder dem Lesemodus zurück zum Tab': 'Volver a la pestaña desde Ajustes, Ayuda, «Documentos» o el modo lectura',
   'Downloads: 1 läuft{progress} ({key})': 'Descargas: 1 en curso{progress} ({key})',

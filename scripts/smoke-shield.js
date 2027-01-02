@@ -2782,13 +2782,17 @@ async function readerStep(id, tls) {
   await ui(`window.dock.navigate(${JSON.stringify(id)}, ${JSON.stringify(url)})`);
   check('reader: article page loads (test setup)', Boolean(await waitFor(async () => { const st = await status(id); return st.ready && !st.loading && /artikel/.test(st.url || ''); }, 10000)));
   check('reader: the button shows for a browser tab', await ui(`!document.querySelector('#reader-btn').hidden && !document.querySelector('#reader-btn').disabled`));
+  // A framed pill like the one beside it, its words say what is.
+  const pill = () => q(`(() => { const b = $('#reader-btn'), c = getComputedStyle(b), r = b.getBoundingClientRect(), s = $('#shield-btn').getBoundingClientRect(); return { text: b.innerText.trim(), left: Math.round(r.left), width: Math.round(r.width), frame: c.borderTopWidth === '1px' && c.borderTopColor !== 'rgba(0, 0, 0, 0)', level: r.height === s.height && r.top === s.top }; })()`);
+  const pillOff = await pill();
+  check('reader: a framed button "Lesemodus aus"', pillOff.text === 'Lesemodus aus' && pillOff.frame && pillOff.level, pillOff);
   await waitFor(() => pictureRequests.some((r) => r.path === '/bild/werkbank.png'), 5000);
   const before = await viewOf(id).view.webContents.executeJavaScript('document.documentElement.outerHTML');
   const ownRequests = pictureRequests.length;
   await ui(`document.querySelector('#reader-btn').click()`);
   check('reader: opens over the tab, the view hidden', Boolean(await waitFor(() => ui(`!document.querySelector('#reader').hidden && document.body.classList.contains('reader-open')`), 5000))
     && dockApp.getTabs().pageOpen === true && !viewOf(id).visible, { shown: (await state()).activeId === id, article: Boolean(await dockApp.actions.readArticle(id)), notices: await ui(`${NOTICES}.map((n) => n.textContent)`) });
-  const shown = await q(`{ title: $('#reader-title').textContent, meta: $('#reader-meta').textContent, site: $('#reader-site').textContent, body: $('#reader-body').innerText, pressed: $('#reader-btn').getAttribute('aria-pressed'), focus: document.activeElement && document.activeElement.id,
+  const shown = await q(`{ title: $('#reader-title').textContent, meta: $('#reader-meta').textContent, site: $('#reader-site').textContent, body: $('#reader-body').innerText, focus: document.activeElement && document.activeElement.id,
     lead: ($('#reader-body p.lead') || {}).textContent || '', first: $('#reader-body p.first') ? getComputedStyle($('#reader-body p.first')).textIndent : '', next: getComputedStyle($('#reader-body p.first + p') || $('#reader-body p:last-of-type')).textIndent }`);
   check('reader: title, byline and reading time', shown.title === 'Die Uhrmacherin' && /Max Mustermann/.test(shown.meta) && !/Von /.test(shown.meta) && /Min\. Lesezeit/.test(shown.meta) && shown.site === 'site-a.test', shown);
   check('reader: the article text, headings kept, byline not repeated', /Elfriede Wunderlich eröffnete/.test(shown.body) && !/Von Max Mustermann/.test(shown.body) && /Ein Handwerk mit Zukunft/.test(shown.body) && /Geduld wichtiger/.test(shown.body), shown.body);
@@ -2798,7 +2802,8 @@ async function readerStep(id, tls) {
     && $('#reader-body > ol > li > pre').textContent === 'Deckel ab\\nFeder lösen'
     && [...document.querySelectorAll('#reader-body tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' ')).join('|') === 'Kurs Tag Uhrzeit|Wecker Montag 9 Uhr|Wecker Dienstag 17 Uhr'`), await q(`$('#reader-body').innerHTML`));
   check('reader: the lead stands apart, paragraphs are set like a book', /^In einer kleinen Werkstatt/.test(shown.lead) && shown.first === '0px' && parseFloat(shown.next) > 10, shown);
-  check('reader: button pressed, focus on the title', shown.pressed === 'true' && shown.focus === 'reader-title', shown);
+  const pillOn = await pill();
+  check('reader: the button says "Lesemodus an" and keeps its place, focus on the title', pillOn.text === 'Lesemodus an' && pillOn.left === pillOff.left && pillOn.width === pillOff.width && shown.focus === 'reader-title', { pillOn, pillOff, focus: shown.focus });
   check('reader: address bar stays, no right panel', await ui(`!document.querySelector('#address-form').hidden && getComputedStyle(document.querySelector('#address-form')).display !== 'none' && document.querySelector('#composer').hidden`));
   // The picture comes through main: as a blob, without cookies and without a Referer.
   const pic = await waitFor(() => q(`(() => { const img = $('#reader-body figure .reader-pic.ready img'); return img && img.naturalWidth ? { src: img.src.slice(0, 5), width: img.naturalWidth, alt: img.alt, caption: $('#reader-body figcaption').textContent, figures: document.querySelectorAll('#reader-body figure').length, shown: [...document.querySelectorAll('#reader-body figure')].filter((f) => !f.hidden).length } : null; })()`), 8000);
@@ -2849,6 +2854,12 @@ async function readerStep(id, tls) {
   check('reader: Esc goes back to the page', Boolean(await waitFor(() => ui(`document.querySelector('#reader').hidden && !document.body.classList.contains('reader-open')`), 3000))
     && Boolean(await waitFor(() => viewOf(id).visible && dockApp.getTabs().pageOpen === false, 3000)));
   check('reader: closing empties the view', await ui(`document.querySelector('#reader-body').children.length === 0 && document.querySelector('#reader-toc-list').children.length === 0`));
+  // The button goes both ways: each click changes the state.
+  for (const on of [true, false]) {
+    await ui(`document.querySelector('#reader-btn').click()`);
+    check(`reader: a click switches it ${on ? 'on' : 'off'}`, Boolean(await waitFor(async () => (await ui(`document.querySelector('#reader').hidden`)) === !on && (await pill()).text === (on ? 'Lesemodus an' : 'Lesemodus aus'), 5000)), await pill());
+  }
+  await waitFor(() => viewOf(id).visible && dockApp.getTabs().pageOpen === false, 3000);
   // F9 from our window (main's shortcut) opens it again.
   const uiWc = dockApp.getWindow().webContents;
   await menuKey(uiWc, 'F9');

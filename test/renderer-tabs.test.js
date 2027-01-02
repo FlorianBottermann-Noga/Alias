@@ -190,3 +190,29 @@ test('a question for name and password: Enter goes on, the answer carries both, 
   assert.deepEqual(page.asked('answerAsk'), [[7, 0, false, ['max', 'geheim']]]);
   assert.equal(page.$$('#ask-fields input').length, 0);
 });
+
+// --------------------------------------------------- reading mode button ---
+
+test('top bar: the reading mode button says whether it is on, and each click changes that', async () => {
+  const article = { title: 'Die Uhrmacherin', kicker: '', byline: '', date: '', site: 'news.example', lang: 'de', dir: '', url: 'https://news.example/a', blocks: [{ k: 'p', r: [{ x: 'Ein Absatz.' }] }], pictures: 0, words: 2, partial: false, cut: false };
+  const page = await openPage({ api: { readArticle: async () => article } });
+  const button = page.$('#reader-btn');
+  const label = () => button.querySelector(button.classList.contains('on') ? '.when-on' : '.when-off').textContent;
+  assert.equal(button.hidden, false);
+  assert.equal(label(), 'Lesemodus aus');
+  assert.match(button.title, /\(F9\)$/);
+  for (const on of [true, false, true, false]) {
+    button.click();
+    await page.tick(5);
+    assert.equal(page.$('#reader').hidden, !on);
+    assert.equal(label(), on ? 'Lesemodus an' : 'Lesemodus aus');
+  }
+  // The same frame as the pill beside it, and no green: that means "protected".
+  const css = fs.readFileSync(path.join(UI, 'styles.css'), 'utf8');
+  assert.ok(button.classList.contains('bar-pill') && page.$('#shield-btn').classList.contains('bar-pill'));
+  assert.match(css, /\.bar-pill \{[^}]*border: 1px solid/);
+  assert.doesNotMatch(css, /#reader-btn[^{]*\{[^}]*--safe/);
+  // A service has no reading mode.
+  await page.send({ tabs: page.state.tabs.map((tab) => (tab.id === page.state.activeId ? { ...tab, kind: 'service' } : tab)) });
+  assert.equal(button.hidden, true);
+});

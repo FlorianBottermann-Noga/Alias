@@ -384,8 +384,11 @@ microphone alone gets a third button "Lokal in Alias diktieren"
 (`permissions.js` `onDictate`): the page is refused, main sends
 `command('dictate', tabId)` and the panel listens.
 
-Lesemodus (reading mode; browser tabs only, `kind === 'web'`): the book
-button `#reader-btn` in the top bar or F9 (`command('reader')`) →
+Lesemodus (reading mode; browser tabs only, `kind === 'web'`): the pill
+`#reader-btn` in the top bar ("Lesemodus aus" / "Lesemodus an": its words say
+what is, class `on`, so no `aria-pressed`; each click changes it; only the book
+where the bar is narrow, a container query on `#topbar`) or F9
+(`command('reader')`) →
 `api.readArticle` → IPC `tab:reader` → `actions.readArticle` (main.js) runs
 `reader.SNAPSHOT_SOURCE` in the isolated world `READER_WORLD` (1002, 8 s
 timeout): a plain copy of the visible DOM (text, headings, lists, quotes,

@@ -172,7 +172,7 @@ button, select, textarea { font: inherit; color: inherit; }
 }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
-.icon-btn svg, .badge svg, .shield-pill svg, .sheet-icon, .shield-note svg, .address-icon, .live-mark svg {
+.icon-btn svg, .badge svg, .bar-pill svg, .sheet-icon, .shield-note svg, .address-icon, .live-mark svg {
   fill: none;
   stroke: currentColor;
   stroke-width: var(--icon-stroke);
@@ -850,6 +850,7 @@ body.docs-open #toast.floating .toast-text { line-height: 1.4; -webkit-line-clam
   padding: 0 12px 0 8px;
   border-bottom: 1px solid var(--border);
   flex: none;
+  container: topbar / inline-size;
 }
 /* Room for the native window buttons (minimise, maximise, close). They do not
    grow with the text size (--ui-zoom, renderer.js render). */
@@ -877,6 +878,17 @@ body.page-open #topbar .actions { display: none; }
 .crumb[aria-current="page"] { color: var(--text); font-weight: 600; cursor: default; background: transparent; }
 .crumb-sep { color: var(--faint); flex: none; }
 
+/* The address needs its room: first the reading mode drops its words (the
+   book, the frame and the hint stay). French and Spanish words are longer. */
+@container topbar (max-width: 580px) {
+  #reader-btn { padding: 0 6px; }
+  #reader-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container topbar (max-width: 680px) {
+  :root:is(:lang(fr), :lang(es)) #reader-btn { padding: 0 6px; }
+  :root:is(:lang(fr), :lang(es)) #reader-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
 /* A narrow window or a large text size: the top bar drops what has a second
    place (the pill's words, "Im Standardbrowser öffnen" is in the tab's menu),
    then wraps, so nothing lies outside the window (WCAG 1.4.10). */
@@ -885,8 +897,8 @@ body.page-open #topbar .actions { display: none; }
   #topbar .address { min-width: 100px; }
   #topbar .actions { margin-left: auto; }
   #external-btn { display: none; }
-  .shield-pill { padding: 0 6px; }
-  #shield-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #topbar .bar-pill { padding: 0 6px; }
+  #shield-label, #reader-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 720px) {
   body:not(.sidebar-collapsed) { --sidebar-w: min(var(--sidebar-open-w, 260px), 50vw); }
@@ -1043,7 +1055,8 @@ input[role="switch"].small { width: 28px; height: 16px; border-radius: 8px; }
 input[role="switch"].small::after { width: 12px; height: 12px; }
 input[role="switch"].small:checked::after { transform: translateX(12px); }
 
-.shield-pill {
+/* The two pills of the top bar: reading mode and pseudonymisation. */
+.bar-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1058,10 +1071,18 @@ input[role="switch"].small:checked::after { transform: translateX(12px); }
   white-space: nowrap;
   cursor: pointer;
 }
-.shield-pill svg { width: 16px; height: 16px; }
+.bar-pill[hidden] { display: none; }
+.bar-pill svg { width: 16px; height: 16px; flex: none; }
+.bar-pill:hover { background: var(--hover); color: var(--text); }
+.bar-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bar-pill:disabled, .bar-pill:disabled:hover { opacity: 0.45; background: transparent; color: var(--muted); cursor: default; }
+/* "Lesemodus an": neutral, green means "protected" only. */
+#reader-btn.on, #reader-btn.on:hover { background: var(--active-bg); color: var(--text); }
+#reader-btn[aria-busy="true"] { cursor: progress; }
+#reader-label { display: grid; text-align: left; }
+#reader-label > span { grid-area: 1 / 1; }
+#reader-btn:not(.on) .when-on, #reader-btn.on .when-off { visibility: hidden; }
 .shield-pill .check { display: none; }
-.shield-pill:hover { background: var(--hover); color: var(--text); }
-.shield-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .shield-pill.on {
   border-color: color-mix(in srgb, var(--safe) 40%, transparent);
   background: color-mix(in srgb, var(--safe) 10%, transparent);
@@ -1875,8 +1896,6 @@ body.reader-open #viewport { display: none; }
 .reader-note { margin: 0; font-family: var(--font); font-size: 12px; line-height: 1.5; color: var(--rd-quiet); }
 @media (max-width: 720px) { .reader-doc { padding: 56px 22px 80px; } }
 @media (prefers-reduced-motion: reduce) { .reader-tools, .reader-pic img { transition: none; } }
-#reader-btn[aria-pressed="true"] { background: var(--active-bg); color: var(--text); }
-#reader-btn[aria-busy="true"] { cursor: progress; }
 @media (forced-colors: active) {
   #reader { --rd-paper: Canvas; --rd-ink: CanvasText; --rd-quiet: CanvasText; --rd-line: CanvasText; --rd-accent: CanvasText; --rd-tint: transparent; }
   .reader-link { color: LinkText; }
@@ -1885,7 +1904,7 @@ body.reader-open #viewport { display: none; }
   .reader-choice button[aria-checked="true"], .reader-tool[aria-expanded="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .reader-progress span { background: Highlight; }
   .reader-body blockquote { border-left: 2px solid CanvasText; padding-left: 1em; }
-  #reader-btn[aria-pressed="true"] { outline: 2px solid Highlight; }
+  #reader-btn.on { outline: 2px solid Highlight; }
 }
 #docs.file-over::after {
   content: attr(data-drop-hint);

@@ -330,6 +330,11 @@ wie eine Buchseite. Er hat deshalb eigene Farben (`--rd-*` in
 - **Bilder:** so breit wie die Spalte, kleine Bilder in ihrer Größe.
   Bildunterschrift mittig, kursiv, klein. Tabellen mit einer Linie oben,
   unter der Kopfzeile und unten.
+- **Knopf:** in der Kopfzeile eine Pille wie die der Pseudonymisierung
+  daneben (`.bar-pill`): Buch und „Lesemodus aus“ oder „Lesemodus an“. An
+  hat sie die Fläche `--active-bg`, nie Grün. Beide Texte teilen sich einen
+  Platz, damit beim Umschalten nichts springt. Wird die Adresse zu kurz,
+  bleibt nur das Buch.
 - **Werkzeuge:** eine kleine Pille oben rechts mit „Inhalt“, „Aa“ und „Zur
   Seite“. Sie weicht beim Lesen nach oben aus und kommt zurück, sobald man
   nach oben blättert, die Maus nach oben bewegt oder sie mit der Tastatur

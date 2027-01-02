@@ -138,10 +138,12 @@
 
       <div class="actions no-drag">
         <button id="zoom-badge" class="zoom-badge" type="button" hidden></button>
-        <button id="reader-btn" class="icon-btn" type="button" aria-pressed="false" title="Lesemodus (F9)" aria-label="Lesemodus" hidden>
+        <!-- Both states share one place, so nothing moves when it is switched. -->
+        <button id="reader-btn" class="bar-pill" type="button" hidden>
           <svg data-icon="book" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <span id="reader-label"><span class="when-off">Lesemodus aus</span><span class="when-on">Lesemodus an</span></span>
         </button>
-        <button id="shield-btn" class="shield-pill" type="button" aria-label="Pseudonymisierung in diesem Tab">
+        <button id="shield-btn" class="bar-pill shield-pill" type="button" aria-label="Pseudonymisierung in diesem Tab">
           <svg data-icon="shield-check" viewBox="0 0 24 24" aria-hidden="true"></svg>
           <span id="shield-label"></span>
         </button>
@@ -1170,7 +1172,7 @@
             <dt>Dienst</dt><dd>Ein Tab für eine Anwendung im Internet wie WhatsApp, Gmail oder ChatGPT, ohne Adressleiste. Du fügst ihn mit dem Plus neben „Dienste“ hinzu. Jeder Dienst-Tab hat seine eigene Anmeldung. So kannst du zum Beispiel zwei Gmail-Konten nebeneinander nutzen.</dd>
             <dt>Browser-Tab</dt><dd>Zum freien Surfen, mit Adressleiste und Suche (Strg+T). Die Suchmaschine wählst du unter Einstellungen › Allgemein. Ungeschützte Browser-Tabs teilen sich Anmeldungen und Cookies. Geschützte Browser-Tabs teilen sich eigene Anmeldungen und Cookies, getrennt von den ungeschützten. Für alle Browser-Tabs gelten außerdem „Nur sichere Verbindungen“ und der Tracking-Schutz.</dd>
             <dt>Privater Tab</dt><dd>Ein privater Tab speichert nichts auf deinem PC und kennt keine deiner Anmeldungen. Wenn du ihn schließt, sind Verlauf, Cookies und Anmeldungen weg. Du öffnest ihn mit Strg+Umschalt+N.</dd>
-            <dt>Lesemodus</dt><dd>In Browser-Tabs zeigt das Symbol mit dem Buch oben (F9) einen Artikel wie eine Buchseite: nur den Text und die Bilder des Artikels, ohne Werbung und Menüs. Oben rechts stellst du unter „Aa“ die Schriftgröße, die Schrift und die Farben ein und schaltest die Bilder aus. „Inhalt“ springt zu einer Zwischenüberschrift, „Zur Seite“ führt zurück. Die Seite selbst bleibt, wie sie ist. Klickst du im Lesemodus auf einen Link, öffnet er sich im selben Tab. Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, dann zeigt auch der Lesemodus nur diesen Anfang.</dd>
+            <dt>Lesemodus</dt><dd>In Browser-Tabs steht oben „Lesemodus aus“. Ein Klick darauf (oder F9) zeigt einen Artikel wie eine Buchseite: nur den Text und die Bilder des Artikels, ohne Werbung und Menüs. Dann steht dort „Lesemodus an“, und ein weiterer Klick führt zurück zur Seite. Oben rechts stellst du unter „Aa“ die Schriftgröße, die Schrift und die Farben ein und schaltest die Bilder aus. „Inhalt“ springt zu einer Zwischenüberschrift, „Zur Seite“ führt zurück. Die Seite selbst bleibt, wie sie ist. Klickst du im Lesemodus auf einen Link, öffnet er sich im selben Tab. Zeigt eine Seite nur den Anfang eines Artikels, weil der Rest ein Abo braucht, dann zeigt auch der Lesemodus nur diesen Anfang.</dd>
             <dt>Claude-Artefakt</dt><dd>Ein veröffentlichtes Claude-Artefakt in einem eigenen Tab. Alle Artefakte teilen sich eine Anmeldung bei Claude.</dd>
             <dt>Lokale KI</dt><dd>Eine lokale KI läuft auf deinem PC oder in deinem Netzwerk, zum Beispiel Open WebUI. Was du eingibst, geht dann an keinen Anbieter im Internet. Das gilt, solange die lokale KI selbst keine Online-Dienste nutzt. Du fügst sie mit „Dienst hinzufügen“ und „Lokale KI“ hinzu und gibst ihre Adresse ein, zum Beispiel http://localhost:8080.</dd>
             <dt>Links aus Diensten</dt><dd>Manchmal will ein Dienst einen Link in einem neuen Fenster öffnen. Alias öffnet ihn dann in deinem Standardbrowser. Das ist dein gewohnter Browser, zum Beispiel Edge oder Chrome. Unter Einstellungen › Tabs kannst du stattdessen einen Browser-Tab oder einen privaten Tab wählen.</dd>

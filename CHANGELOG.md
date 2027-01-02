@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.39.1 – 2027-01-02
+
+- **Der Lesemodus hat oben jetzt einen richtigen Knopf:** mit Rahmen und Text wie „Tab ungeschützt“ daneben. Dort steht „Lesemodus aus“ oder „Lesemodus an“, und jeder Klick wechselt zwischen beidem. `F9` geht weiter.
+- In einem schmalen Fenster zeigt der Knopf nur das Buch, damit die Adresse lesbar bleibt.
+
 ## 0.39.0 – 2027-01-02
 
 Alias bedient sich jetzt in vielen Kleinigkeiten so, wie du es aus Chrome kennst.

@@ -761,6 +761,8 @@
   'Zurückholen': 'Restore',
   '{n} Min. Lesezeit': '{n} min read',
   'Auf dieser Seite hat Alias keinen Artikel gefunden. Der Lesemodus ist für einzelne Artikel gedacht, nicht für Startseiten und Übersichten.': 'Alias found no article on this page. Reading mode is meant for single articles, not for start pages and overviews.',
+  'Zurück zur Seite (F9)': 'Back to the page (F9)',
+  'Zeigt einen Artikel wie eine Buchseite, ohne Werbung und Menüs (F9)': 'Shows an article like a page of a book, without ads and menus (F9)',
   'Lesemodus ein- oder ausschalten, nur in Browser-Tabs': 'Reading mode on or off, in browser tabs only',
   'Aus den Einstellungen, der Hilfe, „Dokumente“ oder dem Lesemodus zurück zum Tab': 'Back to the tab from Settings, Help, “Documents” or reading mode',
   'Downloads: 1 läuft{progress} ({key})': 'Downloads: 1 running{progress} ({key})',
